@@ -1,0 +1,168 @@
+.vehicle-detail {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 2rem;
+}
+
+.detail-header {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.detail-header h1 {
+  color: #333;
+  font-size: 2rem;
+}
+
+.vehicle-info-card {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.vehicle-info-card h2 {
+  color: #333;
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+}
+
+.info-grid {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.info-item {
+  display: flex;
+  gap: 1rem;
+}
+
+.info-item label {
+  font-weight: 600;
+  color: #555;
+  min-width: 100px;
+}
+
+.info-item span {
+  color: #333;
+}
+
+.oil-changes-section {
+  max-width: 800px;
+  margin: 0 auto;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.section-header h2 {
+  color: #333;
+  font-size: 1.5rem;
+}
+
+.oil-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.oil-change-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background-color: #f8f8f8;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  transition: background-color 0.2s;
+}
+
+.oil-change-item:hover {
+  background-color: #f0f0f0;
+}
+
+.change-info {
+  flex: 1;
+}
+
+.change-date strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.change-odometer {
+  color: #646cff;
+  font-weight: 600;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.change-notes {
+  color: #666;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+  font-style: italic;
+}
+
+@media (max-width: 768px) {
+  .vehicle-detail {
+    padding: 1rem;
+  }
+
+  .detail-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .detail-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .vehicle-info-card,
+  .oil-changes-section {
+    padding: 1.5rem;
+  }
+
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .section-header button {
+    width: 100%;
+  }
+
+  .info-item {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .info-item label {
+    min-width: auto;
+  }
+
+  .oil-change-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .btn-delete {
+    align-self: flex-end;
+  }
+}
