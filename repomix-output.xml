@@ -108,6 +108,8 @@ src/
     AddOilChange.tsx
     AddVehicle.tsx
     Dashboard.tsx
+    EditOilChange.tsx
+    EditVehicle.tsx
     LoginPage.tsx
     VehicleDetail.tsx
   services/
@@ -120,6 +122,8 @@ src/
     VehicalDetail.css
   types/
     index.ts
+  utils/
+    cleanData.ts
   App.css
   App.tsx
   env.d.ts
@@ -144,6 +148,318 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="src/pages/EditOilChange.tsx">
+import { useState, FormEvent, useEffect } from 'react';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { useVehicles } from '../hooks/useVehicles';
+import { OilChange } from '../types';
+import '../styles/Form.css';
+
+interface EditOilChangeProps {
+  vehicleId: string;
+  oilChangeId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+}
+
+// Helper to format date for input[type=date]
+const formatDateForInput = (date: Date) => {
+  return date.toISOString().split('T')[0];
+};
+
+export default function EditOilChange({ vehicleId, oilChangeId, onNavigate }: EditOilChangeProps) {
+  const { oilChanges, updateOilChange } = useOilChanges(vehicleId);
+  const { vehicles } = useVehicles();
+  
+  const [oilChange, setOilChange] = useState<OilChange | undefined>(undefined);
+  const [date, setDate] = useState('');
+  const [odometer, setOdometer] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  useEffect(() => {
+    const currentOilChange = oilChanges.find(oc => oc.id === oilChangeId);
+    setOilChange(currentOilChange);
+    if (currentOilChange) {
+      setDate(formatDateForInput(currentOilChange.date));
+      setOdometer(currentOilChange.odometer.toString());
+      setNotes(currentOilChange.notes || '');
+    }
+  }, [oilChanges, oilChangeId]);
+
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    
+    if (!odometer || parseInt(odometer) <= 0) {
+      setError('Please enter a valid odometer reading');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      await updateOilChange(oilChangeId, {
+        date: new Date(date),
+        odometer: parseInt(odometer),
+        notes: notes.trim() || undefined
+      });
+      
+      onNavigate('vehicle-detail', vehicleId);
+    } catch (err) {
+      setError('Failed to update oil change record. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!vehicle || !oilChange) {
+    return (
+      <div className="form-page">
+        <p>Loading data...</p>
+        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('vehicle-detail', vehicleId)}
+        >
+          ← Back
+        </button>
+        <h1>Edit Oil Change</h1>
+        <p className="subtitle">for {vehicle.nickname}</p>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="form-group">
+          <label htmlFor="date">
+            Date <span className="required">*</span>
+          </label>
+          <input
+            type="date"
+            id="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            max={new Date().toISOString().split('T')[0]}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="odometer">
+            Odometer Reading (km) <span className="required">*</span>
+          </label>
+          <input
+            type="number"
+            id="odometer"
+            value={odometer}
+            onChange={(e) => setOdometer(e.target.value)}
+            placeholder="e.g., 15000"
+            required
+            min="0"
+            step="1"
+          />
+          <small>Enter the current odometer reading in kilometers</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="notes">Notes (optional)</label>
+          <textarea
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g., Changed oil filter, used synthetic oil"
+            rows={4}
+            maxLength={500}
+          />
+          <small>{notes.length}/500 characters</small>
+        </div>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+</file>
+
+<file path="src/pages/EditVehicle.tsx">
+import { useState, FormEvent, useEffect } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { Vehicle } from '../types';
+import '../styles/Form.css';
+
+interface EditVehicleProps {
+  vehicleId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+}
+
+export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
+  const { vehicles, updateVehicle } = useVehicles();
+  const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
+  const [nickname, setNickname] = useState('');
+  const [model, setModel] = useState('');
+  const [year, setYear] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const currentVehicle = vehicles.find(v => v.id === vehicleId);
+    setVehicle(currentVehicle);
+    if (currentVehicle) {
+      setNickname(currentVehicle.nickname);
+      setModel(currentVehicle.model || '');
+      setYear(currentVehicle.year?.toString() || '');
+    }
+  }, [vehicles, vehicleId]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    
+    if (!nickname.trim()) {
+      setError('Please enter a nickname for your vehicle');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      await updateVehicle(vehicleId, {
+        nickname: nickname.trim(),
+        model: model.trim() || undefined,
+        year: year ? parseInt(year) : undefined
+      });
+      
+      onNavigate('vehicle-detail', vehicleId);
+    } catch (err) {
+      setError('Failed to update vehicle. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!vehicle) {
+    return <div className="form-page">Loading vehicle data...</div>;
+  }
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          ← Back
+        </button>
+        <h1>Edit Vehicle</h1>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="form-group">
+          <label htmlFor="nickname">
+            Nickname <span className="required">*</span>
+          </label>
+          <input
+            type="text"
+            id="nickname"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="e.g., My Honda, Blue Bike"
+            required
+            maxLength={50}
+          />
+          <small>Give your vehicle a memorable name</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="model">Model (optional)</label>
+          <input
+            type="text"
+            id="model"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder="e.g., Honda Wave 110i, Toyota Camry"
+            maxLength={100}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="year">Year (optional)</label>
+          <input
+            type="number"
+            id="year"
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+            placeholder="e.g., 2020"
+            min="1900"
+            max={new Date().getFullYear() + 1}
+          />
+        </div>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+</file>
+
+<file path="src/utils/cleanData.ts">
+export function cleanData(obj: Record<string, unknown>): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+
+  Object.entries(obj).forEach(([key, value]) => {
+    if (value !== undefined) {
+      cleaned[key] = value;
+    }
+  });
+
+  return cleaned;
+}
+</file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
 vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
@@ -241,56 +557,6 @@ assets/apple-splash-1488-2266-DdLPHM1v.jpg,1763217158215,6cd49c882c973c5f4ff6749
 assets/apple-splash-1125-2436-B9zemWfq.jpg,1763217158217,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
 assets/index-CNa7b-PY.js,1763217158220,da3358ec5b4a0ebb2b459680324502772093dc79dd408d13cbde41ed88ee67a3
 logo.png,1763217158066,c884acaf3cfdde16e89fdfdc235b24e067b137c8de4bd4fe1588a570ae729a17
-</file>
-
-<file path=".github/workflows/deploy-to-firebase.yml">
-name: Deploy to Firebase Hosting
-
-on:
-  push:
-    branches:
-      - main
-
-jobs:
-  build_and_deploy:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'yarn'
-
-      - name: Install Yarn
-        run: npm install -g yarn
-
-      - name: Generate .env for Vite
-        run: |
-          echo "Creating .env from GitHub secrets..."
-          cat <<EOF > .env
-          VITE_FIREBASE_API_KEY=${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN=${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID=${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET=${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_SENDER_ID=${{ secrets.VITE_FIREBASE_SENDER_ID }}
-          VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_VAPID_KEY=${{ secrets.VITE_FIREBASE_VAPID_KEY }}
-          EOF
-
-      - name: Install dependencies and build
-        run: yarn install --frozen-lockfile && yarn build
-
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: '${{ secrets.GITHUB_TOKEN }}'
-          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_XE }}'
-          channelId: live
-          projectId: oil-change-reminder-999f4
 </file>
 
 <file path="public/firebase-messaging-sw.js">
@@ -523,11 +789,13 @@ import {
   onSnapshot,
   orderBy,
   limit,
-  Timestamp
+  Timestamp,
+  updateDoc
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { OilChange } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
 
 export function useOilChanges(vehicleId?: string) {
   const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
@@ -582,12 +850,29 @@ export function useOilChanges(vehicleId?: string) {
   ) => {
     if (!user) throw new Error('Must be logged in');
 
-    await addDoc(collection(db, 'oilChanges'), {
+    await addDoc(collection(db, 'oilChanges'), cleanData({
       ...oilChangeData,
       userId: user.uid,
       date: Timestamp.fromDate(new Date(oilChangeData.date)),
       createdAt: Timestamp.now()
-    });
+    }));
+  };
+
+  const updateOilChange = async (
+    oilChangeId: string,
+    updates: Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>
+  ) => {
+    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
+    
+    // Create a mutable copy to work with
+    const dataToUpdate: Record<string, unknown> = { ...updates };
+
+    // Convert Date object to Firestore Timestamp
+    if (dataToUpdate.date instanceof Date) {
+      dataToUpdate.date = Timestamp.fromDate(dataToUpdate.date);
+    }
+    
+    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
   };
 
   const deleteOilChange = async (oilChangeId: string) => {
@@ -630,6 +915,7 @@ export function useOilChanges(vehicleId?: string) {
     oilChanges,
     loading,
     addOilChange,
+    updateOilChange,
     deleteOilChange,
     getLastOilChange
   };
@@ -653,6 +939,7 @@ import {
 import { db } from '../services/firebase';
 import { Vehicle } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
 
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -696,12 +983,12 @@ export function useVehicles() {
   const addVehicle = async (vehicleData: Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
     if (!user) throw new Error('Must be logged in');
 
-    await addDoc(collection(db, 'vehicles'), {
+    await addDoc(collection(db, 'vehicles'), cleanData({
       ...vehicleData,
       userId: user.uid,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now()
-    });
+    }));
   };
 
   const updateVehicle = async (vehicleId: string, updates: Partial<Vehicle>) => {
@@ -1236,7 +1523,7 @@ import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
   vehicleId: string;
-  onNavigate: (page: 'dashboard' | 'add-oil-change', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change', vehicleId?: string, oilChangeId?: string) => void;
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
@@ -1305,12 +1592,20 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             </div>
           )}
         </div>
-        <button
-          className="btn-danger"
-          onClick={() => setShowDeleteConfirm(true)}
-        >
-          Delete Vehicle
-        </button>
+        <div className="card-actions">
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('edit-vehicle', vehicleId)}
+          >
+            Edit
+          </button>
+          <button
+            className="btn-danger"
+            onClick={() => setShowDeleteConfirm(true)}
+          >
+            Delete Vehicle
+          </button>
+        </div>
       </div>
 
       <div className="oil-changes-section">
@@ -1351,12 +1646,22 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
                     </div>
                   )}
                 </div>
-                <button
-                  className="btn-delete"
-                  onClick={() => setDeletingChangeId(change.id)}
-                >
-                  🗑️
-                </button>
+                <div className="change-actions">
+                  <button
+                    className="btn-edit"
+                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
+                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    className="btn-delete"
+                    onClick={() => setDeletingChangeId(change.id)}
+                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
+                  >
+                    🗑️
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -2127,6 +2432,19 @@ export function getDaysUntilDue(dueDate: Date): number {
   font-style: italic;
 }
 
+.change-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.card-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  justify-content: flex-end;
+}
+
 @media (max-width: 768px) {
   .vehicle-detail {
     padding: 1rem;
@@ -2343,6 +2661,21 @@ export interface NotificationSettings {
   transform: scale(1.1);
 }
 
+.btn-edit {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s, transform 0.1s;
+  padding: 0.25rem;
+}
+
+.btn-edit:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
 .error-message {
   color: #ff4444;
   background-color: #ffe0e0;
@@ -2435,14 +2768,17 @@ import Dashboard from './pages/Dashboard';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
 import AddOilChange from './pages/AddOilChange';
+import EditVehicle from './pages/EditVehicle';
+import EditOilChange from './pages/EditOilChange';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change';
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
 
 function AppContent() {
   const { user, loading } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
 
   if (loading) {
     return (
@@ -2457,11 +2793,10 @@ function AppContent() {
     return <LoginPage />;
   }
 
-  const handleNavigate = (page: Page, vehicleId?: string) => {
+  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
     setCurrentPage(page);
-    if (vehicleId) {
-      setSelectedVehicleId(vehicleId);
-    }
+    setSelectedVehicleId(vehicleId || null);
+    setSelectedOilChangeId(oilChangeId || null);
   };
 
   return (
@@ -2481,6 +2816,19 @@ function AppContent() {
       {currentPage === 'add-oil-change' && selectedVehicleId && (
         <AddOilChange
           vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-vehicle' && selectedVehicleId && (
+        <EditVehicle
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
+        <EditOilChange
+          vehicleId={selectedVehicleId}
+          oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
         />
       )}
@@ -3604,6 +3952,51 @@ service cloud.firestore {
 </body>
 
 </html>
+</file>
+
+<file path=".github/workflows/deploy-to-firebase.yml">
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'yarn'
+
+      - name: Install Yarn
+        run: npm install -g yarn
+
+      - name: Install dependencies and build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_SENDER_ID: ${{ secrets.VITE_FIREBASE_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
+        run: yarn install --frozen-lockfile && yarn build
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_XE }}'
+          channelId: live
+          projectId: oil-change-reminder-999f4
 </file>
 
 </files>

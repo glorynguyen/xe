@@ -118,6 +118,19 @@
   font-style: italic;
 }
 
+.change-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.card-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  justify-content: flex-end;
+}
+
 @media (max-width: 768px) {
   .vehicle-detail {
     padding: 1rem;

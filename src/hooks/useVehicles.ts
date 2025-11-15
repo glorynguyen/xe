@@ -14,6 +14,7 @@ import {
 import { db } from '../services/firebase';
 import { Vehicle } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
 
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -57,12 +58,12 @@ export function useVehicles() {
   const addVehicle = async (vehicleData: Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
     if (!user) throw new Error('Must be logged in');
 
-    await addDoc(collection(db, 'vehicles'), {
+    await addDoc(collection(db, 'vehicles'), cleanData({
       ...vehicleData,
       userId: user.uid,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now()
-    });
+    }));
   };
 
   const updateVehicle = async (vehicleId: string, updates: Partial<Vehicle>) => {

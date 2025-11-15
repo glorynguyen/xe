@@ -9,11 +9,13 @@ import {
   onSnapshot,
   orderBy,
   limit,
-  Timestamp
+  Timestamp,
+  updateDoc
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { OilChange } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
 
 export function useOilChanges(vehicleId?: string) {
   const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
@@ -68,12 +70,29 @@ export function useOilChanges(vehicleId?: string) {
   ) => {
     if (!user) throw new Error('Must be logged in');
 
-    await addDoc(collection(db, 'oilChanges'), {
+    await addDoc(collection(db, 'oilChanges'), cleanData({
       ...oilChangeData,
       userId: user.uid,
       date: Timestamp.fromDate(new Date(oilChangeData.date)),
       createdAt: Timestamp.now()
-    });
+    }));
+  };
+
+  const updateOilChange = async (
+    oilChangeId: string,
+    updates: Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>
+  ) => {
+    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
+    
+    // Create a mutable copy to work with
+    const dataToUpdate: Record<string, unknown> = { ...updates };
+
+    // Convert Date object to Firestore Timestamp
+    if (dataToUpdate.date instanceof Date) {
+      dataToUpdate.date = Timestamp.fromDate(dataToUpdate.date);
+    }
+    
+    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
   };
 
   const deleteOilChange = async (oilChangeId: string) => {
@@ -116,6 +135,7 @@ export function useOilChanges(vehicleId?: string) {
     oilChanges,
     loading,
     addOilChange,
+    updateOilChange,
     deleteOilChange,
     getLastOilChange
   };

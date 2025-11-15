@@ -119,6 +119,21 @@
   transform: scale(1.1);
 }
 
+.btn-edit {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s, transform 0.1s;
+  padding: 0.25rem;
+}
+
+.btn-edit:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
 .error-message {
   color: #ff4444;
   background-color: #ffe0e0;

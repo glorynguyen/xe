@@ -6,7 +6,7 @@ import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
   vehicleId: string;
-  onNavigate: (page: 'dashboard' | 'add-oil-change', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change', vehicleId?: string, oilChangeId?: string) => void;
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
@@ -75,12 +75,20 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             </div>
           )}
         </div>
-        <button
-          className="btn-danger"
-          onClick={() => setShowDeleteConfirm(true)}
-        >
-          Delete Vehicle
-        </button>
+        <div className="card-actions">
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('edit-vehicle', vehicleId)}
+          >
+            Edit
+          </button>
+          <button
+            className="btn-danger"
+            onClick={() => setShowDeleteConfirm(true)}
+          >
+            Delete Vehicle
+          </button>
+        </div>
       </div>
 
       <div className="oil-changes-section">
@@ -121,12 +129,22 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
                     </div>
                   )}
                 </div>
-                <button
-                  className="btn-delete"
-                  onClick={() => setDeletingChangeId(change.id)}
-                >
-                  🗑️
-                </button>
+                <div className="change-actions">
+                  <button
+                    className="btn-edit"
+                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
+                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    className="btn-delete"
+                    onClick={() => setDeletingChangeId(change.id)}
+                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
+                  >
+                    🗑️
+                  </button>
+                </div>
               </div>
             ))}
           </div>

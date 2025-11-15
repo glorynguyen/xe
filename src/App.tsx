@@ -5,14 +5,17 @@ import Dashboard from './pages/Dashboard';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
 import AddOilChange from './pages/AddOilChange';
+import EditVehicle from './pages/EditVehicle';
+import EditOilChange from './pages/EditOilChange';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change';
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
 
 function AppContent() {
   const { user, loading } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
 
   if (loading) {
     return (
@@ -27,11 +30,10 @@ function AppContent() {
     return <LoginPage />;
   }
 
-  const handleNavigate = (page: Page, vehicleId?: string) => {
+  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
     setCurrentPage(page);
-    if (vehicleId) {
-      setSelectedVehicleId(vehicleId);
-    }
+    setSelectedVehicleId(vehicleId || null);
+    setSelectedOilChangeId(oilChangeId || null);
   };
 
   return (
@@ -51,6 +53,19 @@ function AppContent() {
       {currentPage === 'add-oil-change' && selectedVehicleId && (
         <AddOilChange
           vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-vehicle' && selectedVehicleId && (
+        <EditVehicle
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
+        <EditOilChange
+          vehicleId={selectedVehicleId}
+          oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
         />
       )}
