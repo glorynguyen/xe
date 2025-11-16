@@ -153,543 +153,6 @@ vite.config.ts
 <files>
 This section contains the contents of the repository's files.
 
-<file path="src/pages/InstallPrompt.tsx">
-import { useState, useEffect } from 'react';
-import { isAppInstalled } from '../services/firebase';
-
-export default function InstallPrompt() {
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
-
-  useEffect(() => {
-    // Check if already installed
-    if (isAppInstalled()) {
-      return;
-    }
-
-    // Detect iOS
-    const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsIOS(iOS);
-
-    // Detect Android
-    const android = /Android/.test(navigator.userAgent);
-    setIsAndroid(android);
-
-    // Check if user has dismissed the prompt before
-    const dismissed = localStorage.getItem('installPromptDismissed');
-    if (!dismissed) {
-      setShowPrompt(true);
-    }
-  }, []);
-
-  const handleDismiss = () => {
-    setShowPrompt(false);
-    localStorage.setItem('installPromptDismissed', 'true');
-  };
-
-  const handleNeverShow = () => {
-    setShowPrompt(false);
-    localStorage.setItem('installPromptDismissed', 'permanent');
-  };
-
-  if (!showPrompt) {
-    return null;
-  }
-
-  return (
-    <div className="install-prompt-overlay">
-      <div className="install-prompt">
-        <button className="close-btn" onClick={handleDismiss}>×</button>
-        
-        <div className="install-icon">📱</div>
-        <h3>Install Oil Change Reminder</h3>
-        <p>Get the best experience and enable push notifications!</p>
-
-        {isIOS && (
-          <div className="install-instructions">
-            <p><strong>To install on iOS:</strong></p>
-            <ol>
-              <li>Tap the Share button <span className="icon">⎙</span></li>
-              <li>Scroll and tap "Add to Home Screen"</li>
-              <li>Tap "Add" in the top right</li>
-            </ol>
-            <p className="note">
-              💡 Push notifications only work after installing to your home screen
-            </p>
-          </div>
-        )}
-
-        {isAndroid && (
-          <div className="install-instructions">
-            <p><strong>To install on Android:</strong></p>
-            <ol>
-              <li>Tap the menu button <span className="icon">⋮</span></li>
-              <li>Tap "Install app" or "Add to Home screen"</li>
-              <li>Follow the prompts</li>
-            </ol>
-          </div>
-        )}
-
-        {!isIOS && !isAndroid && (
-          <div className="install-instructions">
-            <p><strong>To install:</strong></p>
-            <p>Look for the install icon in your browser's address bar</p>
-          </div>
-        )}
-
-        <div className="prompt-actions">
-          <button className="btn-secondary" onClick={handleNeverShow}>
-            Don't show again
-          </button>
-          <button className="btn-primary" onClick={handleDismiss}>
-            Got it
-          </button>
-        </div>
-      </div>
-
-      <style>{`
-        .install-prompt-overlay {
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background-color: rgba(0, 0, 0, 0.6);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 2000;
-          padding: 1rem;
-          animation: fadeIn 0.3s ease-in;
-        }
-
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-
-        .install-prompt {
-          background: white;
-          border-radius: 16px;
-          padding: 2rem;
-          max-width: 440px;
-          width: 100%;
-          box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-          position: relative;
-          animation: slideUp 0.3s ease-out;
-        }
-
-        @keyframes slideUp {
-          from {
-            transform: translateY(20px);
-            opacity: 0;
-          }
-          to {
-            transform: translateY(0);
-            opacity: 1;
-          }
-        }
-
-        .close-btn {
-          position: absolute;
-          top: 1rem;
-          right: 1rem;
-          background: none;
-          border: none;
-          font-size: 2rem;
-          line-height: 1;
-          cursor: pointer;
-          color: #999;
-          padding: 0;
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: color 0.2s;
-        }
-
-        .close-btn:hover {
-          color: #333;
-        }
-
-        .install-icon {
-          font-size: 3rem;
-          text-align: center;
-          margin-bottom: 1rem;
-        }
-
-        .install-prompt h3 {
-          color: #333;
-          margin-bottom: 0.5rem;
-          text-align: center;
-          font-size: 1.5rem;
-        }
-
-        .install-prompt > p {
-          text-align: center;
-          color: #666;
-          margin-bottom: 1.5rem;
-        }
-
-        .install-instructions {
-          background-color: #f8f9fa;
-          border-radius: 8px;
-          padding: 1.25rem;
-          margin-bottom: 1.5rem;
-        }
-
-        .install-instructions p {
-          margin-bottom: 0.75rem;
-          color: #333;
-        }
-
-        .install-instructions ol {
-          margin: 0.75rem 0 0 1.25rem;
-          padding: 0;
-          color: #555;
-        }
-
-        .install-instructions li {
-          margin-bottom: 0.5rem;
-          line-height: 1.5;
-        }
-
-        .install-instructions .icon {
-          display: inline-block;
-          background-color: #e0e0e0;
-          padding: 0.125rem 0.5rem;
-          border-radius: 4px;
-          font-weight: bold;
-          margin-left: 0.25rem;
-        }
-
-        .install-instructions .note {
-          margin-top: 1rem;
-          font-size: 0.875rem;
-          color: #646cff;
-          font-style: italic;
-          margin-bottom: 0;
-        }
-
-        .prompt-actions {
-          display: flex;
-          gap: 1rem;
-        }
-
-        .prompt-actions button {
-          flex: 1;
-        }
-
-        @media (max-width: 480px) {
-          .install-prompt {
-            padding: 1.5rem;
-          }
-
-          .install-prompt h3 {
-            font-size: 1.25rem;
-          }
-
-          .prompt-actions {
-            flex-direction: column-reverse;
-          }
-        }
-      `}</style>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/NotificationSettings.tsx">
-import { useState, useEffect } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { useAuth } from '../contexts/AuthContext';
-import { requestNotificationPermission } from '../services/firebase';
-
-interface NotificationSettingsProps {
-  onNavigate: (page: 'dashboard') => void;
-}
-
-export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
-  const { user } = useAuth();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
-
-  useEffect(() => {
-    // Check current notification permission status
-    if ('Notification' in window) {
-      setPermissionStatus(Notification.permission);
-      setNotificationsEnabled(Notification.permission === 'granted');
-    }
-  }, []);
-
-  const handleToggleNotifications = async () => {
-    if (!user) return;
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      if (notificationsEnabled) {
-        // User wants to disable notifications
-        setNotificationsEnabled(false);
-
-        // Update user document to remove FCM token
-        await updateDoc(doc(db, 'users', user.uid), {
-          fcmToken: null,
-          notificationsEnabled: false
-        });
-
-        alert('Notifications disabled. You can re-enable them anytime.');
-      } else {
-        // User wants to enable notifications
-        // Request permission and get FCM token
-        const token = await requestNotificationPermission();
-
-        if (token) {
-          // Permission granted, save token
-          await updateDoc(doc(db, 'users', user.uid), {
-            fcmToken: token,
-            notificationsEnabled: true
-          });
-
-          setNotificationsEnabled(true);
-          setPermissionStatus('granted');
-          alert('Notifications enabled successfully! You\'ll receive reminders for oil changes.');
-        } else {
-          // Permission denied or not available
-          setError('Unable to enable notifications. Please check your browser settings.');
-          setPermissionStatus(Notification.permission);
-        }
-      }
-    } catch (err) {
-      console.error('Error toggling notifications:', err);
-      setError('Failed to update notification settings. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOpenSystemSettings = () => {
-    if (permissionStatus === 'denied') {
-      alert(
-        'Notifications are blocked in your browser settings.\n\n' +
-        'To enable:\n' +
-        '1. Click the lock icon in the address bar\n' +
-        '2. Find "Notifications" permission\n' +
-        '3. Change it to "Allow"\n' +
-        '4. Refresh this page'
-      );
-    }
-  };
-
-  return (
-    <div className="form-page">
-      <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
-        </button>
-        <h1>Notification Settings</h1>
-      </header>
-
-      <div className="form-container">
-        <div className="settings-info">
-          <h3>🔔 Push Notifications</h3>
-          <p>
-            Get timely reminders when it's time to change your vehicle's oil.
-            Notifications work even when the app is closed.
-          </p>
-        </div>
-
-        <div className="notification-toggle-container">
-          <div className="toggle-row">
-            <div className="toggle-info">
-              <strong>Enable Push Notifications</strong>
-              <p className="toggle-description">
-                Receive alerts {notificationsEnabled ? '✓ Enabled' : '✗ Disabled'}
-              </p>
-            </div>
-            <label className="toggle-switch">
-              <input
-                type="checkbox"
-                checked={notificationsEnabled}
-                onChange={handleToggleNotifications}
-                disabled={loading || permissionStatus === 'denied'}
-              />
-              <span className="toggle-slider"></span>
-            </label>
-          </div>
-
-          {permissionStatus === 'denied' && (
-            <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
-              <strong>⚠️ Notifications Blocked</strong>
-              <p>You've blocked notifications for this site. To enable them:</p>
-              <button
-                className="btn-secondary btn-small"
-                onClick={handleOpenSystemSettings}
-                style={{ marginTop: '0.5rem' }}
-              >
-                View Instructions
-              </button>
-            </div>
-          )}
-
-          {error && (
-            <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
-              {error}
-            </div>
-          )}
-        </div>
-
-        <div className="settings-info" style={{ marginTop: '2rem' }}>
-          <h3>📱 Platform Notes</h3>
-          <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
-            <li>
-              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable notifications
-            </li>
-            <li>
-              <strong>Android Chrome:</strong> Notifications work immediately after permission is granted
-            </li>
-            <li>
-              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system settings
-            </li>
-          </ul>
-        </div>
-
-        {notificationsEnabled && (
-          <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
-            <strong>✅ You're all set!</strong>
-            <p style={{ marginTop: '0.5rem' }}>
-              We'll notify you when your vehicles are due for an oil change based on
-              the intervals you've set for each vehicle.
-            </p>
-          </div>
-        )}
-      </div>
-
-      <style>{`
-        .notification-toggle-container {
-          background-color: #f8f9fa;
-          padding: 1.5rem;
-          border-radius: 8px;
-          margin-top: 1.5rem;
-        }
-
-        .toggle-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 1rem;
-        }
-
-        .toggle-info {
-          flex: 1;
-        }
-
-        .toggle-info strong {
-          display: block;
-          color: #333;
-          margin-bottom: 0.25rem;
-        }
-
-        .toggle-description {
-          font-size: 0.875rem;
-          color: #666;
-          margin: 0;
-        }
-
-        .toggle-switch {
-          position: relative;
-          display: inline-block;
-          width: 60px;
-          height: 34px;
-          flex-shrink: 0;
-        }
-
-        .toggle-switch input {
-          opacity: 0;
-          width: 0;
-          height: 0;
-        }
-
-        .toggle-slider {
-          position: absolute;
-          cursor: pointer;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background-color: #ccc;
-          transition: 0.4s;
-          border-radius: 34px;
-        }
-
-        .toggle-slider:before {
-          position: absolute;
-          content: "";
-          height: 26px;
-          width: 26px;
-          left: 4px;
-          bottom: 4px;
-          background-color: white;
-          transition: 0.4s;
-          border-radius: 50%;
-        }
-
-        input:checked + .toggle-slider {
-          background-color: #646cff;
-        }
-
-        input:disabled + .toggle-slider {
-          background-color: #ddd;
-          cursor: not-allowed;
-        }
-
-        input:checked + .toggle-slider:before {
-          transform: translateX(26px);
-        }
-
-        .settings-info h3 {
-          color: #333;
-          margin-bottom: 0.5rem;
-          font-size: 1.1rem;
-        }
-
-        .settings-info ul {
-          margin: 0.5rem 0 0 1.25rem;
-          padding: 0;
-        }
-
-        .settings-info li {
-          margin-bottom: 0.5rem;
-          color: #555;
-        }
-
-        @media (max-width: 768px) {
-          .toggle-row {
-            flex-direction: column;
-            align-items: flex-start;
-          }
-
-          .toggle-switch {
-            align-self: flex-end;
-          }
-        }
-      `}</style>
-    </div>
-  );
-}
-</file>
-
 <file path=".firebase/hosting.ZGlzdA.cache">
 vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
 manifest.webmanifest,1763217158218,1a11318a36d34a57278ec02ac50bc920566d2862de407b2a89630af1c884f29b
@@ -1566,6 +1029,259 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
 }
 </file>
 
+<file path="src/pages/InstallPrompt.tsx">
+import { useState, useEffect } from 'react';
+import { isAppInstalled } from '../services/firebase';
+
+export default function InstallPrompt() {
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+
+  useEffect(() => {
+    // Check if already installed
+    if (isAppInstalled()) {
+      return;
+    }
+
+    // Detect iOS
+    const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsIOS(iOS);
+
+    // Detect Android
+    const android = /Android/.test(navigator.userAgent);
+    setIsAndroid(android);
+
+    // Check if user has dismissed the prompt before
+    const dismissed = localStorage.getItem('installPromptDismissed');
+    if (!dismissed) {
+      setShowPrompt(true);
+    }
+  }, []);
+
+  const handleDismiss = () => {
+    setShowPrompt(false);
+    localStorage.setItem('installPromptDismissed', 'true');
+  };
+
+  const handleNeverShow = () => {
+    setShowPrompt(false);
+    localStorage.setItem('installPromptDismissed', 'permanent');
+  };
+
+  if (!showPrompt) {
+    return null;
+  }
+
+  return (
+    <div className="install-prompt-overlay">
+      <div className="install-prompt">
+        <button className="close-btn" onClick={handleDismiss}>×</button>
+        
+        <div className="install-icon">📱</div>
+        <h3>Install Oil Change Reminder</h3>
+        <p>Get the best experience and enable push notifications!</p>
+
+        {isIOS && (
+          <div className="install-instructions">
+            <p><strong>To install on iOS:</strong></p>
+            <ol>
+              <li>Tap the Share button <span className="icon">⎙</span></li>
+              <li>Scroll and tap "Add to Home Screen"</li>
+              <li>Tap "Add" in the top right</li>
+            </ol>
+            <p className="note">
+              💡 Push notifications only work after installing to your home screen
+            </p>
+          </div>
+        )}
+
+        {isAndroid && (
+          <div className="install-instructions">
+            <p><strong>To install on Android:</strong></p>
+            <ol>
+              <li>Tap the menu button <span className="icon">⋮</span></li>
+              <li>Tap "Install app" or "Add to Home screen"</li>
+              <li>Follow the prompts</li>
+            </ol>
+          </div>
+        )}
+
+        {!isIOS && !isAndroid && (
+          <div className="install-instructions">
+            <p><strong>To install:</strong></p>
+            <p>Look for the install icon in your browser's address bar</p>
+          </div>
+        )}
+
+        <div className="prompt-actions">
+          <button className="btn-secondary" onClick={handleNeverShow}>
+            Don't show again
+          </button>
+          <button className="btn-primary" onClick={handleDismiss}>
+            Got it
+          </button>
+        </div>
+      </div>
+
+      <style>{`
+        .install-prompt-overlay {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background-color: rgba(0, 0, 0, 0.6);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 2000;
+          padding: 1rem;
+          animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        .install-prompt {
+          background: white;
+          border-radius: 16px;
+          padding: 2rem;
+          max-width: 440px;
+          width: 100%;
+          box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+          position: relative;
+          animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp {
+          from {
+            transform: translateY(20px);
+            opacity: 0;
+          }
+          to {
+            transform: translateY(0);
+            opacity: 1;
+          }
+        }
+
+        .close-btn {
+          position: absolute;
+          top: 1rem;
+          right: 1rem;
+          background: none;
+          border: none;
+          font-size: 2rem;
+          line-height: 1;
+          cursor: pointer;
+          color: #999;
+          padding: 0;
+          width: 32px;
+          height: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: color 0.2s;
+        }
+
+        .close-btn:hover {
+          color: #333;
+        }
+
+        .install-icon {
+          font-size: 3rem;
+          text-align: center;
+          margin-bottom: 1rem;
+        }
+
+        .install-prompt h3 {
+          color: #333;
+          margin-bottom: 0.5rem;
+          text-align: center;
+          font-size: 1.5rem;
+        }
+
+        .install-prompt > p {
+          text-align: center;
+          color: #666;
+          margin-bottom: 1.5rem;
+        }
+
+        .install-instructions {
+          background-color: #f8f9fa;
+          border-radius: 8px;
+          padding: 1.25rem;
+          margin-bottom: 1.5rem;
+        }
+
+        .install-instructions p {
+          margin-bottom: 0.75rem;
+          color: #333;
+        }
+
+        .install-instructions ol {
+          margin: 0.75rem 0 0 1.25rem;
+          padding: 0;
+          color: #555;
+        }
+
+        .install-instructions li {
+          margin-bottom: 0.5rem;
+          line-height: 1.5;
+        }
+
+        .install-instructions .icon {
+          display: inline-block;
+          background-color: #e0e0e0;
+          padding: 0.125rem 0.5rem;
+          border-radius: 4px;
+          font-weight: bold;
+          margin-left: 0.25rem;
+        }
+
+        .install-instructions .note {
+          margin-top: 1rem;
+          font-size: 0.875rem;
+          color: #646cff;
+          font-style: italic;
+          margin-bottom: 0;
+        }
+
+        .prompt-actions {
+          display: flex;
+          gap: 1rem;
+        }
+
+        .prompt-actions button {
+          flex: 1;
+        }
+
+        @media (max-width: 480px) {
+          .install-prompt {
+            padding: 1.5rem;
+          }
+
+          .install-prompt h3 {
+            font-size: 1.25rem;
+          }
+
+          .prompt-actions {
+            flex-direction: column-reverse;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+</file>
+
 <file path="src/pages/LoginPage.tsx">
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -1655,6 +1371,492 @@ export default function LoginPage() {
           Your data is securely stored and synced across devices
         </p>
       </div>
+    </div>
+  );
+}
+</file>
+
+<file path="src/pages/NotificationSettings.tsx">
+import { useState, useEffect } from 'react';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { requestNotificationPermission } from '../services/firebase';
+
+interface NotificationSettingsProps {
+  onNavigate: (page: 'dashboard') => void;
+}
+
+export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
+  const { user } = useAuth();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [testingNotification, setTestingNotification] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
+
+  useEffect(() => {
+    // Check current notification permission status
+    if ('Notification' in window) {
+      setPermissionStatus(Notification.permission);
+      setNotificationsEnabled(Notification.permission === 'granted');
+    }
+  }, []);
+
+  const handleToggleNotifications = async () => {
+    if (!user) return;
+
+    setLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      if (notificationsEnabled) {
+        // User wants to disable notifications
+        setNotificationsEnabled(false);
+        
+        // Update user document to remove FCM token
+        await updateDoc(doc(db, 'users', user.uid), {
+          fcmToken: null,
+          notificationsEnabled: false
+        });
+
+        setSuccessMessage('Notifications disabled successfully.');
+      } else {
+        // User wants to enable notifications
+        // Request permission and get FCM token
+        const token = await requestNotificationPermission();
+
+        if (token) {
+          // Permission granted, save token
+          await updateDoc(doc(db, 'users', user.uid), {
+            fcmToken: token,
+            notificationsEnabled: true
+          });
+
+          setNotificationsEnabled(true);
+          setPermissionStatus('granted');
+          setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
+        } else {
+          // Permission denied or not available
+          setError('Unable to enable notifications. Please check your browser settings.');
+          setPermissionStatus(Notification.permission);
+        }
+      }
+    } catch (err) {
+      console.error('Error toggling notifications:', err);
+      setError('Failed to update notification settings. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    if (!('Notification' in window)) {
+      setError('Notifications are not supported on this browser');
+      return;
+    }
+
+    if (Notification.permission !== 'granted') {
+      setError('Notification permission not granted. Please enable notifications first.');
+      return;
+    }
+
+    setTestingNotification(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      // Create a test notification
+      const notification = new Notification('🛢️ OilReminder Test', {
+        body: 'Success! Your notifications are working perfectly. You\'ll receive reminders when oil changes are due.',
+        icon: '/icons/manifest-icon-192.maskable.png',
+        badge: '/icons/manifest-icon-192.maskable.png',
+        tag: 'test-notification',
+        requireInteraction: false,
+        data: {
+          type: 'test',
+          timestamp: Date.now()
+        }
+      });
+
+      // Handle notification click
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+
+      // Auto-close after 6 seconds
+      setTimeout(() => {
+        notification.close();
+      }, 6000);
+
+      // Show success message after a short delay
+      setTimeout(() => {
+        setSuccessMessage('✅ Test notification sent! Check your notification center.');
+        setTestingNotification(false);
+      }, 500);
+
+    } catch (err) {
+      console.error('Error sending test notification:', err);
+      setError('Failed to send test notification. Please try again.');
+      setTestingNotification(false);
+    }
+  };
+
+  const handleOpenSystemSettings = () => {
+    if (permissionStatus === 'denied') {
+      alert(
+        'Notifications are blocked in your browser settings.\n\n' +
+        'To enable:\n' +
+        '1. Click the lock icon in the address bar\n' +
+        '2. Find "Notifications" permission\n' +
+        '3. Change it to "Allow"\n' +
+        '4. Refresh this page'
+      );
+    }
+  };
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>Notification Settings</h1>
+      </header>
+
+      <div className="form-container">
+        <div className="settings-info">
+          <h3>🔔 Push Notifications</h3>
+          <p>
+            Get timely reminders when it's time to change your vehicle's oil.
+            Notifications work even when the app is closed.
+          </p>
+        </div>
+
+        <div className="notification-toggle-container">
+          <div className="toggle-row">
+            <div className="toggle-info">
+              <strong>Enable Push Notifications</strong>
+              <p className="toggle-description">
+                Receive alerts {notificationsEnabled ? '✓ Enabled' : '✗ Disabled'}
+              </p>
+            </div>
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={notificationsEnabled}
+                onChange={handleToggleNotifications}
+                disabled={loading || permissionStatus === 'denied'}
+              />
+              <span className="toggle-slider"></span>
+            </label>
+          </div>
+
+          {permissionStatus === 'denied' && (
+            <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+              <strong>⚠️ Notifications Blocked</strong>
+              <p>You've blocked notifications for this site. To enable them:</p>
+              <button 
+                className="btn-secondary btn-small" 
+                onClick={handleOpenSystemSettings}
+                style={{ marginTop: '0.5rem' }}
+              >
+                View Instructions
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
+              {error}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="alert alert-success" style={{ marginTop: '1rem' }}>
+              {successMessage}
+            </div>
+          )}
+        </div>
+
+        <div className="settings-info" style={{ marginTop: '2rem' }}>
+          <h3>📱 Platform Notes</h3>
+          <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
+            <li>
+              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable notifications
+            </li>
+            <li>
+              <strong>Android Chrome:</strong> Notifications work immediately after permission is granted
+            </li>
+            <li>
+              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system settings
+            </li>
+          </ul>
+        </div>
+
+        {notificationsEnabled && (
+          <>
+            <div className="test-notification-section" style={{ marginTop: '2rem' }}>
+              <div className="test-card">
+                <div className="test-card-header">
+                  <span className="test-icon">🧪</span>
+                  <h3>Test Your Notifications</h3>
+                </div>
+                <p>
+                  Send yourself a test notification to make sure everything is working correctly.
+                </p>
+                <button
+                  className="btn-primary"
+                  onClick={handleTestNotification}
+                  disabled={testingNotification}
+                  style={{ width: '100%', marginTop: '1rem' }}
+                >
+                  {testingNotification ? (
+                    <>
+                      <span className="spinner-small"></span>
+                      Sending...
+                    </>
+                  ) : (
+                    <>🔔 Send Test Notification</>
+                  )}
+                </button>
+                <p style={{ fontSize: '0.875rem', color: '#888', marginTop: '0.75rem', textAlign: 'center' }}>
+                  You should see a notification appear on your device
+                </p>
+              </div>
+            </div>
+
+            <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
+              <strong>✅ Notifications Active</strong>
+              <p style={{ marginTop: '0.5rem' }}>
+                You'll receive reminders when your vehicles are due for an oil change based on
+                the intervals you've set for each vehicle.
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+
+      <style>{`
+        .notification-toggle-container {
+          background-color: #f8f9fa;
+          padding: 1.5rem;
+          border-radius: 8px;
+          margin-top: 1.5rem;
+        }
+
+        .toggle-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+        }
+
+        .toggle-info {
+          flex: 1;
+        }
+
+        .toggle-info strong {
+          display: block;
+          color: #333;
+          margin-bottom: 0.25rem;
+        }
+
+        .toggle-description {
+          font-size: 0.875rem;
+          color: #666;
+          margin: 0;
+        }
+
+        .toggle-switch {
+          position: relative;
+          display: inline-block;
+          width: 60px;
+          height: 34px;
+          flex-shrink: 0;
+        }
+
+        .toggle-switch input {
+          opacity: 0;
+          width: 0;
+          height: 0;
+        }
+
+        .toggle-slider {
+          position: absolute;
+          cursor: pointer;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background-color: #ccc;
+          transition: 0.4s;
+          border-radius: 34px;
+        }
+
+        .toggle-slider:before {
+          position: absolute;
+          content: "";
+          height: 26px;
+          width: 26px;
+          left: 4px;
+          bottom: 4px;
+          background-color: white;
+          transition: 0.4s;
+          border-radius: 50%;
+        }
+
+        input:checked + .toggle-slider {
+          background-color: #646cff;
+        }
+
+        input:disabled + .toggle-slider {
+          background-color: #ddd;
+          cursor: not-allowed;
+        }
+
+        input:checked + .toggle-slider:before {
+          transform: translateX(26px);
+        }
+
+        .settings-info h3 {
+          color: #333;
+          margin-bottom: 0.5rem;
+          font-size: 1.1rem;
+        }
+
+        .settings-info ul {
+          margin: 0.5rem 0 0 1.25rem;
+          padding: 0;
+        }
+
+        .settings-info li {
+          margin-bottom: 0.5rem;
+          color: #555;
+        }
+
+        .test-notification-section {
+          margin-top: 2rem;
+        }
+
+        .test-card {
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          color: white;
+          padding: 2rem;
+          border-radius: 12px;
+          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .test-card-header {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin-bottom: 1rem;
+        }
+
+        .test-icon {
+          font-size: 2rem;
+        }
+
+        .test-card h3 {
+          color: white;
+          margin: 0;
+          font-size: 1.25rem;
+        }
+
+        .test-card p {
+          color: rgba(255, 255, 255, 0.9);
+          margin: 0;
+          line-height: 1.6;
+        }
+
+        .test-card .btn-primary {
+          background-color: white;
+          color: #667eea;
+          font-weight: 600;
+          transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .test-card .btn-primary:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+          background-color: white;
+        }
+
+        .test-card .btn-primary:disabled {
+          background-color: rgba(255, 255, 255, 0.7);
+          color: #667eea;
+          cursor: not-allowed;
+        }
+
+        .spinner-small {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(102, 126, 234, 0.3);
+          border-top-color: #667eea;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          margin-right: 0.5rem;
+          vertical-align: middle;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        .alert-success {
+          background-color: #d4edda;
+          color: #155724;
+          border: 1px solid #c3e6cb;
+        }
+
+        .alert-danger {
+          background-color: #ffe0e0;
+          color: #cc0000;
+          border: 1px solid #ffcccc;
+        }
+
+        .alert-warning {
+          background-color: #fff3cd;
+          color: #856404;
+          border: 1px solid #ffeaa7;
+        }
+
+        .alert {
+          padding: 0.75rem 1rem;
+          border-radius: 6px;
+          margin-bottom: 0.5rem;
+        }
+
+        .alert strong {
+          display: block;
+          margin-bottom: 0.25rem;
+        }
+
+        .alert p {
+          font-size: 0.875rem;
+          margin: 0.5rem 0 0 0;
+        }
+
+        @media (max-width: 768px) {
+          .toggle-row {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .toggle-switch {
+            align-self: flex-end;
+          }
+
+          .test-card {
+            padding: 1.5rem;
+          }
+        }
+      `}</style>
     </div>
   );
 }
@@ -1807,150 +2009,6 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     </div>
   );
 }
-</file>
-
-<file path="src/services/firebase.ts">
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-
-// Initialize services
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const googleProvider = new GoogleAuthProvider();
-
-let messaging: ReturnType<typeof getMessaging> | null = null;
-
-async function initializeMessaging() {
-  try {
-    const supported = await isSupported();
-    if (supported && 'Notification' in window && 'serviceWorker' in navigator) {
-      messaging = getMessaging(app);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.warn('Firebase Messaging not supported:', error);
-    return false;
-  }
-}
-
-initializeMessaging();
-
-export async function isNotificationSupported(): Promise<boolean> {
-  if (!('Notification' in window)) {
-    return false;
-  }
-
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
-
-  if (isIOS && !isStandalone) {
-    return false;
-  }
-
-  return await isSupported();
-}
-
-// Request notification permission and get FCM token
-export async function requestNotificationPermission(): Promise<string | null> {
-  try {
-    const supported = await isNotificationSupported();
-    if (!supported) {
-      console.warn('Notifications not supported on this device/browser');
-      return null;
-    }
-
-    if (!messaging) {
-      const initialized = await initializeMessaging();
-      if (!initialized || !messaging) {
-        console.warn('Failed to initialize messaging');
-        return null;
-      }
-    }
-
-    if (Notification.permission === 'denied') {
-      console.warn('Notification permission denied');
-      return null;
-    }
-
-    if (Notification.permission === 'default') {
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        console.warn('Notification permission not granted');
-        return null;
-      }
-    }
-
-    const token = await getToken(messaging, {
-      vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
-    });
-
-    if (token) {
-      console.log('FCM Token:', token);
-      return token;
-    }
-
-    console.warn('Failed to get FCM token');
-    return null;
-  } catch (error) {
-    console.error('Error getting notification permission:', error);
-    return null;
-  }
-}
-
-// Handle foreground messages
-export function onMessageListener() {
-  if (!messaging) {
-    return Promise.reject('Messaging not initialized');
-  }
-
-  return new Promise((resolve) => {
-    onMessage(messaging!, (payload) => {
-      console.log('Message received:', payload);
-      
-      if (payload.notification && Notification.permission === 'granted') {
-        new Notification(payload.notification.title || 'Oil Change Reminder', {
-          body: payload.notification.body || 'Check your vehicles',
-          icon: '/icons/manifest-icon-192.maskable.png',
-          badge: '/icons/manifest-icon-192.maskable.png',
-          tag: 'oil-change-reminder',
-          requireInteraction: true,
-          data: payload.data
-        });
-      }
-      
-      resolve(payload);
-    });
-  });
-}
-
-export function getNotificationPermission(): NotificationPermission {
-  if ('Notification' in window) {
-    return Notification.permission;
-  }
-  return 'denied';
-}
-
-export function isAppInstalled(): boolean {
-  return window.matchMedia('(display-mode: standalone)').matches ||
-         (window.navigator as unknown as {standalone: boolean}).standalone === true;
-}
-
-export { messaging };
 </file>
 
 <file path="src/styles/LoginPage.css">
@@ -3299,179 +3357,148 @@ export function useOilChanges(vehicleId?: string) {
 }
 </file>
 
-<file path="src/pages/Dashboard.tsx">
-import { useAuth } from '../contexts/AuthContext';
-import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
-import '../styles/Dashboard.css';
+<file path="src/services/firebase.ts">
+import { initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
-interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
-}
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
+};
 
-export default function Dashboard({ onNavigate }: DashboardProps) {
-  const { user, signOut } = useAuth();
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
-  const { oilChanges, loading: oilChangesLoading } = useOilChanges();
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
 
-  const handleSignOut = async () => {
-    try {
-      await signOut();
-    } catch (error) {
-      console.error('Error signing out:', error);
+// Initialize services
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const googleProvider = new GoogleAuthProvider();
+
+let messaging: ReturnType<typeof getMessaging> | null = null;
+
+async function initializeMessaging() {
+  try {
+    const supported = await isSupported();
+    if (supported && 'Notification' in window && 'serviceWorker' in navigator) {
+      messaging = getMessaging(app);
+      return true;
     }
-  };
-
-  const getVehicleReminder = (vehicleId: string) => {
-    const vehicle = vehicles.find(v => v.id === vehicleId);
-    if (!vehicle) return null;
-
-    const vehicleChanges = oilChanges.filter(change => change.vehicleId === vehicleId);
-    if (vehicleChanges.length === 0) return null;
-
-    const lastChange = vehicleChanges[0];
-    return calculateNextOilChange(lastChange, vehicle);
-  };
-
-  const loading = vehiclesLoading || oilChangesLoading;
-
-  return (
-    <div className="dashboard">
-      <header className="dashboard-header">
-        <div className="header-content">
-          <h1>🛢️ Oil Change Reminder</h1>
-          <div className="user-info">
-            {user?.photoURL && (
-              <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
-            )}
-            <span>{user?.displayName}</span>
-            <button 
-              onClick={() => onNavigate('notification-settings')}
-              className="btn-secondary"
-              title="Notification Settings"
-            >
-              🔔
-            </button>
-            <button onClick={handleSignOut} className="btn-secondary">
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="dashboard-content">
-        <div className="dashboard-actions">
-          <button
-            className="btn-primary"
-            onClick={() => onNavigate('add-vehicle')}
-          >
-            + Add Vehicle
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="loading-state">
-            <div className="spinner"></div>
-            <p>Loading vehicles...</p>
-          </div>
-        ) : vehicles.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">🚗</div>
-            <h2>No vehicles yet</h2>
-            <p>Add your first vehicle to start tracking oil changes</p>
-            <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-vehicle')}
-            >
-              Add Vehicle
-            </button>
-          </div>
-        ) : (
-          <div className="vehicles-grid">
-            {vehicles.map((vehicle) => {
-              const reminder = getVehicleReminder(vehicle.id);
-              const isDue = reminder ? isOilChangeDue(reminder) : false;
-              const daysUntil = reminder ? getDaysUntilDue(reminder.nextChangeDate) : null;
-
-              return (
-                <div
-                  key={vehicle.id}
-                  className={`vehicle-card ${isDue ? 'due' : ''}`}
-                  onClick={() => onNavigate('vehicle-detail', vehicle.id)}
-                >
-                  <div className="vehicle-header">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                      <div>
-                        <h3>{vehicle.nickname}</h3>
-                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
-                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
-                      </div>
-                      <button
-                        className="settings-btn-small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate('vehicle-settings', vehicle.id);
-                        }}
-                        title="Settings"
-                      >
-                        ⚙️
-                      </button>
-                    </div>
-                    <div className="interval-info">
-                      <small>
-                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
-                        {vehicle.oilChangeIntervalDays || 180} days
-                      </small>
-                    </div>
-                  </div>
-
-                  {reminder ? (
-                    <div className="vehicle-reminder">
-                      {isDue ? (
-                        <div className="alert alert-danger">
-                          <strong>⚠️ Oil change due!</strong>
-                          {daysUntil !== null && daysUntil < 0 && (
-                            <p>Overdue by {Math.abs(daysUntil)} days</p>
-                          )}
-                        </div>
-                      ) : daysUntil !== null && daysUntil <= 14 ? (
-                        <div className="alert alert-warning">
-                          <strong>⏰ Coming soon</strong>
-                          <p>Due in {daysUntil} days</p>
-                        </div>
-                      ) : (
-                        <div className="next-change">
-                          <p>Next change: {formatDateShort(reminder.nextChangeDate)}</p>
-                          <p className="odometer-info">
-                            or at {reminder.nextChangeOdometer.toLocaleString()} km
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="no-history">
-                      <p>No oil change history</p>
-                      <button
-                        className="btn-small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate('add-oil-change', vehicle.id);
-                        }}
-                      >
-                        Add First Record
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
-    </div>
-  );
+    return false;
+  } catch (error) {
+    console.warn('Firebase Messaging not supported:', error);
+    return false;
+  }
 }
+
+initializeMessaging();
+
+export async function isNotificationSupported(): Promise<boolean> {
+  if (!('Notification' in window)) {
+    return false;
+  }
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+
+  if (isIOS && !isStandalone) {
+    return false;
+  }
+
+  return await isSupported();
+}
+
+// Request notification permission and get FCM token
+export async function requestNotificationPermission(): Promise<string | null> {
+  try {
+    const supported = await isNotificationSupported();
+    if (!supported) {
+      console.warn('Notifications not supported on this device/browser');
+      return null;
+    }
+
+    if (!messaging) {
+      const initialized = await initializeMessaging();
+      if (!initialized || !messaging) {
+        console.warn('Failed to initialize messaging');
+        return null;
+      }
+    }
+
+    if (Notification.permission === 'denied') {
+      console.warn('Notification permission denied');
+      return null;
+    }
+
+    if (Notification.permission === 'default') {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        console.warn('Notification permission not granted');
+        return null;
+      }
+    }
+
+    const token = await getToken(messaging, {
+      vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
+    });
+
+    if (token) {
+      console.log('FCM Token:', token);
+      return token;
+    }
+
+    console.warn('Failed to get FCM token');
+    return null;
+  } catch (error) {
+    console.error('Error getting notification permission:', error);
+    return null;
+  }
+}
+
+// Handle foreground messages
+export function onMessageListener() {
+  if (!messaging) {
+    return Promise.reject('Messaging not initialized');
+  }
+
+  return new Promise((resolve) => {
+    onMessage(messaging!, (payload) => {
+      console.log('Message received:', payload);
+      
+      if (payload.notification && Notification.permission === 'granted') {
+        new Notification(payload.notification.title || 'Oil Change Reminder', {
+          body: payload.notification.body || 'Check your vehicles',
+          icon: '/icons/manifest-icon-192.maskable.png',
+          badge: '/icons/manifest-icon-192.maskable.png',
+          tag: 'oil-change-reminder',
+          requireInteraction: true,
+          data: payload.data
+        });
+      }
+      
+      resolve(payload);
+    });
+  });
+}
+
+export function getNotificationPermission(): NotificationPermission {
+  if ('Notification' in window) {
+    return Notification.permission;
+  }
+  return 'denied';
+}
+
+export function isAppInstalled(): boolean {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+         (window.navigator as unknown as {standalone: boolean}).standalone === true;
+}
+
+export { messaging };
 </file>
 
 <file path="src/services/oil.ts">
@@ -4454,151 +4481,179 @@ export function useVehicles() {
 }
 </file>
 
-<file path="src/types/index.ts">
-export interface Vehicle {
-  id: string;
-  userId: string;
-  nickname: string;
-  model?: string;
-  year?: number;
-  oilChangeIntervalKm?: number;
-  oilChangeIntervalDays?: number;
-  createdAt: Date;
-  updatedAt: Date;
+<file path="src/pages/Dashboard.tsx">
+import { useAuth } from '../contexts/AuthContext';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
+import '../styles/Dashboard.css';
+
+interface DashboardProps {
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
 }
 
-export interface OilChange {
-  id: string;
-  vehicleId: string;
-  userId: string;
-  date: Date;
-  odometer: number;
-  notes?: string;
-  createdAt: Date;
-}
+export default function Dashboard({ onNavigate }: DashboardProps) {
+  const { user, signOut } = useAuth();
+  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { oilChanges, loading: oilChangesLoading } = useOilChanges();
 
-export interface OilChangeReminder {
-  vehicleId: string;
-  nextChangeDate: Date;
-  nextChangeOdometer: number;
-  daysRemaining: number;
-  kmRemaining: number;
-}
-
-export interface User {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  fcmToken?: string | null;
-  notificationsEnabled?: boolean;
-}
-
-export interface NotificationSettings {
-  enabled: boolean;
-  daysBeforeReminder: number;
-  kmBeforeReminder: number;
-}
-</file>
-
-<file path="src/App.tsx">
-import { useState } from 'react';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
-import LoginPage from './pages/LoginPage';
-import Dashboard from './pages/Dashboard';
-import VehicleDetail from './pages/VehicleDetail';
-import AddVehicle from './pages/AddVehicle';
-import AddOilChange from './pages/AddOilChange';
-import EditVehicle from './pages/EditVehicle';
-import EditOilChange from './pages/EditOilChange';
-import VehicleSettings from './pages/VehicleSettings';
-import NotificationSettings from './pages/NotificationSettings';
-import InstallPrompt from './pages/InstallPrompt';
-import './App.css';
-
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
-
-function AppContent() {
-  const { user, loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
-  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
-
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <LoginPage />;
-  }
-
-  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
-    setCurrentPage(page);
-    setSelectedVehicleId(vehicleId || null);
-    setSelectedOilChangeId(oilChangeId || null);
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
   };
 
+  const getVehicleReminder = (vehicleId: string) => {
+    const vehicle = vehicles.find(v => v.id === vehicleId);
+    if (!vehicle) return null;
+
+    const vehicleChanges = oilChanges.filter(change => change.vehicleId === vehicleId);
+    if (vehicleChanges.length === 0) return null;
+
+    const lastChange = vehicleChanges[0];
+    return calculateNextOilChange(lastChange, vehicle);
+  };
+
+  const loading = vehiclesLoading || oilChangesLoading;
+
   return (
-    <div className="app">
-      {user && <InstallPrompt />}
-      {currentPage === 'dashboard' && (
-        <Dashboard onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'vehicle-detail' && selectedVehicleId && (
-        <VehicleDetail
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'add-vehicle' && (
-        <AddVehicle onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'add-oil-change' && selectedVehicleId && (
-        <AddOilChange
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'edit-vehicle' && selectedVehicleId && (
-        <EditVehicle
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
-        <EditOilChange
-          vehicleId={selectedVehicleId}
-          oilChangeId={selectedOilChangeId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'vehicle-settings' && selectedVehicleId && (
-        <VehicleSettings
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'notification-settings' && (
-        <NotificationSettings onNavigate={handleNavigate} />
-      )}
+    <div className="dashboard">
+      <header className="dashboard-header">
+        <div className="header-content">
+          <h1>🛢️ Oil Change Reminder</h1>
+          <div className="user-info">
+            {user?.photoURL && (
+              <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
+            )}
+            <span>{user?.displayName}</span>
+            <button 
+              onClick={() => onNavigate('notification-settings')}
+              className="btn-secondary"
+              title="Notification Settings"
+            >
+              🔔
+            </button>
+            <button onClick={handleSignOut} className="btn-secondary">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="dashboard-content">
+        <div className="dashboard-actions">
+          <button
+            className="btn-primary"
+            onClick={() => onNavigate('add-vehicle')}
+          >
+            + Add Vehicle
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="loading-state">
+            <div className="spinner"></div>
+            <p>Loading vehicles...</p>
+          </div>
+        ) : vehicles.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon">🚗</div>
+            <h2>No vehicles yet</h2>
+            <p>Add your first vehicle to start tracking oil changes</p>
+            <button
+              className="btn-primary"
+              onClick={() => onNavigate('add-vehicle')}
+            >
+              Add Vehicle
+            </button>
+          </div>
+        ) : (
+          <div className="vehicles-grid">
+            {vehicles.map((vehicle) => {
+              const reminder = getVehicleReminder(vehicle.id);
+              const isDue = reminder ? isOilChangeDue(reminder) : false;
+              const daysUntil = reminder ? getDaysUntilDue(reminder.nextChangeDate) : null;
+
+              return (
+                <div
+                  key={vehicle.id}
+                  className={`vehicle-card ${isDue ? 'due' : ''}`}
+                  onClick={() => onNavigate('vehicle-detail', vehicle.id)}
+                >
+                  <div className="vehicle-header">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                      <div>
+                        <h3>{vehicle.nickname}</h3>
+                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
+                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                      </div>
+                      <button
+                        className="settings-btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('vehicle-settings', vehicle.id);
+                        }}
+                        title="Settings"
+                      >
+                        ⚙️
+                      </button>
+                    </div>
+                    <div className="interval-info">
+                      <small>
+                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
+                        {vehicle.oilChangeIntervalDays || 180} days
+                      </small>
+                    </div>
+                  </div>
+
+                  {reminder ? (
+                    <div className="vehicle-reminder">
+                      {isDue ? (
+                        <div className="alert alert-danger">
+                          <strong>⚠️ Oil change due!</strong>
+                          {daysUntil !== null && daysUntil < 0 && (
+                            <p>Overdue by {Math.abs(daysUntil)} days</p>
+                          )}
+                        </div>
+                      ) : daysUntil !== null && daysUntil <= 14 ? (
+                        <div className="alert alert-warning">
+                          <strong>⏰ Coming soon</strong>
+                          <p>Due in {daysUntil} days</p>
+                        </div>
+                      ) : (
+                        <div className="next-change">
+                          <p>Next change: {formatDateShort(reminder.nextChangeDate)}</p>
+                          <p className="odometer-info">
+                            or at {reminder.nextChangeOdometer.toLocaleString()} km
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="no-history">
+                      <p>No oil change history</p>
+                      <button
+                        className="btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('add-oil-change', vehicle.id);
+                        }}
+                      >
+                        Add First Record
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
-
-function App() {
-  return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
-  );
-}
-
-export default App;
 </file>
 
 <file path=".github/workflows/deploy-to-firebase.yml">
@@ -5119,6 +5174,153 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
     align-self: flex-end;
   }
 }
+</file>
+
+<file path="src/types/index.ts">
+export interface Vehicle {
+  id: string;
+  userId: string;
+  nickname: string;
+  model?: string;
+  year?: number;
+  oilChangeIntervalKm?: number;
+  oilChangeIntervalDays?: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OilChange {
+  id: string;
+  vehicleId: string;
+  userId: string;
+  date: Date;
+  odometer: number;
+  notes?: string;
+  createdAt: Date;
+}
+
+export interface OilChangeReminder {
+  vehicleId: string;
+  nextChangeDate: Date;
+  nextChangeOdometer: number;
+  daysRemaining: number;
+  kmRemaining: number;
+}
+
+export interface User {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  fcmToken?: string | null;
+  notificationsEnabled?: boolean;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  daysBeforeReminder: number;
+  kmBeforeReminder: number;
+}
+</file>
+
+<file path="src/App.tsx">
+import { useState } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import LoginPage from './pages/LoginPage';
+import Dashboard from './pages/Dashboard';
+import VehicleDetail from './pages/VehicleDetail';
+import AddVehicle from './pages/AddVehicle';
+import AddOilChange from './pages/AddOilChange';
+import EditVehicle from './pages/EditVehicle';
+import EditOilChange from './pages/EditOilChange';
+import VehicleSettings from './pages/VehicleSettings';
+import NotificationSettings from './pages/NotificationSettings';
+import InstallPrompt from './pages/InstallPrompt';
+import './App.css';
+
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
+
+function AppContent() {
+  const { user, loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
+
+  if (loading) {
+    return (
+      <div className="loading-container">
+        <div className="spinner"></div>
+        <p>Loading...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
+    setCurrentPage(page);
+    setSelectedVehicleId(vehicleId || null);
+    setSelectedOilChangeId(oilChangeId || null);
+  };
+
+  return (
+    <div className="app">
+      {user && <InstallPrompt />}
+      {currentPage === 'dashboard' && (
+        <Dashboard onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'vehicle-detail' && selectedVehicleId && (
+        <VehicleDetail
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'add-vehicle' && (
+        <AddVehicle onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'add-oil-change' && selectedVehicleId && (
+        <AddOilChange
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-vehicle' && selectedVehicleId && (
+        <EditVehicle
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
+        <EditOilChange
+          vehicleId={selectedVehicleId}
+          oilChangeId={selectedOilChangeId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'vehicle-settings' && selectedVehicleId && (
+        <VehicleSettings
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'notification-settings' && (
+        <NotificationSettings onNavigate={handleNavigate} />
+      )}
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}
+
+export default App;
 </file>
 
 </files>

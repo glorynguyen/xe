@@ -12,7 +12,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   const { user } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [testingNotification, setTestingNotification] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
 
   useEffect(() => {
@@ -28,19 +30,20 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
     setLoading(true);
     setError(null);
+    setSuccessMessage(null);
 
     try {
       if (notificationsEnabled) {
         // User wants to disable notifications
         setNotificationsEnabled(false);
-
+        
         // Update user document to remove FCM token
         await updateDoc(doc(db, 'users', user.uid), {
           fcmToken: null,
           notificationsEnabled: false
         });
 
-        alert('Notifications disabled. You can re-enable them anytime.');
+        setSuccessMessage('Notifications disabled successfully.');
       } else {
         // User wants to enable notifications
         // Request permission and get FCM token
@@ -55,7 +58,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
           setNotificationsEnabled(true);
           setPermissionStatus('granted');
-          alert('Notifications enabled successfully! You\'ll receive reminders for oil changes.');
+          setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
         } else {
           // Permission denied or not available
           setError('Unable to enable notifications. Please check your browser settings.');
@@ -67,6 +70,59 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       setError('Failed to update notification settings. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    if (!('Notification' in window)) {
+      setError('Notifications are not supported on this browser');
+      return;
+    }
+
+    if (Notification.permission !== 'granted') {
+      setError('Notification permission not granted. Please enable notifications first.');
+      return;
+    }
+
+    setTestingNotification(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      // Create a test notification
+      const notification = new Notification('🛢️ OilReminder Test', {
+        body: 'Success! Your notifications are working perfectly. You\'ll receive reminders when oil changes are due.',
+        icon: '/icons/manifest-icon-192.maskable.png',
+        badge: '/icons/manifest-icon-192.maskable.png',
+        tag: 'test-notification',
+        requireInteraction: false,
+        data: {
+          type: 'test',
+          timestamp: Date.now()
+        }
+      });
+
+      // Handle notification click
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+
+      // Auto-close after 6 seconds
+      setTimeout(() => {
+        notification.close();
+      }, 6000);
+
+      // Show success message after a short delay
+      setTimeout(() => {
+        setSuccessMessage('✅ Test notification sent! Check your notification center.');
+        setTestingNotification(false);
+      }, 500);
+
+    } catch (err) {
+      console.error('Error sending test notification:', err);
+      setError('Failed to send test notification. Please try again.');
+      setTestingNotification(false);
     }
   };
 
@@ -124,8 +180,8 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
               <strong>⚠️ Notifications Blocked</strong>
               <p>You've blocked notifications for this site. To enable them:</p>
-              <button
-                className="btn-secondary btn-small"
+              <button 
+                className="btn-secondary btn-small" 
                 onClick={handleOpenSystemSettings}
                 style={{ marginTop: '0.5rem' }}
               >
@@ -137,6 +193,12 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           {error && (
             <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
               {error}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="alert alert-success" style={{ marginTop: '1rem' }}>
+              {successMessage}
             </div>
           )}
         </div>
@@ -157,13 +219,45 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
         </div>
 
         {notificationsEnabled && (
-          <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
-            <strong>✅ You're all set!</strong>
-            <p style={{ marginTop: '0.5rem' }}>
-              We'll notify you when your vehicles are due for an oil change based on
-              the intervals you've set for each vehicle.
-            </p>
-          </div>
+          <>
+            <div className="test-notification-section" style={{ marginTop: '2rem' }}>
+              <div className="test-card">
+                <div className="test-card-header">
+                  <span className="test-icon">🧪</span>
+                  <h3>Test Your Notifications</h3>
+                </div>
+                <p>
+                  Send yourself a test notification to make sure everything is working correctly.
+                </p>
+                <button
+                  className="btn-primary"
+                  onClick={handleTestNotification}
+                  disabled={testingNotification}
+                  style={{ width: '100%', marginTop: '1rem' }}
+                >
+                  {testingNotification ? (
+                    <>
+                      <span className="spinner-small"></span>
+                      Sending...
+                    </>
+                  ) : (
+                    <>🔔 Send Test Notification</>
+                  )}
+                </button>
+                <p style={{ fontSize: '0.875rem', color: '#888', marginTop: '0.75rem', textAlign: 'center' }}>
+                  You should see a notification appear on your device
+                </p>
+              </div>
+            </div>
+
+            <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
+              <strong>✅ Notifications Active</strong>
+              <p style={{ marginTop: '0.5rem' }}>
+                You'll receive reminders when your vehicles are due for an oil change based on
+                the intervals you've set for each vehicle.
+              </p>
+            </div>
+          </>
         )}
       </div>
 
@@ -265,6 +359,110 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           color: #555;
         }
 
+        .test-notification-section {
+          margin-top: 2rem;
+        }
+
+        .test-card {
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          color: white;
+          padding: 2rem;
+          border-radius: 12px;
+          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .test-card-header {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin-bottom: 1rem;
+        }
+
+        .test-icon {
+          font-size: 2rem;
+        }
+
+        .test-card h3 {
+          color: white;
+          margin: 0;
+          font-size: 1.25rem;
+        }
+
+        .test-card p {
+          color: rgba(255, 255, 255, 0.9);
+          margin: 0;
+          line-height: 1.6;
+        }
+
+        .test-card .btn-primary {
+          background-color: white;
+          color: #667eea;
+          font-weight: 600;
+          transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .test-card .btn-primary:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+          background-color: white;
+        }
+
+        .test-card .btn-primary:disabled {
+          background-color: rgba(255, 255, 255, 0.7);
+          color: #667eea;
+          cursor: not-allowed;
+        }
+
+        .spinner-small {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(102, 126, 234, 0.3);
+          border-top-color: #667eea;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          margin-right: 0.5rem;
+          vertical-align: middle;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        .alert-success {
+          background-color: #d4edda;
+          color: #155724;
+          border: 1px solid #c3e6cb;
+        }
+
+        .alert-danger {
+          background-color: #ffe0e0;
+          color: #cc0000;
+          border: 1px solid #ffcccc;
+        }
+
+        .alert-warning {
+          background-color: #fff3cd;
+          color: #856404;
+          border: 1px solid #ffeaa7;
+        }
+
+        .alert {
+          padding: 0.75rem 1rem;
+          border-radius: 6px;
+          margin-bottom: 0.5rem;
+        }
+
+        .alert strong {
+          display: block;
+          margin-bottom: 0.25rem;
+        }
+
+        .alert p {
+          font-size: 0.875rem;
+          margin: 0.5rem 0 0 0;
+        }
+
         @media (max-width: 768px) {
           .toggle-row {
             flex-direction: column;
@@ -273,6 +471,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
           .toggle-switch {
             align-self: flex-end;
+          }
+
+          .test-card {
+            padding: 1.5rem;
           }
         }
       `}</style>
