@@ -39,14 +39,11 @@ export function useVehicles() {
       const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
         const data = doc.data();
         return {
+          ...data,
           id: doc.id,
-          userId: data.userId,
-          nickname: data.nickname,
-          model: data.model,
-          year: data.year,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date()
-        };
+        } as Vehicle;
       });
       setVehicles(vehicleData);
       setLoading(false);

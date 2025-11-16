@@ -15,6 +15,37 @@
 .detail-header h1 {
   color: #333;
   font-size: 2rem;
+  flex: 1;
+}
+
+.settings-btn {
+  background: none;
+  border: none;
+  font-size: 1.75rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: transform 0.2s, opacity 0.2s;
+  opacity: 0.7;
+}
+
+.settings-btn:hover {
+  transform: rotate(45deg);
+  opacity: 1;
+}
+
+.settings-btn-small {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  padding: 0.25rem;
+  transition: transform 0.2s, opacity 0.2s;
+  opacity: 0.6;
+}
+
+.settings-btn-small:hover {
+  transform: rotate(45deg);
+  opacity: 1;
 }
 
 .vehicle-info-card {

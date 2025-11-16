@@ -4,8 +4,8 @@ export interface Vehicle {
   nickname: string;
   model?: string;
   year?: number;
-  currentOdometer?: number;
-  currentOdometerUpdatedAt?: Date;
+  oilChangeIntervalKm?: number;
+  oilChangeIntervalDays?: number;
   createdAt: Date;
   updatedAt: Date;
 }

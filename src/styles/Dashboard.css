@@ -3,6 +3,18 @@
   background-color: #f5f5f5;
 }
 
+.interval-info {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.interval-info small {
+  color: #888;
+  font-size: 0.75rem;
+}
+
+
 .dashboard-header {
   background-color: white;
   border-bottom: 1px solid #e0e0e0;

@@ -7,9 +7,10 @@ import AddVehicle from './pages/AddVehicle';
 import AddOilChange from './pages/AddOilChange';
 import EditVehicle from './pages/EditVehicle';
 import EditOilChange from './pages/EditOilChange';
+import VehicleSettings from './pages/VehicleSettings';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -66,6 +67,12 @@ function AppContent() {
         <EditOilChange
           vehicleId={selectedVehicleId}
           oilChangeId={selectedOilChangeId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'vehicle-settings' && selectedVehicleId && (
+        <VehicleSettings
+          vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
         />
       )}

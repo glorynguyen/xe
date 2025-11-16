@@ -1,15 +1,17 @@
-import { OilChange, OilChangeReminder } from '../types';
+import { OilChange, OilChangeReminder, Vehicle } from '../types';
 
-// Constants for oil change intervals
+// Default constants for oil change intervals
 const DEFAULT_DAYS_INTERVAL = 180; // 6 months
 const DEFAULT_KM_INTERVAL = 5000; // 5000 km
 
 export function calculateNextOilChange(
   lastChange: OilChange,
-  currentOdometer: number = 0,
-  daysInterval: number = DEFAULT_DAYS_INTERVAL,
-  kmInterval: number = DEFAULT_KM_INTERVAL
+  vehicle: Vehicle,
+  currentOdometer: number = 0
 ): OilChangeReminder {
+  const daysInterval = vehicle.oilChangeIntervalDays || DEFAULT_DAYS_INTERVAL;
+  const kmInterval = vehicle.oilChangeIntervalKm || DEFAULT_KM_INTERVAL;
+
   const lastChangeDate = new Date(lastChange.date);
   const nextChangeDate = new Date(lastChangeDate);
   nextChangeDate.setDate(nextChangeDate.getDate() + daysInterval);

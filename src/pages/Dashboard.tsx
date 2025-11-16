@@ -5,7 +5,7 @@ import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDu
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -22,11 +22,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   };
 
   const getVehicleReminder = (vehicleId: string) => {
+    const vehicle = vehicles.find(v => v.id === vehicleId);
+    if (!vehicle) return null;
+
     const vehicleChanges = oilChanges.filter(change => change.vehicleId === vehicleId);
     if (vehicleChanges.length === 0) return null;
 
     const lastChange = vehicleChanges[0];
-    return calculateNextOilChange(lastChange);
+    return calculateNextOilChange(lastChange, vehicle);
   };
 
   const loading = vehiclesLoading || oilChangesLoading;
@@ -89,9 +92,29 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   onClick={() => onNavigate('vehicle-detail', vehicle.id)}
                 >
                   <div className="vehicle-header">
-                    <h3>{vehicle.nickname}</h3>
-                    {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
-                    {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                      <div>
+                        <h3>{vehicle.nickname}</h3>
+                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
+                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                      </div>
+                      <button
+                        className="settings-btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('vehicle-settings', vehicle.id);
+                        }}
+                        title="Settings"
+                      >
+                        ⚙️
+                      </button>
+                    </div>
+                    <div className="interval-info">
+                      <small>
+                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
+                        {vehicle.oilChangeIntervalDays || 180} days
+                      </small>
+                    </div>
                   </div>
 
                   {reminder ? (

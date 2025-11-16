@@ -112,6 +112,7 @@ src/
     EditVehicle.tsx
     LoginPage.tsx
     VehicleDetail.tsx
+    VehicleSettings.tsx
   services/
     firebase.ts
     oil.ts
@@ -133,7 +134,6 @@ src/
 .firebaserc
 .gitignore
 bundle-context.js
-context-bundle.txt
 eslint.config.js
 firebase.json
 firestore.rules
@@ -151,660 +151,153 @@ vite.config.ts
 <files>
 This section contains the contents of the repository's files.
 
-<file path="bundle-context.js">
-// bundle-context-with-tokens.js
-// A Node.js script to trace local imports, combine source code,
-// and calculate the estimated token count for AI context.
+<file path="src/pages/VehicleSettings.tsx">
+import { useState, FormEvent, useEffect } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { Vehicle } from '../types';
+import '../styles/Form.css';
 
-import fs from 'fs';
-import path from 'path';
-
-// --- CONFIGURATION ---
-
-// The name of the output file that will be created.
-const OUTPUT_FILE = 'context-bundle.txt';
-
-// File extensions to check for when an import path doesn't have one.
-// Order matters: .ts and .tsx are checked before .js and .jsx.
-const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.css', '.json'];
-
-// Regex to find import statements for local files (starting with ./ or ../).
-// It captures the path from statements like:
-// import ... from './path';
-// import './path';
-// import('./path'); (basic dynamic import)
-const IMPORT_REGEX = /from\s*['"](\.\.?\/[^'"]+)['"]|import\s*['"](\.\.?\/[^'"]+)['"]|import\s*\(['"](\.\.?\/[^'"]+)['"]\)/g;
-
-// --- SCRIPT LOGIC ---
-
-/**
- * Estimates the number of tokens in a given text based on character count.
- * This uses the common heuristic that 1 token is approximately 4 characters.
- * @param {string} text - The text to analyze.
- * @returns {number} The estimated token count, rounded up.
- */
-function estimateTokens(text) {
-    if (!text) return 0;
-    // A simple and widely used heuristic for token estimation.
-    // It's a good approximation for models like GPT.
-    return Math.ceil(text.length / 4);
+interface VehicleSettingsProps {
+  vehicleId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
 }
 
-/**
- * Resolves an import path to an actual file path on disk.
- * It handles extensionless imports (e.g., './App') and directory imports (e.g., './components' -> './components/index.ts').
- * @param {string} importPath - The relative path from the import statement.
- * @param {string} basePath - The directory of the file containing the import.
- * @returns {string|null} The resolved absolute file path, or null if not found.
- */
-function resolveFilePath(importPath, basePath) {
-    const resolvedPath = path.resolve(basePath, importPath);
-
-    // 1. Check if the path as-is points to a file.
-    if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
-        return resolvedPath;
-    }
-
-    // 2. Check for the path with supported extensions.
-    for (const ext of RESOLVE_EXTENSIONS) {
-        const pathWithExt = `${resolvedPath}${ext}`;
-        if (fs.existsSync(pathWithExt) && fs.statSync(pathWithExt).isFile()) {
-            return pathWithExt;
-        }
-    }
-
-    // 3. Check if it's a directory with an index file.
-    for (const ext of RESOLVE_EXTENSIONS) {
-        const indexPath = path.join(resolvedPath, `index${ext}`);
-        if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
-            return indexPath;
-        }
-    }
-
-    return null; // Could not resolve the path.
-}
-
-/**
- * Finds all unique, resolved local import paths within a file's content.
- * @param {string} content - The source code of the file.
- * @param {string} basePath - The directory of the file.
- * @returns {string[]} An array of absolute paths to imported files.
- */
-function findImports(content, basePath) {
-    const imports = new Set();
-    let match;
-
-    while ((match = IMPORT_REGEX.exec(content)) !== null) {
-        // The path is in capture group 1, 2, or 3.
-        const importPath = match[1] || match[2] || match[3];
-        if (importPath) {
-            const resolvedPath = resolveFilePath(importPath, basePath);
-            if (resolvedPath) {
-                imports.add(resolvedPath);
-            } else {
-                console.warn(`[Warning] Could not resolve import '${importPath}' in '${basePath}'`);
-            }
-        }
-    }
-
-    return Array.from(imports);
-}
-
-/**
- * Recursively traverses the dependency graph and collects file contents.
- * @param {string} filePath - The absolute path of the file to process.
- * @param {Map<string, string>} collectedFiles - A map to store file paths and their content.
- * @param {Set<string>} processedPaths - A set to prevent infinite loops from circular dependencies.
- */
-async function traverseAndCollect(filePath, collectedFiles, processedPaths) {
-    if (processedPaths.has(filePath)) {
-        return; // Already processed, stop recursion.
-    }
-    processedPaths.add(filePath);
-
-    try {
-        const content = await fs.promises.readFile(filePath, 'utf-8');
-        const relativePath = path.relative(process.cwd(), filePath);
-
-        // Store the file content, keyed by its relative path for consistent output.
-        collectedFiles.set(relativePath, content);
-
-        console.log(`[+] Processed: ${relativePath}`);
-
-        const basePath = path.dirname(filePath);
-        const imports = findImports(content, basePath);
-
-        // Recursively process all found imports.
-        for (const importPath of imports) {
-            await traverseAndCollect(importPath, collectedFiles, processedPaths);
-        }
-    } catch (error) {
-        console.error(`[Error] Failed to read or process file '${filePath}': ${error.message}`);
-    }
-}
-
-/**
- * The main function to execute the script.
- */
-async function main() {
-    const entryFile = process.argv[2];
-
-    if (!entryFile) {
-        console.error('Error: Please provide an entry file path.');
-        console.log('Usage: node bundle-context-with-tokens.js <path/to/your/entry/file.tsx>');
-        process.exit(1);
-    }
-
-    const absoluteEntryPath = path.resolve(entryFile);
-
-    if (!fs.existsSync(absoluteEntryPath)) {
-        console.error(`Error: Entry file not found at '${absoluteEntryPath}'`);
-        process.exit(1);
-    }
-
-    console.log(`Starting analysis from entry file: ${absoluteEntryPath}`);
-
-    const collectedFiles = new Map();
-    const processedPaths = new Set();
-
-    await traverseAndCollect(absoluteEntryPath, collectedFiles, processedPaths);
-    
-    // Sort files alphabetically by path for a predictable output.
-    const sortedFiles = new Map([...collectedFiles.entries()].sort());
-
-    // First, build the body of the file by concatenating all collected file contents.
-    let fileBodyContent = '';
-    for (const [relativePath, content] of sortedFiles) {
-        const header = `// FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
-        const footer = `\n// END FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
-        fileBodyContent += header + content + footer;
-    }
-
-    // Now, calculate tokens from the complete content.
-    const totalChars = fileBodyContent.length;
-    const estimatedTokens = estimateTokens(fileBodyContent);
-    const formattedTokens = new Intl.NumberFormat().format(estimatedTokens);
-    const formattedChars = new Intl.NumberFormat().format(totalChars);
-
-    // Then, create the file header with all the final metadata.
-    let headerContent = `/* This file was generated by bundle-context-with-tokens.js */\n`;
-    headerContent += `/* Entry file: ${entryFile} */\n`;
-    headerContent += `/* Total files bundled: ${sortedFiles.size} */\n`;
-    headerContent += `/* Total characters: ${formattedChars} */\n`;
-    headerContent += `/* Estimated Tokens: ~${formattedTokens} (based on 1 token ~= 4 chars) */\n`;
-    headerContent += `/* Generated on: ${new Date().toISOString()} */\n\n`;
-
-    // Combine the header and the body for the final output.
-    const finalOutputContent = headerContent + fileBodyContent;
-
-    await fs.promises.writeFile(OUTPUT_FILE, finalOutputContent);
-
-    // Display the final summary in the console.
-    console.log('\n✅ Success!');
-    console.log(`Bundled ${sortedFiles.size} files into '${OUTPUT_FILE}'`);
-    console.log(`   - Total Characters: ${formattedChars}`);
-    console.log(`   - Estimated AI Tokens: ~${formattedTokens}`);
-}
-
-main().catch(err => {
-    console.error('An unexpected error occurred:', err);
-    process.exit(1);
-});
-</file>
-
-<file path="context-bundle.txt">
-/* This file was generated by bundle-context-with-tokens.js */
-/* Entry file: src/pages/LoginPage.tsx */
-/* Total files bundled: 5 */
-/* Total characters: 11,569 */
-/* Estimated Tokens: ~2,893 (based on 1 token ~= 4 chars) */
-/* Generated on: 2025-11-16T02:26:46.256Z */
-
-// FILE: src/contexts/AuthContext.tsx
-// ===================================
-
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import {
-    signInWithPopup,
-    signOut as firebaseSignOut,
-    onAuthStateChanged,
-    User as FirebaseUser
-} from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { auth, googleProvider, db, requestNotificationPermission } from '../services/firebase';
-import { User } from '../types';
-
-interface AuthContextType {
-    user: User | null;
-    loading: boolean;
-    signInWithGoogle: () => Promise<void>;
-    signOut: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function useAuth() {
-    const context = useContext(AuthContext);
-    if (!context) {
-        throw new Error('useAuth must be used within AuthProvider');
-    }
-    return context;
-}
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-    const [user, setUser] = useState<User | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-            if (firebaseUser) {
-                // eslint-disable-next-line react-hooks/immutability
-                const userData = await getUserData(firebaseUser);
-                setUser(userData);
-            } else {
-                setUser(null);
-            }
-            setLoading(false);
-        });
-
-        return unsubscribe;
-    }, []);
-
-    const getUserData = async (firebaseUser: FirebaseUser): Promise<User> => {
-        const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-        const userData = userDoc.data();
-
-        return {
-            uid: firebaseUser.uid,
-            email: firebaseUser.email,
-            displayName: firebaseUser.displayName,
-            photoURL: firebaseUser.photoURL,
-            fcmToken: userData?.fcmToken || null
-        };
-    };
-
-    const signInWithGoogle = async () => {
-        try {
-            const result = await signInWithPopup(auth, googleProvider);
-            const fcmToken = await requestNotificationPermission();
-
-            // Save user data to Firestore
-            await setDoc(doc(db, 'users', result.user.uid), {
-                email: result.user.email,
-                displayName: result.user.displayName,
-                photoURL: result.user.photoURL,
-                fcmToken: fcmToken,
-                createdAt: new Date(),
-                updatedAt: new Date()
-            }, { merge: true });
-        } catch (error) {
-            console.error('Error signing in:', error);
-            throw error;
-        }
-    };
-
-    const signOut = async () => {
-        try {
-            await firebaseSignOut(auth);
-        } catch (error) {
-            console.error('Error signing out:', error);
-            throw error;
-        }
-    };
-
-    const value = {
-        user,
-        loading,
-        signInWithGoogle,
-        signOut
-    };
-
-    return <AuthContext.Provider value={ value }> { children } </AuthContext.Provider>;
-}
-// END FILE: src/contexts/AuthContext.tsx
-// ===================================
-
-// FILE: src/pages/LoginPage.tsx
-// ===================================
-
-import { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import '../styles/LoginPage.css';
-
-export default function LoginPage() {
-  const { signInWithGoogle } = useAuth();
+export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
+  const { vehicles, updateVehicle } = useVehicles();
+  const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
+  const [intervalKm, setIntervalKm] = useState('5000');
+  const [intervalDays, setIntervalDays] = useState('180');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleGoogleSignIn = async () => {
+  useEffect(() => {
+    const currentVehicle = vehicles.find(v => v.id === vehicleId);
+    setVehicle(currentVehicle);
+    if (currentVehicle) {
+      setIntervalKm((currentVehicle.oilChangeIntervalKm || 5000).toString());
+      setIntervalDays((currentVehicle.oilChangeIntervalDays || 180).toString());
+    }
+  }, [vehicles, vehicleId]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+
+    const kmValue = parseInt(intervalKm);
+    const daysValue = parseInt(intervalDays);
+
+    if (!intervalKm || kmValue <= 0) {
+      setError('Please enter a valid kilometer interval');
+      return;
+    }
+
+    if (!intervalDays || daysValue <= 0) {
+      setError('Please enter a valid day interval');
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
-      await signInWithGoogle();
+
+      await updateVehicle(vehicleId, {
+        oilChangeIntervalKm: kmValue,
+        oilChangeIntervalDays: daysValue
+      });
+
+      onNavigate('vehicle-detail', vehicleId);
     } catch (err) {
-      setError('Failed to sign in. Please try again.');
+      setError('Failed to update settings. Please try again.');
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
+  if (!vehicle) {
+    return <div className="form-page">Loading vehicle data...</div>;
+  }
+
   return (
-    <div className="login-page">
-      <div className="login-container">
-        <div className="login-header">
-          <div className="oil-icon">🛢️</div>
-          <h1>Oil Change Reminder</h1>
-          <p>Track your vehicle maintenance with ease</p>
-        </div>
-
-        <div className="login-features">
-          <div className="feature">
-            <span className="feature-icon">✓</span>
-            <span>Track multiple vehicles</span>
-          </div>
-          <div className="feature">
-            <span className="feature-icon">🔔</span>
-            <span>Get timely reminders</span>
-          </div>
-          <div className="feature">
-            <span className="feature-icon">📊</span>
-            <span>View maintenance history</span>
-          </div>
-          <div className="feature">
-            <span className="feature-icon">📱</span>
-            <span>Works offline</span>
-          </div>
-        </div>
-
-        <button
-          className="google-signin-btn"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-        >
-          {loading ? (
-            <span>Signing in...</span>
-          ) : (
-            <>
-              <svg viewBox="0 0 24 24" width="20" height="20">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                />
-              </svg>
-              <span>Continue with Google</span>
-            </>
-          )}
+    <div className="form-page">
+      <header className="form-header">
+        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          ← Back
         </button>
+        <h1>Oil Change Settings</h1>
+        <p className="subtitle">for {vehicle.nickname}</p>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="settings-info">
+          <p>Configure how often you want to change oil for this vehicle. The app will remind you when either condition is met.</p>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="intervalKm">
+            Change Oil Every (km) <span className="required">*</span>
+          </label>
+          <input
+            type="number"
+            id="intervalKm"
+            value={intervalKm}
+            onChange={(e) => setIntervalKm(e.target.value)}
+            placeholder="e.g., 5000"
+            required
+            min="100"
+            step="100"
+          />
+          <small>Recommended: 3000-5000 km for motorcycles, 5000-10000 km for cars</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="intervalDays">
+            Or Every (days) <span className="required">*</span>
+          </label>
+          <input
+            type="number"
+            id="intervalDays"
+            value={intervalDays}
+            onChange={(e) => setIntervalDays(e.target.value)}
+            placeholder="e.g., 180"
+            required
+            min="30"
+            step="30"
+          />
+          <small>Recommended: 90-180 days (3-6 months) for regular use</small>
+        </div>
+
+        <div className="settings-info" style={{ marginTop: '1.5rem', padding: '1rem', backgroundColor: '#f0f7ff', borderRadius: '8px' }}>
+          <strong>💡 How it works:</strong>
+          <ul style={{ marginTop: '0.5rem', marginLeft: '1.25rem', lineHeight: '1.6' }}>
+            <li>You'll be reminded when you reach <strong>{intervalKm} km</strong></li>
+            <li>Or after <strong>{intervalDays} days</strong> (about {Math.round(parseInt(intervalDays) / 30)} months)</li>
+            <li>Whichever comes first!</li>
+          </ul>
+        </div>
 
         {error && <p className="error-message">{error}</p>}
 
-        <p className="login-footer">
-          Your data is securely stored and synced across devices
-        </p>
-      </div>
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save Settings'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
-// END FILE: src/pages/LoginPage.tsx
-// ===================================
-
-// FILE: src/services/firebase.ts
-// ===================================
-
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getMessaging, getToken, onMessage } from 'firebase/messaging';
-
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
-};
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-
-// Initialize services
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const googleProvider = new GoogleAuthProvider();
-
-// Initialize messaging (with error handling for browsers that don't support it)
-let messaging: ReturnType<typeof getMessaging> | null = null;
-try {
-  if ('Notification' in window && 'serviceWorker' in navigator) {
-    messaging = getMessaging(app);
-  }
-} catch (error) {
-  console.warn('Firebase Messaging not supported:', error);
-}
-
-// Request notification permission and get FCM token
-export async function requestNotificationPermission(): Promise<string | null> {
-  if (!messaging) {
-    console.warn('Messaging not initialized');
-    return null;
-  }
-
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      const token = await getToken(messaging, {
-        vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
-      });
-      console.log('FCM Token:', token);
-      return token;
-    }
-    return null;
-  } catch (error) {
-    console.error('Error getting notification permission:', error);
-    return null;
-  }
-}
-
-// Handle foreground messages
-export function onMessageListener() {
-  if (!messaging) {
-    return Promise.reject('Messaging not initialized');
-  }
-
-  return new Promise((resolve) => {
-    onMessage(messaging!, (payload) => {
-      console.log('Message received:', payload);
-      resolve(payload);
-    });
-  });
-}
-
-export { messaging };
-// END FILE: src/services/firebase.ts
-// ===================================
-
-// FILE: src/styles/LoginPage.css
-// ===================================
-
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 1rem;
-}
-
-.login-container {
-  background-color: white;
-  border-radius: 16px;
-  padding: 3rem 2rem;
-  max-width: 480px;
-  width: 100%;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-}
-
-.login-header {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.oil-icon {
-  font-size: 4rem;
-  margin-bottom: 1rem;
-}
-
-.login-header h1 {
-  color: #333;
-  margin-bottom: 0.5rem;
-  font-size: 2rem;
-}
-
-.login-header p {
-  color: #666;
-  font-size: 1rem;
-}
-
-.login-features {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.feature {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: #555;
-}
-
-.feature-icon {
-  color: #667eea;
-  font-weight: bold;
-}
-
-.google-signin-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  background-color: white;
-  border: 1px solid #ddd;
-  padding: 0.875rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  color: #333;
-}
-
-.google-signin-btn:hover {
-  background-color: #f8f8f8;
-  border-color: #ccc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.google-signin-btn:active {
-  transform: scale(0.98);
-}
-
-.google-signin-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.google-signin-btn svg {
-  flex-shrink: 0;
-}
-
-.login-footer {
-  text-align: center;
-  margin-top: 2rem;
-  font-size: 0.875rem;
-  color: #888;
-}
-
-@media (max-width: 640px) {
-  .login-container {
-    padding: 2rem 1.5rem;
-  }
-
-  .login-header h1 {
-    font-size: 1.75rem;
-  }
-
-  .login-features {
-    grid-template-columns: 1fr;
-  }
-}
-// END FILE: src/styles/LoginPage.css
-// ===================================
-
-// FILE: src/types/index.ts
-// ===================================
-
-export interface Vehicle {
-  id: string;
-  userId: string;
-  nickname: string;
-  model?: string;
-  year?: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface OilChange {
-  id: string;
-  vehicleId: string;
-  userId: string;
-  date: Date;
-  odometer: number;
-  notes?: string;
-  createdAt: Date;
-}
-
-export interface OilChangeReminder {
-  vehicleId: string;
-  nextChangeDate: Date;
-  nextChangeOdometer: number;
-  daysRemaining: number;
-  kmRemaining: number;
-}
-
-export interface User {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  fcmToken?: string | null;
-}
-
-export interface NotificationSettings {
-  enabled: boolean;
-  daysBeforeReminder: number;
-  kmBeforeReminder: number;
-}
-// END FILE: src/types/index.ts
-// ===================================
 </file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
@@ -1393,7 +886,7 @@ import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDu
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -1410,11 +903,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   };
 
   const getVehicleReminder = (vehicleId: string) => {
+    const vehicle = vehicles.find(v => v.id === vehicleId);
+    if (!vehicle) return null;
+
     const vehicleChanges = oilChanges.filter(change => change.vehicleId === vehicleId);
     if (vehicleChanges.length === 0) return null;
 
     const lastChange = vehicleChanges[0];
-    return calculateNextOilChange(lastChange);
+    return calculateNextOilChange(lastChange, vehicle);
   };
 
   const loading = vehiclesLoading || oilChangesLoading;
@@ -1477,9 +973,29 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   onClick={() => onNavigate('vehicle-detail', vehicle.id)}
                 >
                   <div className="vehicle-header">
-                    <h3>{vehicle.nickname}</h3>
-                    {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
-                    {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                      <div>
+                        <h3>{vehicle.nickname}</h3>
+                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
+                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                      </div>
+                      <button
+                        className="settings-btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('vehicle-settings', vehicle.id);
+                        }}
+                        title="Settings"
+                      >
+                        ⚙️
+                      </button>
+                    </div>
+                    <div className="interval-info">
+                      <small>
+                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
+                        {vehicle.oilChangeIntervalDays || 180} days
+                      </small>
+                    </div>
                   </div>
 
                   {reminder ? (
@@ -1996,18 +1512,20 @@ export { messaging };
 </file>
 
 <file path="src/services/oil.ts">
-import { OilChange, OilChangeReminder } from '../types';
+import { OilChange, OilChangeReminder, Vehicle } from '../types';
 
-// Constants for oil change intervals
+// Default constants for oil change intervals
 const DEFAULT_DAYS_INTERVAL = 180; // 6 months
 const DEFAULT_KM_INTERVAL = 5000; // 5000 km
 
 export function calculateNextOilChange(
   lastChange: OilChange,
-  currentOdometer: number = 0,
-  daysInterval: number = DEFAULT_DAYS_INTERVAL,
-  kmInterval: number = DEFAULT_KM_INTERVAL
+  vehicle: Vehicle,
+  currentOdometer: number = 0
 ): OilChangeReminder {
+  const daysInterval = vehicle.oilChangeIntervalDays || DEFAULT_DAYS_INTERVAL;
+  const kmInterval = vehicle.oilChangeIntervalKm || DEFAULT_KM_INTERVAL;
+
   const lastChangeDate = new Date(lastChange.date);
   const nextChangeDate = new Date(lastChangeDate);
   nextChangeDate.setDate(nextChangeDate.getDate() + daysInterval);
@@ -2066,6 +1584,18 @@ export function getDaysUntilDue(dueDate: Date): number {
   min-height: 100vh;
   background-color: #f5f5f5;
 }
+
+.interval-info {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.interval-info small {
+  color: #888;
+  font-size: 0.75rem;
+}
+
 
 .dashboard-header {
   background-color: white;
@@ -2366,6 +1896,25 @@ export function getDaysUntilDue(dueDate: Date): number {
   flex: 1;
 }
 
+.settings-info {
+  background-color: #f8f9fa;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1.5rem;
+  color: #555;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.settings-info ul {
+  margin: 0.5rem 0 0 1.25rem;
+  padding: 0;
+}
+
+.settings-info li {
+  margin-bottom: 0.25rem;
+}
+
 @media (max-width: 768px) {
   .form-page {
     padding: 1rem;
@@ -2512,48 +2061,6 @@ export function getDaysUntilDue(dueDate: Date): number {
 }
 </file>
 
-<file path="src/types/index.ts">
-export interface Vehicle {
-  id: string;
-  userId: string;
-  nickname: string;
-  model?: string;
-  year?: number;
-  currentOdometer?: number;
-  currentOdometerUpdatedAt?: Date;
-  createdAt: Date;
-  updatedAt: Date;
-}
-export interface OilChange {
-  id: string;
-  vehicleId: string;
-  userId: string;
-  date: Date;
-  odometer: number;
-  notes?: string;
-  createdAt: Date;
-}
-export interface OilChangeReminder {
-  vehicleId: string;
-  nextChangeDate: Date;
-  nextChangeOdometer: number;
-  daysRemaining: number;
-  kmRemaining: number;
-}
-export interface User {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  fcmToken?: string | null;
-}
-export interface NotificationSettings {
-  enabled: boolean;
-  daysBeforeReminder: number;
-  kmBeforeReminder: number;
-}
-</file>
-
 <file path="src/utils/cleanData.ts">
 export function cleanData(obj: Record<string, unknown>): Record<string, unknown> {
   const cleaned: Record<string, unknown> = {};
@@ -2633,6 +2140,207 @@ VITE_FIREBASE_VAPID_KEY=your_vapid_key_here
     "default": "oil-change-reminder-999f4"
   }
 }
+</file>
+
+<file path="bundle-context.js">
+// bundle-context-with-tokens.js
+// A Node.js script to trace local imports, combine source code,
+// and calculate the estimated token count for AI context.
+
+import fs from 'fs';
+import path from 'path';
+
+// --- CONFIGURATION ---
+
+// The name of the output file that will be created.
+const OUTPUT_FILE = 'context-bundle.txt';
+
+// File extensions to check for when an import path doesn't have one.
+// Order matters: .ts and .tsx are checked before .js and .jsx.
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.css', '.json'];
+
+// Regex to find import statements for local files (starting with ./ or ../).
+// It captures the path from statements like:
+// import ... from './path';
+// import './path';
+// import('./path'); (basic dynamic import)
+const IMPORT_REGEX = /from\s*['"](\.\.?\/[^'"]+)['"]|import\s*['"](\.\.?\/[^'"]+)['"]|import\s*\(['"](\.\.?\/[^'"]+)['"]\)/g;
+
+// --- SCRIPT LOGIC ---
+
+/**
+ * Estimates the number of tokens in a given text based on character count.
+ * This uses the common heuristic that 1 token is approximately 4 characters.
+ * @param {string} text - The text to analyze.
+ * @returns {number} The estimated token count, rounded up.
+ */
+function estimateTokens(text) {
+    if (!text) return 0;
+    // A simple and widely used heuristic for token estimation.
+    // It's a good approximation for models like GPT.
+    return Math.ceil(text.length / 4);
+}
+
+/**
+ * Resolves an import path to an actual file path on disk.
+ * It handles extensionless imports (e.g., './App') and directory imports (e.g., './components' -> './components/index.ts').
+ * @param {string} importPath - The relative path from the import statement.
+ * @param {string} basePath - The directory of the file containing the import.
+ * @returns {string|null} The resolved absolute file path, or null if not found.
+ */
+function resolveFilePath(importPath, basePath) {
+    const resolvedPath = path.resolve(basePath, importPath);
+
+    // 1. Check if the path as-is points to a file.
+    if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
+        return resolvedPath;
+    }
+
+    // 2. Check for the path with supported extensions.
+    for (const ext of RESOLVE_EXTENSIONS) {
+        const pathWithExt = `${resolvedPath}${ext}`;
+        if (fs.existsSync(pathWithExt) && fs.statSync(pathWithExt).isFile()) {
+            return pathWithExt;
+        }
+    }
+
+    // 3. Check if it's a directory with an index file.
+    for (const ext of RESOLVE_EXTENSIONS) {
+        const indexPath = path.join(resolvedPath, `index${ext}`);
+        if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
+            return indexPath;
+        }
+    }
+
+    return null; // Could not resolve the path.
+}
+
+/**
+ * Finds all unique, resolved local import paths within a file's content.
+ * @param {string} content - The source code of the file.
+ * @param {string} basePath - The directory of the file.
+ * @returns {string[]} An array of absolute paths to imported files.
+ */
+function findImports(content, basePath) {
+    const imports = new Set();
+    let match;
+
+    while ((match = IMPORT_REGEX.exec(content)) !== null) {
+        // The path is in capture group 1, 2, or 3.
+        const importPath = match[1] || match[2] || match[3];
+        if (importPath) {
+            const resolvedPath = resolveFilePath(importPath, basePath);
+            if (resolvedPath) {
+                imports.add(resolvedPath);
+            } else {
+                console.warn(`[Warning] Could not resolve import '${importPath}' in '${basePath}'`);
+            }
+        }
+    }
+
+    return Array.from(imports);
+}
+
+/**
+ * Recursively traverses the dependency graph and collects file contents.
+ * @param {string} filePath - The absolute path of the file to process.
+ * @param {Map<string, string>} collectedFiles - A map to store file paths and their content.
+ * @param {Set<string>} processedPaths - A set to prevent infinite loops from circular dependencies.
+ */
+async function traverseAndCollect(filePath, collectedFiles, processedPaths) {
+    if (processedPaths.has(filePath)) {
+        return; // Already processed, stop recursion.
+    }
+    processedPaths.add(filePath);
+
+    try {
+        const content = await fs.promises.readFile(filePath, 'utf-8');
+        const relativePath = path.relative(process.cwd(), filePath);
+
+        // Store the file content, keyed by its relative path for consistent output.
+        collectedFiles.set(relativePath, content);
+
+        console.log(`[+] Processed: ${relativePath}`);
+
+        const basePath = path.dirname(filePath);
+        const imports = findImports(content, basePath);
+
+        // Recursively process all found imports.
+        for (const importPath of imports) {
+            await traverseAndCollect(importPath, collectedFiles, processedPaths);
+        }
+    } catch (error) {
+        console.error(`[Error] Failed to read or process file '${filePath}': ${error.message}`);
+    }
+}
+
+/**
+ * The main function to execute the script.
+ */
+async function main() {
+    const entryFile = process.argv[2];
+
+    if (!entryFile) {
+        console.error('Error: Please provide an entry file path.');
+        console.log('Usage: node bundle-context-with-tokens.js <path/to/your/entry/file.tsx>');
+        process.exit(1);
+    }
+
+    const absoluteEntryPath = path.resolve(entryFile);
+
+    if (!fs.existsSync(absoluteEntryPath)) {
+        console.error(`Error: Entry file not found at '${absoluteEntryPath}'`);
+        process.exit(1);
+    }
+
+    console.log(`Starting analysis from entry file: ${absoluteEntryPath}`);
+
+    const collectedFiles = new Map();
+    const processedPaths = new Set();
+
+    await traverseAndCollect(absoluteEntryPath, collectedFiles, processedPaths);
+    
+    // Sort files alphabetically by path for a predictable output.
+    const sortedFiles = new Map([...collectedFiles.entries()].sort());
+
+    // First, build the body of the file by concatenating all collected file contents.
+    let fileBodyContent = '';
+    for (const [relativePath, content] of sortedFiles) {
+        const header = `// FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
+        const footer = `\n// END FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
+        fileBodyContent += header + content + footer;
+    }
+
+    // Now, calculate tokens from the complete content.
+    const totalChars = fileBodyContent.length;
+    const estimatedTokens = estimateTokens(fileBodyContent);
+    const formattedTokens = new Intl.NumberFormat().format(estimatedTokens);
+    const formattedChars = new Intl.NumberFormat().format(totalChars);
+
+    // Then, create the file header with all the final metadata.
+    let headerContent = `/* This file was generated by bundle-context-with-tokens.js */\n`;
+    headerContent += `/* Entry file: ${entryFile} */\n`;
+    headerContent += `/* Total files bundled: ${sortedFiles.size} */\n`;
+    headerContent += `/* Total characters: ${formattedChars} */\n`;
+    headerContent += `/* Estimated Tokens: ~${formattedTokens} (based on 1 token ~= 4 chars) */\n`;
+    headerContent += `/* Generated on: ${new Date().toISOString()} */\n\n`;
+
+    // Combine the header and the body for the final output.
+    const finalOutputContent = headerContent + fileBodyContent;
+
+    await fs.promises.writeFile(OUTPUT_FILE, finalOutputContent);
+
+    // Display the final summary in the console.
+    console.log('\n✅ Success!');
+    console.log(`Bundled ${sortedFiles.size} files into '${OUTPUT_FILE}'`);
+    console.log(`   - Total Characters: ${formattedChars}`);
+    console.log(`   - Estimated AI Tokens: ~${formattedTokens}`);
+}
+
+main().catch(err => {
+    console.error('An unexpected error occurred:', err);
+    process.exit(1);
+});
 </file>
 
 <file path="eslint.config.js">
@@ -3623,14 +3331,11 @@ export function useVehicles() {
       const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
         const data = doc.data();
         return {
+          ...data,
           id: doc.id,
-          userId: data.userId,
-          nickname: data.nickname,
-          model: data.model,
-          year: data.year,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date()
-        };
+        } as Vehicle;
       });
       setVehicles(vehicleData);
       setLoading(false);
@@ -3672,480 +3377,45 @@ export function useVehicles() {
 }
 </file>
 
-<file path="src/pages/VehicleDetail.tsx">
-import { useState } from 'react';
-import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { formatDateShort, formatOdometerReading } from '../services/oil';
-import '../styles/VehicalDetail.css';
-import { Timestamp } from 'firebase/firestore';
-
-interface VehicleDetailProps {
+<file path="src/types/index.ts">
+export interface Vehicle {
+  id: string;
+  userId: string;
+  nickname: string;
+  model?: string;
+  year?: number;
+  oilChangeIntervalKm?: number;
+  oilChangeIntervalDays?: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface OilChange {
+  id: string;
   vehicleId: string;
-  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change', vehicleId?: string, oilChangeId?: string) => void;
+  userId: string;
+  date: Date;
+  odometer: number;
+  notes?: string;
+  createdAt: Date;
 }
-
-export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
-  const { vehicles, deleteVehicle, updateVehicle } = useVehicles();
-  const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
-
-  const [showMileageModal, setShowMileageModal] = useState(false);
-  const [newOdometer, setNewOdometer] = useState('');
-  const [mileageError, setMileageError] = useState<string | null>(null);
-
-  const vehicle = vehicles.find(v => v.id === vehicleId);
-
-  if (!vehicle) {
-    return (
-      <div className="vehicle-detail">
-        <p>Vehicle not found</p>
-        <button onClick={() => onNavigate('dashboard')}>Back to Dashboard</button>
-      </div>
-    );
-  }
-
-  const handleDeleteVehicle = async () => {
-    try {
-      await deleteVehicle(vehicleId);
-      onNavigate('dashboard');
-    } catch (error) {
-      console.error('Error deleting vehicle:', error);
-      alert('Failed to delete vehicle');
-    }
-  };
-
-  const handleDeleteOilChange = async (changeId: string) => {
-    try {
-      await deleteOilChange(changeId);
-      setDeletingChangeId(null);
-    } catch (error) {
-      console.error('Error deleting oil change:', error);
-      alert('Failed to delete oil change record');
-    }
-  };
-
-  const handleUpdateMileage = async () => {
-    const newOdo = parseInt(newOdometer, 10);
-    const lastChangeOdo = oilChanges[0]?.odometer || 0;
-
-    if (!newOdometer || isNaN(newOdo) || newOdo <= lastChangeOdo) {
-      setMileageError(`Please enter a valid mileage greater than the last oil change reading (${formatOdometerReading(lastChangeOdo)}).`);
-      return;
-    }
-
-    try {
-      await updateVehicle(vehicleId, {
-        currentOdometer: newOdo,
-        currentOdometerUpdatedAt: Timestamp.now().toDate()
-      });
-      setShowMileageModal(false);
-      setNewOdometer('');
-      setMileageError(null);
-    } catch (error) {
-      console.error('Error updating mileage:', error);
-      setMileageError('Failed to update mileage. Please try again.');
-    }
-  };
-
-  return (
-    <div className="vehicle-detail">
-      <header className="detail-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
-        </button>
-        <h1>{vehicle.nickname}</h1>
-      </header>
-
-      <div className="vehicle-info-card">
-        <h2>Vehicle Information</h2>
-        <div className="info-grid">
-          <div className="info-item">
-            <label>Nickname:</label>
-            <span>{vehicle.nickname}</span>
-          </div>
-          {vehicle.model && (
-            <div className="info-item">
-              <label>Model:</label>
-              <span>{vehicle.model}</span>
-            </div>
-          )}
-          {vehicle.year && (
-            <div className="info-item">
-              <label>Year:</label>
-              <span>{vehicle.year}</span>
-            </div>
-          )}
-          {vehicle.currentOdometer && (
-            <div className="info-item mileage-display">
-              <label>Last Mileage:</label>
-              <span>
-                {formatOdometerReading(vehicle.currentOdometer)}
-                <small>(as of {formatDateShort(vehicle.currentOdometerUpdatedAt!)})</small>
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="card-actions">
-          {/* NEW button to open mileage modal */}
-          <button
-            className="btn-secondary"
-            onClick={() => {
-              setNewOdometer(vehicle.currentOdometer?.toString() || '');
-              setShowMileageModal(true);
-            }}
-          >
-            Update Mileage
-          </button>
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('edit-vehicle', vehicleId)}
-          >
-            Edit Vehicle
-          </button>
-          <button
-            className="btn-danger"
-            onClick={() => setShowDeleteConfirm(true)}
-          >
-            Delete Vehicle
-          </button>
-        </div>
-      </div>
-
-      <div className="oil-changes-section">
-        <div className="section-header">
-          <h2>Oil Change History</h2>
-          <button
-            className="btn-primary"
-            onClick={() => onNavigate('add-oil-change', vehicleId)}
-          >
-            + Add Oil Change
-          </button>
-        </div>
-
-        {oilChanges.length === 0 ? (
-          <div className="empty-state">
-            <p>No oil change records yet</p>
-            <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-oil-change', vehicleId)}
-            >
-              Add First Record
-            </button>
-          </div>
-        ) : (
-          <div className="oil-changes-list">
-            {oilChanges.map((change) => (
-              <div key={change.id} className="oil-change-item">
-                <div className="change-info">
-                  <div className="change-date">
-                    <strong>{formatDateShort(change.date)}</strong>
-                  </div>
-                  <div className="change-odometer">
-                    {formatOdometerReading(change.odometer)}
-                  </div>
-                  {change.notes && (
-                    <div className="change-notes">
-                      <em>{change.notes}</em>
-                    </div>
-                  )}
-                </div>
-                <div className="change-actions">
-                  <button
-                    className="btn-edit"
-                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
-                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    className="btn-delete"
-                    onClick={() => setDeletingChangeId(change.id)}
-                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {showDeleteConfirm && (
-        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Vehicle?</h3>
-            <p>
-              This will permanently delete "{vehicle.nickname}" and all its oil change records. This action cannot be undone.
-            </p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
-              <button className="btn-danger" onClick={handleDeleteVehicle}>Delete</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deletingChangeId && (
-        <div className="modal-overlay" onClick={() => setDeletingChangeId(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Oil Change Record?</h3>
-            <p>This action cannot be undone.</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setDeletingChangeId(null)}>Cancel</button>
-              <button className="btn-danger" onClick={() => handleDeleteOilChange(deletingChangeId)}>Delete</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* NEW mileage update modal */}
-      {showMileageModal && (
-        <div className="modal-overlay" onClick={() => setShowMileageModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Update Current Mileage</h3>
-            <p>Enter the current odometer reading for "{vehicle.nickname}". This helps provide more accurate reminders.</p>
-            <div className="form-group">
-              <label htmlFor="odometerUpdate">Odometer Reading (km)</label>
-              <input
-                type="number"
-                id="odometerUpdate"
-                value={newOdometer}
-                onChange={(e) => setNewOdometer(e.target.value)}
-                placeholder="e.g., 18500"
-                min={oilChanges[0]?.odometer || 0}
-                step="1"
-              />
-            </div>
-            {mileageError && <p className="error-message">{mileageError}</p>}
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowMileageModal(false)}>Cancel</button>
-              <button className="btn-primary" onClick={handleUpdateMileage}>Update</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+export interface OilChangeReminder {
+  vehicleId: string;
+  nextChangeDate: Date;
+  nextChangeOdometer: number;
+  daysRemaining: number;
+  kmRemaining: number;
 }
-</file>
-
-<file path="src/styles/VehicalDetail.css">
-.vehicle-detail {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-  padding: 2rem;
+export interface User {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  fcmToken?: string | null;
 }
-
-.detail-header {
-  max-width: 800px;
-  margin: 0 auto 2rem;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.detail-header h1 {
-  color: #333;
-  font-size: 2rem;
-}
-
-.vehicle-info-card {
-  max-width: 800px;
-  margin: 0 auto 2rem;
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.vehicle-info-card h2 {
-  color: #333;
-  margin-bottom: 1.5rem;
-  font-size: 1.5rem;
-}
-
-.info-grid {
-  display: grid;
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.info-item {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-}
-
-.info-item label {
-  font-weight: 600;
-  color: #555;
-  min-width: 100px;
-}
-
-.info-item span {
-  color: #333;
-}
-
-.mileage-display span {
-  display: flex;
-  flex-direction: column;
-}
-
-.mileage-display small {
-  font-size: 0.75rem;
-  color: #888;
-}
-
-.oil-changes-section {
-  max-width: 800px;
-  margin: 0 auto;
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-
-.section-header h2 {
-  color: #333;
-  font-size: 1.5rem;
-}
-
-.oil-changes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.oil-change-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem;
-  background-color: #f8f8f8;
-  border-radius: 8px;
-  border: 1px solid #e0e0e0;
-  transition: background-color 0.2s;
-}
-
-.oil-change-item:hover {
-  background-color: #f0f0f0;
-}
-
-.change-info {
-  flex: 1;
-}
-
-.change-date strong {
-  color: #333;
-  font-size: 1rem;
-}
-
-.change-odometer {
-  color: #646cff;
-  font-weight: 600;
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-}
-
-.change-notes {
-  color: #666;
-  font-size: 0.875rem;
-  margin-top: 0.5rem;
-  font-style: italic;
-}
-
-.change-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-top: 1.5rem;
-  justify-content: flex-end;
-}
-
-.modal .form-group {
-  margin-bottom: 1.5rem;
-}
-
-.modal .form-group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  color: #333;
-  font-weight: 500;
-}
-
-.modal .form-group input {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-size: 1rem;
-  font-family: inherit;
-}
-
-@media (max-width: 768px) {
-  .vehicle-detail {
-    padding: 1rem;
-  }
-
-  .detail-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .detail-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .vehicle-info-card,
-  .oil-changes-section {
-    padding: 1.5rem;
-  }
-
-  .section-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .section-header button {
-    width: 100%;
-  }
-
-  .info-item {
-    flex-direction: column;
-    gap: 0.25rem;
-    align-items: flex-start;
-  }
-
-  .info-item label {
-    min-width: auto;
-  }
-
-  .oil-change-item {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-  }
-
-  .change-actions {
-    align-self: flex-end;
-  }
+export interface NotificationSettings {
+  enabled: boolean;
+  daysBeforeReminder: number;
+  kmBeforeReminder: number;
 }
 </file>
 
@@ -4380,9 +3650,10 @@ import AddVehicle from './pages/AddVehicle';
 import AddOilChange from './pages/AddOilChange';
 import EditVehicle from './pages/EditVehicle';
 import EditOilChange from './pages/EditOilChange';
+import VehicleSettings from './pages/VehicleSettings';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -4439,6 +3710,12 @@ function AppContent() {
         <EditOilChange
           vehicleId={selectedVehicleId}
           oilChangeId={selectedOilChangeId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'vehicle-settings' && selectedVehicleId && (
+        <VehicleSettings
+          vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
         />
       )}
@@ -4694,6 +3971,481 @@ service cloud.firestore {
 </body>
 
 </html>
+</file>
+
+<file path="src/pages/VehicleDetail.tsx">
+import { useState } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { formatDateShort, formatOdometerReading } from '../services/oil';
+import '../styles/VehicalDetail.css';
+
+interface VehicleDetailProps {
+  vehicleId: string;
+  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings', vehicleId?: string, oilChangeId?: string) => void;
+}
+
+export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
+  const { vehicles, deleteVehicle } = useVehicles();
+  const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  if (!vehicle) {
+    return (
+      <div className="vehicle-detail">
+        <p>Vehicle not found</p>
+        <button onClick={() => onNavigate('dashboard')}>Back to Dashboard</button>
+      </div>
+    );
+  }
+
+  const handleDeleteVehicle = async () => {
+    try {
+      await deleteVehicle(vehicleId);
+      onNavigate('dashboard');
+    } catch (error) {
+      console.error('Error deleting vehicle:', error);
+      alert('Failed to delete vehicle');
+    }
+  };
+
+  const handleDeleteOilChange = async (changeId: string) => {
+    try {
+      await deleteOilChange(changeId);
+      setDeletingChangeId(null);
+    } catch (error) {
+      console.error('Error deleting oil change:', error);
+      alert('Failed to delete oil change record');
+    }
+  };
+
+  return (
+    <div className="vehicle-detail">
+      <header className="detail-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>{vehicle.nickname}</h1>
+        <button
+          className="settings-btn"
+          onClick={() => onNavigate('vehicle-settings', vehicleId)}
+          title="Oil Change Settings"
+        >
+          ⚙️
+        </button>
+      </header>
+
+      <div className="vehicle-info-card">
+        <h2>Vehicle Information</h2>
+        <div className="info-grid">
+          <div className="info-item">
+            <label>Nickname:</label>
+            <span>{vehicle.nickname}</span>
+          </div>
+          {vehicle.model && (
+            <div className="info-item">
+              <label>Model:</label>
+              <span>{vehicle.model}</span>
+            </div>
+          )}
+          {vehicle.year && (
+            <div className="info-item">
+              <label>Year:</label>
+              <span>{vehicle.year}</span>
+            </div>
+          )}
+          <div className="info-item">
+            <label>Change oil every:</label>
+            <span>
+              {vehicle.oilChangeIntervalKm || 5000} km or{' '}
+              {vehicle.oilChangeIntervalDays || 180} days
+            </span>
+          </div>
+        </div>
+        <div className="card-actions">
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('edit-vehicle', vehicleId)}
+          >
+            Edit Info
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-settings', vehicleId)}
+          >
+            ⚙️ Settings
+          </button>
+          <button
+            className="btn-danger"
+            onClick={() => setShowDeleteConfirm(true)}
+          >
+            Delete Vehicle
+          </button>
+        </div>
+      </div>
+
+      <div className="oil-changes-section">
+        <div className="section-header">
+          <h2>Oil Change History</h2>
+          <button
+            className="btn-primary"
+            onClick={() => onNavigate('add-oil-change', vehicleId)}
+          >
+            + Add Oil Change
+          </button>
+        </div>
+
+        {oilChanges.length === 0 ? (
+          <div className="empty-state">
+            <p>No oil change records yet</p>
+            <button
+              className="btn-primary"
+              onClick={() => onNavigate('add-oil-change', vehicleId)}
+            >
+              Add First Record
+            </button>
+          </div>
+        ) : (
+          <div className="oil-changes-list">
+            {oilChanges.map((change) => (
+              <div key={change.id} className="oil-change-item">
+                <div className="change-info">
+                  <div className="change-date">
+                    <strong>{formatDateShort(change.date)}</strong>
+                  </div>
+                  <div className="change-odometer">
+                    {formatOdometerReading(change.odometer)}
+                  </div>
+                  {change.notes && (
+                    <div className="change-notes">
+                      <em>{change.notes}</em>
+                    </div>
+                  )}
+                </div>
+                <div className="change-actions">
+                  <button
+                    className="btn-edit"
+                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
+                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    className="btn-delete"
+                    onClick={() => setDeletingChangeId(change.id)}
+                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
+                  >
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showDeleteConfirm && (
+        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Vehicle?</h3>
+            <p>
+              This will permanently delete "{vehicle.nickname}" and all its oil change records.
+              This action cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button
+                className="btn-secondary"
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn-danger"
+                onClick={handleDeleteVehicle}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletingChangeId && (
+        <div className="modal-overlay" onClick={() => setDeletingChangeId(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Oil Change Record?</h3>
+            <p>This action cannot be undone.</p>
+            <div className="modal-actions">
+              <button
+                className="btn-secondary"
+                onClick={() => setDeletingChangeId(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn-danger"
+                onClick={() => handleDeleteOilChange(deletingChangeId)}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+</file>
+
+<file path="src/styles/VehicalDetail.css">
+.vehicle-detail {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 2rem;
+}
+
+.detail-header {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.detail-header h1 {
+  color: #333;
+  font-size: 2rem;
+  flex: 1;
+}
+
+.settings-btn {
+  background: none;
+  border: none;
+  font-size: 1.75rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: transform 0.2s, opacity 0.2s;
+  opacity: 0.7;
+}
+
+.settings-btn:hover {
+  transform: rotate(45deg);
+  opacity: 1;
+}
+
+.settings-btn-small {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  padding: 0.25rem;
+  transition: transform 0.2s, opacity 0.2s;
+  opacity: 0.6;
+}
+
+.settings-btn-small:hover {
+  transform: rotate(45deg);
+  opacity: 1;
+}
+
+.vehicle-info-card {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.vehicle-info-card h2 {
+  color: #333;
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+}
+
+.info-grid {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.info-item {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.info-item label {
+  font-weight: 600;
+  color: #555;
+  min-width: 100px;
+}
+
+.info-item span {
+  color: #333;
+}
+
+.mileage-display span {
+  display: flex;
+  flex-direction: column;
+}
+
+.mileage-display small {
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.oil-changes-section {
+  max-width: 800px;
+  margin: 0 auto;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.section-header h2 {
+  color: #333;
+  font-size: 1.5rem;
+}
+
+.oil-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.oil-change-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background-color: #f8f8f8;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  transition: background-color 0.2s;
+}
+
+.oil-change-item:hover {
+  background-color: #f0f0f0;
+}
+
+.change-info {
+  flex: 1;
+}
+
+.change-date strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.change-odometer {
+  color: #646cff;
+  font-weight: 600;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.change-notes {
+  color: #666;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+  font-style: italic;
+}
+
+.change-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  justify-content: flex-end;
+}
+
+.modal .form-group {
+  margin-bottom: 1.5rem;
+}
+
+.modal .form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #333;
+  font-weight: 500;
+}
+
+.modal .form-group input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  .vehicle-detail {
+    padding: 1rem;
+  }
+
+  .detail-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .detail-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .vehicle-info-card,
+  .oil-changes-section {
+    padding: 1.5rem;
+  }
+
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .section-header button {
+    width: 100%;
+  }
+
+  .info-item {
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: flex-start;
+  }
+
+  .info-item label {
+    min-width: auto;
+  }
+
+  .oil-change-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .change-actions {
+    align-self: flex-end;
+  }
+}
 </file>
 
 <file path=".github/workflows/deploy-to-firebase.yml">
