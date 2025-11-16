@@ -4,10 +4,11 @@ export interface Vehicle {
   nickname: string;
   model?: string;
   year?: number;
+  currentOdometer?: number;
+  currentOdometerUpdatedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
-
 export interface OilChange {
   id: string;
   vehicleId: string;
@@ -17,7 +18,6 @@ export interface OilChange {
   notes?: string;
   createdAt: Date;
 }
-
 export interface OilChangeReminder {
   vehicleId: string;
   nextChangeDate: Date;
@@ -25,7 +25,6 @@ export interface OilChangeReminder {
   daysRemaining: number;
   kmRemaining: number;
 }
-
 export interface User {
   uid: string;
   email: string | null;
@@ -33,7 +32,6 @@ export interface User {
   photoURL: string | null;
   fcmToken?: string | null;
 }
-
 export interface NotificationSettings {
   enabled: boolean;
   daysBeforeReminder: number;

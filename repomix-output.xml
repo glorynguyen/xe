@@ -132,6 +132,8 @@ src/
 .env.example
 .firebaserc
 .gitignore
+bundle-context.js
+context-bundle.txt
 eslint.config.js
 firebase.json
 firestore.rules
@@ -149,316 +151,660 @@ vite.config.ts
 <files>
 This section contains the contents of the repository's files.
 
-<file path="src/pages/EditOilChange.tsx">
-import { useState, FormEvent, useEffect } from 'react';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { useVehicles } from '../hooks/useVehicles';
-import { OilChange } from '../types';
-import '../styles/Form.css';
+<file path="bundle-context.js">
+// bundle-context-with-tokens.js
+// A Node.js script to trace local imports, combine source code,
+// and calculate the estimated token count for AI context.
 
-interface EditOilChangeProps {
-  vehicleId: string;
-  oilChangeId: string;
-  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+import fs from 'fs';
+import path from 'path';
+
+// --- CONFIGURATION ---
+
+// The name of the output file that will be created.
+const OUTPUT_FILE = 'context-bundle.txt';
+
+// File extensions to check for when an import path doesn't have one.
+// Order matters: .ts and .tsx are checked before .js and .jsx.
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.css', '.json'];
+
+// Regex to find import statements for local files (starting with ./ or ../).
+// It captures the path from statements like:
+// import ... from './path';
+// import './path';
+// import('./path'); (basic dynamic import)
+const IMPORT_REGEX = /from\s*['"](\.\.?\/[^'"]+)['"]|import\s*['"](\.\.?\/[^'"]+)['"]|import\s*\(['"](\.\.?\/[^'"]+)['"]\)/g;
+
+// --- SCRIPT LOGIC ---
+
+/**
+ * Estimates the number of tokens in a given text based on character count.
+ * This uses the common heuristic that 1 token is approximately 4 characters.
+ * @param {string} text - The text to analyze.
+ * @returns {number} The estimated token count, rounded up.
+ */
+function estimateTokens(text) {
+    if (!text) return 0;
+    // A simple and widely used heuristic for token estimation.
+    // It's a good approximation for models like GPT.
+    return Math.ceil(text.length / 4);
 }
 
-// Helper to format date for input[type=date]
-const formatDateForInput = (date: Date) => {
-  return date.toISOString().split('T')[0];
+/**
+ * Resolves an import path to an actual file path on disk.
+ * It handles extensionless imports (e.g., './App') and directory imports (e.g., './components' -> './components/index.ts').
+ * @param {string} importPath - The relative path from the import statement.
+ * @param {string} basePath - The directory of the file containing the import.
+ * @returns {string|null} The resolved absolute file path, or null if not found.
+ */
+function resolveFilePath(importPath, basePath) {
+    const resolvedPath = path.resolve(basePath, importPath);
+
+    // 1. Check if the path as-is points to a file.
+    if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
+        return resolvedPath;
+    }
+
+    // 2. Check for the path with supported extensions.
+    for (const ext of RESOLVE_EXTENSIONS) {
+        const pathWithExt = `${resolvedPath}${ext}`;
+        if (fs.existsSync(pathWithExt) && fs.statSync(pathWithExt).isFile()) {
+            return pathWithExt;
+        }
+    }
+
+    // 3. Check if it's a directory with an index file.
+    for (const ext of RESOLVE_EXTENSIONS) {
+        const indexPath = path.join(resolvedPath, `index${ext}`);
+        if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
+            return indexPath;
+        }
+    }
+
+    return null; // Could not resolve the path.
+}
+
+/**
+ * Finds all unique, resolved local import paths within a file's content.
+ * @param {string} content - The source code of the file.
+ * @param {string} basePath - The directory of the file.
+ * @returns {string[]} An array of absolute paths to imported files.
+ */
+function findImports(content, basePath) {
+    const imports = new Set();
+    let match;
+
+    while ((match = IMPORT_REGEX.exec(content)) !== null) {
+        // The path is in capture group 1, 2, or 3.
+        const importPath = match[1] || match[2] || match[3];
+        if (importPath) {
+            const resolvedPath = resolveFilePath(importPath, basePath);
+            if (resolvedPath) {
+                imports.add(resolvedPath);
+            } else {
+                console.warn(`[Warning] Could not resolve import '${importPath}' in '${basePath}'`);
+            }
+        }
+    }
+
+    return Array.from(imports);
+}
+
+/**
+ * Recursively traverses the dependency graph and collects file contents.
+ * @param {string} filePath - The absolute path of the file to process.
+ * @param {Map<string, string>} collectedFiles - A map to store file paths and their content.
+ * @param {Set<string>} processedPaths - A set to prevent infinite loops from circular dependencies.
+ */
+async function traverseAndCollect(filePath, collectedFiles, processedPaths) {
+    if (processedPaths.has(filePath)) {
+        return; // Already processed, stop recursion.
+    }
+    processedPaths.add(filePath);
+
+    try {
+        const content = await fs.promises.readFile(filePath, 'utf-8');
+        const relativePath = path.relative(process.cwd(), filePath);
+
+        // Store the file content, keyed by its relative path for consistent output.
+        collectedFiles.set(relativePath, content);
+
+        console.log(`[+] Processed: ${relativePath}`);
+
+        const basePath = path.dirname(filePath);
+        const imports = findImports(content, basePath);
+
+        // Recursively process all found imports.
+        for (const importPath of imports) {
+            await traverseAndCollect(importPath, collectedFiles, processedPaths);
+        }
+    } catch (error) {
+        console.error(`[Error] Failed to read or process file '${filePath}': ${error.message}`);
+    }
+}
+
+/**
+ * The main function to execute the script.
+ */
+async function main() {
+    const entryFile = process.argv[2];
+
+    if (!entryFile) {
+        console.error('Error: Please provide an entry file path.');
+        console.log('Usage: node bundle-context-with-tokens.js <path/to/your/entry/file.tsx>');
+        process.exit(1);
+    }
+
+    const absoluteEntryPath = path.resolve(entryFile);
+
+    if (!fs.existsSync(absoluteEntryPath)) {
+        console.error(`Error: Entry file not found at '${absoluteEntryPath}'`);
+        process.exit(1);
+    }
+
+    console.log(`Starting analysis from entry file: ${absoluteEntryPath}`);
+
+    const collectedFiles = new Map();
+    const processedPaths = new Set();
+
+    await traverseAndCollect(absoluteEntryPath, collectedFiles, processedPaths);
+    
+    // Sort files alphabetically by path for a predictable output.
+    const sortedFiles = new Map([...collectedFiles.entries()].sort());
+
+    // First, build the body of the file by concatenating all collected file contents.
+    let fileBodyContent = '';
+    for (const [relativePath, content] of sortedFiles) {
+        const header = `// FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
+        const footer = `\n// END FILE: ${relativePath.replace(/\\/g, '/')}\n// ===================================\n\n`;
+        fileBodyContent += header + content + footer;
+    }
+
+    // Now, calculate tokens from the complete content.
+    const totalChars = fileBodyContent.length;
+    const estimatedTokens = estimateTokens(fileBodyContent);
+    const formattedTokens = new Intl.NumberFormat().format(estimatedTokens);
+    const formattedChars = new Intl.NumberFormat().format(totalChars);
+
+    // Then, create the file header with all the final metadata.
+    let headerContent = `/* This file was generated by bundle-context-with-tokens.js */\n`;
+    headerContent += `/* Entry file: ${entryFile} */\n`;
+    headerContent += `/* Total files bundled: ${sortedFiles.size} */\n`;
+    headerContent += `/* Total characters: ${formattedChars} */\n`;
+    headerContent += `/* Estimated Tokens: ~${formattedTokens} (based on 1 token ~= 4 chars) */\n`;
+    headerContent += `/* Generated on: ${new Date().toISOString()} */\n\n`;
+
+    // Combine the header and the body for the final output.
+    const finalOutputContent = headerContent + fileBodyContent;
+
+    await fs.promises.writeFile(OUTPUT_FILE, finalOutputContent);
+
+    // Display the final summary in the console.
+    console.log('\n✅ Success!');
+    console.log(`Bundled ${sortedFiles.size} files into '${OUTPUT_FILE}'`);
+    console.log(`   - Total Characters: ${formattedChars}`);
+    console.log(`   - Estimated AI Tokens: ~${formattedTokens}`);
+}
+
+main().catch(err => {
+    console.error('An unexpected error occurred:', err);
+    process.exit(1);
+});
+</file>
+
+<file path="context-bundle.txt">
+/* This file was generated by bundle-context-with-tokens.js */
+/* Entry file: src/pages/LoginPage.tsx */
+/* Total files bundled: 5 */
+/* Total characters: 11,569 */
+/* Estimated Tokens: ~2,893 (based on 1 token ~= 4 chars) */
+/* Generated on: 2025-11-16T02:26:46.256Z */
+
+// FILE: src/contexts/AuthContext.tsx
+// ===================================
+
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import {
+    signInWithPopup,
+    signOut as firebaseSignOut,
+    onAuthStateChanged,
+    User as FirebaseUser
+} from 'firebase/auth';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { auth, googleProvider, db, requestNotificationPermission } from '../services/firebase';
+import { User } from '../types';
+
+interface AuthContextType {
+    user: User | null;
+    loading: boolean;
+    signInWithGoogle: () => Promise<void>;
+    signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAuth() {
+    const context = useContext(AuthContext);
+    if (!context) {
+        throw new Error('useAuth must be used within AuthProvider');
+    }
+    return context;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+    const [user, setUser] = useState<User | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+            if (firebaseUser) {
+                // eslint-disable-next-line react-hooks/immutability
+                const userData = await getUserData(firebaseUser);
+                setUser(userData);
+            } else {
+                setUser(null);
+            }
+            setLoading(false);
+        });
+
+        return unsubscribe;
+    }, []);
+
+    const getUserData = async (firebaseUser: FirebaseUser): Promise<User> => {
+        const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+        const userData = userDoc.data();
+
+        return {
+            uid: firebaseUser.uid,
+            email: firebaseUser.email,
+            displayName: firebaseUser.displayName,
+            photoURL: firebaseUser.photoURL,
+            fcmToken: userData?.fcmToken || null
+        };
+    };
+
+    const signInWithGoogle = async () => {
+        try {
+            const result = await signInWithPopup(auth, googleProvider);
+            const fcmToken = await requestNotificationPermission();
+
+            // Save user data to Firestore
+            await setDoc(doc(db, 'users', result.user.uid), {
+                email: result.user.email,
+                displayName: result.user.displayName,
+                photoURL: result.user.photoURL,
+                fcmToken: fcmToken,
+                createdAt: new Date(),
+                updatedAt: new Date()
+            }, { merge: true });
+        } catch (error) {
+            console.error('Error signing in:', error);
+            throw error;
+        }
+    };
+
+    const signOut = async () => {
+        try {
+            await firebaseSignOut(auth);
+        } catch (error) {
+            console.error('Error signing out:', error);
+            throw error;
+        }
+    };
+
+    const value = {
+        user,
+        loading,
+        signInWithGoogle,
+        signOut
+    };
+
+    return <AuthContext.Provider value={ value }> { children } </AuthContext.Provider>;
+}
+// END FILE: src/contexts/AuthContext.tsx
+// ===================================
+
+// FILE: src/pages/LoginPage.tsx
+// ===================================
+
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import '../styles/LoginPage.css';
+
+export default function LoginPage() {
+  const { signInWithGoogle } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      await signInWithGoogle();
+    } catch (err) {
+      setError('Failed to sign in. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="login-page">
+      <div className="login-container">
+        <div className="login-header">
+          <div className="oil-icon">🛢️</div>
+          <h1>Oil Change Reminder</h1>
+          <p>Track your vehicle maintenance with ease</p>
+        </div>
+
+        <div className="login-features">
+          <div className="feature">
+            <span className="feature-icon">✓</span>
+            <span>Track multiple vehicles</span>
+          </div>
+          <div className="feature">
+            <span className="feature-icon">🔔</span>
+            <span>Get timely reminders</span>
+          </div>
+          <div className="feature">
+            <span className="feature-icon">📊</span>
+            <span>View maintenance history</span>
+          </div>
+          <div className="feature">
+            <span className="feature-icon">📱</span>
+            <span>Works offline</span>
+          </div>
+        </div>
+
+        <button
+          className="google-signin-btn"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+        >
+          {loading ? (
+            <span>Signing in...</span>
+          ) : (
+            <>
+              <svg viewBox="0 0 24 24" width="20" height="20">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              <span>Continue with Google</span>
+            </>
+          )}
+        </button>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <p className="login-footer">
+          Your data is securely stored and synced across devices
+        </p>
+      </div>
+    </div>
+  );
+}
+// END FILE: src/pages/LoginPage.tsx
+// ===================================
+
+// FILE: src/services/firebase.ts
+// ===================================
+
+import { initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-export default function EditOilChange({ vehicleId, oilChangeId, onNavigate }: EditOilChangeProps) {
-  const { oilChanges, updateOilChange } = useOilChanges(vehicleId);
-  const { vehicles } = useVehicles();
-  
-  const [oilChange, setOilChange] = useState<OilChange | undefined>(undefined);
-  const [date, setDate] = useState('');
-  const [odometer, setOdometer] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
 
-  const vehicle = vehicles.find(v => v.id === vehicleId);
+// Initialize services
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const googleProvider = new GoogleAuthProvider();
 
-  useEffect(() => {
-    const currentOilChange = oilChanges.find(oc => oc.id === oilChangeId);
-    setOilChange(currentOilChange);
-    if (currentOilChange) {
-      setDate(formatDateForInput(currentOilChange.date));
-      setOdometer(currentOilChange.odometer.toString());
-      setNotes(currentOilChange.notes || '');
-    }
-  }, [oilChanges, oilChangeId]);
+// Initialize messaging (with error handling for browsers that don't support it)
+let messaging: ReturnType<typeof getMessaging> | null = null;
+try {
+  if ('Notification' in window && 'serviceWorker' in navigator) {
+    messaging = getMessaging(app);
+  }
+} catch (error) {
+  console.warn('Firebase Messaging not supported:', error);
+}
 
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    
-    if (!odometer || parseInt(odometer) <= 0) {
-      setError('Please enter a valid odometer reading');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      
-      await updateOilChange(oilChangeId, {
-        date: new Date(date),
-        odometer: parseInt(odometer),
-        notes: notes.trim() || undefined
-      });
-      
-      onNavigate('vehicle-detail', vehicleId);
-    } catch (err) {
-      setError('Failed to update oil change record. Please try again.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!vehicle || !oilChange) {
-    return (
-      <div className="form-page">
-        <p>Loading data...</p>
-        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
-      </div>
-    );
+// Request notification permission and get FCM token
+export async function requestNotificationPermission(): Promise<string | null> {
+  if (!messaging) {
+    console.warn('Messaging not initialized');
+    return null;
   }
 
-  return (
-    <div className="form-page">
-      <header className="form-header">
-        <button
-          className="back-btn"
-          onClick={() => onNavigate('vehicle-detail', vehicleId)}
-        >
-          ← Back
-        </button>
-        <h1>Edit Oil Change</h1>
-        <p className="subtitle">for {vehicle.nickname}</p>
-      </header>
-
-      <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="date">
-            Date <span className="required">*</span>
-          </label>
-          <input
-            type="date"
-            id="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            max={new Date().toISOString().split('T')[0]}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="odometer">
-            Odometer Reading (km) <span className="required">*</span>
-          </label>
-          <input
-            type="number"
-            id="odometer"
-            value={odometer}
-            onChange={(e) => setOdometer(e.target.value)}
-            placeholder="e.g., 15000"
-            required
-            min="0"
-            step="1"
-          />
-          <small>Enter the current odometer reading in kilometers</small>
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="notes">Notes (optional)</label>
-          <textarea
-            id="notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g., Changed oil filter, used synthetic oil"
-            rows={4}
-            maxLength={500}
-          />
-          <small>{notes.length}/500 characters</small>
-        </div>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => onNavigate('vehicle-detail', vehicleId)}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
-            {loading ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/EditVehicle.tsx">
-import { useState, FormEvent, useEffect } from 'react';
-import { useVehicles } from '../hooks/useVehicles';
-import { Vehicle } from '../types';
-import '../styles/Form.css';
-
-interface EditVehicleProps {
-  vehicleId: string;
-  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
-}
-
-export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
-  const { vehicles, updateVehicle } = useVehicles();
-  const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
-  const [nickname, setNickname] = useState('');
-  const [model, setModel] = useState('');
-  const [year, setYear] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const currentVehicle = vehicles.find(v => v.id === vehicleId);
-    setVehicle(currentVehicle);
-    if (currentVehicle) {
-      setNickname(currentVehicle.nickname);
-      setModel(currentVehicle.model || '');
-      setYear(currentVehicle.year?.toString() || '');
-    }
-  }, [vehicles, vehicleId]);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    
-    if (!nickname.trim()) {
-      setError('Please enter a nickname for your vehicle');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      
-      await updateVehicle(vehicleId, {
-        nickname: nickname.trim(),
-        model: model.trim() || undefined,
-        year: year ? parseInt(year) : undefined
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === 'granted') {
+      const token = await getToken(messaging, {
+        vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
       });
-      
-      onNavigate('vehicle-detail', vehicleId);
-    } catch (err) {
-      setError('Failed to update vehicle. Please try again.');
-      console.error(err);
-    } finally {
-      setLoading(false);
+      console.log('FCM Token:', token);
+      return token;
     }
-  };
+    return null;
+  } catch (error) {
+    console.error('Error getting notification permission:', error);
+    return null;
+  }
+}
 
-  if (!vehicle) {
-    return <div className="form-page">Loading vehicle data...</div>;
+// Handle foreground messages
+export function onMessageListener() {
+  if (!messaging) {
+    return Promise.reject('Messaging not initialized');
   }
 
-  return (
-    <div className="form-page">
-      <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← Back
-        </button>
-        <h1>Edit Vehicle</h1>
-      </header>
-
-      <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="nickname">
-            Nickname <span className="required">*</span>
-          </label>
-          <input
-            type="text"
-            id="nickname"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            placeholder="e.g., My Honda, Blue Bike"
-            required
-            maxLength={50}
-          />
-          <small>Give your vehicle a memorable name</small>
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="model">Model (optional)</label>
-          <input
-            type="text"
-            id="model"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="e.g., Honda Wave 110i, Toyota Camry"
-            maxLength={100}
-          />
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="year">Year (optional)</label>
-          <input
-            type="number"
-            id="year"
-            value={year}
-            onChange={(e) => setYear(e.target.value)}
-            placeholder="e.g., 2020"
-            min="1900"
-            max={new Date().getFullYear() + 1}
-          />
-        </div>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => onNavigate('vehicle-detail', vehicleId)}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
-            {loading ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-</file>
-
-<file path="src/utils/cleanData.ts">
-export function cleanData(obj: Record<string, unknown>): Record<string, unknown> {
-  const cleaned: Record<string, unknown> = {};
-
-  Object.entries(obj).forEach(([key, value]) => {
-    if (value !== undefined) {
-      cleaned[key] = value;
-    }
+  return new Promise((resolve) => {
+    onMessage(messaging!, (payload) => {
+      console.log('Message received:', payload);
+      resolve(payload);
+    });
   });
-
-  return cleaned;
 }
+
+export { messaging };
+// END FILE: src/services/firebase.ts
+// ===================================
+
+// FILE: src/styles/LoginPage.css
+// ===================================
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 1rem;
+}
+
+.login-container {
+  background-color: white;
+  border-radius: 16px;
+  padding: 3rem 2rem;
+  max-width: 480px;
+  width: 100%;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.oil-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+}
+
+.login-header h1 {
+  color: #333;
+  margin-bottom: 0.5rem;
+  font-size: 2rem;
+}
+
+.login-header p {
+  color: #666;
+  font-size: 1rem;
+}
+
+.login-features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: #555;
+}
+
+.feature-icon {
+  color: #667eea;
+  font-weight: bold;
+}
+
+.google-signin-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background-color: white;
+  border: 1px solid #ddd;
+  padding: 0.875rem 1.5rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #333;
+}
+
+.google-signin-btn:hover {
+  background-color: #f8f8f8;
+  border-color: #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.google-signin-btn:active {
+  transform: scale(0.98);
+}
+
+.google-signin-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.google-signin-btn svg {
+  flex-shrink: 0;
+}
+
+.login-footer {
+  text-align: center;
+  margin-top: 2rem;
+  font-size: 0.875rem;
+  color: #888;
+}
+
+@media (max-width: 640px) {
+  .login-container {
+    padding: 2rem 1.5rem;
+  }
+
+  .login-header h1 {
+    font-size: 1.75rem;
+  }
+
+  .login-features {
+    grid-template-columns: 1fr;
+  }
+}
+// END FILE: src/styles/LoginPage.css
+// ===================================
+
+// FILE: src/types/index.ts
+// ===================================
+
+export interface Vehicle {
+  id: string;
+  userId: string;
+  nickname: string;
+  model?: string;
+  year?: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OilChange {
+  id: string;
+  vehicleId: string;
+  userId: string;
+  date: Date;
+  odometer: number;
+  notes?: string;
+  createdAt: Date;
+}
+
+export interface OilChangeReminder {
+  vehicleId: string;
+  nextChangeDate: Date;
+  nextChangeOdometer: number;
+  daysRemaining: number;
+  kmRemaining: number;
+}
+
+export interface User {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  fcmToken?: string | null;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  daysBeforeReminder: number;
+  kmBeforeReminder: number;
+}
+// END FILE: src/types/index.ts
+// ===================================
 </file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
@@ -774,242 +1120,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return <AuthContext.Provider value={ value }> { children } </AuthContext.Provider>;
-}
-</file>
-
-<file path="src/hooks/useOilChanges.ts">
-import { useState, useEffect } from 'react';
-import {
-  collection,
-  addDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-  limit,
-  Timestamp,
-  updateDoc
-} from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { OilChange } from '../types';
-import { useAuth } from '../contexts/AuthContext';
-import { cleanData } from '../utils/cleanData';
-
-export function useOilChanges(vehicleId?: string) {
-  const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
-  const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (!user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setOilChanges([]);
-      setLoading(false);
-      return;
-    }
-
-    let q = query(
-      collection(db, 'oilChanges'),
-      where('userId', '==', user.uid),
-      orderBy('date', 'desc')
-    );
-
-    if (vehicleId) {
-      q = query(
-        collection(db, 'oilChanges'),
-        where('userId', '==', user.uid),
-        where('vehicleId', '==', vehicleId),
-        orderBy('date', 'desc')
-      );
-    }
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const oilChangeData: OilChange[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          vehicleId: data.vehicleId,
-          userId: data.userId,
-          date: data.date?.toDate() || new Date(),
-          odometer: data.odometer,
-          notes: data.notes,
-          createdAt: data.createdAt?.toDate() || new Date()
-        };
-      });
-      setOilChanges(oilChangeData);
-      setLoading(false);
-    });
-
-    return unsubscribe;
-  }, [user, vehicleId]);
-
-  const addOilChange = async (
-    oilChangeData: Omit<OilChange, 'id' | 'userId' | 'createdAt'>
-  ) => {
-    if (!user) throw new Error('Must be logged in');
-
-    await addDoc(collection(db, 'oilChanges'), cleanData({
-      ...oilChangeData,
-      userId: user.uid,
-      date: Timestamp.fromDate(new Date(oilChangeData.date)),
-      createdAt: Timestamp.now()
-    }));
-  };
-
-  const updateOilChange = async (
-    oilChangeId: string,
-    updates: Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>
-  ) => {
-    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
-    
-    // Create a mutable copy to work with
-    const dataToUpdate: Record<string, unknown> = { ...updates };
-
-    // Convert Date object to Firestore Timestamp
-    if (dataToUpdate.date instanceof Date) {
-      dataToUpdate.date = Timestamp.fromDate(dataToUpdate.date);
-    }
-    
-    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
-  };
-
-  const deleteOilChange = async (oilChangeId: string) => {
-    await deleteDoc(doc(db, 'oilChanges', oilChangeId));
-  };
-
-  const getLastOilChange = async (vehicleId: string): Promise<OilChange | null> => {
-    if (!user) return null;
-
-    const q = query(
-      collection(db, 'oilChanges'),
-      where('userId', '==', user.uid),
-      where('vehicleId', '==', vehicleId),
-      orderBy('date', 'desc'),
-      limit(1)
-    );
-
-    return new Promise((resolve) => {
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          resolve(null);
-        } else {
-          const data = snapshot.docs[0].data();
-          resolve({
-            id: snapshot.docs[0].id,
-            vehicleId: data.vehicleId,
-            userId: data.userId,
-            date: data.date?.toDate() || new Date(),
-            odometer: data.odometer,
-            notes: data.notes,
-            createdAt: data.createdAt?.toDate() || new Date()
-          });
-        }
-        unsubscribe();
-      });
-    });
-  };
-
-  return {
-    oilChanges,
-    loading,
-    addOilChange,
-    updateOilChange,
-    deleteOilChange,
-    getLastOilChange
-  };
-}
-</file>
-
-<file path="src/hooks/useVehicles.ts">
-import { useState, useEffect } from 'react';
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-  Timestamp
-} from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { Vehicle } from '../types';
-import { useAuth } from '../contexts/AuthContext';
-import { cleanData } from '../utils/cleanData';
-
-export function useVehicles() {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (!user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVehicles([]);
-      setLoading(false);
-      return;
-    }
-
-    const q = query(
-      collection(db, 'vehicles'),
-      where('userId', '==', user.uid),
-      orderBy('createdAt', 'desc')
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          userId: data.userId,
-          nickname: data.nickname,
-          model: data.model,
-          year: data.year,
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date()
-        };
-      });
-      setVehicles(vehicleData);
-      setLoading(false);
-    });
-
-    return unsubscribe;
-  }, [user]);
-
-  const addVehicle = async (vehicleData: Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
-    if (!user) throw new Error('Must be logged in');
-
-    await addDoc(collection(db, 'vehicles'), cleanData({
-      ...vehicleData,
-      userId: user.uid,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now()
-    }));
-  };
-
-  const updateVehicle = async (vehicleId: string, updates: Partial<Vehicle>) => {
-    const vehicleRef = doc(db, 'vehicles', vehicleId);
-    await updateDoc(vehicleRef, {
-      ...updates,
-      updatedAt: Timestamp.now()
-    });
-  };
-
-  const deleteVehicle = async (vehicleId: string) => {
-    await deleteDoc(doc(db, 'vehicles', vehicleId));
-  };
-
-  return {
-    vehicles,
-    loading,
-    addVehicle,
-    updateVehicle,
-    deleteVehicle
-  };
 }
 </file>
 
@@ -1420,6 +1530,304 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 }
 </file>
 
+<file path="src/pages/EditOilChange.tsx">
+import { useState, FormEvent, useEffect } from 'react';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { useVehicles } from '../hooks/useVehicles';
+import { OilChange } from '../types';
+import '../styles/Form.css';
+
+interface EditOilChangeProps {
+  vehicleId: string;
+  oilChangeId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+}
+
+// Helper to format date for input[type=date]
+const formatDateForInput = (date: Date) => {
+  return date.toISOString().split('T')[0];
+};
+
+export default function EditOilChange({ vehicleId, oilChangeId, onNavigate }: EditOilChangeProps) {
+  const { oilChanges, updateOilChange } = useOilChanges(vehicleId);
+  const { vehicles } = useVehicles();
+  
+  const [oilChange, setOilChange] = useState<OilChange | undefined>(undefined);
+  const [date, setDate] = useState('');
+  const [odometer, setOdometer] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  useEffect(() => {
+    const currentOilChange = oilChanges.find(oc => oc.id === oilChangeId);
+    setOilChange(currentOilChange);
+    if (currentOilChange) {
+      setDate(formatDateForInput(currentOilChange.date));
+      setOdometer(currentOilChange.odometer.toString());
+      setNotes(currentOilChange.notes || '');
+    }
+  }, [oilChanges, oilChangeId]);
+
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    
+    if (!odometer || parseInt(odometer) <= 0) {
+      setError('Please enter a valid odometer reading');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      await updateOilChange(oilChangeId, {
+        date: new Date(date),
+        odometer: parseInt(odometer),
+        notes: notes.trim() || undefined
+      });
+      
+      onNavigate('vehicle-detail', vehicleId);
+    } catch (err) {
+      setError('Failed to update oil change record. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!vehicle || !oilChange) {
+    return (
+      <div className="form-page">
+        <p>Loading data...</p>
+        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('vehicle-detail', vehicleId)}
+        >
+          ← Back
+        </button>
+        <h1>Edit Oil Change</h1>
+        <p className="subtitle">for {vehicle.nickname}</p>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="form-group">
+          <label htmlFor="date">
+            Date <span className="required">*</span>
+          </label>
+          <input
+            type="date"
+            id="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            max={new Date().toISOString().split('T')[0]}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="odometer">
+            Odometer Reading (km) <span className="required">*</span>
+          </label>
+          <input
+            type="number"
+            id="odometer"
+            value={odometer}
+            onChange={(e) => setOdometer(e.target.value)}
+            placeholder="e.g., 15000"
+            required
+            min="0"
+            step="1"
+          />
+          <small>Enter the current odometer reading in kilometers</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="notes">Notes (optional)</label>
+          <textarea
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g., Changed oil filter, used synthetic oil"
+            rows={4}
+            maxLength={500}
+          />
+          <small>{notes.length}/500 characters</small>
+        </div>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+</file>
+
+<file path="src/pages/EditVehicle.tsx">
+import { useState, FormEvent, useEffect } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { Vehicle } from '../types';
+import '../styles/Form.css';
+
+interface EditVehicleProps {
+  vehicleId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+}
+
+export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
+  const { vehicles, updateVehicle } = useVehicles();
+  const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
+  const [nickname, setNickname] = useState('');
+  const [model, setModel] = useState('');
+  const [year, setYear] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const currentVehicle = vehicles.find(v => v.id === vehicleId);
+    setVehicle(currentVehicle);
+    if (currentVehicle) {
+      setNickname(currentVehicle.nickname);
+      setModel(currentVehicle.model || '');
+      setYear(currentVehicle.year?.toString() || '');
+    }
+  }, [vehicles, vehicleId]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    
+    if (!nickname.trim()) {
+      setError('Please enter a nickname for your vehicle');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      await updateVehicle(vehicleId, {
+        nickname: nickname.trim(),
+        model: model.trim() || undefined,
+        year: year ? parseInt(year) : undefined
+      });
+      
+      onNavigate('vehicle-detail', vehicleId);
+    } catch (err) {
+      setError('Failed to update vehicle. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!vehicle) {
+    return <div className="form-page">Loading vehicle data...</div>;
+  }
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          ← Back
+        </button>
+        <h1>Edit Vehicle</h1>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="form-group">
+          <label htmlFor="nickname">
+            Nickname <span className="required">*</span>
+          </label>
+          <input
+            type="text"
+            id="nickname"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="e.g., My Honda, Blue Bike"
+            required
+            maxLength={50}
+          />
+          <small>Give your vehicle a memorable name</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="model">Model (optional)</label>
+          <input
+            type="text"
+            id="model"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder="e.g., Honda Wave 110i, Toyota Camry"
+            maxLength={100}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="year">Year (optional)</label>
+          <input
+            type="number"
+            id="year"
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+            placeholder="e.g., 2020"
+            min="1900"
+            max={new Date().getFullYear() + 1}
+          />
+        </div>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+</file>
+
 <file path="src/pages/LoginPage.tsx">
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -1509,213 +1917,6 @@ export default function LoginPage() {
           Your data is securely stored and synced across devices
         </p>
       </div>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/VehicleDetail.tsx">
-import { useState } from 'react';
-import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { formatDateShort, formatOdometerReading } from '../services/oil';
-import '../styles/VehicalDetail.css';
-
-interface VehicleDetailProps {
-  vehicleId: string;
-  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change', vehicleId?: string, oilChangeId?: string) => void;
-}
-
-export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
-  const { vehicles, deleteVehicle } = useVehicles();
-  const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
-
-  const vehicle = vehicles.find(v => v.id === vehicleId);
-
-  if (!vehicle) {
-    return (
-      <div className="vehicle-detail">
-        <p>Vehicle not found</p>
-        <button onClick={() => onNavigate('dashboard')}>Back to Dashboard</button>
-      </div>
-    );
-  }
-
-  const handleDeleteVehicle = async () => {
-    try {
-      await deleteVehicle(vehicleId);
-      onNavigate('dashboard');
-    } catch (error) {
-      console.error('Error deleting vehicle:', error);
-      alert('Failed to delete vehicle');
-    }
-  };
-
-  const handleDeleteOilChange = async (changeId: string) => {
-    try {
-      await deleteOilChange(changeId);
-      setDeletingChangeId(null);
-    } catch (error) {
-      console.error('Error deleting oil change:', error);
-      alert('Failed to delete oil change record');
-    }
-  };
-
-  return (
-    <div className="vehicle-detail">
-      <header className="detail-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
-        </button>
-        <h1>{vehicle.nickname}</h1>
-      </header>
-
-      <div className="vehicle-info-card">
-        <h2>Vehicle Information</h2>
-        <div className="info-grid">
-          <div className="info-item">
-            <label>Nickname:</label>
-            <span>{vehicle.nickname}</span>
-          </div>
-          {vehicle.model && (
-            <div className="info-item">
-              <label>Model:</label>
-              <span>{vehicle.model}</span>
-            </div>
-          )}
-          {vehicle.year && (
-            <div className="info-item">
-              <label>Year:</label>
-              <span>{vehicle.year}</span>
-            </div>
-          )}
-        </div>
-        <div className="card-actions">
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('edit-vehicle', vehicleId)}
-          >
-            Edit
-          </button>
-          <button
-            className="btn-danger"
-            onClick={() => setShowDeleteConfirm(true)}
-          >
-            Delete Vehicle
-          </button>
-        </div>
-      </div>
-
-      <div className="oil-changes-section">
-        <div className="section-header">
-          <h2>Oil Change History</h2>
-          <button
-            className="btn-primary"
-            onClick={() => onNavigate('add-oil-change', vehicleId)}
-          >
-            + Add Oil Change
-          </button>
-        </div>
-
-        {oilChanges.length === 0 ? (
-          <div className="empty-state">
-            <p>No oil change records yet</p>
-            <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-oil-change', vehicleId)}
-            >
-              Add First Record
-            </button>
-          </div>
-        ) : (
-          <div className="oil-changes-list">
-            {oilChanges.map((change) => (
-              <div key={change.id} className="oil-change-item">
-                <div className="change-info">
-                  <div className="change-date">
-                    <strong>{formatDateShort(change.date)}</strong>
-                  </div>
-                  <div className="change-odometer">
-                    {formatOdometerReading(change.odometer)}
-                  </div>
-                  {change.notes && (
-                    <div className="change-notes">
-                      <em>{change.notes}</em>
-                    </div>
-                  )}
-                </div>
-                <div className="change-actions">
-                  <button
-                    className="btn-edit"
-                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
-                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    className="btn-delete"
-                    onClick={() => setDeletingChangeId(change.id)}
-                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {showDeleteConfirm && (
-        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Vehicle?</h3>
-            <p>
-              This will permanently delete "{vehicle.nickname}" and all its oil change records.
-              This action cannot be undone.
-            </p>
-            <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-danger"
-                onClick={handleDeleteVehicle}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deletingChangeId && (
-        <div className="modal-overlay" onClick={() => setDeletingChangeId(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Oil Change Record?</h3>
-            <p>This action cannot be undone.</p>
-            <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setDeletingChangeId(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-danger"
-                onClick={() => handleDeleteOilChange(deletingChangeId)}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -2311,190 +2512,6 @@ export function getDaysUntilDue(dueDate: Date): number {
 }
 </file>
 
-<file path="src/styles/VehicalDetail.css">
-.vehicle-detail {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-  padding: 2rem;
-}
-
-.detail-header {
-  max-width: 800px;
-  margin: 0 auto 2rem;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.detail-header h1 {
-  color: #333;
-  font-size: 2rem;
-}
-
-.vehicle-info-card {
-  max-width: 800px;
-  margin: 0 auto 2rem;
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.vehicle-info-card h2 {
-  color: #333;
-  margin-bottom: 1.5rem;
-  font-size: 1.5rem;
-}
-
-.info-grid {
-  display: grid;
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.info-item {
-  display: flex;
-  gap: 1rem;
-}
-
-.info-item label {
-  font-weight: 600;
-  color: #555;
-  min-width: 100px;
-}
-
-.info-item span {
-  color: #333;
-}
-
-.oil-changes-section {
-  max-width: 800px;
-  margin: 0 auto;
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-
-.section-header h2 {
-  color: #333;
-  font-size: 1.5rem;
-}
-
-.oil-changes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.oil-change-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem;
-  background-color: #f8f8f8;
-  border-radius: 8px;
-  border: 1px solid #e0e0e0;
-  transition: background-color 0.2s;
-}
-
-.oil-change-item:hover {
-  background-color: #f0f0f0;
-}
-
-.change-info {
-  flex: 1;
-}
-
-.change-date strong {
-  color: #333;
-  font-size: 1rem;
-}
-
-.change-odometer {
-  color: #646cff;
-  font-weight: 600;
-  margin-top: 0.25rem;
-  font-size: 0.875rem;
-}
-
-.change-notes {
-  color: #666;
-  font-size: 0.875rem;
-  margin-top: 0.5rem;
-  font-style: italic;
-}
-
-.change-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.card-actions {
-  display: flex;
-  gap: 1rem;
-  margin-top: 1.5rem;
-  justify-content: flex-end;
-}
-
-@media (max-width: 768px) {
-  .vehicle-detail {
-    padding: 1rem;
-  }
-
-  .detail-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .detail-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .vehicle-info-card,
-  .oil-changes-section {
-    padding: 1.5rem;
-  }
-
-  .section-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .section-header button {
-    width: 100%;
-  }
-
-  .info-item {
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .info-item label {
-    min-width: auto;
-  }
-
-  .oil-change-item {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-  }
-
-  .btn-delete {
-    align-self: flex-end;
-  }
-}
-</file>
-
 <file path="src/types/index.ts">
 export interface Vehicle {
   id: string;
@@ -2502,10 +2519,11 @@ export interface Vehicle {
   nickname: string;
   model?: string;
   year?: number;
+  currentOdometer?: number;
+  currentOdometerUpdatedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
-
 export interface OilChange {
   id: string;
   vehicleId: string;
@@ -2515,7 +2533,6 @@ export interface OilChange {
   notes?: string;
   createdAt: Date;
 }
-
 export interface OilChangeReminder {
   vehicleId: string;
   nextChangeDate: Date;
@@ -2523,7 +2540,6 @@ export interface OilChangeReminder {
   daysRemaining: number;
   kmRemaining: number;
 }
-
 export interface User {
   uid: string;
   email: string | null;
@@ -2531,7 +2547,6 @@ export interface User {
   photoURL: string | null;
   fcmToken?: string | null;
 }
-
 export interface NotificationSettings {
   enabled: boolean;
   daysBeforeReminder: number;
@@ -2539,312 +2554,18 @@ export interface NotificationSettings {
 }
 </file>
 
-<file path="src/App.css">
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+<file path="src/utils/cleanData.ts">
+export function cleanData(obj: Record<string, unknown>): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+
+  Object.entries(obj).forEach(([key, value]) => {
+    if (value !== undefined) {
+      cleaned[key] = value;
+    }
+  });
+
+  return cleaned;
 }
-
-.app {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-}
-
-.loading-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  gap: 1rem;
-}
-
-.spinner {
-  width: 48px;
-  height: 48px;
-  border: 4px solid #e0e0e0;
-  border-top-color: #646cff;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.btn-primary {
-  background-color: #646cff;
-  color: white;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
-}
-
-.btn-primary:hover {
-  background-color: #535bf2;
-}
-
-.btn-primary:active {
-  transform: scale(0.98);
-}
-
-.btn-primary:disabled {
-  background-color: #a0a0a0;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.btn-secondary {
-  background-color: #f5f5f5;
-  color: #333;
-  border: 1px solid #ddd;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
-}
-
-.btn-secondary:hover {
-  background-color: #e0e0e0;
-}
-
-.btn-secondary:active {
-  transform: scale(0.98);
-}
-
-.btn-danger {
-  background-color: #ff4444;
-  color: white;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
-}
-
-.btn-danger:hover {
-  background-color: #cc0000;
-}
-
-.btn-danger:active {
-  transform: scale(0.98);
-}
-
-.btn-small {
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-}
-
-.btn-delete {
-  background: none;
-  border: none;
-  font-size: 1.25rem;
-  cursor: pointer;
-  opacity: 0.6;
-  transition: opacity 0.2s, transform 0.1s;
-  padding: 0.25rem;
-}
-
-.btn-delete:hover {
-  opacity: 1;
-  transform: scale(1.1);
-}
-
-.btn-edit {
-  background: none;
-  border: none;
-  font-size: 1.25rem;
-  cursor: pointer;
-  opacity: 0.6;
-  transition: opacity 0.2s, transform 0.1s;
-  padding: 0.25rem;
-}
-
-.btn-edit:hover {
-  opacity: 1;
-  transform: scale(1.1);
-}
-
-.error-message {
-  color: #ff4444;
-  background-color: #ffe0e0;
-  padding: 0.75rem;
-  border-radius: 6px;
-  margin: 1rem 0;
-  font-size: 0.875rem;
-}
-
-.back-btn {
-  background: none;
-  border: none;
-  color: #646cff;
-  font-size: 1rem;
-  cursor: pointer;
-  padding: 0.5rem;
-  transition: color 0.2s;
-}
-
-.back-btn:hover {
-  color: #535bf2;
-}
-
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 1rem;
-}
-
-.modal {
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  max-width: 500px;
-  width: 100%;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-}
-
-.modal h3 {
-  margin-bottom: 1rem;
-  color: #333;
-}
-
-.modal p {
-  margin-bottom: 1.5rem;
-  color: #666;
-  line-height: 1.5;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-}
-
-@media (prefers-color-scheme: light) {
-  .app {
-    background-color: #f5f5f5;
-  }
-}
-
-@media (max-width: 768px) {
-  .modal {
-    padding: 1.5rem;
-  }
-  
-  .modal-actions {
-    flex-direction: column-reverse;
-  }
-  
-  .modal-actions button {
-    width: 100%;
-  }
-}
-</file>
-
-<file path="src/App.tsx">
-import { useState } from 'react';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
-import LoginPage from './pages/LoginPage';
-import Dashboard from './pages/Dashboard';
-import VehicleDetail from './pages/VehicleDetail';
-import AddVehicle from './pages/AddVehicle';
-import AddOilChange from './pages/AddOilChange';
-import EditVehicle from './pages/EditVehicle';
-import EditOilChange from './pages/EditOilChange';
-import './App.css';
-
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
-
-function AppContent() {
-  const { user, loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
-  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
-
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <LoginPage />;
-  }
-
-  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
-    setCurrentPage(page);
-    setSelectedVehicleId(vehicleId || null);
-    setSelectedOilChangeId(oilChangeId || null);
-  };
-
-  return (
-    <div className="app">
-      {currentPage === 'dashboard' && (
-        <Dashboard onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'vehicle-detail' && selectedVehicleId && (
-        <VehicleDetail
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'add-vehicle' && (
-        <AddVehicle onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'add-oil-change' && selectedVehicleId && (
-        <AddOilChange
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'edit-vehicle' && selectedVehicleId && (
-        <EditVehicle
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
-        <EditOilChange
-          vehicleId={selectedVehicleId}
-          oilChangeId={selectedOilChangeId}
-          onNavigate={handleNavigate}
-        />
-      )}
-    </div>
-  );
-}
-
-function App() {
-  return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
-  );
-}
-
-export default App;
 </file>
 
 <file path="src/env.d.ts">
@@ -3713,6 +3434,1027 @@ export default defineConfig({
     })
   ]
 })
+</file>
+
+<file path="src/hooks/useOilChanges.ts">
+import { useState, useEffect } from 'react';
+import {
+  collection,
+  addDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  orderBy,
+  limit,
+  Timestamp,
+  updateDoc
+} from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { OilChange } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
+
+export function useOilChanges(vehicleId?: string) {
+  const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOilChanges([]);
+      setLoading(false);
+      return;
+    }
+
+    let q = query(
+      collection(db, 'oilChanges'),
+      where('userId', '==', user.uid),
+      orderBy('date', 'desc')
+    );
+
+    if (vehicleId) {
+      q = query(
+        collection(db, 'oilChanges'),
+        where('userId', '==', user.uid),
+        where('vehicleId', '==', vehicleId),
+        orderBy('date', 'desc')
+      );
+    }
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const oilChangeData: OilChange[] = snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          vehicleId: data.vehicleId,
+          userId: data.userId,
+          date: data.date?.toDate() || new Date(),
+          odometer: data.odometer,
+          notes: data.notes,
+          createdAt: data.createdAt?.toDate() || new Date()
+        };
+      });
+      setOilChanges(oilChangeData);
+      setLoading(false);
+    });
+
+    return unsubscribe;
+  }, [user, vehicleId]);
+
+  const addOilChange = async (
+    oilChangeData: Omit<OilChange, 'id' | 'userId' | 'createdAt'>
+  ) => {
+    if (!user) throw new Error('Must be logged in');
+
+    await addDoc(collection(db, 'oilChanges'), cleanData({
+      ...oilChangeData,
+      userId: user.uid,
+      date: Timestamp.fromDate(new Date(oilChangeData.date)),
+      createdAt: Timestamp.now()
+    }));
+  };
+
+  const updateOilChange = async (
+    oilChangeId: string,
+    updates: Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>
+  ) => {
+    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
+    
+    // Create a mutable copy to work with
+    const dataToUpdate: Record<string, unknown> = { ...updates };
+
+    // Convert Date object to Firestore Timestamp
+    if (dataToUpdate.date instanceof Date) {
+      dataToUpdate.date = Timestamp.fromDate(dataToUpdate.date);
+    }
+    
+    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
+  };
+
+  const deleteOilChange = async (oilChangeId: string) => {
+    await deleteDoc(doc(db, 'oilChanges', oilChangeId));
+  };
+
+  const getLastOilChange = async (vehicleId: string): Promise<OilChange | null> => {
+    if (!user) return null;
+
+    const q = query(
+      collection(db, 'oilChanges'),
+      where('userId', '==', user.uid),
+      where('vehicleId', '==', vehicleId),
+      orderBy('date', 'desc'),
+      limit(1)
+    );
+
+    return new Promise((resolve) => {
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+        if (snapshot.empty) {
+          resolve(null);
+        } else {
+          const data = snapshot.docs[0].data();
+          resolve({
+            id: snapshot.docs[0].id,
+            vehicleId: data.vehicleId,
+            userId: data.userId,
+            date: data.date?.toDate() || new Date(),
+            odometer: data.odometer,
+            notes: data.notes,
+            createdAt: data.createdAt?.toDate() || new Date()
+          });
+        }
+        unsubscribe();
+      });
+    });
+  };
+
+  return {
+    oilChanges,
+    loading,
+    addOilChange,
+    updateOilChange,
+    deleteOilChange,
+    getLastOilChange
+  };
+}
+</file>
+
+<file path="src/hooks/useVehicles.ts">
+import { useState, useEffect } from 'react';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  orderBy,
+  Timestamp
+} from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { Vehicle } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { cleanData } from '../utils/cleanData';
+
+export function useVehicles() {
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setVehicles([]);
+      setLoading(false);
+      return;
+    }
+
+    const q = query(
+      collection(db, 'vehicles'),
+      where('userId', '==', user.uid),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          userId: data.userId,
+          nickname: data.nickname,
+          model: data.model,
+          year: data.year,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date()
+        };
+      });
+      setVehicles(vehicleData);
+      setLoading(false);
+    });
+
+    return unsubscribe;
+  }, [user]);
+
+  const addVehicle = async (vehicleData: Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
+    if (!user) throw new Error('Must be logged in');
+
+    await addDoc(collection(db, 'vehicles'), cleanData({
+      ...vehicleData,
+      userId: user.uid,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    }));
+  };
+
+  const updateVehicle = async (vehicleId: string, updates: Partial<Vehicle>) => {
+    const vehicleRef = doc(db, 'vehicles', vehicleId);
+    await updateDoc(vehicleRef, {
+      ...updates,
+      updatedAt: Timestamp.now()
+    });
+  };
+
+  const deleteVehicle = async (vehicleId: string) => {
+    await deleteDoc(doc(db, 'vehicles', vehicleId));
+  };
+
+  return {
+    vehicles,
+    loading,
+    addVehicle,
+    updateVehicle,
+    deleteVehicle
+  };
+}
+</file>
+
+<file path="src/pages/VehicleDetail.tsx">
+import { useState } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { formatDateShort, formatOdometerReading } from '../services/oil';
+import '../styles/VehicalDetail.css';
+import { Timestamp } from 'firebase/firestore';
+
+interface VehicleDetailProps {
+  vehicleId: string;
+  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change', vehicleId?: string, oilChangeId?: string) => void;
+}
+
+export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
+  const { vehicles, deleteVehicle, updateVehicle } = useVehicles();
+  const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
+
+  const [showMileageModal, setShowMileageModal] = useState(false);
+  const [newOdometer, setNewOdometer] = useState('');
+  const [mileageError, setMileageError] = useState<string | null>(null);
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  if (!vehicle) {
+    return (
+      <div className="vehicle-detail">
+        <p>Vehicle not found</p>
+        <button onClick={() => onNavigate('dashboard')}>Back to Dashboard</button>
+      </div>
+    );
+  }
+
+  const handleDeleteVehicle = async () => {
+    try {
+      await deleteVehicle(vehicleId);
+      onNavigate('dashboard');
+    } catch (error) {
+      console.error('Error deleting vehicle:', error);
+      alert('Failed to delete vehicle');
+    }
+  };
+
+  const handleDeleteOilChange = async (changeId: string) => {
+    try {
+      await deleteOilChange(changeId);
+      setDeletingChangeId(null);
+    } catch (error) {
+      console.error('Error deleting oil change:', error);
+      alert('Failed to delete oil change record');
+    }
+  };
+
+  const handleUpdateMileage = async () => {
+    const newOdo = parseInt(newOdometer, 10);
+    const lastChangeOdo = oilChanges[0]?.odometer || 0;
+
+    if (!newOdometer || isNaN(newOdo) || newOdo <= lastChangeOdo) {
+      setMileageError(`Please enter a valid mileage greater than the last oil change reading (${formatOdometerReading(lastChangeOdo)}).`);
+      return;
+    }
+
+    try {
+      await updateVehicle(vehicleId, {
+        currentOdometer: newOdo,
+        currentOdometerUpdatedAt: Timestamp.now().toDate()
+      });
+      setShowMileageModal(false);
+      setNewOdometer('');
+      setMileageError(null);
+    } catch (error) {
+      console.error('Error updating mileage:', error);
+      setMileageError('Failed to update mileage. Please try again.');
+    }
+  };
+
+  return (
+    <div className="vehicle-detail">
+      <header className="detail-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>{vehicle.nickname}</h1>
+      </header>
+
+      <div className="vehicle-info-card">
+        <h2>Vehicle Information</h2>
+        <div className="info-grid">
+          <div className="info-item">
+            <label>Nickname:</label>
+            <span>{vehicle.nickname}</span>
+          </div>
+          {vehicle.model && (
+            <div className="info-item">
+              <label>Model:</label>
+              <span>{vehicle.model}</span>
+            </div>
+          )}
+          {vehicle.year && (
+            <div className="info-item">
+              <label>Year:</label>
+              <span>{vehicle.year}</span>
+            </div>
+          )}
+          {vehicle.currentOdometer && (
+            <div className="info-item mileage-display">
+              <label>Last Mileage:</label>
+              <span>
+                {formatOdometerReading(vehicle.currentOdometer)}
+                <small>(as of {formatDateShort(vehicle.currentOdometerUpdatedAt!)})</small>
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="card-actions">
+          {/* NEW button to open mileage modal */}
+          <button
+            className="btn-secondary"
+            onClick={() => {
+              setNewOdometer(vehicle.currentOdometer?.toString() || '');
+              setShowMileageModal(true);
+            }}
+          >
+            Update Mileage
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('edit-vehicle', vehicleId)}
+          >
+            Edit Vehicle
+          </button>
+          <button
+            className="btn-danger"
+            onClick={() => setShowDeleteConfirm(true)}
+          >
+            Delete Vehicle
+          </button>
+        </div>
+      </div>
+
+      <div className="oil-changes-section">
+        <div className="section-header">
+          <h2>Oil Change History</h2>
+          <button
+            className="btn-primary"
+            onClick={() => onNavigate('add-oil-change', vehicleId)}
+          >
+            + Add Oil Change
+          </button>
+        </div>
+
+        {oilChanges.length === 0 ? (
+          <div className="empty-state">
+            <p>No oil change records yet</p>
+            <button
+              className="btn-primary"
+              onClick={() => onNavigate('add-oil-change', vehicleId)}
+            >
+              Add First Record
+            </button>
+          </div>
+        ) : (
+          <div className="oil-changes-list">
+            {oilChanges.map((change) => (
+              <div key={change.id} className="oil-change-item">
+                <div className="change-info">
+                  <div className="change-date">
+                    <strong>{formatDateShort(change.date)}</strong>
+                  </div>
+                  <div className="change-odometer">
+                    {formatOdometerReading(change.odometer)}
+                  </div>
+                  {change.notes && (
+                    <div className="change-notes">
+                      <em>{change.notes}</em>
+                    </div>
+                  )}
+                </div>
+                <div className="change-actions">
+                  <button
+                    className="btn-edit"
+                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
+                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    className="btn-delete"
+                    onClick={() => setDeletingChangeId(change.id)}
+                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
+                  >
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showDeleteConfirm && (
+        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Vehicle?</h3>
+            <p>
+              This will permanently delete "{vehicle.nickname}" and all its oil change records. This action cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+              <button className="btn-danger" onClick={handleDeleteVehicle}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletingChangeId && (
+        <div className="modal-overlay" onClick={() => setDeletingChangeId(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete Oil Change Record?</h3>
+            <p>This action cannot be undone.</p>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setDeletingChangeId(null)}>Cancel</button>
+              <button className="btn-danger" onClick={() => handleDeleteOilChange(deletingChangeId)}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NEW mileage update modal */}
+      {showMileageModal && (
+        <div className="modal-overlay" onClick={() => setShowMileageModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Update Current Mileage</h3>
+            <p>Enter the current odometer reading for "{vehicle.nickname}". This helps provide more accurate reminders.</p>
+            <div className="form-group">
+              <label htmlFor="odometerUpdate">Odometer Reading (km)</label>
+              <input
+                type="number"
+                id="odometerUpdate"
+                value={newOdometer}
+                onChange={(e) => setNewOdometer(e.target.value)}
+                placeholder="e.g., 18500"
+                min={oilChanges[0]?.odometer || 0}
+                step="1"
+              />
+            </div>
+            {mileageError && <p className="error-message">{mileageError}</p>}
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setShowMileageModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleUpdateMileage}>Update</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+</file>
+
+<file path="src/styles/VehicalDetail.css">
+.vehicle-detail {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 2rem;
+}
+
+.detail-header {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.detail-header h1 {
+  color: #333;
+  font-size: 2rem;
+}
+
+.vehicle-info-card {
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.vehicle-info-card h2 {
+  color: #333;
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+}
+
+.info-grid {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.info-item {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.info-item label {
+  font-weight: 600;
+  color: #555;
+  min-width: 100px;
+}
+
+.info-item span {
+  color: #333;
+}
+
+.mileage-display span {
+  display: flex;
+  flex-direction: column;
+}
+
+.mileage-display small {
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.oil-changes-section {
+  max-width: 800px;
+  margin: 0 auto;
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.section-header h2 {
+  color: #333;
+  font-size: 1.5rem;
+}
+
+.oil-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.oil-change-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  background-color: #f8f8f8;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  transition: background-color 0.2s;
+}
+
+.oil-change-item:hover {
+  background-color: #f0f0f0;
+}
+
+.change-info {
+  flex: 1;
+}
+
+.change-date strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.change-odometer {
+  color: #646cff;
+  font-weight: 600;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.change-notes {
+  color: #666;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+  font-style: italic;
+}
+
+.change-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  justify-content: flex-end;
+}
+
+.modal .form-group {
+  margin-bottom: 1.5rem;
+}
+
+.modal .form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #333;
+  font-weight: 500;
+}
+
+.modal .form-group input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  .vehicle-detail {
+    padding: 1rem;
+  }
+
+  .detail-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .detail-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .vehicle-info-card,
+  .oil-changes-section {
+    padding: 1.5rem;
+  }
+
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .section-header button {
+    width: 100%;
+  }
+
+  .info-item {
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: flex-start;
+  }
+
+  .info-item label {
+    min-width: auto;
+  }
+
+  .oil-change-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .change-actions {
+    align-self: flex-end;
+  }
+}
+</file>
+
+<file path="src/App.css">
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+}
+
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 1rem;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid #e0e0e0;
+  border-top-color: #646cff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.btn-primary {
+  background-color: #646cff;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+.btn-primary:hover {
+  background-color: #535bf2;
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+  background-color: #a0a0a0;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-secondary {
+  background-color: #f5f5f5;
+  color: #333;
+  border: 1px solid #ddd;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+.btn-secondary:hover {
+  background-color: #e0e0e0;
+}
+
+.btn-secondary:active {
+  transform: scale(0.98);
+}
+
+.btn-danger {
+  background-color: #ff4444;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+.btn-danger:hover {
+  background-color: #cc0000;
+}
+
+.btn-danger:active {
+  transform: scale(0.98);
+}
+
+.btn-small {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+
+.btn-delete {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s, transform 0.1s;
+  padding: 0.25rem;
+}
+
+.btn-delete:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.btn-edit {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s, transform 0.1s;
+  padding: 0.25rem;
+}
+
+.btn-edit:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.error-message {
+  color: #ff4444;
+  background-color: #ffe0e0;
+  padding: 0.75rem;
+  border-radius: 6px;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+
+.back-btn {
+  background: none;
+  border: none;
+  color: #646cff;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: color 0.2s;
+}
+
+.back-btn:hover {
+  color: #535bf2;
+}
+
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.modal {
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  max-width: 500px;
+  width: 100%;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+}
+
+.modal h3 {
+  margin-bottom: 1rem;
+  color: #333;
+}
+
+.modal p {
+  margin-bottom: 1.5rem;
+  color: #666;
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+}
+
+@media (prefers-color-scheme: light) {
+  .app {
+    background-color: #f5f5f5;
+  }
+}
+
+@media (max-width: 768px) {
+  .modal {
+    padding: 1.5rem;
+  }
+  
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+  
+  .modal-actions button {
+    width: 100%;
+  }
+}
+</file>
+
+<file path="src/App.tsx">
+import { useState } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import LoginPage from './pages/LoginPage';
+import Dashboard from './pages/Dashboard';
+import VehicleDetail from './pages/VehicleDetail';
+import AddVehicle from './pages/AddVehicle';
+import AddOilChange from './pages/AddOilChange';
+import EditVehicle from './pages/EditVehicle';
+import EditOilChange from './pages/EditOilChange';
+import './App.css';
+
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change';
+
+function AppContent() {
+  const { user, loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
+
+  if (loading) {
+    return (
+      <div className="loading-container">
+        <div className="spinner"></div>
+        <p>Loading...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
+    setCurrentPage(page);
+    setSelectedVehicleId(vehicleId || null);
+    setSelectedOilChangeId(oilChangeId || null);
+  };
+
+  return (
+    <div className="app">
+      {currentPage === 'dashboard' && (
+        <Dashboard onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'vehicle-detail' && selectedVehicleId && (
+        <VehicleDetail
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'add-vehicle' && (
+        <AddVehicle onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'add-oil-change' && selectedVehicleId && (
+        <AddOilChange
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-vehicle' && selectedVehicleId && (
+        <EditVehicle
+          vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
+        <EditOilChange
+          vehicleId={selectedVehicleId}
+          oilChangeId={selectedOilChangeId}
+          onNavigate={handleNavigate}
+        />
+      )}
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}
+
+export default App;
 </file>
 
 <file path="src/index.css">

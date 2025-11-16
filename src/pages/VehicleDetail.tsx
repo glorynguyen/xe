@@ -3,6 +3,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { formatDateShort, formatOdometerReading } from '../services/oil';
 import '../styles/VehicalDetail.css';
+import { Timestamp } from 'firebase/firestore';
 
 interface VehicleDetailProps {
   vehicleId: string;
@@ -10,10 +11,14 @@ interface VehicleDetailProps {
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
-  const { vehicles, deleteVehicle } = useVehicles();
+  const { vehicles, deleteVehicle, updateVehicle } = useVehicles();
   const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
+
+  const [showMileageModal, setShowMileageModal] = useState(false);
+  const [newOdometer, setNewOdometer] = useState('');
+  const [mileageError, setMileageError] = useState<string | null>(null);
 
   const vehicle = vehicles.find(v => v.id === vehicleId);
 
@@ -46,6 +51,29 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
     }
   };
 
+  const handleUpdateMileage = async () => {
+    const newOdo = parseInt(newOdometer, 10);
+    const lastChangeOdo = oilChanges[0]?.odometer || 0;
+
+    if (!newOdometer || isNaN(newOdo) || newOdo <= lastChangeOdo) {
+      setMileageError(`Please enter a valid mileage greater than the last oil change reading (${formatOdometerReading(lastChangeOdo)}).`);
+      return;
+    }
+
+    try {
+      await updateVehicle(vehicleId, {
+        currentOdometer: newOdo,
+        currentOdometerUpdatedAt: Timestamp.now().toDate()
+      });
+      setShowMileageModal(false);
+      setNewOdometer('');
+      setMileageError(null);
+    } catch (error) {
+      console.error('Error updating mileage:', error);
+      setMileageError('Failed to update mileage. Please try again.');
+    }
+  };
+
   return (
     <div className="vehicle-detail">
       <header className="detail-header">
@@ -74,13 +102,32 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
               <span>{vehicle.year}</span>
             </div>
           )}
+          {vehicle.currentOdometer && (
+            <div className="info-item mileage-display">
+              <label>Last Mileage:</label>
+              <span>
+                {formatOdometerReading(vehicle.currentOdometer)}
+                <small>(as of {formatDateShort(vehicle.currentOdometerUpdatedAt!)})</small>
+              </span>
+            </div>
+          )}
         </div>
         <div className="card-actions">
+          {/* NEW button to open mileage modal */}
+          <button
+            className="btn-secondary"
+            onClick={() => {
+              setNewOdometer(vehicle.currentOdometer?.toString() || '');
+              setShowMileageModal(true);
+            }}
+          >
+            Update Mileage
+          </button>
           <button
             className="btn-secondary"
             onClick={() => onNavigate('edit-vehicle', vehicleId)}
           >
-            Edit
+            Edit Vehicle
           </button>
           <button
             className="btn-danger"
@@ -156,22 +203,11 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>Delete Vehicle?</h3>
             <p>
-              This will permanently delete "{vehicle.nickname}" and all its oil change records.
-              This action cannot be undone.
+              This will permanently delete "{vehicle.nickname}" and all its oil change records. This action cannot be undone.
             </p>
             <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-danger"
-                onClick={handleDeleteVehicle}
-              >
-                Delete
-              </button>
+              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+              <button className="btn-danger" onClick={handleDeleteVehicle}>Delete</button>
             </div>
           </div>
         </div>
@@ -183,18 +219,35 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             <h3>Delete Oil Change Record?</h3>
             <p>This action cannot be undone.</p>
             <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setDeletingChangeId(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-danger"
-                onClick={() => handleDeleteOilChange(deletingChangeId)}
-              >
-                Delete
-              </button>
+              <button className="btn-secondary" onClick={() => setDeletingChangeId(null)}>Cancel</button>
+              <button className="btn-danger" onClick={() => handleDeleteOilChange(deletingChangeId)}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NEW mileage update modal */}
+      {showMileageModal && (
+        <div className="modal-overlay" onClick={() => setShowMileageModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Update Current Mileage</h3>
+            <p>Enter the current odometer reading for "{vehicle.nickname}". This helps provide more accurate reminders.</p>
+            <div className="form-group">
+              <label htmlFor="odometerUpdate">Odometer Reading (km)</label>
+              <input
+                type="number"
+                id="odometerUpdate"
+                value={newOdometer}
+                onChange={(e) => setNewOdometer(e.target.value)}
+                placeholder="e.g., 18500"
+                min={oilChanges[0]?.odometer || 0}
+                step="1"
+              />
+            </div>
+            {mileageError && <p className="error-message">{mileageError}</p>}
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setShowMileageModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleUpdateMileage}>Update</button>
             </div>
           </div>
         </div>
