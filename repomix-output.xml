@@ -106,6 +106,7 @@ public/
   firebase-messaging-sw.js
   logo.png
   manifest.json
+  og.jpeg
   robots.txt
   sitemap.xml
 src/
@@ -113,6 +114,7 @@ src/
     react.svg
   components/
     DataSyncModal.tsx
+    FeedbackModal.tsx
   contexts/
     AuthContext.tsx
   hooks/
@@ -180,6 +182,220 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="src/components/FeedbackModal.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { db } from '../services/firebase';
+import { addDoc, collection, Timestamp } from 'firebase/firestore';
+import toast from 'react-hot-toast';
+
+interface FeedbackModalProps {
+  onClose: () => void;
+}
+
+export default function FeedbackModal({ onClose }: FeedbackModalProps) {
+  const { user } = useAuth();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [email, setEmail] = useState(user?.email || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) {
+      setError('Please fill in title and description');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await addDoc(collection(db, 'feedback'), {
+        userId: user?.uid || 'anonymous',
+        title: title.trim(),
+        description: description.trim(),
+        email: email.trim() || null,
+        timestamp: Timestamp.now(),
+      });
+
+      toast.success('Thank you for your feedback! 🚀');
+      onClose();
+    } catch (err) {
+      console.error('Feedback submission error:', err);
+      setError('Failed to submit feedback. Please try again.');
+      toast.error('Failed to submit feedback');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h3>Share Your Feedback</h3>
+        <p>
+          Your feedback helps us improve—anonymous unless you provide email.
+        </p>
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="title">Title *</label>
+            <input
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., New Feature Idea"
+              required
+              disabled={loading}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="description">Description *</label>
+            <textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Tell us more about your idea or feedback..."
+              rows={5}
+              required
+              disabled={loading}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="email">Email (optional)</label>
+            <input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="For follow-up if needed"
+              disabled={loading}
+            />
+          </div>
+          {error && <p className="error-message">{error}</p>}
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onClose}
+              disabled={loading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading}
+            >
+              {loading ? 'Submitting...' : 'Submit Feedback'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path=".firebase/hosting.ZGlzdA.cache">
+vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
+manifest.webmanifest,1763217158218,1a11318a36d34a57278ec02ac50bc920566d2862de407b2a89630af1c884f29b
+sw.js,1763217160274,b5b7198c4e8119619ba0c63bd7d2584ca458366356744689920e63fb8dc8b61e
+firebase-messaging-sw.js,1763217158029,e780f84341e1d7b28802bb936aab7d25360a49d9e531d74b9ae505cbfa2077ba
+index.html,1763217158218,ecd34fe60f1fd7ddaa177641b1f62ab4af0daa6e78d175a5d06e7fbafb657b5d
+manifest.json,1763217158069,68eb35f12fa43ba84b21c000e634a275905fd49f1991304ab19d4ae033975667
+icons/manifest-icon-192.maskable.png,1763217158063,c8255c3828e37a4cbe2a468f2ea97001e983d4db78dbea1567976f420a5e5207
+workbox-b833909e.js,1763217160274,023f0536027361318a30e722dc2e285169a090576f2d8d51ae0c81808eca267c
+icons/apple-splash-750-1334.jpg,1763217158061,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
+icons/apple-splash-828-1792.jpg,1763217158062,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
+icons/apple-splash-640-1136.jpg,1763217158061,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
+icons/apple-splash-2796-1290.jpg,1763217158060,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
+icons/apple-splash-2868-1320.jpg,1763217158061,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
+icons/apple-splash-2688-1242.jpg,1763217158057,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
+icons/apple-splash-2436-1125.jpg,1763217158054,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
+icons/apple-splash-2556-1179.jpg,1763217158055,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
+icons/apple-splash-2778-1284.jpg,1763217158059,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
+icons/apple-splash-2736-1260.jpg,1763217158058,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
+icons/apple-splash-2622-1206.jpg,1763217158056,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
+icons/apple-splash-2532-1170.jpg,1763217158055,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
+icons/apple-splash-2360-1640.jpg,1763217158052,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
+icons/apple-splash-2266-1488.jpg,1763217158051,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
+icons/apple-splash-2208-1242.jpg,1763217158050,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
+icons/apple-splash-2160-1620.jpg,1763217158049,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
+icons/apple-splash-1792-828.jpg,1763217158047,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
+icons/apple-splash-2048-1536.jpg,1763217158048,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
+icons/apple-splash-1284-2778.jpg,1763217158038,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
+icons/apple-splash-1334-750.jpg,1763217158041,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
+icons/apple-splash-1290-2796.jpg,1763217158039,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
+icons/apple-splash-1260-2736.jpg,1763217158037,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
+icons/apple-splash-1242-2688.jpg,1763217158036,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
+icons/apple-splash-1320-2868.jpg,1763217158040,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
+icons/apple-splash-1206-2622.jpg,1763217158035,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
+icons/apple-splash-1179-2556.jpg,1763217158034,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
+icons/apple-splash-1136-640.jpg,1763217158032,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
+icons/apple-splash-1170-2532.jpg,1763217158033,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
+icons/apple-splash-1242-2208.jpg,1763217158035,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
+icons/apple-splash-1125-2436.jpg,1763217158031,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
+icons/apple-splash-2224-1668.jpg,1763217158050,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
+icons/apple-splash-2388-1668.jpg,1763217158053,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
+icons/apple-splash-1536-2048.jpg,1763217158043,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
+icons/apple-splash-2732-2048.jpg,1763217158058,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
+icons/apple-splash-1668-2388.jpg,1763217158045,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
+icons/apple-splash-1640-2360.jpg,1763217158044,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
+icons/apple-splash-1668-2224.jpg,1763217158045,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
+icons/apple-splash-2048-2732.jpg,1763217158049,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
+icons/apple-splash-1620-2160.jpg,1763217158043,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
+icons/apple-splash-1488-2266.jpg,1763217158042,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
+icons/manifest-icon-512.maskable.png,1763217158063,8bb2b2e6fe4c6f90a4ec3dd8864dd9bf5093a2e3d07d6f37a530308bf8c34d5d
+assets/workbox-window.prod.es5-CwtvwXb3.js,1763217158218,62e90b0a98cd7c6d4b07667b795325b33c4ce478119d981e785e36f73d59968d
+icons/apple-icon-180.png,1763217158030,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
+assets/index-ClbEyQnc.css,1763217158218,e50ed8ba1db89517271bd034e9c91f4e329f778d4098765612ea59498e95fca7
+assets/apple-splash-640-1136-DZNCa8BP.jpg,1763217158218,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
+assets/apple-splash-750-1334-Bw2memcP.jpg,1763217158218,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
+assets/apple-splash-828-1792-CYXMA_5g.jpg,1763217158218,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
+assets/apple-splash-2868-1320-DcND1W9r.jpg,1763217158215,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
+assets/apple-splash-2796-1290-CwCnu-RS.jpg,1763217158217,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
+assets/apple-splash-2778-1284-BuDer6R3.jpg,1763217158218,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
+assets/apple-splash-2736-1260-z7JRB8Rj.jpg,1763217158216,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
+assets/apple-splash-2556-1179-CZIa-f1g.jpg,1763217158217,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
+assets/apple-splash-2622-1206-D5bmXtJR.jpg,1763217158217,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
+assets/apple-splash-2532-1170-ysHMvDGY.jpg,1763217158217,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
+assets/apple-splash-2688-1242-CMptoR5I.jpg,1763217158218,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
+assets/apple-splash-2436-1125-4aaPTI3n.jpg,1763217158218,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
+assets/apple-splash-2360-1640-BDD-XOwb.jpg,1763217158215,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
+assets/apple-splash-2208-1242-WM4ZFrQL.jpg,1763217158218,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
+assets/apple-splash-2266-1488-DMyC9SEM.jpg,1763217158215,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
+assets/apple-splash-2160-1620-BA712-2o.jpg,1763217158215,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
+assets/apple-splash-1792-828-C1dZUNco.jpg,1763217158218,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
+assets/apple-splash-2048-1536-D16ifdkJ.jpg,1763217158213,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
+assets/apple-splash-1334-750-DwfIVkgc.jpg,1763217158218,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
+assets/apple-splash-1320-2868-DytVNbce.jpg,1763217158215,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
+assets/apple-splash-1284-2778-BDCPDBwC.jpg,1763217158217,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
+assets/apple-splash-1290-2796-DVYt-eQ2.jpg,1763217158215,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
+assets/apple-splash-2224-1668-Ccseln1I.jpg,1763217158215,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
+assets/apple-splash-2388-1668-BTgarH3w.jpg,1763217158215,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
+assets/apple-splash-1260-2736-BM6QYvgY.jpg,1763217158217,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
+assets/apple-splash-2732-2048-BDy68U8J.jpg,1763217158214,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
+assets/apple-splash-1242-2688-CmlckdcU.jpg,1763217158217,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
+assets/apple-splash-1242-2208-DNuOAKbk.jpg,1763217158218,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
+assets/apple-splash-1206-2622-DYJyp2Hw.jpg,1763217158215,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
+assets/apple-splash-1179-2556-Dq2yIw7s.jpg,1763217158217,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
+assets/apple-splash-1136-640-CJW5aIvc.jpg,1763217158218,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
+assets/apple-icon-180-CeDLJJ1W.png,1763217158218,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
+assets/apple-splash-1668-2388-vsFiRHlz.jpg,1763217158213,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
+assets/apple-splash-2048-2732-B6wNbkfi.jpg,1763217158215,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
+assets/apple-splash-1170-2532-DCFdoaL2.jpg,1763217158217,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
+assets/apple-splash-1668-2224-C-zg_Y9X.jpg,1763217158215,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
+assets/apple-splash-1536-2048-TkOsHB_-.jpg,1763217158215,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
+assets/apple-splash-1620-2160-C2NeGuZD.jpg,1763217158215,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
+assets/apple-splash-1640-2360-DpJPT9a8.jpg,1763217158214,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
+assets/apple-splash-1488-2266-DdLPHM1v.jpg,1763217158215,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
+assets/apple-splash-1125-2436-B9zemWfq.jpg,1763217158217,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
+assets/index-CNa7b-PY.js,1763217158220,da3358ec5b4a0ebb2b459680324502772093dc79dd408d13cbde41ed88ee67a3
+logo.png,1763217158066,c884acaf3cfdde16e89fdfdc235b24e067b137c8de4bd4fe1588a570ae729a17
+</file>
 
 <file path="cypress/e2e/comprehensive-workflows.cy.ts">
 // cypress/e2e/comprehensive-workflows.cy.ts
@@ -590,765 +806,6 @@ describe('Comprehensive User Workflows', () => {
 });
 </file>
 
-<file path="src/components/DataSyncModal.tsx">
-import { useState } from 'react';
-import { SyncService } from '../services/syncService';
-import { User } from '../types';
-
-interface DataSyncModalProps {
-  user: User;
-  onComplete: () => void;
-  onCancel: () => void;
-}
-
-export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
-  const [selectedOption, setSelectedOption] = useState<'keep-local' | 'keep-cloud' | 'merge' | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSync = async () => {
-    if (!selectedOption) return;
-
-    setSyncing(true);
-    setError(null);
-
-    try {
-      const syncService = new SyncService(user.uid);
-      await syncService.handleDataConflict(selectedOption);
-      
-      // Show success and close
-      setTimeout(() => {
-        onComplete();
-      }, 1000);
-    } catch (err) {
-      console.error('Sync error:', err);
-      setError('Failed to sync data. Please try again.');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  return (
-    <div className="modal-overlay sync-modal-overlay">
-      <div className="modal sync-modal">
-        <div className="sync-modal-header">
-          <h2>🔄 Sync Your Data</h2>
-          <p>We found data both on this device and in the cloud. How would you like to proceed?</p>
-        </div>
-
-        <div className="sync-options">
-          <div 
-            className={`sync-option ${selectedOption === 'keep-local' ? 'selected' : ''}`}
-            onClick={() => setSelectedOption('keep-local')}
-          >
-            <div className="option-icon">📱</div>
-            <div className="option-content">
-              <h3>Keep Device Data</h3>
-              <p>Upload data from this device to the cloud. <strong>This will replace</strong> any existing cloud data.</p>
-              <small>✅ Best if this device has your latest information</small>
-            </div>
-            <div className="option-radio">
-              <input 
-                type="radio" 
-                checked={selectedOption === 'keep-local'}
-                onChange={() => setSelectedOption('keep-local')}
-              />
-            </div>
-          </div>
-
-          <div 
-            className={`sync-option ${selectedOption === 'keep-cloud' ? 'selected' : ''}`}
-            onClick={() => setSelectedOption('keep-cloud')}
-          >
-            <div className="option-icon">☁️</div>
-            <div className="option-content">
-              <h3>Keep Cloud Data</h3>
-              <p>Download data from the cloud to this device. <strong>This will replace</strong> data on this device.</p>
-              <small>✅ Best if you've been using another device</small>
-            </div>
-            <div className="option-radio">
-              <input 
-                type="radio" 
-                checked={selectedOption === 'keep-cloud'}
-                onChange={() => setSelectedOption('keep-cloud')}
-              />
-            </div>
-          </div>
-
-          <div 
-            className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
-            onClick={() => setSelectedOption('merge')}
-          >
-            <div className="option-icon">🔀</div>
-            <div className="option-content">
-              <h3>Merge Both (Recommended)</h3>
-              <p>Combine data from both sources. <strong>Duplicates will be automatically detected</strong> and the most recent version kept.</p>
-              <small>✅ Best option if you're unsure</small>
-            </div>
-            <div className="option-radio">
-              <input 
-                type="radio" 
-                checked={selectedOption === 'merge'}
-                onChange={() => setSelectedOption('merge')}
-              />
-            </div>
-          </div>
-        </div>
-
-        {error && (
-          <div className="sync-error">
-            ⚠️ {error}
-          </div>
-        )}
-
-        <div className="sync-modal-actions">
-          <button 
-            className="btn-secondary"
-            onClick={onCancel}
-            disabled={syncing}
-          >
-            Cancel
-          </button>
-          <button 
-            className="btn-primary"
-            onClick={handleSync}
-            disabled={!selectedOption || syncing}
-          >
-            {syncing ? (
-              <>
-                <span className="spinner-small"></span>
-                Syncing...
-              </>
-            ) : (
-              'Continue'
-            )}
-          </button>
-        </div>
-      </div>
-
-      <style>{`
-        .sync-modal-overlay {
-          background-color: rgba(0, 0, 0, 0.7);
-        }
-
-        .sync-modal {
-          max-width: 600px;
-          max-height: 90vh;
-          overflow-y: auto;
-        }
-
-        .sync-modal-header {
-          text-align: center;
-          margin-bottom: 2rem;
-        }
-
-        .sync-modal-header h2 {
-          margin-bottom: 0.5rem;
-          color: #333;
-        }
-
-        .sync-modal-header p {
-          color: #666;
-          font-size: 0.95rem;
-        }
-
-        .sync-options {
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-          margin-bottom: 1.5rem;
-        }
-
-        .sync-option {
-          display: flex;
-          gap: 1rem;
-          align-items: start;
-          padding: 1.25rem;
-          border: 2px solid #e0e0e0;
-          border-radius: 12px;
-          cursor: pointer;
-          transition: all 0.2s;
-          background-color: #f8f9fa;
-        }
-
-        .sync-option:hover {
-          border-color: #646cff;
-          background-color: #fff;
-        }
-
-        .sync-option.selected {
-          border-color: #646cff;
-          background-color: #f0f4ff;
-          box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
-        }
-
-        .option-icon {
-          font-size: 2rem;
-          flex-shrink: 0;
-        }
-
-        .option-content {
-          flex: 1;
-        }
-
-        .option-content h3 {
-          margin: 0 0 0.5rem 0;
-          color: #333;
-          font-size: 1.1rem;
-        }
-
-        .option-content p {
-          margin: 0 0 0.5rem 0;
-          color: #555;
-          font-size: 0.9rem;
-          line-height: 1.5;
-        }
-
-        .option-content small {
-          color: #666;
-          font-size: 0.85rem;
-          display: block;
-          margin-top: 0.5rem;
-        }
-
-        .option-radio {
-          flex-shrink: 0;
-          display: flex;
-          align-items: center;
-        }
-
-        .option-radio input[type="radio"] {
-          width: 20px;
-          height: 20px;
-          cursor: pointer;
-        }
-
-        .sync-error {
-          background-color: #ffe0e0;
-          color: #cc0000;
-          padding: 1rem;
-          border-radius: 8px;
-          margin-bottom: 1rem;
-          text-align: center;
-        }
-
-        .sync-modal-actions {
-          display: flex;
-          gap: 1rem;
-          justify-content: flex-end;
-        }
-
-        .spinner-small {
-          display: inline-block;
-          width: 14px;
-          height: 14px;
-          border: 2px solid rgba(255, 255, 255, 0.3);
-          border-top-color: white;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-          margin-right: 0.5rem;
-          vertical-align: middle;
-        }
-
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-
-        @media (max-width: 640px) {
-          .sync-modal {
-            padding: 1.5rem;
-          }
-
-          .sync-option {
-            padding: 1rem;
-          }
-
-          .option-icon {
-            font-size: 1.5rem;
-          }
-
-          .sync-modal-actions {
-            flex-direction: column-reverse;
-          }
-
-          .sync-modal-actions button {
-            width: 100%;
-          }
-        }
-      `}</style>
-    </div>
-  );
-}
-</file>
-
-<file path="src/services/syncService.ts">
-// src/services/syncService.ts
-// Complete sync architecture for merging IndexedDB with Firebase
-
-import { User } from '../types';
-import { vehiclesTable, oilChangesTable } from './localDb';
-import { collection, getDocs, writeBatch, doc, setDoc, query, where } from 'firebase/firestore';
-import { db } from './firebase';
-import { cleanData } from '../utils/cleanData';
-
-interface SyncStatus {
-  lastSyncTimestamp: number;
-  migrationCompleted: boolean;
-  hasLocalData: boolean;
-  hasCloudData: boolean;
-}
-
-/**
- * Main sync service - handles all data synchronization between local and cloud
- */
-export class SyncService {
-  private userId: string;
-
-  constructor(userId: string) {
-    this.userId = userId;
-  }
-
-  /**
-   * Step 1: Check sync status - determine what data exists where
-   */
-  async checkSyncStatus(): Promise<SyncStatus> {
-    const localVehicles = await vehiclesTable.toArray();
-    const localChanges = await oilChangesTable.toArray();
-    
-    const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
-    );
-    const cloudChanges = await getDocs(
-      query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
-    );
-
-    const migrationKey = `migration_completed_${this.userId}`;
-    const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
-    const lastSync = parseInt(localStorage.getItem(`last_sync_${this.userId}`) || '0');
-
-    return {
-      lastSyncTimestamp: lastSync,
-      migrationCompleted,
-      hasLocalData: localVehicles.length > 0 || localChanges.length > 0,
-      hasCloudData: !cloudVehicles.empty || !cloudChanges.empty
-    };
-  }
-
-  /**
-   * Step 2: Perform initial migration when user first signs in
-   */
-  async performInitialMigration(): Promise<{
-    success: boolean;
-    vehiclesMigrated: number;
-    changesMigrated: number;
-    errors: string[];
-  }> {
-    const errors: string[] = [];
-    let vehiclesMigrated = 0;
-    let changesMigrated = 0;
-
-    try {
-      // Get all local data
-      const localVehicles = await vehiclesTable.toArray();
-      const localChanges = await oilChangesTable.toArray();
-
-      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localChanges.length} oil changes`);
-
-      // Create a map to track old ID -> new Firebase ID
-      const vehicleIdMap = new Map<number, string>();
-
-      // Migrate vehicles first
-      for (const vehicle of localVehicles) {
-        try {
-          const vehicleRef = doc(collection(db, 'vehicles'));
-          const newVehicleId = vehicleRef.id;
-
-          await setDoc(vehicleRef, cleanData({
-            userId: this.userId,
-            nickname: vehicle.nickname,
-            model: vehicle.model,
-            year: vehicle.year,
-            oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
-            oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
-            createdAt: vehicle.createdAt,
-            updatedAt: new Date()
-          }));
-
-          // Map old local ID to new Firebase ID
-          if (vehicle.id) {
-            vehicleIdMap.set(vehicle.id, newVehicleId);
-          }
-
-          vehiclesMigrated++;
-        } catch (error) {
-          console.error('Error migrating vehicle:', vehicle, error);
-          errors.push(`Failed to migrate vehicle: ${vehicle.nickname}`);
-        }
-      }
-
-      // Migrate oil changes with updated vehicle IDs
-      const batch = writeBatch(db);
-      for (const change of localChanges) {
-        try {
-          const changeRef = doc(collection(db, 'oilChanges'));
-          
-          // Get the new Firebase ID for this vehicle
-          const newVehicleId = vehicleIdMap.get(change.vehicleId);
-          
-          if (!newVehicleId) {
-            console.error('Could not find new vehicle ID for oil change:', change);
-            errors.push(`Failed to migrate oil change: vehicle ID not found`);
-            continue;
-          }
-
-          batch.set(changeRef, {
-            userId: this.userId,
-            vehicleId: newVehicleId, // Use new Firebase ID
-            date: change.date,
-            odometer: change.odometer,
-            notes: change.notes,
-            createdAt: change.createdAt
-          });
-
-          changesMigrated++;
-        } catch (error) {
-          console.error('Error migrating oil change:', change, error);
-          errors.push(`Failed to migrate oil change record`);
-        }
-      }
-
-      // Commit all oil changes at once
-      if (changesMigrated > 0) {
-        await batch.commit();
-      }
-
-      // Mark migration as complete
-      localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
-
-      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${changesMigrated} oil changes`);
-
-      return {
-        success: errors.length === 0,
-        vehiclesMigrated,
-        changesMigrated,
-        errors
-      };
-    } catch (error) {
-      console.error('Migration failed:', error);
-      errors.push('Migration failed: ' + (error as Error).message);
-      return {
-        success: false,
-        vehiclesMigrated,
-        changesMigrated,
-        errors
-      };
-    }
-  }
-
-  /**
-   * Step 3: Clear local data after successful migration
-   * (Optional - you might want to keep it as backup)
-   */
-  async clearLocalData(): Promise<void> {
-    await vehiclesTable.clear();
-    await oilChangesTable.clear();
-    console.log('Local data cleared after migration');
-  }
-
-  /**
-   * Step 4: Download cloud data to local cache
-   * (Used after migration or when starting fresh)
-   */
-  async downloadCloudDataToLocal(): Promise<void> {
-    try {
-      // Get all cloud vehicles
-      const vehiclesSnapshot = await getDocs(
-        query(collection(db, 'vehicles'), where('userId', '==', this.userId))
-      );
-
-      // Get all cloud oil changes
-      const changesSnapshot = await getDocs(
-        query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
-      );
-
-      // Clear local first
-      await this.clearLocalData();
-
-      // Download vehicles
-      for (const docSnap of vehiclesSnapshot.docs) {
-        const data = docSnap.data();
-        await vehiclesTable.add({
-          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()), // Convert Firebase ID to number
-          nickname: data.nickname,
-          model: data.model,
-          year: data.year,
-          oilChangeIntervalKm: data.oilChangeIntervalKm,
-          oilChangeIntervalDays: data.oilChangeIntervalDays,
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date()
-        });
-      }
-
-      // Download oil changes
-      for (const docSnap of changesSnapshot.docs) {
-        const data = docSnap.data();
-        await oilChangesTable.add({
-          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
-          vehicleId: parseInt(data.vehicleId.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
-          date: data.date?.toDate() || new Date(),
-          odometer: data.odometer,
-          notes: data.notes,
-          createdAt: data.createdAt?.toDate() || new Date()
-        });
-      }
-
-      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
-      console.log('Cloud data downloaded to local cache');
-    } catch (error) {
-      console.error('Error downloading cloud data:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Step 5: Handle user's choice when both local and cloud data exist
-   */
-  async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
-    switch (userChoice) {
-      case 'keep-local':
-        // Upload local, overwrite cloud
-        await this.performInitialMigration();
-        break;
-
-      case 'keep-cloud':
-        // Download cloud, overwrite local
-        await this.downloadCloudDataToLocal();
-        break;
-
-      case 'merge':
-        // Complex merge logic - keep both, deduplicate by nickname/date
-        await this.performSmartMerge();
-        break;
-    }
-
-    localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-  }
-
-  /**
-   * Step 6: Smart merge - keep both local and cloud, deduplicate
-   */
-  private async performSmartMerge(): Promise<void> {
-    // Get both datasets
-    const localVehicles = await vehiclesTable.toArray();
-    const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
-    );
-
-    // Create a map of cloud vehicles by nickname (to detect duplicates)
-    const cloudVehicleMap = new Map();
-    cloudVehicles.docs.forEach(doc => {
-      const data = doc.data();
-      cloudVehicleMap.set(data.nickname.toLowerCase().trim(), {
-        id: doc.id,
-        ...data
-      });
-    });
-
-    // Merge vehicles
-    for (const localVehicle of localVehicles) {
-      const key = localVehicle.nickname.toLowerCase().trim();
-      
-      if (cloudVehicleMap.has(key)) {
-        // Duplicate found - keep the one with more recent data
-        const cloudVehicle = cloudVehicleMap.get(key);
-        const localUpdated = localVehicle.updatedAt.getTime();
-        const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
-
-        if (localUpdated > cloudUpdated) {
-          // Local is newer - update cloud
-          await setDoc(doc(db, 'vehicles', cloudVehicle.id), {
-            ...cloudVehicle,
-            ...localVehicle,
-            userId: this.userId,
-            updatedAt: new Date()
-          });
-        }
-        // If cloud is newer, do nothing (already in cloud)
-      } else {
-        // No duplicate - add to cloud
-        const vehicleRef = doc(collection(db, 'vehicles'));
-        await setDoc(vehicleRef, cleanData({
-          userId: this.userId,
-          nickname: localVehicle.nickname,
-          model: localVehicle.model,
-          year: localVehicle.year,
-          oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
-          oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
-          createdAt: localVehicle.createdAt,
-          updatedAt: new Date()
-        }));
-      }
-    }
-
-    console.log('Smart merge completed');
-  }
-}
-
-/**
- * Helper function to orchestrate the entire sync process
- */
-export async function performUserSignInSync(user: User): Promise<{
-  needsUserInput: boolean;
-  syncStatus: SyncStatus;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  migrationResult?: any;
-}> {
-  const syncService = new SyncService(user.uid);
-  const status = await syncService.checkSyncStatus();
-
-  console.log('Sync status:', status);
-
-  // Case 1: Migration already done - just ensure we're synced
-  if (status.migrationCompleted) {
-    console.log('Migration already completed, using cloud data');
-    return {
-      needsUserInput: false,
-      syncStatus: status
-    };
-  }
-
-  // Case 2: No local data - download from cloud (if any)
-  if (!status.hasLocalData) {
-    console.log('No local data, downloading from cloud');
-    if (status.hasCloudData) {
-      await syncService.downloadCloudDataToLocal();
-    }
-    localStorage.setItem(`migration_completed_${user.uid}`, 'true');
-    return {
-      needsUserInput: false,
-      syncStatus: status
-    };
-  }
-
-  // Case 3: Has local data but no cloud data - migrate to cloud
-  if (status.hasLocalData && !status.hasCloudData) {
-    console.log('Has local data, no cloud data - migrating to cloud');
-    const result = await syncService.performInitialMigration();
-    return {
-      needsUserInput: false,
-      syncStatus: status,
-      migrationResult: result
-    };
-  }
-
-  // Case 4: Both local and cloud data exist - need user input
-  console.log('Both local and cloud data exist - need user choice');
-  return {
-    needsUserInput: true,
-    syncStatus: status
-  };
-}
-</file>
-
-<file path=".firebase/hosting.ZGlzdA.cache">
-vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
-manifest.webmanifest,1763217158218,1a11318a36d34a57278ec02ac50bc920566d2862de407b2a89630af1c884f29b
-sw.js,1763217160274,b5b7198c4e8119619ba0c63bd7d2584ca458366356744689920e63fb8dc8b61e
-firebase-messaging-sw.js,1763217158029,e780f84341e1d7b28802bb936aab7d25360a49d9e531d74b9ae505cbfa2077ba
-index.html,1763217158218,ecd34fe60f1fd7ddaa177641b1f62ab4af0daa6e78d175a5d06e7fbafb657b5d
-manifest.json,1763217158069,68eb35f12fa43ba84b21c000e634a275905fd49f1991304ab19d4ae033975667
-icons/manifest-icon-192.maskable.png,1763217158063,c8255c3828e37a4cbe2a468f2ea97001e983d4db78dbea1567976f420a5e5207
-workbox-b833909e.js,1763217160274,023f0536027361318a30e722dc2e285169a090576f2d8d51ae0c81808eca267c
-icons/apple-splash-750-1334.jpg,1763217158061,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
-icons/apple-splash-828-1792.jpg,1763217158062,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
-icons/apple-splash-640-1136.jpg,1763217158061,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
-icons/apple-splash-2796-1290.jpg,1763217158060,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
-icons/apple-splash-2868-1320.jpg,1763217158061,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
-icons/apple-splash-2688-1242.jpg,1763217158057,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
-icons/apple-splash-2436-1125.jpg,1763217158054,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
-icons/apple-splash-2556-1179.jpg,1763217158055,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
-icons/apple-splash-2778-1284.jpg,1763217158059,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
-icons/apple-splash-2736-1260.jpg,1763217158058,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
-icons/apple-splash-2622-1206.jpg,1763217158056,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
-icons/apple-splash-2532-1170.jpg,1763217158055,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
-icons/apple-splash-2360-1640.jpg,1763217158052,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
-icons/apple-splash-2266-1488.jpg,1763217158051,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
-icons/apple-splash-2208-1242.jpg,1763217158050,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
-icons/apple-splash-2160-1620.jpg,1763217158049,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
-icons/apple-splash-1792-828.jpg,1763217158047,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
-icons/apple-splash-2048-1536.jpg,1763217158048,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
-icons/apple-splash-1284-2778.jpg,1763217158038,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
-icons/apple-splash-1334-750.jpg,1763217158041,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
-icons/apple-splash-1290-2796.jpg,1763217158039,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
-icons/apple-splash-1260-2736.jpg,1763217158037,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
-icons/apple-splash-1242-2688.jpg,1763217158036,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
-icons/apple-splash-1320-2868.jpg,1763217158040,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
-icons/apple-splash-1206-2622.jpg,1763217158035,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
-icons/apple-splash-1179-2556.jpg,1763217158034,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
-icons/apple-splash-1136-640.jpg,1763217158032,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
-icons/apple-splash-1170-2532.jpg,1763217158033,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
-icons/apple-splash-1242-2208.jpg,1763217158035,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
-icons/apple-splash-1125-2436.jpg,1763217158031,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
-icons/apple-splash-2224-1668.jpg,1763217158050,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
-icons/apple-splash-2388-1668.jpg,1763217158053,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
-icons/apple-splash-1536-2048.jpg,1763217158043,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
-icons/apple-splash-2732-2048.jpg,1763217158058,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
-icons/apple-splash-1668-2388.jpg,1763217158045,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
-icons/apple-splash-1640-2360.jpg,1763217158044,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
-icons/apple-splash-1668-2224.jpg,1763217158045,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
-icons/apple-splash-2048-2732.jpg,1763217158049,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
-icons/apple-splash-1620-2160.jpg,1763217158043,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
-icons/apple-splash-1488-2266.jpg,1763217158042,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
-icons/manifest-icon-512.maskable.png,1763217158063,8bb2b2e6fe4c6f90a4ec3dd8864dd9bf5093a2e3d07d6f37a530308bf8c34d5d
-assets/workbox-window.prod.es5-CwtvwXb3.js,1763217158218,62e90b0a98cd7c6d4b07667b795325b33c4ce478119d981e785e36f73d59968d
-icons/apple-icon-180.png,1763217158030,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
-assets/index-ClbEyQnc.css,1763217158218,e50ed8ba1db89517271bd034e9c91f4e329f778d4098765612ea59498e95fca7
-assets/apple-splash-640-1136-DZNCa8BP.jpg,1763217158218,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
-assets/apple-splash-750-1334-Bw2memcP.jpg,1763217158218,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
-assets/apple-splash-828-1792-CYXMA_5g.jpg,1763217158218,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
-assets/apple-splash-2868-1320-DcND1W9r.jpg,1763217158215,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
-assets/apple-splash-2796-1290-CwCnu-RS.jpg,1763217158217,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
-assets/apple-splash-2778-1284-BuDer6R3.jpg,1763217158218,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
-assets/apple-splash-2736-1260-z7JRB8Rj.jpg,1763217158216,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
-assets/apple-splash-2556-1179-CZIa-f1g.jpg,1763217158217,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
-assets/apple-splash-2622-1206-D5bmXtJR.jpg,1763217158217,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
-assets/apple-splash-2532-1170-ysHMvDGY.jpg,1763217158217,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
-assets/apple-splash-2688-1242-CMptoR5I.jpg,1763217158218,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
-assets/apple-splash-2436-1125-4aaPTI3n.jpg,1763217158218,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
-assets/apple-splash-2360-1640-BDD-XOwb.jpg,1763217158215,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
-assets/apple-splash-2208-1242-WM4ZFrQL.jpg,1763217158218,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
-assets/apple-splash-2266-1488-DMyC9SEM.jpg,1763217158215,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
-assets/apple-splash-2160-1620-BA712-2o.jpg,1763217158215,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
-assets/apple-splash-1792-828-C1dZUNco.jpg,1763217158218,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
-assets/apple-splash-2048-1536-D16ifdkJ.jpg,1763217158213,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
-assets/apple-splash-1334-750-DwfIVkgc.jpg,1763217158218,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
-assets/apple-splash-1320-2868-DytVNbce.jpg,1763217158215,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
-assets/apple-splash-1284-2778-BDCPDBwC.jpg,1763217158217,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
-assets/apple-splash-1290-2796-DVYt-eQ2.jpg,1763217158215,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
-assets/apple-splash-2224-1668-Ccseln1I.jpg,1763217158215,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
-assets/apple-splash-2388-1668-BTgarH3w.jpg,1763217158215,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
-assets/apple-splash-1260-2736-BM6QYvgY.jpg,1763217158217,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
-assets/apple-splash-2732-2048-BDy68U8J.jpg,1763217158214,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
-assets/apple-splash-1242-2688-CmlckdcU.jpg,1763217158217,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
-assets/apple-splash-1242-2208-DNuOAKbk.jpg,1763217158218,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
-assets/apple-splash-1206-2622-DYJyp2Hw.jpg,1763217158215,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
-assets/apple-splash-1179-2556-Dq2yIw7s.jpg,1763217158217,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
-assets/apple-splash-1136-640-CJW5aIvc.jpg,1763217158218,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
-assets/apple-icon-180-CeDLJJ1W.png,1763217158218,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
-assets/apple-splash-1668-2388-vsFiRHlz.jpg,1763217158213,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
-assets/apple-splash-2048-2732-B6wNbkfi.jpg,1763217158215,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
-assets/apple-splash-1170-2532-DCFdoaL2.jpg,1763217158217,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
-assets/apple-splash-1668-2224-C-zg_Y9X.jpg,1763217158215,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
-assets/apple-splash-1536-2048-TkOsHB_-.jpg,1763217158215,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
-assets/apple-splash-1620-2160-C2NeGuZD.jpg,1763217158215,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
-assets/apple-splash-1640-2360-DpJPT9a8.jpg,1763217158214,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
-assets/apple-splash-1488-2266-DdLPHM1v.jpg,1763217158215,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
-assets/apple-splash-1125-2436-B9zemWfq.jpg,1763217158217,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
-assets/index-CNa7b-PY.js,1763217158220,da3358ec5b4a0ebb2b459680324502772093dc79dd408d13cbde41ed88ee67a3
-logo.png,1763217158066,c884acaf3cfdde16e89fdfdc235b24e067b137c8de4bd4fe1588a570ae729a17
-</file>
-
 <file path="cypress/e2e/landing-page.cy.ts">
 describe('Landing Page', () => {
   it('should load the page and display the main heading', () => {
@@ -1361,258 +818,6 @@ describe('Landing Page', () => {
 
     // 3. Find the "Try Without Account" button and check if it's visible
     cy.contains('button', 'Try Without Account').should('be.visible');
-  });
-});
-</file>
-
-<file path="cypress/e2e/oil-change-management.cy.ts">
-// cypress/e2e/oil-change-management.cy.ts
-
-describe('Oil Change Management', () => {
-  const vehicleNickname = 'Test Car for Oil Changes';
-
-  // This block runs before each test in this suite.
-  // It sets up a consistent state by ensuring a test vehicle exists.
-  beforeEach(() => {
-    cy.visit('/');
-
-    // Close the "Install" PWA prompt if it appears.
-    cy.get('body').find('button.close-btn', { timeout: 2000 }).then(($button) => {
-      if ($button.length > 0) {
-        cy.log('Install prompt found. Closing it.');
-        cy.wrap($button).click();
-      }
-    });
-
-    // Navigate from the landing page to the dashboard if necessary.
-    cy.get('body').then(($body) => {
-      if ($body.find('button:contains("Try Without Account")').length > 0) {
-        cy.log('On landing page. Clicking to enter app.');
-        cy.contains('button', 'Try Without Account').click();
-      }
-    });
-
-    // Ensure we are on the dashboard.
-    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
-
-    // Create a vehicle to be used for the oil change tests.
-    // This makes each test self-contained and not reliant on previous state.
-    cy.contains('button', '+ Add Vehicle').click();
-    cy.get('input#nickname').type(vehicleNickname);
-    cy.get('input#model').type('Toyota Corolla');
-    cy.contains('button', 'Add Vehicle').click();
-
-    // Verify the vehicle was created before proceeding.
-    cy.contains('h3', vehicleNickname).should('be.visible');
-  });
-
-  // This block runs once after all tests in this suite are complete.
-  // It cleans up any vehicles created during the tests.
-  after(() => {
-    cy.log('--- Cleaning up all test vehicles ---');
-
-    // Ensure we are on the dashboard before starting cleanup.
-    cy.visit('/');
-    cy.get('body').then(($body) => {
-      if ($body.find('button:contains("Try Without Account")').length > 0) {
-        cy.contains('button', 'Try Without Account').click();
-      }
-    });
-    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
-
-    // Recursive function to delete all vehicles with the specific test nickname.
-    const deleteTestVehicles = () => {
-      cy.get('body').then($body => {
-        // Check if any vehicle card with the test nickname exists.
-        if ($body.find(`.vehicle-card:contains("${vehicleNickname}")`).length > 0) {
-          cy.log(`Found a vehicle named "${vehicleNickname}" to delete.`);
-          
-          // Click the first matching vehicle to go to its detail page.
-          cy.contains('.vehicle-card', vehicleNickname).first().click();
-          
-          // Delete the vehicle via the confirmation modal.
-          cy.contains('button', 'Delete Vehicle').click();
-          cy.get('.modal').contains('button', 'Delete').click();
-
-          // Wait to be returned to the dashboard.
-          cy.get('h1').contains('Oil Change Reminder').should('be.visible');
-
-          // Call the function again to check for more vehicles to delete.
-          deleteTestVehicles();
-        } else {
-          cy.log('Cleanup complete. No more test vehicles found.');
-        }
-      });
-    };
-
-    // Start the cleanup process.
-    deleteTestVehicles();
-  });
-
-
-  it('should allow a user to add a new oil change', () => {
-    // Navigate to the vehicle's detail page.
-    cy.contains('.vehicle-card', vehicleNickname).click();
-
-    // Navigate to the "Add Oil Change" page.
-    cy.contains('button', '+ Add Oil Change').click();
-    cy.get('h1').contains('Add Oil Change').should('be.visible');
-
-    // Define the oil change details.
-    const oilChangeDate = '2024-05-10';
-    const odometerReading = '15000';
-    const notes = 'Used synthetic oil and a new filter.';
-
-    // Fill out the form.
-    cy.get('input#date').type(oilChangeDate);
-    cy.get('input#odometer').type(odometerReading);
-    cy.get('textarea#notes').type(notes);
-
-    // Submit the form.
-    cy.contains('button', 'Add Oil Change').click();
-
-    // Verify redirection to the vehicle detail page.
-    cy.get('h1').contains(vehicleNickname).should('be.visible');
-
-    // Verify the new oil change record is displayed correctly.
-    cy.get('.oil-changes-list').should('be.visible');
-    cy.contains('.oil-change-item', 'May 10, 2024').within(() => {
-      cy.contains('15,000 km').should('be.visible');
-      cy.contains(notes).should('be.visible');
-    });
-  });
-
-  context('Oil Change Form Validation', () => {
-    beforeEach(() => {
-      // Navigate to the add oil change form for each validation test
-      cy.contains('.vehicle-card', vehicleNickname).click();
-      cy.contains('button', '+ Add Oil Change').click();
-    });
-
-    it('should show a custom error for an invalid odometer reading (custom JS validation)', () => {
-      cy.get('input#date').type('2024-01-01');
-      cy.get('input#odometer').type('0'); // Our logic considers 0 invalid
-      cy.contains('button', 'Add Oil Change').click();
-
-      cy.get('.error-message').should('be.visible').and('contain', 'Please enter a valid odometer reading');
-      cy.get('h1').contains('Add Oil Change').should('be.visible');
-    });
-  });
-
-  it('should allow a user to edit an oil change record', () => {
-    // --- SETUP: Add an initial oil change to edit ---
-    cy.contains('.vehicle-card', vehicleNickname).click();
-    cy.contains('button', '+ Add Oil Change').click();
-    cy.get('input#date').type('2024-01-01');
-    cy.get('input#odometer').type('10000');
-    cy.get('textarea#notes').type('Original note');
-    cy.contains('button', 'Add Oil Change').click();
-    cy.contains('.oil-change-item', '10,000 km').should('be.visible');
-
-    // --- TEST: Navigate and Edit ---
-    // Find the record and click the edit button.
-    cy.contains('.oil-change-item', '10,000 km').find('.btn-edit').click();
-
-    // Verify we are on the edit page and the form is pre-filled.
-    cy.get('h1').contains('Edit Oil Change').should('be.visible');
-    cy.get('input#date').should('have.value', '2024-01-01');
-    cy.get('input#odometer').should('have.value', '10000');
-    cy.get('textarea#notes').should('have.value', 'Original note');
-
-    // Define updated details.
-    const updatedDate = '2024-02-15';
-    const updatedOdometer = '12345';
-    const updatedNotes = 'Updated with premium filter.';
-
-    // Fill the form with new details.
-    cy.get('input#date').clear().type(updatedDate);
-    cy.get('input#odometer').clear().type(updatedOdometer);
-    cy.get('textarea#notes').clear().type(updatedNotes);
-
-    // Save the changes.
-    cy.contains('button', 'Save Changes').click();
-
-    // --- VERIFICATION ---
-    // Check that the record is updated on the detail page.
-    cy.get('h1').contains(vehicleNickname).should('be.visible');
-    cy.contains('.oil-change-item', '10,000 km').should('not.exist'); // Old record is gone.
-
-    cy.contains('.oil-change-item', 'Feb 15, 2024').within(() => {
-      cy.contains('12,345 km').should('be.visible');
-      cy.contains(updatedNotes).should('be.visible');
-    });
-  });
-
-  it('should allow a user to delete an oil change record', () => {
-    // --- SETUP: Add a record to be deleted ---
-    cy.contains('.vehicle-card', vehicleNickname).click();
-    cy.contains('button', '+ Add Oil Change').click();
-    cy.get('input#date').type('2023-12-25');
-    cy.get('input#odometer').type('20000');
-    cy.contains('button', 'Add Oil Change').click();
-    cy.contains('.oil-change-item', '20,000 km').should('be.visible');
-    
-    // --- TEST: Navigate and Delete ---
-    // Find the record and click its delete button.
-    cy.contains('.oil-change-item', '20,000 km').find('.btn-delete').click();
-
-    // Verify the confirmation modal appears.
-    cy.get('.modal-overlay').should('be.visible');
-    cy.contains('h3', 'Delete Oil Change Record?').should('be.visible');
-
-    // Confirm the deletion within the modal.
-    cy.get('.modal').contains('button', 'Delete').click();
-
-    // --- VERIFICATION ---
-    // Verify the modal is gone and the record is removed from the list.
-    cy.get('.modal-overlay').should('not.exist');
-    cy.contains('.oil-change-item', '20,000 km').should('not.exist');
-
-    // Verify the empty state message is shown.
-    cy.get('.empty-state').should('contain', 'No oil change records yet');
-  });
-
-  it('should allow a user to update oil change interval settings', () => {
-    // --- SETUP & NAVIGATION ---
-    // Navigate to the vehicle detail page.
-    cy.contains('.vehicle-card', vehicleNickname).click();
-    cy.get('h1').contains(vehicleNickname).should('be.visible');
-    
-    // Navigate to the settings page.
-    cy.contains('button', 'Settings').click();
-    cy.get('h1').contains('Oil Change Settings').should('be.visible');
-
-    // Verify default settings are pre-filled.
-    cy.get('input#intervalKm').should('have.value', '5000');
-    cy.get('input#intervalDays').should('have.value', '180');
-
-    // --- UPDATE SETTINGS ---
-    // Define new interval values.
-    const newKmInterval = '7500';
-    const newDaysInterval = '210';
-
-    // Clear and type the new values into the form.
-    cy.get('input#intervalKm').clear().type(newKmInterval);
-    cy.get('input#intervalDays').clear().type(newDaysInterval);
-
-    // Save the new settings.
-    cy.contains('button', 'Save Settings').click();
-
-    // --- VERIFICATION ---
-    // Verify we are back on the detail page.
-    cy.get('h1').contains(vehicleNickname).should('be.visible');
-    
-    // Verify the new settings are displayed on the detail page.
-    cy.get('.vehicle-info-card').should('contain', `${newKmInterval} km or ${newDaysInterval} days`);
-
-    // Navigate back to the dashboard to check the card.
-    cy.get('.back-btn').click();
-    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
-
-    // Verify the vehicle card on the dashboard shows the updated interval.
-    cy.contains('.vehicle-card', vehicleNickname).within(() => {
-        cy.get('.interval-info').should('contain', `Every ${newKmInterval} km or ${newDaysInterval} days`);
-    });
   });
 });
 </file>
@@ -1986,6 +1191,297 @@ Sitemap: https://oilreminder.app/sitemap.xml
 
 <file path="src/assets/react.svg">
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="35.93" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 228"><path fill="#00D8FF" d="M210.483 73.824a171.49 171.49 0 0 0-8.24-2.597c.465-1.9.893-3.777 1.273-5.621c6.238-30.281 2.16-54.676-11.769-62.708c-13.355-7.7-35.196.329-57.254 19.526a171.23 171.23 0 0 0-6.375 5.848a155.866 155.866 0 0 0-4.241-3.917C100.759 3.829 77.587-4.822 63.673 3.233C50.33 10.957 46.379 33.89 51.995 62.588a170.974 170.974 0 0 0 1.892 8.48c-3.28.932-6.445 1.924-9.474 2.98C17.309 83.498 0 98.307 0 113.668c0 15.865 18.582 31.778 46.812 41.427a145.52 145.52 0 0 0 6.921 2.165a167.467 167.467 0 0 0-2.01 9.138c-5.354 28.2-1.173 50.591 12.134 58.266c13.744 7.926 36.812-.22 59.273-19.855a145.567 145.567 0 0 0 5.342-4.923a168.064 168.064 0 0 0 6.92 6.314c21.758 18.722 43.246 26.282 56.54 18.586c13.731-7.949 18.194-32.003 12.4-61.268a145.016 145.016 0 0 0-1.535-6.842c1.62-.48 3.21-.974 4.76-1.488c29.348-9.723 48.443-25.443 48.443-41.52c0-15.417-17.868-30.326-45.517-39.844Zm-6.365 70.984c-1.4.463-2.836.91-4.3 1.345c-3.24-10.257-7.612-21.163-12.963-32.432c5.106-11 9.31-21.767 12.459-31.957c2.619.758 5.16 1.557 7.61 2.4c23.69 8.156 38.14 20.213 38.14 29.504c0 9.896-15.606 22.743-40.946 31.14Zm-10.514 20.834c2.562 12.94 2.927 24.64 1.23 33.787c-1.524 8.219-4.59 13.698-8.382 15.893c-8.067 4.67-25.32-1.4-43.927-17.412a156.726 156.726 0 0 1-6.437-5.87c7.214-7.889 14.423-17.06 21.459-27.246c12.376-1.098 24.068-2.894 34.671-5.345a134.17 134.17 0 0 1 1.386 6.193ZM87.276 214.515c-7.882 2.783-14.16 2.863-17.955.675c-8.075-4.657-11.432-22.636-6.853-46.752a156.923 156.923 0 0 1 1.869-8.499c10.486 2.32 22.093 3.988 34.498 4.994c7.084 9.967 14.501 19.128 21.976 27.15a134.668 134.668 0 0 1-4.877 4.492c-9.933 8.682-19.886 14.842-28.658 17.94ZM50.35 144.747c-12.483-4.267-22.792-9.812-29.858-15.863c-6.35-5.437-9.555-10.836-9.555-15.216c0-9.322 13.897-21.212 37.076-29.293c2.813-.98 5.757-1.905 8.812-2.773c3.204 10.42 7.406 21.315 12.477 32.332c-5.137 11.18-9.399 22.249-12.634 32.792a134.718 134.718 0 0 1-6.318-1.979Zm12.378-84.26c-4.811-24.587-1.616-43.134 6.425-47.789c8.564-4.958 27.502 2.111 47.463 19.835a144.318 144.318 0 0 1 3.841 3.545c-7.438 7.987-14.787 17.08-21.808 26.988c-12.04 1.116-23.565 2.908-34.161 5.309a160.342 160.342 0 0 1-1.76-7.887Zm110.427 27.268a347.8 347.8 0 0 0-7.785-12.803c8.168 1.033 15.994 2.404 23.343 4.08c-2.206 7.072-4.956 14.465-8.193 22.045a381.151 381.151 0 0 0-7.365-13.322Zm-45.032-43.861c5.044 5.465 10.096 11.566 15.065 18.186a322.04 322.04 0 0 0-30.257-.006c4.974-6.559 10.069-12.652 15.192-18.18ZM82.802 87.83a323.167 323.167 0 0 0-7.227 13.238c-3.184-7.553-5.909-14.98-8.134-22.152c7.304-1.634 15.093-2.97 23.209-3.984a321.524 321.524 0 0 0-7.848 12.897Zm8.081 65.352c-8.385-.936-16.291-2.203-23.593-3.793c2.26-7.3 5.045-14.885 8.298-22.6a321.187 321.187 0 0 0 7.257 13.246c2.594 4.48 5.28 8.868 8.038 13.147Zm37.542 31.03c-5.184-5.592-10.354-11.779-15.403-18.433c4.902.192 9.899.29 14.978.29c5.218 0 10.376-.117 15.453-.343c-4.985 6.774-10.018 12.97-15.028 18.486Zm52.198-57.817c3.422 7.8 6.306 15.345 8.596 22.52c-7.422 1.694-15.436 3.058-23.88 4.071a382.417 382.417 0 0 0 7.859-13.026a347.403 347.403 0 0 0 7.425-13.565Zm-16.898 8.101a358.557 358.557 0 0 1-12.281 19.815a329.4 329.4 0 0 1-23.444.823c-7.967 0-15.716-.248-23.178-.732a310.202 310.202 0 0 1-12.513-19.846h.001a307.41 307.41 0 0 1-10.923-20.627a310.278 310.278 0 0 1 10.89-20.637l-.001.001a307.318 307.318 0 0 1 12.413-19.761c7.613-.576 15.42-.876 23.31-.876H128c7.926 0 15.743.303 23.354.883a329.357 329.357 0 0 1 12.335 19.695a358.489 358.489 0 0 1 11.036 20.54a329.472 329.472 0 0 1-11 20.722Zm22.56-122.124c8.572 4.944 11.906 24.881 6.52 51.026c-.344 1.668-.73 3.367-1.15 5.09c-10.622-2.452-22.155-4.275-34.23-5.408c-7.034-10.017-14.323-19.124-21.64-27.008a160.789 160.789 0 0 1 5.888-5.4c18.9-16.447 36.564-22.941 44.612-18.3ZM128 90.808c12.625 0 22.86 10.235 22.86 22.86s-10.235 22.86-22.86 22.86s-22.86-10.235-22.86-22.86s10.235-22.86 22.86-22.86Z"></path></svg>
+</file>
+
+<file path="src/components/DataSyncModal.tsx">
+import { useState } from 'react';
+import { SyncService } from '../services/syncService';
+import { User } from '../types';
+
+interface DataSyncModalProps {
+  user: User;
+  onComplete: () => void;
+  onCancel: () => void;
+}
+
+export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
+  const [selectedOption, setSelectedOption] = useState<'keep-local' | 'keep-cloud' | 'merge' | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSync = async () => {
+    if (!selectedOption) return;
+
+    setSyncing(true);
+    setError(null);
+
+    try {
+      const syncService = new SyncService(user.uid);
+      await syncService.handleDataConflict(selectedOption);
+      
+      // Show success and close
+      setTimeout(() => {
+        onComplete();
+      }, 1000);
+    } catch (err) {
+      console.error('Sync error:', err);
+      setError('Failed to sync data. Please try again.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay sync-modal-overlay">
+      <div className="modal sync-modal">
+        <div className="sync-modal-header">
+          <h2>🔄 Sync Your Data</h2>
+          <p>We found data both on this device and in the cloud. How would you like to proceed?</p>
+        </div>
+
+        <div className="sync-options">
+          <div 
+            className={`sync-option ${selectedOption === 'keep-local' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('keep-local')}
+          >
+            <div className="option-icon">📱</div>
+            <div className="option-content">
+              <h3>Keep Device Data</h3>
+              <p>Upload data from this device to the cloud. <strong>This will replace</strong> any existing cloud data.</p>
+              <small>✅ Best if this device has your latest information</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'keep-local'}
+                onChange={() => setSelectedOption('keep-local')}
+              />
+            </div>
+          </div>
+
+          <div 
+            className={`sync-option ${selectedOption === 'keep-cloud' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('keep-cloud')}
+          >
+            <div className="option-icon">☁️</div>
+            <div className="option-content">
+              <h3>Keep Cloud Data</h3>
+              <p>Download data from the cloud to this device. <strong>This will replace</strong> data on this device.</p>
+              <small>✅ Best if you've been using another device</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'keep-cloud'}
+                onChange={() => setSelectedOption('keep-cloud')}
+              />
+            </div>
+          </div>
+
+          <div 
+            className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('merge')}
+          >
+            <div className="option-icon">🔀</div>
+            <div className="option-content">
+              <h3>Merge Both (Recommended)</h3>
+              <p>Combine data from both sources. <strong>Duplicates will be automatically detected</strong> and the most recent version kept.</p>
+              <small>✅ Best option if you're unsure</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'merge'}
+                onChange={() => setSelectedOption('merge')}
+              />
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="sync-error">
+            ⚠️ {error}
+          </div>
+        )}
+
+        <div className="sync-modal-actions">
+          <button 
+            className="btn-secondary"
+            onClick={onCancel}
+            disabled={syncing}
+          >
+            Cancel
+          </button>
+          <button 
+            className="btn-primary"
+            onClick={handleSync}
+            disabled={!selectedOption || syncing}
+          >
+            {syncing ? (
+              <>
+                <span className="spinner-small"></span>
+                Syncing...
+              </>
+            ) : (
+              'Continue'
+            )}
+          </button>
+        </div>
+      </div>
+
+      <style>{`
+        .sync-modal-overlay {
+          background-color: rgba(0, 0, 0, 0.7);
+        }
+
+        .sync-modal {
+          max-width: 600px;
+          max-height: 90vh;
+          overflow-y: auto;
+        }
+
+        .sync-modal-header {
+          text-align: center;
+          margin-bottom: 2rem;
+        }
+
+        .sync-modal-header h2 {
+          margin-bottom: 0.5rem;
+          color: #333;
+        }
+
+        .sync-modal-header p {
+          color: #666;
+          font-size: 0.95rem;
+        }
+
+        .sync-options {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+          margin-bottom: 1.5rem;
+        }
+
+        .sync-option {
+          display: flex;
+          gap: 1rem;
+          align-items: start;
+          padding: 1.25rem;
+          border: 2px solid #e0e0e0;
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.2s;
+          background-color: #f8f9fa;
+        }
+
+        .sync-option:hover {
+          border-color: #646cff;
+          background-color: #fff;
+        }
+
+        .sync-option.selected {
+          border-color: #646cff;
+          background-color: #f0f4ff;
+          box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
+        }
+
+        .option-icon {
+          font-size: 2rem;
+          flex-shrink: 0;
+        }
+
+        .option-content {
+          flex: 1;
+        }
+
+        .option-content h3 {
+          margin: 0 0 0.5rem 0;
+          color: #333;
+          font-size: 1.1rem;
+        }
+
+        .option-content p {
+          margin: 0 0 0.5rem 0;
+          color: #555;
+          font-size: 0.9rem;
+          line-height: 1.5;
+        }
+
+        .option-content small {
+          color: #666;
+          font-size: 0.85rem;
+          display: block;
+          margin-top: 0.5rem;
+        }
+
+        .option-radio {
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+        }
+
+        .option-radio input[type="radio"] {
+          width: 20px;
+          height: 20px;
+          cursor: pointer;
+        }
+
+        .sync-error {
+          background-color: #ffe0e0;
+          color: #cc0000;
+          padding: 1rem;
+          border-radius: 8px;
+          margin-bottom: 1rem;
+          text-align: center;
+        }
+
+        .sync-modal-actions {
+          display: flex;
+          gap: 1rem;
+          justify-content: flex-end;
+        }
+
+        .spinner-small {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(255, 255, 255, 0.3);
+          border-top-color: white;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          margin-right: 0.5rem;
+          vertical-align: middle;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 640px) {
+          .sync-modal {
+            padding: 1.5rem;
+          }
+
+          .sync-option {
+            padding: 1rem;
+          }
+
+          .option-icon {
+            font-size: 1.5rem;
+          }
+
+          .sync-modal-actions {
+            flex-direction: column-reverse;
+          }
+
+          .sync-modal-actions button {
+            width: 100%;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
 </file>
 
 <file path="src/contexts/AuthContext.tsx">
@@ -3515,306 +3011,373 @@ export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export default db;
 </file>
 
-<file path="src/styles/LandingPage.css">
-.landing-page {
-  background-color: #fff;
-  color: #213547;
+<file path="src/services/syncService.ts">
+// src/services/syncService.ts
+// Complete sync architecture for merging IndexedDB with Firebase
+
+import { User } from '../types';
+import { vehiclesTable, oilChangesTable } from './localDb';
+import { collection, getDocs, writeBatch, doc, setDoc, query, where } from 'firebase/firestore';
+import { db } from './firebase';
+import { cleanData } from '../utils/cleanData';
+
+interface SyncStatus {
+  lastSyncTimestamp: number;
+  migrationCompleted: boolean;
+  hasLocalData: boolean;
+  hasCloudData: boolean;
 }
 
-.btn-secondary {
-  background-color: white;
-  color: #646cff;
-  border: 2px solid #646cff;
-  padding: 0.875rem 2rem;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
+/**
+ * Main sync service - handles all data synchronization between local and cloud
+ */
+export class SyncService {
+  private userId: string;
 
-.btn-secondary:hover:not(:disabled) {
-  background-color: #f8f8f8;
-  border-color: #535bf2;
-  color: #535bf2;
-}
-
-.error-message {
-  color: #cc0000;
-  background-color: #ffe0e0;
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
-  margin-top: 1rem;
-  font-size: 0.875rem;
-}
-
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 1.5rem;
-}
-
-/* Header */
-.landing-header {
-  background-color: #fff;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 1rem 0;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  backdrop-filter: blur(10px);
-  background-color: rgba(255, 255, 255, 0.8);
-}
-
-.landing-header .container {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.logo {
-  font-weight: 700;
-  font-size: 1.25rem;
-  color: #213547;
-  text-decoration: none;
-}
-
-.landing-header nav {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-
-.landing-header nav a {
-  text-decoration: none;
-  color: #555;
-  font-weight: 500;
-  transition: color 0.2s;
-}
-
-.landing-header nav a:hover {
-  color: #646cff;
-}
-
-.btn-signin {
-  background-color: #646cff;
-  color: white;
-  border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-signin:hover {
-  background-color: #535bf2;
-}
-
-/* Hero Section */
-.hero {
-  text-align: center;
-  padding: 6rem 0;
-  background-color: #f8f9fa;
-}
-
-.hero h1 {
-  font-size: 3.5rem;
-  font-weight: 800;
-  line-height: 1.2;
-  color: #213547;
-  max-width: 800px;
-  margin: 0 auto 1rem;
-}
-
-.hero .subtitle {
-  font-size: 1.25rem;
-  color: #555;
-  max-width: 700px;
-  margin: 0 auto 2rem;
-}
-
-.cta-container {
-  margin-top: 2rem;
-}
-
-.sub-cta {
-  font-size: 0.875rem;
-  color: #888;
-  margin-top: 0.75rem;
-}
-
-.google-signin-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  background-color: white;
-  border: 1px solid #ddd;
-  padding: 0.875rem 2rem;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  color: #333;
-}
-
-.google-signin-btn:hover:not(:disabled) {
-  background-color: #f8f8f8;
-  border-color: #ccc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-/* Features Section */
-.features {
-  padding: 5rem 0;
-  text-align: center;
-}
-
-.features h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
-}
-
-.section-description {
-  font-size: 1.1rem;
-  color: #666;
-  margin-bottom: 3rem;
-  max-width: 600px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.features-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 2rem;
-  text-align: left;
-}
-
-.feature-card {
-  background-color: #f8f9fa;
-  padding: 2rem;
-  border-radius: 12px;
-  border: 1px solid #e0e0e0;
-}
-
-.feature-icon {
-  font-size: 2.5rem;
-  margin-bottom: 1rem;
-}
-
-.feature-card h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-
-.feature-card p {
-  color: #555;
-  line-height: 1.6;
-}
-
-/* How It Works Section */
-.how-it-works {
-  padding: 5rem 0;
-  background-color: #f8f9fa;
-  text-align: center;
-}
-
-.how-it-works h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 3rem;
-}
-
-.steps-container {
-  display: flex;
-  justify-content: space-between;
-  gap: 2rem;
-  text-align: center;
-}
-
-.step {
-  flex: 1;
-}
-
-.step-number {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background-color: #646cff;
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin: 0 auto 1.5rem;
-}
-
-.step h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-
-.step p {
-  color: #555;
-  line-height: 1.6;
-}
-
-/* CTA Section */
-.cta-section {
-  padding: 5rem 0;
-  text-align: center;
-  background-color: #213547;
-  color: white;
-}
-
-.cta-section h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
-}
-
-.cta-section p {
-  font-size: 1.1rem;
-  color: rgba(255, 255, 255, 0.8);
-  margin-bottom: 2rem;
-}
-
-/* Footer */
-.landing-footer {
-  background-color: #fff;
-  border-top: 1px solid #e0e0e0;
-  padding: 2rem 0;
-  text-align: center;
-}
-
-.landing-footer p {
-  color: #888;
-  font-size: 0.875rem;
-}
-
-/* Responsive Styles */
-@media (max-width: 768px) {
-  .hero h1 {
-    font-size: 2.5rem;
+  constructor(userId: string) {
+    this.userId = userId;
   }
-  .hero .subtitle {
-    font-size: 1.1rem;
+
+  /**
+   * Step 1: Check sync status - determine what data exists where
+   */
+  async checkSyncStatus(): Promise<SyncStatus> {
+    const localVehicles = await vehiclesTable.toArray();
+    const localChanges = await oilChangesTable.toArray();
+    
+    const cloudVehicles = await getDocs(
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+    );
+    const cloudChanges = await getDocs(
+      query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+    );
+
+    const migrationKey = `migration_completed_${this.userId}`;
+    const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
+    const lastSync = parseInt(localStorage.getItem(`last_sync_${this.userId}`) || '0');
+
+    return {
+      lastSyncTimestamp: lastSync,
+      migrationCompleted,
+      hasLocalData: localVehicles.length > 0 || localChanges.length > 0,
+      hasCloudData: !cloudVehicles.empty || !cloudChanges.empty
+    };
   }
-  .features h2, .how-it-works h2, .cta-section h2 {
-    font-size: 2rem;
+
+  /**
+   * Step 2: Perform initial migration when user first signs in
+   */
+  async performInitialMigration(): Promise<{
+    success: boolean;
+    vehiclesMigrated: number;
+    changesMigrated: number;
+    errors: string[];
+  }> {
+    const errors: string[] = [];
+    let vehiclesMigrated = 0;
+    let changesMigrated = 0;
+
+    try {
+      // Get all local data
+      const localVehicles = await vehiclesTable.toArray();
+      const localChanges = await oilChangesTable.toArray();
+
+      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localChanges.length} oil changes`);
+
+      // Create a map to track old ID -> new Firebase ID
+      const vehicleIdMap = new Map<number, string>();
+
+      // Migrate vehicles first
+      for (const vehicle of localVehicles) {
+        try {
+          const vehicleRef = doc(collection(db, 'vehicles'));
+          const newVehicleId = vehicleRef.id;
+
+          await setDoc(vehicleRef, cleanData({
+            userId: this.userId,
+            nickname: vehicle.nickname,
+            model: vehicle.model,
+            year: vehicle.year,
+            oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
+            oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
+            createdAt: vehicle.createdAt,
+            updatedAt: new Date()
+          }));
+
+          // Map old local ID to new Firebase ID
+          if (vehicle.id) {
+            vehicleIdMap.set(vehicle.id, newVehicleId);
+          }
+
+          vehiclesMigrated++;
+        } catch (error) {
+          console.error('Error migrating vehicle:', vehicle, error);
+          errors.push(`Failed to migrate vehicle: ${vehicle.nickname}`);
+        }
+      }
+
+      // Migrate oil changes with updated vehicle IDs
+      const batch = writeBatch(db);
+      for (const change of localChanges) {
+        try {
+          const changeRef = doc(collection(db, 'oilChanges'));
+          
+          // Get the new Firebase ID for this vehicle
+          const newVehicleId = vehicleIdMap.get(change.vehicleId);
+          
+          if (!newVehicleId) {
+            console.error('Could not find new vehicle ID for oil change:', change);
+            errors.push(`Failed to migrate oil change: vehicle ID not found`);
+            continue;
+          }
+
+          batch.set(changeRef, {
+            userId: this.userId,
+            vehicleId: newVehicleId, // Use new Firebase ID
+            date: change.date,
+            odometer: change.odometer,
+            notes: change.notes,
+            createdAt: change.createdAt
+          });
+
+          changesMigrated++;
+        } catch (error) {
+          console.error('Error migrating oil change:', change, error);
+          errors.push(`Failed to migrate oil change record`);
+        }
+      }
+
+      // Commit all oil changes at once
+      if (changesMigrated > 0) {
+        await batch.commit();
+      }
+
+      // Mark migration as complete
+      localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+
+      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${changesMigrated} oil changes`);
+
+      return {
+        success: errors.length === 0,
+        vehiclesMigrated,
+        changesMigrated,
+        errors
+      };
+    } catch (error) {
+      console.error('Migration failed:', error);
+      errors.push('Migration failed: ' + (error as Error).message);
+      return {
+        success: false,
+        vehiclesMigrated,
+        changesMigrated,
+        errors
+      };
+    }
   }
-  .steps-container {
-    flex-direction: column;
+
+  /**
+   * Step 3: Clear local data after successful migration
+   * (Optional - you might want to keep it as backup)
+   */
+  async clearLocalData(): Promise<void> {
+    await vehiclesTable.clear();
+    await oilChangesTable.clear();
+    console.log('Local data cleared after migration');
   }
-  .landing-header nav {
-    display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
+
+  /**
+   * Step 4: Download cloud data to local cache
+   * (Used after migration or when starting fresh)
+   */
+  async downloadCloudDataToLocal(): Promise<void> {
+    try {
+      // Get all cloud vehicles
+      const vehiclesSnapshot = await getDocs(
+        query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+      );
+
+      // Get all cloud oil changes
+      const changesSnapshot = await getDocs(
+        query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+      );
+
+      // Clear local first
+      await this.clearLocalData();
+
+      // Download vehicles
+      for (const docSnap of vehiclesSnapshot.docs) {
+        const data = docSnap.data();
+        await vehiclesTable.add({
+          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()), // Convert Firebase ID to number
+          nickname: data.nickname,
+          model: data.model,
+          year: data.year,
+          oilChangeIntervalKm: data.oilChangeIntervalKm,
+          oilChangeIntervalDays: data.oilChangeIntervalDays,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date()
+        });
+      }
+
+      // Download oil changes
+      for (const docSnap of changesSnapshot.docs) {
+        const data = docSnap.data();
+        await oilChangesTable.add({
+          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
+          vehicleId: parseInt(data.vehicleId.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
+          date: data.date?.toDate() || new Date(),
+          odometer: data.odometer,
+          notes: data.notes,
+          createdAt: data.createdAt?.toDate() || new Date()
+        });
+      }
+
+      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      console.log('Cloud data downloaded to local cache');
+    } catch (error) {
+      console.error('Error downloading cloud data:', error);
+      throw error;
+    }
   }
+
+  /**
+   * Step 5: Handle user's choice when both local and cloud data exist
+   */
+  async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
+    switch (userChoice) {
+      case 'keep-local':
+        // Upload local, overwrite cloud
+        await this.performInitialMigration();
+        break;
+
+      case 'keep-cloud':
+        // Download cloud, overwrite local
+        await this.downloadCloudDataToLocal();
+        break;
+
+      case 'merge':
+        // Complex merge logic - keep both, deduplicate by nickname/date
+        await this.performSmartMerge();
+        break;
+    }
+
+    localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+  }
+
+  /**
+   * Step 6: Smart merge - keep both local and cloud, deduplicate
+   */
+  private async performSmartMerge(): Promise<void> {
+    // Get both datasets
+    const localVehicles = await vehiclesTable.toArray();
+    const cloudVehicles = await getDocs(
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+    );
+
+    // Create a map of cloud vehicles by nickname (to detect duplicates)
+    const cloudVehicleMap = new Map();
+    cloudVehicles.docs.forEach(doc => {
+      const data = doc.data();
+      cloudVehicleMap.set(data.nickname.toLowerCase().trim(), {
+        id: doc.id,
+        ...data
+      });
+    });
+
+    // Merge vehicles
+    for (const localVehicle of localVehicles) {
+      const key = localVehicle.nickname.toLowerCase().trim();
+      
+      if (cloudVehicleMap.has(key)) {
+        // Duplicate found - keep the one with more recent data
+        const cloudVehicle = cloudVehicleMap.get(key);
+        const localUpdated = localVehicle.updatedAt.getTime();
+        const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
+
+        if (localUpdated > cloudUpdated) {
+          // Local is newer - update cloud
+          await setDoc(doc(db, 'vehicles', cloudVehicle.id), {
+            ...cloudVehicle,
+            ...localVehicle,
+            userId: this.userId,
+            updatedAt: new Date()
+          });
+        }
+        // If cloud is newer, do nothing (already in cloud)
+      } else {
+        // No duplicate - add to cloud
+        const vehicleRef = doc(collection(db, 'vehicles'));
+        await setDoc(vehicleRef, cleanData({
+          userId: this.userId,
+          nickname: localVehicle.nickname,
+          model: localVehicle.model,
+          year: localVehicle.year,
+          oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
+          oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
+          createdAt: localVehicle.createdAt,
+          updatedAt: new Date()
+        }));
+      }
+    }
+
+    console.log('Smart merge completed');
+  }
+}
+
+/**
+ * Helper function to orchestrate the entire sync process
+ */
+export async function performUserSignInSync(user: User): Promise<{
+  needsUserInput: boolean;
+  syncStatus: SyncStatus;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  migrationResult?: any;
+}> {
+  const syncService = new SyncService(user.uid);
+  const status = await syncService.checkSyncStatus();
+
+  console.log('Sync status:', status);
+
+  // Case 1: Migration already done - just ensure we're synced
+  if (status.migrationCompleted) {
+    console.log('Migration already completed, using cloud data');
+    return {
+      needsUserInput: false,
+      syncStatus: status
+    };
+  }
+
+  // Case 2: No local data - download from cloud (if any)
+  if (!status.hasLocalData) {
+    console.log('No local data, downloading from cloud');
+    if (status.hasCloudData) {
+      await syncService.downloadCloudDataToLocal();
+    }
+    localStorage.setItem(`migration_completed_${user.uid}`, 'true');
+    return {
+      needsUserInput: false,
+      syncStatus: status
+    };
+  }
+
+  // Case 3: Has local data but no cloud data - migrate to cloud
+  if (status.hasLocalData && !status.hasCloudData) {
+    console.log('Has local data, no cloud data - migrating to cloud');
+    const result = await syncService.performInitialMigration();
+    return {
+      needsUserInput: false,
+      syncStatus: status,
+      migrationResult: result
+    };
+  }
+
+  // Case 4: Both local and cloud data exist - need user input
+  console.log('Both local and cloud data exist - need user choice');
+  return {
+    needsUserInput: true,
+    syncStatus: status
+  };
 }
 </file>
 
@@ -4065,23 +3628,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
-</file>
-
-<file path=".env.example">
-# Firebase Configuration
-# Get these values from your Firebase Console: https://console.firebase.google.com/
-# Project Settings > General > Your apps > SDK setup and configuration
-
-VITE_FIREBASE_API_KEY=your_api_key_here
-VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
-VITE_FIREBASE_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
-
-# Firebase Cloud Messaging VAPID Key
-# Get this from: Firebase Console > Project Settings > Cloud Messaging > Web Push certificates
-VITE_FIREBASE_VAPID_KEY=your_vapid_key_here
 </file>
 
 <file path=".firebaserc">
@@ -5070,6 +4616,258 @@ export default defineConfig({
 })
 </file>
 
+<file path="cypress/e2e/oil-change-management.cy.ts">
+// cypress/e2e/oil-change-management.cy.ts
+
+describe('Oil Change Management', () => {
+  const vehicleNickname = 'Test Car for Oil Changes';
+
+  // This block runs before each test in this suite.
+  // It sets up a consistent state by ensuring a test vehicle exists.
+  beforeEach(() => {
+    cy.visit('/');
+
+    // Close the "Install" PWA prompt if it appears.
+    cy.get('body').find('button.close-btn', { timeout: 2000 }).then(($button) => {
+      if ($button.length > 0) {
+        cy.log('Install prompt found. Closing it.');
+        cy.wrap($button).click();
+      }
+    });
+
+    // Navigate from the landing page to the dashboard if necessary.
+    cy.get('body').then(($body) => {
+      if ($body.find('button:contains("Try Without Account")').length > 0) {
+        cy.log('On landing page. Clicking to enter app.');
+        cy.contains('button', 'Try Without Account').click();
+      }
+    });
+
+    // Ensure we are on the dashboard.
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Create a vehicle to be used for the oil change tests.
+    // This makes each test self-contained and not reliant on previous state.
+    cy.contains('button', '+ Add Vehicle').click();
+    cy.get('input#nickname').type(vehicleNickname);
+    cy.get('input#model').type('Toyota Corolla');
+    cy.contains('button', 'Add Vehicle').click();
+
+    // Verify the vehicle was created before proceeding.
+    cy.contains('h3', vehicleNickname).should('be.visible');
+  });
+
+  // This block runs once after all tests in this suite are complete.
+  // It cleans up any vehicles created during the tests.
+  after(() => {
+    cy.log('--- Cleaning up all test vehicles ---');
+
+    // Ensure we are on the dashboard before starting cleanup.
+    cy.visit('/');
+    cy.get('body').then(($body) => {
+      if ($body.find('button:contains("Try Without Account")').length > 0) {
+        cy.contains('button', 'Try Without Account').click();
+      }
+    });
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Recursive function to delete all vehicles with the specific test nickname.
+    const deleteTestVehicles = () => {
+      cy.get('body').then($body => {
+        // Check if any vehicle card with the test nickname exists.
+        if ($body.find(`.vehicle-card:contains("${vehicleNickname}")`).length > 0) {
+          cy.log(`Found a vehicle named "${vehicleNickname}" to delete.`);
+          
+          // Click the first matching vehicle to go to its detail page.
+          cy.contains('.vehicle-card', vehicleNickname).first().click();
+          
+          // Delete the vehicle via the confirmation modal.
+          cy.contains('button', 'Delete Vehicle').click();
+          cy.get('.modal').contains('button', 'Delete').click();
+
+          // Wait to be returned to the dashboard.
+          cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+          // Call the function again to check for more vehicles to delete.
+          deleteTestVehicles();
+        } else {
+          cy.log('Cleanup complete. No more test vehicles found.');
+        }
+      });
+    };
+
+    // Start the cleanup process.
+    deleteTestVehicles();
+  });
+
+
+  it('should allow a user to add a new oil change', () => {
+    // Navigate to the vehicle's detail page.
+    cy.contains('.vehicle-card', vehicleNickname).click();
+
+    // Navigate to the "Add Oil Change" page.
+    cy.contains('button', '+ Add Oil Change').click();
+    cy.get('h1').contains('Add Oil Change').should('be.visible');
+
+    // Define the oil change details.
+    const oilChangeDate = '2024-05-10';
+    const odometerReading = '15000';
+    const notes = 'Used synthetic oil and a new filter.';
+
+    // Fill out the form.
+    cy.get('input#date').type(oilChangeDate);
+    cy.get('input#odometer').type(odometerReading);
+    cy.get('textarea#notes').type(notes);
+
+    // Submit the form.
+    cy.contains('button', 'Add Oil Change').click();
+
+    // Verify redirection to the vehicle detail page.
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+
+    // Verify the new oil change record is displayed correctly.
+    cy.get('.oil-changes-list').should('be.visible');
+    cy.contains('.oil-change-item', 'May 10, 2024').within(() => {
+      cy.contains('15,000 km').should('be.visible');
+      cy.contains(notes).should('be.visible');
+    });
+  });
+
+  context('Oil Change Form Validation', () => {
+    beforeEach(() => {
+      // Navigate to the add oil change form for each validation test
+      cy.contains('.vehicle-card', vehicleNickname).click();
+      cy.contains('button', '+ Add Oil Change').click();
+    });
+
+    it('should show a custom error for an invalid odometer reading (custom JS validation)', () => {
+      cy.get('input#date').type('2024-01-01');
+      cy.get('input#odometer').type('0'); // Our logic considers 0 invalid
+      cy.contains('button', 'Add Oil Change').click();
+
+      cy.get('.error-message').should('be.visible').and('contain', 'Please enter a valid odometer reading');
+      cy.get('h1').contains('Add Oil Change').should('be.visible');
+    });
+  });
+
+  it('should allow a user to edit an oil change record', () => {
+    // --- SETUP: Add an initial oil change to edit ---
+    cy.contains('.vehicle-card', vehicleNickname).click();
+    cy.contains('button', '+ Add Oil Change').click();
+    cy.get('input#date').type('2024-01-01');
+    cy.get('input#odometer').type('10000');
+    cy.get('textarea#notes').type('Original note');
+    cy.contains('button', 'Add Oil Change').click();
+    cy.contains('.oil-change-item', '10,000 km').should('be.visible');
+
+    // --- TEST: Navigate and Edit ---
+    // Find the record and click the edit button.
+    cy.contains('.oil-change-item', '10,000 km').find('.btn-edit').click();
+
+    // Verify we are on the edit page and the form is pre-filled.
+    cy.get('h1').contains('Edit Oil Change').should('be.visible');
+    cy.get('input#date').should('have.value', '2024-01-01');
+    cy.get('input#odometer').should('have.value', '10000');
+    cy.get('textarea#notes').should('have.value', 'Original note');
+
+    // Define updated details.
+    const updatedDate = '2024-02-15';
+    const updatedOdometer = '12345';
+    const updatedNotes = 'Updated with premium filter.';
+
+    // Fill the form with new details.
+    cy.get('input#date').clear().type(updatedDate);
+    cy.get('input#odometer').clear().type(updatedOdometer);
+    cy.get('textarea#notes').clear().type(updatedNotes);
+
+    // Save the changes.
+    cy.contains('button', 'Save Changes').click();
+
+    // --- VERIFICATION ---
+    // Check that the record is updated on the detail page.
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    cy.contains('.oil-change-item', '10,000 km').should('not.exist'); // Old record is gone.
+
+    cy.contains('.oil-change-item', 'Feb 15, 2024').within(() => {
+      cy.contains('12,345 km').should('be.visible');
+      cy.contains(updatedNotes).should('be.visible');
+    });
+  });
+
+  it('should allow a user to delete an oil change record', () => {
+    // --- SETUP: Add a record to be deleted ---
+    cy.contains('.vehicle-card', vehicleNickname).click();
+    cy.contains('button', '+ Add Oil Change').click();
+    cy.get('input#date').type('2023-12-25');
+    cy.get('input#odometer').type('20000');
+    cy.contains('button', 'Add Oil Change').click();
+    cy.contains('.oil-change-item', '20,000 km').should('be.visible');
+    
+    // --- TEST: Navigate and Delete ---
+    // Find the record and click its delete button.
+    cy.contains('.oil-change-item', '20,000 km').find('.btn-delete').click();
+
+    // Verify the confirmation modal appears.
+    cy.get('.modal-overlay').should('be.visible');
+    cy.contains('h3', 'Delete Oil Change Record?').should('be.visible');
+
+    // Confirm the deletion within the modal.
+    cy.get('.modal').contains('button', 'Delete').click();
+
+    // --- VERIFICATION ---
+    // Verify the modal is gone and the record is removed from the list.
+    cy.get('.modal-overlay').should('not.exist');
+    cy.contains('.oil-change-item', '20,000 km').should('not.exist');
+
+    // Verify the empty state message is shown.
+    cy.get('.empty-state').should('contain', 'No oil change records yet');
+  });
+
+  it('should allow a user to update oil change interval settings', () => {
+    // --- SETUP & NAVIGATION ---
+    // Navigate to the vehicle detail page.
+    cy.contains('.vehicle-card', vehicleNickname).click();
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Navigate to the settings page.
+    cy.contains('button', 'Settings').click();
+    cy.get('h1').contains('Oil Change Settings').should('be.visible');
+
+    // Verify default settings are pre-filled.
+    cy.get('input#intervalKm').should('have.value', '5000');
+    cy.get('input#intervalDays').should('have.value', '180');
+
+    // --- UPDATE SETTINGS ---
+    // Define new interval values.
+    const newKmInterval = '7500';
+    const newDaysInterval = '210';
+
+    // Clear and type the new values into the form.
+    cy.get('input#intervalKm').clear().type(newKmInterval);
+    cy.get('input#intervalDays').clear().type(newDaysInterval);
+
+    // Save the new settings.
+    cy.contains('button', 'Save Settings').click();
+
+    // --- VERIFICATION ---
+    // Verify we are back on the detail page.
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Verify the new settings are displayed on the detail page.
+    cy.get('.vehicle-info-card').should('contain', `${newKmInterval} km or ${newDaysInterval} days`);
+
+    // Navigate back to the dashboard to check the card.
+    cy.get('.back-btn').click();
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Verify the vehicle card on the dashboard shows the updated interval.
+    cy.contains('.vehicle-card', vehicleNickname).within(() => {
+        cy.get('.interval-info').should('contain', `Every ${newKmInterval} km or ${newDaysInterval} days`);
+    });
+  });
+});
+</file>
+
 <file path="src/pages/AddOilChange.tsx">
 import { useState, FormEvent } from 'react';
 import { useOilChanges } from '../hooks/useOilChanges';
@@ -5210,190 +5008,6 @@ export default function AddOilChange({ vehicleId, onNavigate }: AddOilChangeProp
           </button>
         </div>
       </form>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/LandingPage.tsx">
-import { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import '../styles/LandingPage.css';
-
-interface LandingPageProps {
-  onNavigate: (page: 'dashboard') => void;
-}
-
-export default function LandingPage({ onNavigate }: LandingPageProps) {
-  const { signInWithGoogle } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleGoogleSignIn = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      await signInWithGoogle();
-      // User will be redirected to dashboard via useEffect in App.tsx
-    } catch (err) {
-      setError('Failed to sign in. Please try again.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleEnterApp = () => {
-    onNavigate('dashboard');
-  };
-
-  const GoogleSignInButton = ({ text }: { text: string }) => (
-    <button
-      className="google-signin-btn"
-      onClick={handleGoogleSignIn}
-      disabled={loading}
-    >
-      {loading ? (
-        <span>Signing in...</span>
-      ) : (
-        <>
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-            />
-          </svg>
-          <span>{text}</span>
-        </>
-      )}
-    </button>
-  );
-
-  return (
-    <div className="landing-page">
-      <header className="landing-header">
-        <div className="container">
-          <a href="/" className="logo">
-            🛢️ OilReminder.app
-          </a>
-          <nav>
-            <a href="#features">Features</a>
-            <a href="#how-it-works">How It Works</a>
-            <button className="btn-signin" onClick={handleGoogleSignIn}>
-              {loading ? 'Signing in...' : 'Sign In'}
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      <main>
-        <section className="hero">
-          <div className="container">
-            <h1>Never Forget an Oil Change Again</h1>
-            <p className="subtitle">
-              Free forever. Track unlimited vehicles, get push notifications, and sync across all your devices.
-            </p>
-            <div className="cta-container">
-              <GoogleSignInButton text="Sign Up with Google - It's Free!" />
-              <button className="btn-secondary" onClick={handleEnterApp} style={{ marginTop: '1rem' }}>
-                Try Without Account
-              </button>
-              <p className="sub-cta">✨ 100% Free. No credit card. No ads.</p>
-              {error && <p className="error-message">{error}</p>}
-            </div>
-          </div>
-        </section>
-
-        <section id="features" className="features">
-          <div className="container">
-            <h2>Everything you need, completely free.</h2>
-            <p className="section-description">
-              No premium tiers, no hidden fees. Just a great maintenance tracker.
-            </p>
-            <div className="features-grid">
-              <div className="feature-card">
-                <div className="feature-icon">🔔</div>
-                <h3>Push Notifications</h3>
-                <p>Get timely reminders via push notifications. Sign in to enable on all your devices.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">☁️</div>
-                <h3>Cloud Sync</h3>
-                <p>Sign in with Google to sync your data across phone, tablet, and desktop automatically.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">🚗</div>
-                <h3>Unlimited Vehicles</h3>
-                <p>Track cars, motorcycles, trucks, RVs - as many as you want. No limits.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">📱</div>
-                <h3>Works Offline</h3>
-                <p>Install on your phone like a native app. Your data is always available, even offline.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">🔒</div>
-                <h3>Privacy First</h3>
-                <p>Your data belongs to you. Use locally without an account, or sync with Google securely.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">📊</div>
-                <h3>Complete History</h3>
-                <p>Track every oil change with dates, mileage, and notes. Never lose your maintenance records.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="how-it-works" className="how-it-works">
-          <div className="container">
-            <h2>Get Started in 30 Seconds</h2>
-            <div className="steps-container">
-              <div className="step">
-                <div className="step-number">1</div>
-                <h3>Sign Up Free</h3>
-                <p>One-click sign in with Google. Or skip and use locally - your choice!</p>
-              </div>
-              <div className="step">
-                <div className="step-number">2</div>
-                <h3>Add Your Vehicles</h3>
-                <p>Add all your vehicles and set maintenance intervals. Takes less than a minute per vehicle.</p>
-              </div>
-              <div className="step">
-                <div className="step-number">3</div>
-                <h3>Get Reminded</h3>
-                <p>Receive push notifications when it's time for maintenance. Never miss an oil change again!</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="cta-section">
-          <div className="container">
-            <h2>Join Thousands of Smart Vehicle Owners</h2>
-            <p>Start tracking your maintenance for free. No credit card required.</p>
-            <GoogleSignInButton text="Get Started - It's Free Forever" />
-          </div>
-        </section>
-      </main>
-
-      <footer className="landing-footer">
-        <div className="container">
-          <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
-        </div>
-      </footer>
     </div>
   );
 }
@@ -5953,327 +5567,6 @@ export function getDaysUntilDue(dueDate: Date): number {
 }
 </file>
 
-<file path="src/styles/Dashboard.css">
-.dashboard {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-}
-
-.sync-banner {
-  max-width: 1200px;
-  margin: 0 auto 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  padding: 0;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.banner-content {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 1.5rem 2rem;
-  color: white;
-}
-
-.banner-icon {
-  font-size: 2.5rem;
-  flex-shrink: 0;
-}
-
-.banner-text {
-  flex: 1;
-}
-
-.banner-text strong {
-  display: block;
-  font-size: 1.1rem;
-  margin-bottom: 0.25rem;
-}
-
-.banner-text p {
-  margin: 0;
-  opacity: 0.9;
-  font-size: 0.9rem;
-}
-
-.sync-banner .btn-primary {
-  background-color: white;
-  color: #667eea;
-  flex-shrink: 0;
-}
-
-.sync-banner .btn-primary:hover {
-  background-color: #f8f8f8;
-  color: #535bf2;
-}
-
-/* Guest Info */
-.guest-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.guest-badge {
-  background-color: #f0f0f0;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #666;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .banner-content {
-    flex-direction: column;
-    text-align: center;
-    padding: 1.5rem;
-  }
-
-  .banner-icon {
-    font-size: 2rem;
-  }
-
-  .sync-banner .btn-primary {
-    width: 100%;
-  }
-
-  .guest-info {
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .guest-badge {
-    width: 100%;
-    text-align: center;
-  }
-}
-
-.interval-info {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid #e0e0e0;
-}
-
-.interval-info small {
-  color: #888;
-  font-size: 0.75rem;
-}
-
-
-.dashboard-header {
-  background-color: white;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 1.5rem 2rem;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.header-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.dashboard-header h1 {
-  font-size: 1.75rem;
-  color: #333;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.user-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.user-info span {
-  font-weight: 500;
-  color: #555;
-}
-
-.dashboard-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
-}
-
-.dashboard-actions {
-  margin-bottom: 2rem;
-}
-
-.loading-state {
-  text-align: center;
-  padding: 4rem 2rem;
-}
-
-.loading-state .spinner {
-  margin: 0 auto 1rem;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 4rem 2rem;
-  background-color: white;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-
-.empty-icon {
-  font-size: 4rem;
-  margin-bottom: 1rem;
-}
-
-.empty-state h2 {
-  color: #333;
-  margin-bottom: 0.5rem;
-}
-
-.empty-state p {
-  color: #666;
-  margin-bottom: 2rem;
-}
-
-.vehicles-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1.5rem;
-}
-
-.vehicle-card {
-  background-color: white;
-  border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-  border: 2px solid transparent;
-}
-
-.vehicle-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-.vehicle-card.due {
-  border-color: #ff4444;
-}
-
-.vehicle-header h3 {
-  color: #333;
-  margin-bottom: 0.25rem;
-  font-size: 1.25rem;
-}
-
-.vehicle-model {
-  color: #666;
-  font-size: 0.875rem;
-  margin-bottom: 0.25rem;
-}
-
-.vehicle-year {
-  color: #888;
-  font-size: 0.875rem;
-}
-
-.vehicle-reminder {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e0e0e0;
-}
-
-.alert {
-  padding: 0.75rem;
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
-}
-
-.alert strong {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-
-.alert p {
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-.alert-danger {
-  background-color: #ffe0e0;
-  color: #cc0000;
-}
-
-.alert-warning {
-  background-color: #fff3cd;
-  color: #856404;
-}
-
-.next-change {
-  font-size: 0.875rem;
-  color: #555;
-}
-
-.next-change p {
-  margin-bottom: 0.25rem;
-}
-
-.odometer-info {
-  color: #888;
-  font-size: 0.8125rem;
-}
-
-.no-history {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e0e0e0;
-  text-align: center;
-}
-
-.no-history p {
-  color: #888;
-  font-size: 0.875rem;
-  margin-bottom: 0.75rem;
-}
-
-@media (max-width: 768px) {
-  .dashboard-header {
-    padding: 1rem;
-  }
-
-  .header-content {
-    flex-direction: column;
-    gap: 1rem;
-    align-items: flex-start;
-  }
-
-  .dashboard-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .dashboard-content {
-    padding: 1rem;
-  }
-
-  .vehicles-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .user-info span {
-    display: none;
-  }
-}
-</file>
-
 <file path="src/styles/Form.css">
 .form-page {
   min-height: 100vh;
@@ -6700,6 +5993,24 @@ button:focus-visible {
 }
 </file>
 
+<file path=".env.example">
+# Firebase Configuration
+# Get these values from your Firebase Console: https://console.firebase.google.com/
+# Project Settings > General > Your apps > SDK setup and configuration
+
+VITE_FIREBASE_API_KEY=your_api_key_here
+VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
+VITE_FIREBASE_SENDER_ID=your_sender_id
+VITE_FIREBASE_APP_ID=your_app_id
+
+# Firebase Cloud Messaging VAPID Key
+# Get this from: Firebase Console > Project Settings > Cloud Messaging > Web Push certificates
+VITE_FIREBASE_VAPID_KEY=your_vapid_key_here
+VITE_GA_MEASUREMENT_ID=your_measurement_id_here
+</file>
+
 <file path=".gitignore">
 # Logs
 logs
@@ -6763,6 +6074,12 @@ service cloud.firestore {
     match /oilChanges/{changeId} {
       allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== FEEDBACK COLLECTION ==========
+    match /feedback/{feedbackId} {
+      allow create: if request.auth != null;
+      allow read: if false;
     }
   }
 }
@@ -6920,126 +6237,645 @@ export function isAppInstalled(): boolean {
 export { messaging };
 </file>
 
-<file path="index.html">
-<!doctype html>
-<html lang="en">
+<file path="src/styles/Dashboard.css">
+.dashboard {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+}
 
-<head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Oil Change Reminder App | Free Vehicle Maintenance Tracker</title>
-  <link rel="apple-touch-icon" href="public/icons/apple-icon-180.png">
-  <meta name="description" content="Never miss an oil change again! OilReminder is a free PWA to track oil changes for multiple cars and motorcycles, with timely push notifications and maintenance history.">
+.sync-banner {
+  max-width: 1200px;
+  margin: 0 auto 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
 
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-2732.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2732-2048.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2388.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2388-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1536-2048.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-1536.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1640-2360.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2360-1640.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2224.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2224-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1620-2160.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2160-1620.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1488-2266.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2266-1488.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1320-2868.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2868-1320.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1206-2622.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2622-1206.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1260-2736.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2736-1260.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1290-2796.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2796-1290.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1179-2556.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2556-1179.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1170-2532.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2532-1170.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1284-2778.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2778-1284.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1125-2436.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2436-1125.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2688.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2688-1242.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-828-1792.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1792-828.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2208.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2208-1242.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-750-1334.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1334-750.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-640-1136.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1136-640.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Oil Reminder",
-  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
-  "applicationCategory": "UtilitiesApplication",
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.9",
-    "ratingCount": "150" 
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
+.banner-content {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem 2rem;
+  color: white;
+}
+
+.banner-icon {
+  font-size: 2.5rem;
+  flex-shrink: 0;
+}
+
+.banner-text {
+  flex: 1;
+}
+
+.banner-text strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-bottom: 0.25rem;
+}
+
+.banner-text p {
+  margin: 0;
+  opacity: 0.9;
+  font-size: 0.9rem;
+}
+
+.sync-banner .btn-primary {
+  background-color: white;
+  color: #667eea;
+  flex-shrink: 0;
+}
+
+.sync-banner .btn-primary:hover {
+  background-color: #f8f8f8;
+  color: #535bf2;
+}
+
+/* Guest Info */
+.guest-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.guest-badge {
+  background-color: #f0f0f0;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #666;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .banner-content {
+    flex-direction: column;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .banner-icon {
+    font-size: 2rem;
+  }
+
+  .sync-banner .btn-primary {
+    width: 100%;
+  }
+
+  .guest-info {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .guest-badge {
+    width: 100%;
+    text-align: center;
   }
 }
-</script>
-</head>
 
-<body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
+.interval-info {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e0e0e0;
+}
 
-</html>
+.interval-info small {
+  color: #888;
+  font-size: 0.75rem;
+}
+
+
+.dashboard-header {
+  background-color: white;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 1.5rem 2rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.header-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dashboard-header h1 {
+  font-size: 1.75rem;
+  color: #333;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-info span {
+  font-weight: 500;
+  color: #555;
+}
+
+.dashboard-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.dashboard-actions {
+  margin-bottom: 2rem;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 4rem 2rem;
+}
+
+.loading-state .spinner {
+  margin: 0 auto 1rem;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 4rem 2rem;
+  background-color: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.empty-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+}
+
+.empty-state h2 {
+  color: #333;
+  margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+  color: #666;
+  margin-bottom: 2rem;
+}
+
+.vehicles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.5rem;
+}
+
+.vehicle-card {
+  background-color: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border: 2px solid transparent;
+}
+
+.vehicle-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.vehicle-card.due {
+  border-color: #ff4444;
+}
+
+.vehicle-header h3 {
+  color: #333;
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+}
+
+.vehicle-model {
+  color: #666;
+  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+}
+
+.vehicle-year {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+.vehicle-reminder {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.alert {
+  padding: 0.75rem;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+}
+
+.alert strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.alert p {
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.alert-danger {
+  background-color: #ffe0e0;
+  color: #cc0000;
+}
+
+.alert-warning {
+  background-color: #fff3cd;
+  color: #856404;
+}
+
+.next-change {
+  font-size: 0.875rem;
+  color: #555;
+}
+
+.next-change p {
+  margin-bottom: 0.25rem;
+}
+
+.odometer-info {
+  color: #888;
+  font-size: 0.8125rem;
+}
+
+.no-history {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e0e0e0;
+  text-align: center;
+}
+
+.no-history p {
+  color: #888;
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  .dashboard-header {
+    padding: 1rem;
+  }
+
+  .header-content {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+
+  .dashboard-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .dashboard-content {
+    padding: 1rem;
+  }
+
+  .vehicles-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .user-info span {
+    display: none;
+  }
+}
+</file>
+
+<file path="src/styles/LandingPage.css">
+.landing-page {
+  background-color: #fff;
+  color: #213547;
+}
+
+.btn-secondary {
+  background-color: white;
+  color: #646cff;
+  border: 2px solid #646cff;
+  padding: 0.875rem 2rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #f8f8f8;
+  border-color: #535bf2;
+  color: #535bf2;
+}
+
+.error-message {
+  color: #cc0000;
+  background-color: #ffe0e0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* Header */
+.landing-header {
+  background-color: #fff;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 1rem 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+.landing-header .container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: #213547;
+  text-decoration: none;
+}
+
+.landing-header nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.landing-header nav a {
+  text-decoration: none;
+  color: #555;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.landing-header nav a:hover {
+  color: #646cff;
+}
+
+.btn-signin {
+  background-color: #646cff;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-signin:hover {
+  background-color: #535bf2;
+}
+
+/* Hero Section */
+.hero {
+  text-align: center;
+  padding: 6rem 0;
+  background-color: #f8f9fa;
+}
+
+.hero h1 {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #213547;
+  max-width: 800px;
+  margin: 0 auto 1rem;
+}
+
+.hero .subtitle {
+  font-size: 1.25rem;
+  color: #555;
+  max-width: 700px;
+  margin: 0 auto 2rem;
+}
+
+.cta-container {
+  margin-top: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.or-divider {
+  color: #888;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.google-signin-btn,
+.cta-container .btn-secondary {
+    width: 100%;
+    max-width: 350px;
+    box-sizing: border-box;
+}
+
+.sub-cta {
+  font-size: 0.875rem;
+  color: #888;
+  margin-top: 0.75rem;
+}
+
+.google-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background-color: white;
+  border: 1px solid #ddd;
+  padding: 0.875rem 2rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #333;
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background-color: #f8f8f8;
+  border-color: #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Features Section */
+.features {
+  padding: 5rem 0;
+  text-align: center;
+}
+
+.features h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.section-description {
+  font-size: 1.1rem;
+  color: #666;
+  margin-bottom: 3rem;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 2rem;
+  text-align: left;
+}
+
+.feature-card {
+  background-color: #f8f9fa;
+  padding: 2rem;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+}
+
+.feature-icon {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.feature-card h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.feature-card p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* How It Works Section */
+.how-it-works {
+  padding: 5rem 0;
+  background-color: #f8f9fa;
+  text-align: center;
+}
+
+.how-it-works h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 3rem;
+}
+
+.steps-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  text-align: center;
+}
+
+.step {
+  flex: 1;
+}
+
+.step-number {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background-color: #646cff;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 auto 1.5rem;
+}
+
+.step h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.step p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* CTA Section */
+.cta-section {
+  padding: 5rem 0;
+  text-align: center;
+  background-color: #213547;
+  color: white;
+}
+
+.cta-section h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.cta-section p {
+  font-size: 1.1rem;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 2rem;
+}
+
+/* Footer */
+.landing-footer {
+  background-color: #fff;
+  border-top: 1px solid #e0e0e0;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.landing-footer p {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+/* Responsive Styles */
+@media (max-width: 768px) {
+  .hero h1 {
+    font-size: 2.5rem;
+  }
+  .hero .subtitle {
+    font-size: 1.1rem;
+  }
+  .features h2, .how-it-works h2, .cta-section h2 {
+    font-size: 2rem;
+  }
+  .steps-container {
+    flex-direction: column;
+  }
+  .landing-header nav {
+    display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
+  }
+}
 </file>
 
 <file path="package.json">
@@ -7059,7 +6895,8 @@ export { messaging };
     "dexie": "^4.2.1",
     "firebase": "^10.13.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-hot-toast": "^2.6.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -7080,51 +6917,6 @@ export { messaging };
     "vite-plugin-pwa": "^1.1.0"
   }
 }
-</file>
-
-<file path=".github/workflows/deploy-to-firebase.yml">
-name: Deploy to Firebase Hosting
-
-on:
-  push:
-    branches:
-      - main
-
-jobs:
-  build_and_deploy:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'yarn'
-
-      - name: Install Yarn
-        run: npm install -g yarn
-
-      - name: Install dependencies and build
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_SENDER_ID: ${{ secrets.VITE_FIREBASE_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
-        run: yarn install --frozen-lockfile && yarn build
-
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: '${{ secrets.GITHUB_TOKEN }}'
-          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_XE }}'
-          channelId: live
-          projectId: oil-change-reminder-999f4
 </file>
 
 <file path="src/hooks/useOilChanges.ts">
@@ -7190,6 +6982,191 @@ export function useOilChanges(vehicleId?: string) {
     deleteOilChange,
     getLastOilChange,
   };
+}
+</file>
+
+<file path="src/pages/LandingPage.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import '../styles/LandingPage.css';
+
+interface LandingPageProps {
+  onNavigate: (page: 'dashboard') => void;
+}
+
+export default function LandingPage({ onNavigate }: LandingPageProps) {
+  const { signInWithGoogle } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      await signInWithGoogle();
+      // User will be redirected to dashboard via useEffect in App.tsx
+    } catch (err) {
+      setError('Failed to sign in. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEnterApp = () => {
+    onNavigate('dashboard');
+  };
+
+  const GoogleSignInButton = ({ text }: { text: string }) => (
+    <button
+      className="google-signin-btn"
+      onClick={handleGoogleSignIn}
+      disabled={loading}
+    >
+      {loading ? (
+        <span>Signing in...</span>
+      ) : (
+        <>
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <path
+              fill="#4285F4"
+              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+            />
+          </svg>
+          <span>{text}</span>
+        </>
+      )}
+    </button>
+  );
+
+  return (
+    <div className="landing-page">
+      <header className="landing-header">
+        <div className="container">
+          <a href="/" className="logo">
+            🛢️ OilReminder.app
+          </a>
+          <nav>
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <button className="btn-signin" onClick={handleGoogleSignIn}>
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="container">
+            <h1>Never Forget an Oil Change Again</h1>
+            <p className="subtitle">
+              Free forever. Track unlimited vehicles, get push notifications, and sync across all your devices.
+            </p>
+            <div className="cta-container">
+              <GoogleSignInButton text="Sign Up with Google - It's Free!" />
+              <div className="or-divider">OR</div>
+              <button className="btn-secondary" onClick={handleEnterApp}>
+                Try Without Account
+              </button>
+              <p className="sub-cta">✨ 100% Free. No credit card. No ads.</p>
+              {error && <p className="error-message">{error}</p>}
+            </div>
+          </div>
+        </section>
+
+        <section id="features" className="features">
+          <div className="container">
+            <h2>Everything you need, completely free.</h2>
+            <p className="section-description">
+              No premium tiers, no hidden fees. Just a great maintenance tracker.
+            </p>
+            <div className="features-grid">
+              <div className="feature-card">
+                <div className="feature-icon">🔔</div>
+                <h3>Push Notifications</h3>
+                <p>Get timely reminders via push notifications. Sign in to enable on all your devices.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">☁️</div>
+                <h3>Cloud Sync</h3>
+                <p>Sign in with Google to sync your data across phone, tablet, and desktop automatically.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">🚗</div>
+                <h3>Unlimited Vehicles</h3>
+                <p>Track cars, motorcycles, trucks, RVs - as many as you want. No limits.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📱</div>
+                <h3>Works Offline</h3>
+                <p>Install on your phone like a native app. Your data is always available, even offline.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">🔒</div>
+                <h3>Privacy First</h3>
+                <p>Your data belongs to you. Use locally without an account, or sync with Google securely.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📊</div>
+                <h3>Complete History</h3>
+                <p>Track every oil change with dates, mileage, and notes. Never lose your maintenance records.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="how-it-works">
+          <div className="container">
+            <h2>Get Started in 30 Seconds</h2>
+            <div className="steps-container">
+              <div className="step">
+                <div className="step-number">1</div>
+                <h3>Sign Up Free</h3>
+                <p>One-click sign in with Google. Or skip and use locally - your choice!</p>
+              </div>
+              <div className="step">
+                <div className="step-number">2</div>
+                <h3>Add Your Vehicles</h3>
+                <p>Add all your vehicles and set maintenance intervals. Takes less than a minute per vehicle.</p>
+              </div>
+              <div className="step">
+                <div className="step-number">3</div>
+                <h3>Get Reminded</h3>
+                <p>Receive push notifications when it's time for maintenance. Never miss an oil change again!</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="cta-section">
+          <div className="container">
+            <h2>Join Thousands of Smart Vehicle Owners</h2>
+            <p>Start tracking your maintenance for free. No credit card required.</p>
+            <GoogleSignInButton text="Get Started - It's Free Forever" />
+          </div>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <div className="container">
+          <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
+        </div>
+      </footer>
+    </div>
+  );
 }
 </file>
 
@@ -7715,6 +7692,52 @@ export interface NotificationSettings {
 }
 </file>
 
+<file path=".github/workflows/deploy-to-firebase.yml">
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'yarn'
+
+      - name: Install Yarn
+        run: npm install -g yarn
+
+      - name: Install dependencies and build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_SENDER_ID: ${{ secrets.VITE_FIREBASE_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
+          VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
+        run: yarn install --frozen-lockfile && yarn build
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_XE }}'
+          channelId: live
+          projectId: oil-change-reminder-999f4
+</file>
+
 <file path="src/hooks/useVehicles.ts">
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -7776,12 +7799,179 @@ export function useVehicles() {
 }
 </file>
 
+<file path="index.html">
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+  <!-- SEO & Display -->
+  <title>Oil Change Reminder App | Free Vehicle Maintenance Tracker</title>
+  <meta name="description"
+    content="Never miss an oil change again! OilReminder is a free PWA to track oil changes for multiple cars and motorcycles, with timely push notifications and maintenance history.">
+  <link rel="apple-touch-icon" href="/icons/apple-icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+
+  <!-- 
+  ================================================================================
+  Open Graph / Social Media Meta Tags (for sharing on Facebook, LinkedIn, etc.)
+  ================================================================================
+  -->
+  <meta property="og:title" content="Oil Change Reminder App | Free Vehicle Maintenance Tracker" />
+  <meta property="og:description"
+    content="Never miss an oil change again! Track vehicle maintenance with reminders, history, and cloud sync. 100% free." />
+  <meta property="og:image" content="https://oilreminder.app/og.jpeg" />
+  <meta property="og:url" content="https://oilreminder.app/" />
+  <meta property="og:site_name" content="Oil Reminder App" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- 
+  ================================================================================
+  Twitter Card Meta Tags (for sharing on Twitter)
+  ================================================================================
+  -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Oil Change Reminder App | Free Vehicle Maintenance Tracker" />
+  <meta name="twitter:description"
+    content="Never miss an oil change again! Track vehicle maintenance with reminders, history, and cloud sync. 100% free." />
+  <meta name="twitter:image" content="https://oilreminder.app/og.jpeg" />
+  
+  <!-- 
+  ================================================================================
+  Google Analytics Tracking Script
+  ================================================================================
+  -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '%VITE_GA_MEASUREMENT_ID%');
+  </script>
+
+  <!-- Apple Splash Screens -->
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2048-2732.jpg"
+    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2732-2048.jpg"
+    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1668-2388.jpg"
+    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2388-1668.jpg"
+    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1536-2048.jpg"
+    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2048-1536.jpg"
+    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1640-2360.jpg"
+    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2360-1640.jpg"
+    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1668-2224.jpg"
+    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2224-1668.jpg"
+    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1620-2160.jpg"
+    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2160-1620.jpg"
+    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1488-2266.jpg"
+    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2266-1488.jpg"
+    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1320-2868.jpg"
+    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2868-1320.jpg"
+    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1206-2622.jpg"
+    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2622-1206.jpg"
+    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1260-2736.jpg"
+    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2736-1260.jpg"
+    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1290-2796.jpg"
+    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2796-1290.jpg"
+    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1179-2556.jpg"
+    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2556-1179.jpg"
+    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1170-2532.jpg"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2532-1170.jpg"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1284-2778.jpg"
+    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2778-1284.jpg"
+    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1125-2436.jpg"
+    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2436-1125.jpg"
+    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1242-2688.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2688-1242.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-828-1792.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1792-828.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1242-2208.jpg"
+    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2208-1242.jpg"
+    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-750-1334.jpg"
+    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1334-750.jpg"
+    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-640-1136.jpg"
+    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1136-640.jpg"
+    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Oil Reminder",
+  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
+  "applicationCategory": "UtilitiesApplication",
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "4.9",
+    "ratingCount": "150" 
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
+</html>
+</file>
+
 <file path="src/pages/Dashboard.tsx">
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
+import FeedbackModal from '../components/FeedbackModal';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -7793,6 +7983,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { oilChanges, loading: oilChangesLoading } = useOilChanges();
   const [signingIn, setSigningIn] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -7841,7 +8032,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
                 )}
                 <span>{user.displayName || user.email}</span>
-                <button 
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowFeedbackModal(true)}
+                >
+                  Feedback
+                </button>
+                <button
                   onClick={() => onNavigate('notification-settings')}
                   className="btn-secondary"
                   title="Notification Settings"
@@ -7855,7 +8052,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : (
               <div className="guest-info">
                 <span className="guest-badge">📱 Local Mode</span>
-                <button 
+                <button
                   onClick={handleSignIn}
                   className="btn-primary btn-small"
                   disabled={signingIn}
@@ -7877,7 +8074,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <strong>Want to sync across devices?</strong>
                 <p>Sign in with Google to enable cloud sync and push notifications - completely free!</p>
               </div>
-              <button 
+              <button
                 className="btn-primary"
                 onClick={handleSignIn}
                 disabled={signingIn}
@@ -7995,6 +8192,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             })}
           </div>
         )}
+        {showFeedbackModal && (
+          <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+        )}
       </main>
     </div>
   );
@@ -8017,6 +8217,7 @@ import InstallPrompt from './pages/InstallPrompt';
 import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
+import { Toaster } from 'react-hot-toast';
 import './App.css';
 
 type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
@@ -8123,7 +8324,7 @@ function AppContent() {
   return (
     <div className="app">
       <InstallPrompt />
-      
+
       {/* Show sync modal when needed */}
       {showSyncModal && user && (
         <DataSyncModal
@@ -8183,6 +8384,22 @@ function AppContent() {
 function App() {
   return (
     <AuthProvider>
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          style: {
+            background: '#333',
+            color: '#fff',
+          },
+          success: {
+            style: { background: '#28a745' },
+          },
+          error: {
+            style: { background: '#dc3545' },
+          },
+        }}
+      />
       <AppContent />
     </AuthProvider>
   );

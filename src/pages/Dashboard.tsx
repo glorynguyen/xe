@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
+import FeedbackModal from '../components/FeedbackModal';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -14,6 +15,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { oilChanges, loading: oilChangesLoading } = useOilChanges();
   const [signingIn, setSigningIn] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -62,7 +64,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
                 )}
                 <span>{user.displayName || user.email}</span>
-                <button 
+                <button
+                  className="btn-secondary"
+                  onClick={() => setShowFeedbackModal(true)}
+                >
+                  Feedback
+                </button>
+                <button
                   onClick={() => onNavigate('notification-settings')}
                   className="btn-secondary"
                   title="Notification Settings"
@@ -76,7 +84,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : (
               <div className="guest-info">
                 <span className="guest-badge">📱 Local Mode</span>
-                <button 
+                <button
                   onClick={handleSignIn}
                   className="btn-primary btn-small"
                   disabled={signingIn}
@@ -98,7 +106,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <strong>Want to sync across devices?</strong>
                 <p>Sign in with Google to enable cloud sync and push notifications - completely free!</p>
               </div>
-              <button 
+              <button
                 className="btn-primary"
                 onClick={handleSignIn}
                 disabled={signingIn}
@@ -215,6 +223,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               );
             })}
           </div>
+        )}
+        {showFeedbackModal && (
+          <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
         )}
       </main>
     </div>

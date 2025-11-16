@@ -33,5 +33,11 @@ service cloud.firestore {
       allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
     }
+
+    // ========== FEEDBACK COLLECTION ==========
+    match /feedback/{feedbackId} {
+      allow create: if request.auth != null;
+      allow read: if false;
+    }
   }
 }

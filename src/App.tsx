@@ -13,6 +13,7 @@ import InstallPrompt from './pages/InstallPrompt';
 import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
+import { Toaster } from 'react-hot-toast';
 import './App.css';
 
 type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
@@ -119,7 +120,7 @@ function AppContent() {
   return (
     <div className="app">
       <InstallPrompt />
-      
+
       {/* Show sync modal when needed */}
       {showSyncModal && user && (
         <DataSyncModal
@@ -179,6 +180,22 @@ function AppContent() {
 function App() {
   return (
     <AuthProvider>
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 5000,
+          style: {
+            background: '#333',
+            color: '#fff',
+          },
+          success: {
+            style: { background: '#28a745' },
+          },
+          error: {
+            style: { background: '#dc3545' },
+          },
+        }}
+      />
       <AppContent />
     </AuthProvider>
   );
