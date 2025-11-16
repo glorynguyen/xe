@@ -1,4 +1,5 @@
-// import { useAuth } from '../contexts/AuthContext';
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
@@ -9,18 +10,32 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  // const { user, signOut } = useAuth();
+  const { user, signOut, signInWithGoogle } = useAuth();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { oilChanges, loading: oilChangesLoading } = useOilChanges();
+  const [signingIn, setSigningIn] = useState(false);
 
-  // const handleSignOut = async () => {
-  //   try {
-  //     await signOut();
-  //   } catch (error) {
-  //     console.error('Error signing out:', error);
-  //   }
-  // };
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      // Will redirect to landing page via App.tsx
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
+
+  const handleSignIn = async () => {
+    try {
+      setSigningIn(true);
+      await signInWithGoogle();
+      // User info will update automatically via AuthContext
+    } catch (error) {
+      console.error('Error signing in:', error);
+      alert('Failed to sign in. Please try again.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const getVehicleReminder = (vehicleId: string) => {
     const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
@@ -40,26 +55,60 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       <header className="dashboard-header">
         <div className="header-content">
           <h1>🛢️ Oil Change Reminder</h1>
-          {/* <div className="user-info">
-            {user?.photoURL && (
-              <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
+          <div className="user-info">
+            {user ? (
+              <>
+                {user.photoURL && (
+                  <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
+                )}
+                <span>{user.displayName || user.email}</span>
+                <button 
+                  onClick={() => onNavigate('notification-settings')}
+                  className="btn-secondary"
+                  title="Notification Settings"
+                >
+                  🔔
+                </button>
+                <button onClick={handleSignOut} className="btn-secondary">
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <div className="guest-info">
+                <span className="guest-badge">📱 Local Mode</span>
+                <button 
+                  onClick={handleSignIn}
+                  className="btn-primary btn-small"
+                  disabled={signingIn}
+                >
+                  {signingIn ? 'Signing in...' : 'Sign In for Cloud Sync'}
+                </button>
+              </div>
             )}
-            <span>{user?.displayName}</span>
-            <button 
-              onClick={() => onNavigate('notification-settings')}
-              className="btn-secondary"
-              title="Notification Settings"
-            >
-              🔔
-            </button>
-            <button onClick={handleSignOut} className="btn-secondary">
-              Sign Out
-            </button>
-          </div> */}
+          </div>
         </div>
       </header>
 
       <main className="dashboard-content">
+        {!user && (
+          <div className="sync-banner">
+            <div className="banner-content">
+              <span className="banner-icon">☁️</span>
+              <div className="banner-text">
+                <strong>Want to sync across devices?</strong>
+                <p>Sign in with Google to enable cloud sync and push notifications - completely free!</p>
+              </div>
+              <button 
+                className="btn-primary"
+                onClick={handleSignIn}
+                disabled={signingIn}
+              >
+                {signingIn ? 'Signing in...' : 'Sign In Free'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="dashboard-actions">
           <button
             className="btn-primary"

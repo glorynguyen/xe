@@ -10,23 +10,35 @@ import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
+import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
+import { performUserSignInSync } from './services/syncService';
 import './App.css';
 
 type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
 
 function AppContent() {
-  const { /* user ,*/ loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>('landing');  // Start at landing
+  const { user, loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
+  const [showSyncModal, setShowSyncModal] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
+  // Check local data and handle initial navigation
   useEffect(() => {
     const checkLocalData = async () => {
       try {
+        // If user is logged in, go straight to dashboard
+        if (user) {
+          setCurrentPage('dashboard');
+          setCheckingLocalData(false);
+          return;
+        }
+
+        // If no user, check if there's local data
         const localVehicles = await vehiclesTable.toArray();
-        console.log("localVehicles", localVehicles)
         if (localVehicles.length > 0) {
           setCurrentPage('dashboard');
         }
@@ -38,13 +50,50 @@ function AppContent() {
     };
 
     checkLocalData();
-  }, []);
+  }, [user]);
 
-  if (loading || checkingLocalData) {
+  // Handle sync when user signs in
+  useEffect(() => {
+    if (!user || syncing) return;
+
+    const handleSignInSync = async () => {
+      setSyncing(true);
+      try {
+        const result = await performUserSignInSync(user);
+
+        if (result.needsUserInput) {
+          // Both local and cloud data exist - show modal for user choice
+          setShowSyncModal(true);
+        } else {
+          // Sync completed automatically
+          console.log('Sync completed automatically:', result);
+          if (result.migrationResult) {
+            console.log(
+              `Migrated ${result.migrationResult.vehiclesMigrated} vehicles, ` +
+              `${result.migrationResult.changesMigrated} oil changes`
+            );
+          }
+          // Navigate to dashboard after sync
+          setCurrentPage('dashboard');
+        }
+      } catch (error) {
+        console.error('Sync error:', error);
+        // Even if sync fails, let user proceed to dashboard
+        setCurrentPage('dashboard');
+      } finally {
+        setSyncing(false);
+      }
+    };
+
+    handleSignInSync();
+  }, [user]);
+
+  // Show loading while checking auth and data
+  if (loading || checkingLocalData || syncing) {
     return (
       <div className="loading-container">
         <div className="spinner"></div>
-        <p>Loading...</p>
+        <p>{syncing ? 'Syncing your data...' : 'Loading...'}</p>
       </div>
     );
   }
@@ -55,11 +104,33 @@ function AppContent() {
     setSelectedOilChangeId(oilChangeId || null);
   };
 
+  const handleSyncComplete = () => {
+    setShowSyncModal(false);
+    setCurrentPage('dashboard');
+  };
+
+  const handleSyncCancel = () => {
+    setShowSyncModal(false);
+    // If user cancels, we can either sign them out or let them proceed
+    // For better UX, let them proceed to dashboard with their local data
+    setCurrentPage('dashboard');
+  };
+
   return (
     <div className="app">
-      <InstallPrompt />  {/* Always show, as it checks installed status */}
+      <InstallPrompt />
+      
+      {/* Show sync modal when needed */}
+      {showSyncModal && user && (
+        <DataSyncModal
+          user={user}
+          onComplete={handleSyncComplete}
+          onCancel={handleSyncCancel}
+        />
+      )}
+
       {currentPage === 'landing' && (
-        <LandingPage onNavigate={handleNavigate} />  // Pass navigate to allow entering app
+        <LandingPage onNavigate={handleNavigate} />
       )}
       {currentPage === 'dashboard' && (
         <Dashboard onNavigate={handleNavigate} />

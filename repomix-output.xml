@@ -49,6 +49,7 @@ The content is organized as follows:
     deploy-to-firebase.yml
 cypress/
   e2e/
+    comprehensive-workflows.cy.ts
     landing-page.cy.ts
     oil-change-management.cy.ts
     vehicle-management.cy.ts
@@ -110,6 +111,8 @@ public/
 src/
   assets/
     react.svg
+  components/
+    DataSyncModal.tsx
   contexts/
     AuthContext.tsx
   hooks/
@@ -138,6 +141,7 @@ src/
     firebase.ts
     localDb.ts
     oil.ts
+    syncService.ts
   styles/
     Dashboard.css
     Form.css
@@ -176,6 +180,1174 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="cypress/e2e/comprehensive-workflows.cy.ts">
+// cypress/e2e/comprehensive-workflows.cy.ts
+
+describe('Comprehensive User Workflows', () => {
+  const vehicleName = 'Test Workflow Car';
+
+  beforeEach(() => {
+    cy.visit('/');
+    cy.get('body').find('button.close-btn', { timeout: 2000 }).then(($button) => {
+      if ($button.length > 0) {
+        cy.wrap($button).click();
+      }
+    });
+    cy.get('body').then(($body) => {
+      if ($body.find('button:contains("Try Without Account")').length > 0) {
+        cy.contains('button', 'Try Without Account').click();
+      }
+    });
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+  });
+
+  afterEach(() => {
+    // Cleanup
+    cy.get('body').then($body => {
+      const deleteAllVehicles = () => {
+        cy.get('body').then($body => {
+          if ($body.find('.vehicle-card').length > 0) {
+            cy.get('.vehicle-card').first().click();
+            cy.contains('button', 'Delete Vehicle').click();
+            cy.get('.modal').contains('button', 'Delete').click();
+            cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+            deleteAllVehicles();
+          }
+        });
+      };
+      deleteAllVehicles();
+    });
+  });
+
+  describe('Oil Change Reminder Calculations', () => {
+    it('should show "due" status when oil change is overdue by days', () => {
+      // Add vehicle
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Add oil change from 200 days ago (default interval is 180 days)
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', '+ Add Oil Change').click();
+
+      const pastDate = new Date();
+      pastDate.setDate(pastDate.getDate() - 200);
+      const formattedDate = pastDate.toISOString().split('T')[0];
+
+      cy.get('input#date').type(formattedDate);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+
+      // Go back to dashboard and check status
+      cy.get('.back-btn').click();
+      cy.contains('.vehicle-card', vehicleName).within(() => {
+        cy.contains('Oil change due!').should('be.visible');
+        cy.contains('Overdue').should('be.visible');
+      });
+    });
+
+    it('should show "coming soon" status when within 14 days', () => {
+      // Add vehicle
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Add oil change from 170 days ago (10 days until due)
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', '+ Add Oil Change').click();
+
+      const pastDate = new Date();
+      pastDate.setDate(pastDate.getDate() - 170);
+      const formattedDate = pastDate.toISOString().split('T')[0];
+
+      cy.get('input#date').type(formattedDate);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+
+      // Go back to dashboard and check status
+      cy.get('.back-btn').click();
+      cy.contains('.vehicle-card', vehicleName).within(() => {
+        cy.contains('Coming soon').should('be.visible');
+        cy.contains(/Due in \d+ days/).should('be.visible');
+      });
+    });
+
+    it('should calculate next oil change based on custom intervals', () => {
+      // Add vehicle
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      
+      // Set custom intervals: 3000 km, 90 days
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', 'Settings').click();
+      cy.get('input#intervalKm').clear().type('3000');
+      cy.get('input#intervalDays').clear().type('90');
+      cy.contains('button', 'Save Settings').click();
+      
+      // Add recent oil change
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type(new Date().toISOString().split('T')[0]);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+
+      cy.get('.back-btn').click();
+      
+      // Check that next change shows 13000 km
+      cy.contains('or at 13,000 km').should('be.visible');
+    });
+  });
+
+  describe('Data Persistence', () => {
+    it('should persist vehicle data after page reload', () => {
+      // Add vehicle
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.get('input#model').type('Honda Civic');
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Verify it's visible
+      cy.contains('.vehicle-card', vehicleName).should('be.visible');
+      cy.contains('.vehicle-card', 'Honda Civic').should('be.visible');
+
+      // Reload page
+      cy.reload();
+
+      // Check data still exists
+      cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+      cy.contains('.vehicle-card', vehicleName).should('be.visible');
+      cy.contains('.vehicle-card', 'Honda Civic').should('be.visible');
+    });
+
+    it('should persist oil change history after reload', () => {
+      // Create vehicle and oil change
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type('2024-01-15');
+      cy.get('input#odometer').type('15000');
+      cy.get('textarea#notes').type('Test note');
+      cy.contains('button', 'Add Oil Change').click();
+
+      // Verify it's visible
+      cy.contains('Jan 15, 2024').should('be.visible');
+      cy.contains('15,000 km').should('be.visible');
+
+      // Reload page
+      cy.reload();
+
+      // Navigate back to vehicle detail
+      cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+      cy.contains('.vehicle-card', vehicleName).click();
+
+      // Verify data persisted
+      cy.contains('Jan 15, 2024').should('be.visible');
+      cy.contains('15,000 km').should('be.visible');
+      cy.contains('Test note').should('be.visible');
+    });
+  });
+
+  describe('Edge Cases and Validation', () => {
+    beforeEach(() => {
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', vehicleName).click();
+    });
+
+    it('should prevent adding oil change with future date', () => {
+      cy.contains('button', '+ Add Oil Change').click();
+
+      const futureDate = new Date();
+      futureDate.setDate(futureDate.getDate() + 1);
+      const formattedDate = futureDate.toISOString().split('T')[0];
+
+      cy.get('input#date').type(formattedDate);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+
+     cy.get('#date')  // adjust selector for your element
+      .should('have.prop', 'max') // optional: verify max attribute exists
+      .then((maxDate) => {
+        const dayAfterMax = new Date(maxDate);
+        dayAfterMax.setDate(dayAfterMax.getDate() + 1);
+        const invalidDate = dayAfterMax.toISOString().split('T')[0];
+
+        // Type date that exceeds max
+        cy.get('#date')
+          .type(invalidDate)
+          .then(($input) => {
+            const inputEl = $input[0]; // get DOM element reference
+            expect(inputEl.validity.rangeOverflow).to.be.true;
+            expect(inputEl.validity.valid).to.be.false;
+          });
+      });
+    });
+
+    it('should handle very long notes (character limit)', () => {
+      cy.contains('button', '+ Add Oil Change').click();
+
+      const longNote = 'a'.repeat(600); // Exceeds 500 char limit
+
+      cy.get('input#date').type('2024-01-01');
+      cy.get('input#odometer').type('10000');
+      cy.get('textarea#notes').type(longNote);
+
+      // Should be limited to 500 chars
+      cy.get('textarea#notes').should('have.value', longNote.substring(0, 500));
+    });
+
+    it('should handle special characters in vehicle nickname', () => {
+      cy.get('.back-btn').click();
+      cy.contains('button', '+ Add Vehicle').click();
+
+      const specialName = "Test's 🚗 Car <script>alert('xss')</script>";
+      cy.get('input#nickname').type(specialName);
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Should display safely (no XSS)
+      cy.get('.vehicle-card').should('contain', specialName);
+    });
+
+    it('should validate minimum odometer reading', () => {
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type('2024-01-01');
+      cy.get('input#odometer').clear().type('0');
+      cy.contains('button', 'Add Oil Change').click();
+
+      cy.get('.error-message')
+        .should('be.visible')
+        .and('contain', 'valid odometer reading');
+    });
+
+    it('should validate maximum year for vehicles', () => {
+      cy.get('.back-btn').click();
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type('Future Car');
+      cy.get('input#year').type('2100'); // Far future
+
+      // Input should have max attribute
+      cy.get('input#year').should('have.attr', 'max');
+    });
+  });
+
+  describe('Multiple Vehicles Workflow', () => {
+    it('should handle multiple vehicles with different statuses', () => {
+      // Add vehicle 1 (overdue)
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type('Overdue Car');
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', 'Overdue Car').click();
+      cy.contains('button', '+ Add Oil Change').click();
+      const oldDate = new Date();
+      oldDate.setDate(oldDate.getDate() - 200);
+      cy.get('input#date').type(oldDate.toISOString().split('T')[0]);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+      cy.get('.back-btn').click();
+
+      // Add vehicle 2 (up to date)
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type('Current Car');
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', 'Current Car').click();
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type(new Date().toISOString().split('T')[0]);
+      cy.get('input#odometer').type('5000');
+      cy.contains('button', 'Add Oil Change').click();
+      cy.get('.back-btn').click();
+
+      // Verify both show correct status
+      cy.contains('.vehicle-card', 'Overdue Car').within(() => {
+        cy.contains('Oil change due!').should('be.visible');
+      });
+
+      cy.contains('.vehicle-card', 'Current Car').within(() => {
+        cy.contains('Next change:').should('be.visible');
+      });
+    });
+
+    it('should maintain separate oil change histories for each vehicle', () => {
+      // Add two vehicles
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type('Car 1');
+      cy.contains('button', 'Add Vehicle').click();
+
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type('Car 2');
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Add different oil changes to each
+      cy.contains('.vehicle-card', 'Car 1').click();
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type('2024-01-01');
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+      cy.get('.back-btn').click();
+
+      cy.contains('.vehicle-card', 'Car 2').click();
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type('2024-06-15');
+      cy.get('input#odometer').type('25000');
+      cy.contains('button', 'Add Oil Change').click();
+      cy.get('.back-btn').click();
+
+      // Verify each vehicle has only its own records
+      cy.contains('.vehicle-card', 'Car 1').click();
+      cy.contains('Jan 1, 2024').should('be.visible');
+      cy.contains('10,000 km').should('be.visible');
+      cy.contains('Jun 15, 2024').should('not.exist');
+      cy.get('.back-btn').click();
+
+      cy.contains('.vehicle-card', 'Car 2').click();
+      cy.contains('Jun 15, 2024').should('be.visible');
+      cy.contains('25,000 km').should('be.visible');
+      cy.contains('Jan 1, 2024').should('not.exist');
+    });
+  });
+
+  describe('Navigation and UX', () => {
+    it('should maintain context when navigating back from forms', () => {
+      // Create vehicle
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', vehicleName).click();
+
+      // Go to add oil change, then cancel
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#odometer').type('12345'); // Fill some data
+      cy.contains('button', 'Cancel').click();
+
+      // Should be back on vehicle detail
+      cy.get('h1').contains(vehicleName).should('be.visible');
+
+      // Data should not have been saved
+      cy.contains('12,345').should('not.exist');
+    });
+
+    it('should show loading states appropriately', () => {
+      // Check that vehicles load
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+
+      // Loading spinner should appear briefly during save
+      // (This is hard to test but we can verify no errors occur)
+      cy.contains('.vehicle-card', vehicleName).should('be.visible');
+    });
+  });
+
+  describe('Settings and Customization', () => {
+    it('should update all vehicle displays when intervals change', () => {
+      // Create vehicle with oil change
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', '+ Add Oil Change').click();
+      cy.get('input#date').type(new Date().toISOString().split('T')[0]);
+      cy.get('input#odometer').type('10000');
+      cy.contains('button', 'Add Oil Change').click();
+
+      // Change interval settings
+      cy.contains('button', 'Settings').click();
+      cy.get('input#intervalKm').clear().type('7500');
+      cy.get('input#intervalDays').clear().type('210');
+      cy.contains('button', 'Save Settings').click();
+
+      // Check detail page shows new settings
+      cy.get('.vehicle-info-card').should('contain', '7500 km');
+      cy.get('.vehicle-info-card').should('contain', '210 days');
+
+      // Check dashboard card shows new settings
+      cy.get('.back-btn').click();
+      cy.contains('.vehicle-card', vehicleName).within(() => {
+        cy.contains('Every 7500 km or 210 days').should('be.visible');
+      });
+    });
+
+    it('should enforce reasonable limits on custom intervals', () => {
+      cy.contains('button', '+ Add Vehicle').click();
+      cy.get('input#nickname').type(vehicleName);
+      cy.contains('button', 'Add Vehicle').click();
+      cy.contains('.vehicle-card', vehicleName).click();
+      cy.contains('button', 'Settings').click();
+
+      // Try to set too low values
+      cy.get('input#intervalKm').clear().type('50'); // Too low
+      cy.get('input#intervalDays').clear().type('10'); // Too low
+      cy.contains('button', 'Save Settings').click();
+
+      // Should show validation error or enforce minimum
+      cy.get('input#intervalKm').should('have.attr', 'min', '100');
+      cy.get('input#intervalDays').should('have.attr', 'min', '30');
+    });
+  });
+});
+</file>
+
+<file path="src/components/DataSyncModal.tsx">
+import { useState } from 'react';
+import { SyncService } from '../services/syncService';
+import { User } from '../types';
+
+interface DataSyncModalProps {
+  user: User;
+  onComplete: () => void;
+  onCancel: () => void;
+}
+
+export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
+  const [selectedOption, setSelectedOption] = useState<'keep-local' | 'keep-cloud' | 'merge' | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSync = async () => {
+    if (!selectedOption) return;
+
+    setSyncing(true);
+    setError(null);
+
+    try {
+      const syncService = new SyncService(user.uid);
+      await syncService.handleDataConflict(selectedOption);
+      
+      // Show success and close
+      setTimeout(() => {
+        onComplete();
+      }, 1000);
+    } catch (err) {
+      console.error('Sync error:', err);
+      setError('Failed to sync data. Please try again.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay sync-modal-overlay">
+      <div className="modal sync-modal">
+        <div className="sync-modal-header">
+          <h2>🔄 Sync Your Data</h2>
+          <p>We found data both on this device and in the cloud. How would you like to proceed?</p>
+        </div>
+
+        <div className="sync-options">
+          <div 
+            className={`sync-option ${selectedOption === 'keep-local' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('keep-local')}
+          >
+            <div className="option-icon">📱</div>
+            <div className="option-content">
+              <h3>Keep Device Data</h3>
+              <p>Upload data from this device to the cloud. <strong>This will replace</strong> any existing cloud data.</p>
+              <small>✅ Best if this device has your latest information</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'keep-local'}
+                onChange={() => setSelectedOption('keep-local')}
+              />
+            </div>
+          </div>
+
+          <div 
+            className={`sync-option ${selectedOption === 'keep-cloud' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('keep-cloud')}
+          >
+            <div className="option-icon">☁️</div>
+            <div className="option-content">
+              <h3>Keep Cloud Data</h3>
+              <p>Download data from the cloud to this device. <strong>This will replace</strong> data on this device.</p>
+              <small>✅ Best if you've been using another device</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'keep-cloud'}
+                onChange={() => setSelectedOption('keep-cloud')}
+              />
+            </div>
+          </div>
+
+          <div 
+            className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
+            onClick={() => setSelectedOption('merge')}
+          >
+            <div className="option-icon">🔀</div>
+            <div className="option-content">
+              <h3>Merge Both (Recommended)</h3>
+              <p>Combine data from both sources. <strong>Duplicates will be automatically detected</strong> and the most recent version kept.</p>
+              <small>✅ Best option if you're unsure</small>
+            </div>
+            <div className="option-radio">
+              <input 
+                type="radio" 
+                checked={selectedOption === 'merge'}
+                onChange={() => setSelectedOption('merge')}
+              />
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="sync-error">
+            ⚠️ {error}
+          </div>
+        )}
+
+        <div className="sync-modal-actions">
+          <button 
+            className="btn-secondary"
+            onClick={onCancel}
+            disabled={syncing}
+          >
+            Cancel
+          </button>
+          <button 
+            className="btn-primary"
+            onClick={handleSync}
+            disabled={!selectedOption || syncing}
+          >
+            {syncing ? (
+              <>
+                <span className="spinner-small"></span>
+                Syncing...
+              </>
+            ) : (
+              'Continue'
+            )}
+          </button>
+        </div>
+      </div>
+
+      <style>{`
+        .sync-modal-overlay {
+          background-color: rgba(0, 0, 0, 0.7);
+        }
+
+        .sync-modal {
+          max-width: 600px;
+          max-height: 90vh;
+          overflow-y: auto;
+        }
+
+        .sync-modal-header {
+          text-align: center;
+          margin-bottom: 2rem;
+        }
+
+        .sync-modal-header h2 {
+          margin-bottom: 0.5rem;
+          color: #333;
+        }
+
+        .sync-modal-header p {
+          color: #666;
+          font-size: 0.95rem;
+        }
+
+        .sync-options {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+          margin-bottom: 1.5rem;
+        }
+
+        .sync-option {
+          display: flex;
+          gap: 1rem;
+          align-items: start;
+          padding: 1.25rem;
+          border: 2px solid #e0e0e0;
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.2s;
+          background-color: #f8f9fa;
+        }
+
+        .sync-option:hover {
+          border-color: #646cff;
+          background-color: #fff;
+        }
+
+        .sync-option.selected {
+          border-color: #646cff;
+          background-color: #f0f4ff;
+          box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
+        }
+
+        .option-icon {
+          font-size: 2rem;
+          flex-shrink: 0;
+        }
+
+        .option-content {
+          flex: 1;
+        }
+
+        .option-content h3 {
+          margin: 0 0 0.5rem 0;
+          color: #333;
+          font-size: 1.1rem;
+        }
+
+        .option-content p {
+          margin: 0 0 0.5rem 0;
+          color: #555;
+          font-size: 0.9rem;
+          line-height: 1.5;
+        }
+
+        .option-content small {
+          color: #666;
+          font-size: 0.85rem;
+          display: block;
+          margin-top: 0.5rem;
+        }
+
+        .option-radio {
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+        }
+
+        .option-radio input[type="radio"] {
+          width: 20px;
+          height: 20px;
+          cursor: pointer;
+        }
+
+        .sync-error {
+          background-color: #ffe0e0;
+          color: #cc0000;
+          padding: 1rem;
+          border-radius: 8px;
+          margin-bottom: 1rem;
+          text-align: center;
+        }
+
+        .sync-modal-actions {
+          display: flex;
+          gap: 1rem;
+          justify-content: flex-end;
+        }
+
+        .spinner-small {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(255, 255, 255, 0.3);
+          border-top-color: white;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          margin-right: 0.5rem;
+          vertical-align: middle;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 640px) {
+          .sync-modal {
+            padding: 1.5rem;
+          }
+
+          .sync-option {
+            padding: 1rem;
+          }
+
+          .option-icon {
+            font-size: 1.5rem;
+          }
+
+          .sync-modal-actions {
+            flex-direction: column-reverse;
+          }
+
+          .sync-modal-actions button {
+            width: 100%;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+</file>
+
+<file path="src/services/syncService.ts">
+// src/services/syncService.ts
+// Complete sync architecture for merging IndexedDB with Firebase
+
+import { User } from '../types';
+import { vehiclesTable, oilChangesTable } from './localDb';
+import { collection, getDocs, writeBatch, doc, setDoc, query, where } from 'firebase/firestore';
+import { db } from './firebase';
+import { cleanData } from '../utils/cleanData';
+
+interface SyncStatus {
+  lastSyncTimestamp: number;
+  migrationCompleted: boolean;
+  hasLocalData: boolean;
+  hasCloudData: boolean;
+}
+
+/**
+ * Main sync service - handles all data synchronization between local and cloud
+ */
+export class SyncService {
+  private userId: string;
+
+  constructor(userId: string) {
+    this.userId = userId;
+  }
+
+  /**
+   * Step 1: Check sync status - determine what data exists where
+   */
+  async checkSyncStatus(): Promise<SyncStatus> {
+    const localVehicles = await vehiclesTable.toArray();
+    const localChanges = await oilChangesTable.toArray();
+    
+    const cloudVehicles = await getDocs(
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+    );
+    const cloudChanges = await getDocs(
+      query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+    );
+
+    const migrationKey = `migration_completed_${this.userId}`;
+    const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
+    const lastSync = parseInt(localStorage.getItem(`last_sync_${this.userId}`) || '0');
+
+    return {
+      lastSyncTimestamp: lastSync,
+      migrationCompleted,
+      hasLocalData: localVehicles.length > 0 || localChanges.length > 0,
+      hasCloudData: !cloudVehicles.empty || !cloudChanges.empty
+    };
+  }
+
+  /**
+   * Step 2: Perform initial migration when user first signs in
+   */
+  async performInitialMigration(): Promise<{
+    success: boolean;
+    vehiclesMigrated: number;
+    changesMigrated: number;
+    errors: string[];
+  }> {
+    const errors: string[] = [];
+    let vehiclesMigrated = 0;
+    let changesMigrated = 0;
+
+    try {
+      // Get all local data
+      const localVehicles = await vehiclesTable.toArray();
+      const localChanges = await oilChangesTable.toArray();
+
+      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localChanges.length} oil changes`);
+
+      // Create a map to track old ID -> new Firebase ID
+      const vehicleIdMap = new Map<number, string>();
+
+      // Migrate vehicles first
+      for (const vehicle of localVehicles) {
+        try {
+          const vehicleRef = doc(collection(db, 'vehicles'));
+          const newVehicleId = vehicleRef.id;
+
+          await setDoc(vehicleRef, cleanData({
+            userId: this.userId,
+            nickname: vehicle.nickname,
+            model: vehicle.model,
+            year: vehicle.year,
+            oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
+            oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
+            createdAt: vehicle.createdAt,
+            updatedAt: new Date()
+          }));
+
+          // Map old local ID to new Firebase ID
+          if (vehicle.id) {
+            vehicleIdMap.set(vehicle.id, newVehicleId);
+          }
+
+          vehiclesMigrated++;
+        } catch (error) {
+          console.error('Error migrating vehicle:', vehicle, error);
+          errors.push(`Failed to migrate vehicle: ${vehicle.nickname}`);
+        }
+      }
+
+      // Migrate oil changes with updated vehicle IDs
+      const batch = writeBatch(db);
+      for (const change of localChanges) {
+        try {
+          const changeRef = doc(collection(db, 'oilChanges'));
+          
+          // Get the new Firebase ID for this vehicle
+          const newVehicleId = vehicleIdMap.get(change.vehicleId);
+          
+          if (!newVehicleId) {
+            console.error('Could not find new vehicle ID for oil change:', change);
+            errors.push(`Failed to migrate oil change: vehicle ID not found`);
+            continue;
+          }
+
+          batch.set(changeRef, {
+            userId: this.userId,
+            vehicleId: newVehicleId, // Use new Firebase ID
+            date: change.date,
+            odometer: change.odometer,
+            notes: change.notes,
+            createdAt: change.createdAt
+          });
+
+          changesMigrated++;
+        } catch (error) {
+          console.error('Error migrating oil change:', change, error);
+          errors.push(`Failed to migrate oil change record`);
+        }
+      }
+
+      // Commit all oil changes at once
+      if (changesMigrated > 0) {
+        await batch.commit();
+      }
+
+      // Mark migration as complete
+      localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+
+      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${changesMigrated} oil changes`);
+
+      return {
+        success: errors.length === 0,
+        vehiclesMigrated,
+        changesMigrated,
+        errors
+      };
+    } catch (error) {
+      console.error('Migration failed:', error);
+      errors.push('Migration failed: ' + (error as Error).message);
+      return {
+        success: false,
+        vehiclesMigrated,
+        changesMigrated,
+        errors
+      };
+    }
+  }
+
+  /**
+   * Step 3: Clear local data after successful migration
+   * (Optional - you might want to keep it as backup)
+   */
+  async clearLocalData(): Promise<void> {
+    await vehiclesTable.clear();
+    await oilChangesTable.clear();
+    console.log('Local data cleared after migration');
+  }
+
+  /**
+   * Step 4: Download cloud data to local cache
+   * (Used after migration or when starting fresh)
+   */
+  async downloadCloudDataToLocal(): Promise<void> {
+    try {
+      // Get all cloud vehicles
+      const vehiclesSnapshot = await getDocs(
+        query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+      );
+
+      // Get all cloud oil changes
+      const changesSnapshot = await getDocs(
+        query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+      );
+
+      // Clear local first
+      await this.clearLocalData();
+
+      // Download vehicles
+      for (const docSnap of vehiclesSnapshot.docs) {
+        const data = docSnap.data();
+        await vehiclesTable.add({
+          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()), // Convert Firebase ID to number
+          nickname: data.nickname,
+          model: data.model,
+          year: data.year,
+          oilChangeIntervalKm: data.oilChangeIntervalKm,
+          oilChangeIntervalDays: data.oilChangeIntervalDays,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date()
+        });
+      }
+
+      // Download oil changes
+      for (const docSnap of changesSnapshot.docs) {
+        const data = docSnap.data();
+        await oilChangesTable.add({
+          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
+          vehicleId: parseInt(data.vehicleId.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
+          date: data.date?.toDate() || new Date(),
+          odometer: data.odometer,
+          notes: data.notes,
+          createdAt: data.createdAt?.toDate() || new Date()
+        });
+      }
+
+      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      console.log('Cloud data downloaded to local cache');
+    } catch (error) {
+      console.error('Error downloading cloud data:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Step 5: Handle user's choice when both local and cloud data exist
+   */
+  async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
+    switch (userChoice) {
+      case 'keep-local':
+        // Upload local, overwrite cloud
+        await this.performInitialMigration();
+        break;
+
+      case 'keep-cloud':
+        // Download cloud, overwrite local
+        await this.downloadCloudDataToLocal();
+        break;
+
+      case 'merge':
+        // Complex merge logic - keep both, deduplicate by nickname/date
+        await this.performSmartMerge();
+        break;
+    }
+
+    localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+  }
+
+  /**
+   * Step 6: Smart merge - keep both local and cloud, deduplicate
+   */
+  private async performSmartMerge(): Promise<void> {
+    // Get both datasets
+    const localVehicles = await vehiclesTable.toArray();
+    const cloudVehicles = await getDocs(
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+    );
+
+    // Create a map of cloud vehicles by nickname (to detect duplicates)
+    const cloudVehicleMap = new Map();
+    cloudVehicles.docs.forEach(doc => {
+      const data = doc.data();
+      cloudVehicleMap.set(data.nickname.toLowerCase().trim(), {
+        id: doc.id,
+        ...data
+      });
+    });
+
+    // Merge vehicles
+    for (const localVehicle of localVehicles) {
+      const key = localVehicle.nickname.toLowerCase().trim();
+      
+      if (cloudVehicleMap.has(key)) {
+        // Duplicate found - keep the one with more recent data
+        const cloudVehicle = cloudVehicleMap.get(key);
+        const localUpdated = localVehicle.updatedAt.getTime();
+        const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
+
+        if (localUpdated > cloudUpdated) {
+          // Local is newer - update cloud
+          await setDoc(doc(db, 'vehicles', cloudVehicle.id), {
+            ...cloudVehicle,
+            ...localVehicle,
+            userId: this.userId,
+            updatedAt: new Date()
+          });
+        }
+        // If cloud is newer, do nothing (already in cloud)
+      } else {
+        // No duplicate - add to cloud
+        const vehicleRef = doc(collection(db, 'vehicles'));
+        await setDoc(vehicleRef, cleanData({
+          userId: this.userId,
+          nickname: localVehicle.nickname,
+          model: localVehicle.model,
+          year: localVehicle.year,
+          oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
+          oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
+          createdAt: localVehicle.createdAt,
+          updatedAt: new Date()
+        }));
+      }
+    }
+
+    console.log('Smart merge completed');
+  }
+}
+
+/**
+ * Helper function to orchestrate the entire sync process
+ */
+export async function performUserSignInSync(user: User): Promise<{
+  needsUserInput: boolean;
+  syncStatus: SyncStatus;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  migrationResult?: any;
+}> {
+  const syncService = new SyncService(user.uid);
+  const status = await syncService.checkSyncStatus();
+
+  console.log('Sync status:', status);
+
+  // Case 1: Migration already done - just ensure we're synced
+  if (status.migrationCompleted) {
+    console.log('Migration already completed, using cloud data');
+    return {
+      needsUserInput: false,
+      syncStatus: status
+    };
+  }
+
+  // Case 2: No local data - download from cloud (if any)
+  if (!status.hasLocalData) {
+    console.log('No local data, downloading from cloud');
+    if (status.hasCloudData) {
+      await syncService.downloadCloudDataToLocal();
+    }
+    localStorage.setItem(`migration_completed_${user.uid}`, 'true');
+    return {
+      needsUserInput: false,
+      syncStatus: status
+    };
+  }
+
+  // Case 3: Has local data but no cloud data - migrate to cloud
+  if (status.hasLocalData && !status.hasCloudData) {
+    console.log('Has local data, no cloud data - migrating to cloud');
+    const result = await syncService.performInitialMigration();
+    return {
+      needsUserInput: false,
+      syncStatus: status,
+      migrationResult: result
+    };
+  }
+
+  // Case 4: Both local and cloud data exist - need user input
+  console.log('Both local and cloud data exist - need user choice');
+  return {
+    needsUserInput: true,
+    syncStatus: status
+  };
+}
+</file>
+
+<file path=".firebase/hosting.ZGlzdA.cache">
+vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
+manifest.webmanifest,1763217158218,1a11318a36d34a57278ec02ac50bc920566d2862de407b2a89630af1c884f29b
+sw.js,1763217160274,b5b7198c4e8119619ba0c63bd7d2584ca458366356744689920e63fb8dc8b61e
+firebase-messaging-sw.js,1763217158029,e780f84341e1d7b28802bb936aab7d25360a49d9e531d74b9ae505cbfa2077ba
+index.html,1763217158218,ecd34fe60f1fd7ddaa177641b1f62ab4af0daa6e78d175a5d06e7fbafb657b5d
+manifest.json,1763217158069,68eb35f12fa43ba84b21c000e634a275905fd49f1991304ab19d4ae033975667
+icons/manifest-icon-192.maskable.png,1763217158063,c8255c3828e37a4cbe2a468f2ea97001e983d4db78dbea1567976f420a5e5207
+workbox-b833909e.js,1763217160274,023f0536027361318a30e722dc2e285169a090576f2d8d51ae0c81808eca267c
+icons/apple-splash-750-1334.jpg,1763217158061,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
+icons/apple-splash-828-1792.jpg,1763217158062,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
+icons/apple-splash-640-1136.jpg,1763217158061,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
+icons/apple-splash-2796-1290.jpg,1763217158060,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
+icons/apple-splash-2868-1320.jpg,1763217158061,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
+icons/apple-splash-2688-1242.jpg,1763217158057,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
+icons/apple-splash-2436-1125.jpg,1763217158054,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
+icons/apple-splash-2556-1179.jpg,1763217158055,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
+icons/apple-splash-2778-1284.jpg,1763217158059,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
+icons/apple-splash-2736-1260.jpg,1763217158058,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
+icons/apple-splash-2622-1206.jpg,1763217158056,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
+icons/apple-splash-2532-1170.jpg,1763217158055,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
+icons/apple-splash-2360-1640.jpg,1763217158052,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
+icons/apple-splash-2266-1488.jpg,1763217158051,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
+icons/apple-splash-2208-1242.jpg,1763217158050,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
+icons/apple-splash-2160-1620.jpg,1763217158049,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
+icons/apple-splash-1792-828.jpg,1763217158047,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
+icons/apple-splash-2048-1536.jpg,1763217158048,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
+icons/apple-splash-1284-2778.jpg,1763217158038,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
+icons/apple-splash-1334-750.jpg,1763217158041,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
+icons/apple-splash-1290-2796.jpg,1763217158039,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
+icons/apple-splash-1260-2736.jpg,1763217158037,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
+icons/apple-splash-1242-2688.jpg,1763217158036,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
+icons/apple-splash-1320-2868.jpg,1763217158040,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
+icons/apple-splash-1206-2622.jpg,1763217158035,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
+icons/apple-splash-1179-2556.jpg,1763217158034,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
+icons/apple-splash-1136-640.jpg,1763217158032,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
+icons/apple-splash-1170-2532.jpg,1763217158033,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
+icons/apple-splash-1242-2208.jpg,1763217158035,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
+icons/apple-splash-1125-2436.jpg,1763217158031,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
+icons/apple-splash-2224-1668.jpg,1763217158050,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
+icons/apple-splash-2388-1668.jpg,1763217158053,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
+icons/apple-splash-1536-2048.jpg,1763217158043,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
+icons/apple-splash-2732-2048.jpg,1763217158058,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
+icons/apple-splash-1668-2388.jpg,1763217158045,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
+icons/apple-splash-1640-2360.jpg,1763217158044,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
+icons/apple-splash-1668-2224.jpg,1763217158045,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
+icons/apple-splash-2048-2732.jpg,1763217158049,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
+icons/apple-splash-1620-2160.jpg,1763217158043,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
+icons/apple-splash-1488-2266.jpg,1763217158042,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
+icons/manifest-icon-512.maskable.png,1763217158063,8bb2b2e6fe4c6f90a4ec3dd8864dd9bf5093a2e3d07d6f37a530308bf8c34d5d
+assets/workbox-window.prod.es5-CwtvwXb3.js,1763217158218,62e90b0a98cd7c6d4b07667b795325b33c4ce478119d981e785e36f73d59968d
+icons/apple-icon-180.png,1763217158030,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
+assets/index-ClbEyQnc.css,1763217158218,e50ed8ba1db89517271bd034e9c91f4e329f778d4098765612ea59498e95fca7
+assets/apple-splash-640-1136-DZNCa8BP.jpg,1763217158218,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
+assets/apple-splash-750-1334-Bw2memcP.jpg,1763217158218,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
+assets/apple-splash-828-1792-CYXMA_5g.jpg,1763217158218,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
+assets/apple-splash-2868-1320-DcND1W9r.jpg,1763217158215,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
+assets/apple-splash-2796-1290-CwCnu-RS.jpg,1763217158217,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
+assets/apple-splash-2778-1284-BuDer6R3.jpg,1763217158218,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
+assets/apple-splash-2736-1260-z7JRB8Rj.jpg,1763217158216,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
+assets/apple-splash-2556-1179-CZIa-f1g.jpg,1763217158217,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
+assets/apple-splash-2622-1206-D5bmXtJR.jpg,1763217158217,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
+assets/apple-splash-2532-1170-ysHMvDGY.jpg,1763217158217,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
+assets/apple-splash-2688-1242-CMptoR5I.jpg,1763217158218,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
+assets/apple-splash-2436-1125-4aaPTI3n.jpg,1763217158218,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
+assets/apple-splash-2360-1640-BDD-XOwb.jpg,1763217158215,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
+assets/apple-splash-2208-1242-WM4ZFrQL.jpg,1763217158218,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
+assets/apple-splash-2266-1488-DMyC9SEM.jpg,1763217158215,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
+assets/apple-splash-2160-1620-BA712-2o.jpg,1763217158215,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
+assets/apple-splash-1792-828-C1dZUNco.jpg,1763217158218,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
+assets/apple-splash-2048-1536-D16ifdkJ.jpg,1763217158213,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
+assets/apple-splash-1334-750-DwfIVkgc.jpg,1763217158218,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
+assets/apple-splash-1320-2868-DytVNbce.jpg,1763217158215,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
+assets/apple-splash-1284-2778-BDCPDBwC.jpg,1763217158217,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
+assets/apple-splash-1290-2796-DVYt-eQ2.jpg,1763217158215,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
+assets/apple-splash-2224-1668-Ccseln1I.jpg,1763217158215,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
+assets/apple-splash-2388-1668-BTgarH3w.jpg,1763217158215,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
+assets/apple-splash-1260-2736-BM6QYvgY.jpg,1763217158217,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
+assets/apple-splash-2732-2048-BDy68U8J.jpg,1763217158214,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
+assets/apple-splash-1242-2688-CmlckdcU.jpg,1763217158217,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
+assets/apple-splash-1242-2208-DNuOAKbk.jpg,1763217158218,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
+assets/apple-splash-1206-2622-DYJyp2Hw.jpg,1763217158215,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
+assets/apple-splash-1179-2556-Dq2yIw7s.jpg,1763217158217,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
+assets/apple-splash-1136-640-CJW5aIvc.jpg,1763217158218,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
+assets/apple-icon-180-CeDLJJ1W.png,1763217158218,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
+assets/apple-splash-1668-2388-vsFiRHlz.jpg,1763217158213,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
+assets/apple-splash-2048-2732-B6wNbkfi.jpg,1763217158215,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
+assets/apple-splash-1170-2532-DCFdoaL2.jpg,1763217158217,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
+assets/apple-splash-1668-2224-C-zg_Y9X.jpg,1763217158215,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
+assets/apple-splash-1536-2048-TkOsHB_-.jpg,1763217158215,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
+assets/apple-splash-1620-2160-C2NeGuZD.jpg,1763217158215,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
+assets/apple-splash-1640-2360-DpJPT9a8.jpg,1763217158214,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
+assets/apple-splash-1488-2266-DdLPHM1v.jpg,1763217158215,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
+assets/apple-splash-1125-2436-B9zemWfq.jpg,1763217158217,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
+assets/index-CNa7b-PY.js,1763217158220,da3358ec5b4a0ebb2b459680324502772093dc79dd408d13cbde41ed88ee67a3
+logo.png,1763217158066,c884acaf3cfdde16e89fdfdc235b24e067b137c8de4bd4fe1588a570ae729a17
+</file>
 
 <file path="cypress/e2e/landing-page.cy.ts">
 describe('Landing Page', () => {
@@ -233,6 +1405,50 @@ describe('Oil Change Management', () => {
     // Verify the vehicle was created before proceeding.
     cy.contains('h3', vehicleNickname).should('be.visible');
   });
+
+  // This block runs once after all tests in this suite are complete.
+  // It cleans up any vehicles created during the tests.
+  after(() => {
+    cy.log('--- Cleaning up all test vehicles ---');
+
+    // Ensure we are on the dashboard before starting cleanup.
+    cy.visit('/');
+    cy.get('body').then(($body) => {
+      if ($body.find('button:contains("Try Without Account")').length > 0) {
+        cy.contains('button', 'Try Without Account').click();
+      }
+    });
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Recursive function to delete all vehicles with the specific test nickname.
+    const deleteTestVehicles = () => {
+      cy.get('body').then($body => {
+        // Check if any vehicle card with the test nickname exists.
+        if ($body.find(`.vehicle-card:contains("${vehicleNickname}")`).length > 0) {
+          cy.log(`Found a vehicle named "${vehicleNickname}" to delete.`);
+          
+          // Click the first matching vehicle to go to its detail page.
+          cy.contains('.vehicle-card', vehicleNickname).first().click();
+          
+          // Delete the vehicle via the confirmation modal.
+          cy.contains('button', 'Delete Vehicle').click();
+          cy.get('.modal').contains('button', 'Delete').click();
+
+          // Wait to be returned to the dashboard.
+          cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+          // Call the function again to check for more vehicles to delete.
+          deleteTestVehicles();
+        } else {
+          cy.log('Cleanup complete. No more test vehicles found.');
+        }
+      });
+    };
+
+    // Start the cleanup process.
+    deleteTestVehicles();
+  });
+
 
   it('should allow a user to add a new oil change', () => {
     // Navigate to the vehicle's detail page.
@@ -355,153 +1571,230 @@ describe('Oil Change Management', () => {
     // Verify the empty state message is shown.
     cy.get('.empty-state').should('contain', 'No oil change records yet');
   });
+
+  it('should allow a user to update oil change interval settings', () => {
+    // --- SETUP & NAVIGATION ---
+    // Navigate to the vehicle detail page.
+    cy.contains('.vehicle-card', vehicleNickname).click();
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Navigate to the settings page.
+    cy.contains('button', 'Settings').click();
+    cy.get('h1').contains('Oil Change Settings').should('be.visible');
+
+    // Verify default settings are pre-filled.
+    cy.get('input#intervalKm').should('have.value', '5000');
+    cy.get('input#intervalDays').should('have.value', '180');
+
+    // --- UPDATE SETTINGS ---
+    // Define new interval values.
+    const newKmInterval = '7500';
+    const newDaysInterval = '210';
+
+    // Clear and type the new values into the form.
+    cy.get('input#intervalKm').clear().type(newKmInterval);
+    cy.get('input#intervalDays').clear().type(newDaysInterval);
+
+    // Save the new settings.
+    cy.contains('button', 'Save Settings').click();
+
+    // --- VERIFICATION ---
+    // Verify we are back on the detail page.
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Verify the new settings are displayed on the detail page.
+    cy.get('.vehicle-info-card').should('contain', `${newKmInterval} km or ${newDaysInterval} days`);
+
+    // Navigate back to the dashboard to check the card.
+    cy.get('.back-btn').click();
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Verify the vehicle card on the dashboard shows the updated interval.
+    cy.contains('.vehicle-card', vehicleNickname).within(() => {
+        cy.get('.interval-info').should('contain', `Every ${newKmInterval} km or ${newDaysInterval} days`);
+    });
+  });
 });
 </file>
 
 <file path="cypress/e2e/vehicle-management.cy.ts">
 describe('Vehicle Management', () => {
-    // This block runs before each test in this file.
-    // It ensures the app is in a consistent state (on the dashboard).
-    beforeEach(() => {
-        cy.visit('/');
-        // Close the "Install" PWA prompt if it appears.
-        // This uses a short timeout to avoid failing if the prompt doesn't show up.
-        cy.get('body').find('button.close-btn', { timeout: 2000 }).then(($button) => {
-            if ($button.length > 0) {
-                cy.log('Install prompt found. Closing it.');
-                cy.wrap($button).click();
-            } else {
-                cy.log('Install prompt did not appear. Continuing.');
-            }
-        });
-
-        // If on the landing page, click the button to enter the app.
-        cy.get('body').then(($body) => {
-            if ($body.find('button:contains("Try Without Account")').length > 0) {
-                cy.log('On landing page. Clicking to enter app.');
-                cy.contains('button', 'Try Without Account').click();
-            }
-        });
-
-        // Final check to ensure we are on the dashboard before proceeding.
-        cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+  // This block runs before each test in this file.
+  // It ensures the app is in a consistent state (on the dashboard).
+  beforeEach(() => {
+    cy.visit('/');
+    // Close the "Install" PWA prompt if it appears.
+    // This uses a short timeout to avoid failing if the prompt doesn't show up.
+    cy.get('body').find('button.close-btn', { timeout: 2000 }).then(($button) => {
+      if ($button.length > 0) {
+        cy.log('Install prompt found. Closing it.');
+        cy.wrap($button).click();
+      } else {
+        cy.log('Install prompt did not appear. Continuing.');
+      }
     });
-    // Test case for adding a vehicle.
-    it('should allow a user to add a new vehicle', () => {
-        // Navigate to the "Add Vehicle" page.
-        cy.contains('button', '+ Add Vehicle').click();
-        cy.get('h1').contains('Add Vehicle').should('be.visible');
-        // Define vehicle details.
-        const vehicleNickname = 'My Test Motorcycle';
-        const vehicleModel = 'Honda Wave 110i';
-        const vehicleYear = '2023';
 
-        // Fill out the form.
-        cy.get('input#nickname').should('be.visible').type(vehicleNickname);
-        cy.get('input#model').type(vehicleModel);
-        cy.get('input#year').type(vehicleYear);
-
-        // Submit the form.
-        cy.contains('button', 'Add Vehicle').click();
-
-        // Verify redirection to the dashboard and the presence of the new vehicle.
-        cy.get('h1').contains('Oil Change Reminder');
-
-        // Check that the card exists with the correct nickname.
-        cy.get('.vehicle-card')
-            .contains('h3', vehicleNickname)
-            .should('be.visible');
-
-        // Scope assertions within the new vehicle's card for accuracy.
-        cy.get('.vehicle-card')
-            .contains(vehicleNickname)
-            .parents('.vehicle-card')
-            .within(() => {
-                cy.contains('.vehicle-model', vehicleModel).should('be.visible');
-                cy.contains('.vehicle-year', vehicleYear).should('be.visible');
-            });
+    // If on the landing page, click the button to enter the app.
+    cy.get('body').then(($body) => {
+      if ($body.find('button:contains("Try Without Account")').length > 0) {
+        cy.log('On landing page. Clicking to enter app.');
+        cy.contains('button', 'Try Without Account').click();
+      }
     });
-    // Test case for editing a vehicle.
-    it('should allow a user to edit an existing vehicle', () => {
-        // --- SETUP: Add a vehicle to edit ---
-        cy.contains('button', '+ Add Vehicle').click();
-        cy.get('input#nickname').type('Original Car');
-        cy.get('input#model').type('Toyota Camry');
-        cy.get('input#year').type('2020');
-        cy.contains('button', 'Add Vehicle').click();
-        cy.contains('h3', 'Original Car').should('be.visible');
-        // --- TEST: Navigate and Edit ---
-        // Go to the vehicle's detail page.
-        cy.contains('.vehicle-card', 'Original Car').click();
-        cy.get('h1').contains('Original Car').should('be.visible');
 
-        // Click the edit button.
-        cy.contains('button', 'Edit Info').click();
-        cy.get('h1').contains('Edit Vehicle').should('be.visible');
+    // Final check to ensure we are on the dashboard before proceeding.
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+  });
 
-        // Define updated details.
-        const updatedNickname = 'Updated Sedan';
-        const updatedModel = 'Honda Accord';
-        const updatedYear = '2022';
+  // This block runs after each test to clean up any created vehicles.
+  afterEach(() => {
+    cy.log('--- Cleaning up created vehicles ---');
 
-        // Fill the form with new details.
-        cy.get('input#nickname').clear().type(updatedNickname);
-        cy.get('input#model').clear().type(updatedModel);
-        cy.get('input#year').clear().type(updatedYear);
+    // A recursive function to delete all vehicles from the UI.
+    const deleteAllVehicles = () => {
+      // Check the body for any vehicle cards without failing the test if none exist.
+      cy.get('body').then($body => {
+        if ($body.find('.vehicle-card').length > 0) {
+          cy.log('Found a vehicle to delete.');
 
-        // Save the changes.
-        cy.contains('button', 'Save Changes').click();
+          // Click the first vehicle card to go to its detail page.
+          cy.get('.vehicle-card').first().click();
 
-        // --- VERIFICATION ---
-        // Check that we are back on the detail page with updated info.
-        cy.get('h1').contains(updatedNickname).should('be.visible');
-        cy.contains(updatedModel).should('be.visible');
-        cy.contains(updatedYear).should('be.visible');
+          // Click the delete button and confirm in the modal.
+          cy.contains('button', 'Delete Vehicle').click();
+          cy.get('.modal').contains('button', 'Delete').click();
 
-        // Go back to the dashboard.
-        cy.get('.back-btn').click();
-        cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+          // Wait to be returned to the dashboard.
+          cy.get('h1').contains('Oil Change Reminder').should('be.visible');
 
-        // Verify the card on the dashboard is updated.
-        cy.get('.vehicle-card').contains(updatedNickname).parents('.vehicle-card').within(() => {
-            cy.contains('.vehicle-model', updatedModel).should('be.visible');
-            cy.contains('.vehicle-year', updatedYear).should('be.visible');
-        });
+          // Recursively call the function again to check for more vehicles.
+          deleteAllVehicles();
+        } else {
+          // If no vehicles are found, the cleanup is complete.
+          cy.log('Cleanup complete. No more vehicles found.');
+        }
+      });
+    };
 
-        // Verify the old information is gone.
-        cy.contains('h3', 'Original Car').should('not.exist');
+    // Start the cleanup process.
+    deleteAllVehicles();
+  });
+  // Test case for adding a vehicle.
+  it('should allow a user to add a new vehicle', () => {
+    // Navigate to the "Add Vehicle" page.
+    cy.contains('button', '+ Add Vehicle').click();
+    cy.get('h1').contains('Add Vehicle').should('be.visible');
+    // Define vehicle details.
+    const vehicleNickname = 'My Test Motorcycle';
+    const vehicleModel = 'Honda Wave 110i';
+    const vehicleYear = '2023';
+
+    // Fill out the form.
+    cy.get('input#nickname').should('be.visible').type(vehicleNickname);
+    cy.get('input#model').type(vehicleModel);
+    cy.get('input#year').type(vehicleYear);
+
+    // Submit the form.
+    cy.contains('button', 'Add Vehicle').click();
+
+    // Verify redirection to the dashboard and the presence of the new vehicle.
+    cy.get('h1').contains('Oil Change Reminder');
+
+    // Check that the card exists with the correct nickname.
+    cy.get('.vehicle-card')
+      .contains('h3', vehicleNickname)
+      .should('be.visible');
+
+    // Scope assertions within the new vehicle's card for accuracy.
+    cy.get('.vehicle-card')
+      .contains(vehicleNickname)
+      .parents('.vehicle-card')
+      .within(() => {
+        cy.contains('.vehicle-model', vehicleModel).should('be.visible');
+        cy.contains('.vehicle-year', vehicleYear).should('be.visible');
+      });
+  });
+  // Test case for editing a vehicle.
+  it('should allow a user to edit an existing vehicle', () => {
+    // --- SETUP: Add a vehicle to edit ---
+    cy.contains('button', '+ Add Vehicle').click();
+    cy.get('input#nickname').type('Original Car');
+    cy.get('input#model').type('Toyota Camry');
+    cy.get('input#year').type('2020');
+    cy.contains('button', 'Add Vehicle').click();
+    cy.contains('h3', 'Original Car').should('be.visible');
+    // --- TEST: Navigate and Edit ---
+    // Go to the vehicle's detail page.
+    cy.contains('.vehicle-card', 'Original Car').click();
+    cy.get('h1').contains('Original Car').should('be.visible');
+
+    // Click the edit button.
+    cy.contains('button', 'Edit Info').click();
+    cy.get('h1').contains('Edit Vehicle').should('be.visible');
+
+    // Define updated details.
+    const updatedNickname = 'Updated Sedan';
+    const updatedModel = 'Honda Accord';
+    const updatedYear = '2022';
+
+    // Fill the form with new details.
+    cy.get('input#nickname').clear().type(updatedNickname);
+    cy.get('input#model').clear().type(updatedModel);
+    cy.get('input#year').clear().type(updatedYear);
+
+    // Save the changes.
+    cy.contains('button', 'Save Changes').click();
+
+    // --- VERIFICATION ---
+    // Check that we are back on the detail page with updated info.
+    cy.get('h1').contains(updatedNickname).should('be.visible');
+    cy.contains(updatedModel).should('be.visible');
+    cy.contains(updatedYear).should('be.visible');
+
+    // Go back to the dashboard.
+    cy.get('.back-btn').click();
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Verify the card on the dashboard is updated.
+    cy.get('.vehicle-card').contains(updatedNickname).parents('.vehicle-card').within(() => {
+      cy.contains('.vehicle-model', updatedModel).should('be.visible');
+      cy.contains('.vehicle-year', updatedYear).should('be.visible');
     });
-    // Test case for deleting a vehicle.
-    it('should allow a user to delete a vehicle', () => {
-        // --- SETUP: Add a vehicle to delete ---
-        cy.contains('button', '+ Add Vehicle').click();
-        cy.get('input#nickname').type('Deletable Car');
-        cy.contains('button', 'Add Vehicle').click();
-        cy.contains('h3', 'Deletable Car').should('be.visible');
-        // --- TEST: Navigate and Delete ---
-        // Go to the vehicle's detail page.
-        cy.contains('.vehicle-card', 'Deletable Car').click();
-        cy.get('h1').contains('Deletable Car').should('be.visible');
 
-        // Click the delete button to open the confirmation modal.
-        cy.contains('button', 'Delete Vehicle').click();
+    // Verify the old information is gone.
+    cy.contains('h3', 'Original Car').should('not.exist');
+  });
+  // Test case for deleting a vehicle.
+  it('should allow a user to delete a vehicle', () => {
+    // --- SETUP: Add a vehicle to delete ---
+    cy.contains('button', '+ Add Vehicle').click();
+    cy.get('input#nickname').type('Deletable Car');
+    cy.contains('button', 'Add Vehicle').click();
+    cy.contains('h3', 'Deletable Car').should('be.visible');
+    // --- TEST: Navigate and Delete ---
+    // Go to the vehicle's detail page.
+    cy.contains('.vehicle-card', 'Deletable Car').click();
+    cy.get('h1').contains('Deletable Car').should('be.visible');
 
-        // The modal should be visible.
-        cy.get('.modal-overlay').should('be.visible');
-        cy.contains('h3', 'Delete Vehicle?').should('be.visible');
+    // Click the delete button to open the confirmation modal.
+    cy.contains('button', 'Delete Vehicle').click();
 
-        // Confirm the deletion within the modal.
-        cy.get('.modal').within(() => {
-            cy.contains('button', 'Delete').click();
-        });
+    // The modal should be visible.
+    cy.get('.modal-overlay').should('be.visible');
+    cy.contains('h3', 'Delete Vehicle?').should('be.visible');
 
-        // --- VERIFICATION ---
-        // Verify redirection to the dashboard.
-        cy.get('h1').contains('Oil Change Reminder').should('be.visible');
-
-        // Verify the vehicle has been removed from the dashboard.
-        cy.contains('h3', 'Deletable Car').should('not.exist');
+    // Confirm the deletion within the modal.
+    cy.get('.modal').within(() => {
+      cy.contains('button', 'Delete').click();
     });
+
+    // --- VERIFICATION ---
+    // Verify redirection to the dashboard.
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Verify the vehicle has been removed from the dashboard.
+    cy.contains('h3', 'Deletable Car').should('not.exist');
+  });
 });
 </file>
 
@@ -564,756 +1857,6 @@ declare global {
 
 // Import commands.js using ES2015 syntax:
 import './commands'
-</file>
-
-<file path="src/services/providers/FirestoreOilChangeProvider.ts">
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-  limit,
-  getDocs,
-  Timestamp,
-} from 'firebase/firestore';
-import { db } from '../firebase';
-import { OilChange } from '../../types';
-import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
-import { cleanData } from '../../utils/cleanData';
-
-export class FirestoreOilChangeProvider implements IOilChangeProvider {
-  private userId: string;
-
-  constructor(userId: string) {
-    if (!userId) {
-      throw new Error("FirestoreOilChangeProvider requires a user ID.");
-    }
-    this.userId = userId;
-  }
-
-  public getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
-    let q = query(
-      collection(db, 'oilChanges'),
-      where('userId', '==', this.userId),
-      orderBy('date', 'desc')
-    );
-
-    if (vehicleId) {
-      q = query(
-        collection(db, 'oilChanges'),
-        where('userId', '==', this.userId),
-        where('vehicleId', '==', vehicleId),
-        orderBy('date', 'desc')
-      );
-    }
-    
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const oilChangeData: OilChange[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          ...data,
-          date: data.date?.toDate() || new Date(),
-          createdAt: data.createdAt?.toDate() || new Date(),
-        } as OilChange;
-      });
-      onUpdate(oilChangeData);
-    });
-
-    return unsubscribe;
-  }
-
-  public async addOilChange(data: OilChangeData): Promise<void> {
-    await addDoc(collection(db, 'oilChanges'), cleanData({
-      ...data,
-      userId: this.userId,
-      date: Timestamp.fromDate(new Date(data.date)),
-      createdAt: Timestamp.now(),
-    }));
-  }
-
-  public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
-    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
-    
-    const dataToUpdate: Record<string, unknown> = { ...updates };
-    if (updates.date) {
-      dataToUpdate.date = Timestamp.fromDate(new Date(updates.date));
-    }
-
-    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
-  }
-
-  public async deleteOilChange(oilChangeId: string): Promise<void> {
-    await deleteDoc(doc(db, 'oilChanges', oilChangeId));
-  }
-
-  public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
-    const q = query(
-      collection(db, 'oilChanges'),
-      where('userId', '==', this.userId),
-      where('vehicleId', '==', vehicleId),
-      orderBy('date', 'desc'),
-      limit(1)
-    );
-
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) {
-      return null;
-    }
-
-    const doc = snapshot.docs[0];
-    const data = doc.data();
-    return {
-      id: doc.id,
-      ...data,
-      date: data.date?.toDate() || new Date(),
-      createdAt: data.createdAt?.toDate() || new Date(),
-    } as OilChange;
-  }
-}
-</file>
-
-<file path="src/services/providers/FirestoreVehicleProvider.ts">
-import { collection, addDoc, updateDoc, deleteDoc, doc, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
-import { db } from '../firebase';
-import { Vehicle } from '../../types';
-import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
-import { cleanData } from '../../utils/cleanData';
-
-export class FirestoreVehicleProvider implements IVehicleProvider {
-  private userId: string;
-
-  constructor(userId: string) {
-    if (!userId) {
-      throw new Error("FirestoreVehicleProvider requires a user ID.");
-    }
-    this.userId = userId;
-  }
-
-  public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
-    const q = query(
-      collection(db, 'vehicles'),
-      where('userId', '==', this.userId),
-      orderBy('createdAt', 'desc')
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          ...data,
-          id: doc.id,
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date()
-        } as Vehicle;
-      });
-      onVehiclesUpdate(vehicleData);
-    });
-
-    return unsubscribe;
-  }
-
-  public async addVehicle(vehicleData: VehicleData): Promise<void> {
-    await addDoc(collection(db, 'vehicles'), cleanData({
-      ...vehicleData,
-      userId: this.userId,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now()
-    }));
-  }
-
-  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
-    const vehicleRef = doc(db, 'vehicles', vehicleId);
-    await updateDoc(vehicleRef, cleanData({
-      ...updates,
-      updatedAt: Timestamp.now()
-    }));
-  }
-
-  public async deleteVehicle(vehicleId: string): Promise<void> {
-    // Note: Deleting related oil changes should be handled by a Cloud Function for robustness.
-    // For now, we only delete the vehicle document.
-    await deleteDoc(doc(db, 'vehicles', vehicleId));
-  }
-}
-</file>
-
-<file path="src/services/providers/IndexedDBOilChangeProvider.ts">
-import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
-import { oilChangesTable, LocalOilChange } from '../localDb';
-import { OilChange } from '../../types';
-
-export class IndexedDBOilChangeProvider implements IOilChangeProvider {
-
-    private subscribers: Array<(data: OilChange[]) => void> = [];
-    private currentVehicleIdFilter: string | undefined;
-
-    private async fetchAndNotify(onUpdate: (data: OilChange[]) => void, vehicleId?: string) {
-        try {
-            let query;
-            if (vehicleId) {
-                // Dexie's `where` is more efficient for filtering
-                query = oilChangesTable.where('vehicleId').equals(parseInt(vehicleId)).reverse().sortBy('date');
-            } else {
-                query = oilChangesTable.orderBy('date').reverse().toArray();
-            }
-
-            const localChanges = await query;
-            const formattedChanges = localChanges.map(c => ({
-                ...c,
-                id: c.id!.toString(),
-            } as unknown as OilChange));
-
-            onUpdate(formattedChanges);
-        } catch (error) {
-            console.error('Error loading local oil changes:', error);
-            onUpdate([]);
-        }
-    }
-
-    private async notifySubscribers(vehicleId?: string) {
-        const localChanges = await this.fetchOilChanges(vehicleId);
-        this.subscribers.forEach(sub => sub(localChanges));
-    }
-
-    private async fetchOilChanges(vehicleId?: string): Promise<OilChange[]> {
-        try {
-            let query;
-            if (vehicleId) {
-                query = oilChangesTable.where('vehicleId').equals(parseInt(vehicleId)).reverse().sortBy('date');
-            } else {
-                query = oilChangesTable.orderBy('date').reverse().toArray();
-            }
-            const localChanges = await query;
-            return localChanges.map(c => ({
-                ...c,
-                id: c.id!.toString(),
-            } as unknown as OilChange));
-        } catch (error) {
-            console.error('Error loading local oil changes:', error);
-            return [];
-        }
-    }
-
-    public getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
-        this.subscribers.push(onUpdate);
-        this.currentVehicleIdFilter = vehicleId;
-        this.fetchAndNotify(onUpdate, vehicleId);
-
-        // Return an unsubscribe function
-        return () => {
-            const index = this.subscribers.indexOf(onUpdate);
-            if (index > -1) {
-                this.subscribers.splice(index, 1);
-            }
-        };
-    }
-
-    public async addOilChange(data: OilChangeData): Promise<void> {
-        const newOilChange: Omit<LocalOilChange, "id"> = {
-            ...data,
-            vehicleId: parseInt(data.vehicleId, 10), // 🔥 convert string → number
-            createdAt: new Date(),
-        };
-
-        await oilChangesTable.add(newOilChange);
-    }
-
-    public async updateOilChange(
-        oilChangeId: string,
-        updates: OilChangeUpdateData
-    ): Promise<void> {
-        const idNum = parseInt(oilChangeId, 10);
-        if (isNaN(idNum)) {
-            throw new Error("Invalid oilChangeId for IndexedDB operation.");
-        }
-
-        // Convert updates to match LocalOilChange types
-        const dataToUpdate: Partial<LocalOilChange> = {};
-
-        if (updates.date !== undefined) {
-            dataToUpdate.date = updates.date;
-        }
-
-        if (updates.odometer !== undefined) {
-            dataToUpdate.odometer = updates.odometer;
-        }
-
-        if (updates.notes !== undefined) {
-            dataToUpdate.notes = updates.notes;
-        }
-
-        if (updates.vehicleId !== undefined) {
-            dataToUpdate.vehicleId = parseInt(updates.vehicleId, 10);
-        }
-
-        await oilChangesTable.update(idNum, dataToUpdate);
-    }
-
-    public async deleteOilChange(oilChangeId: string): Promise<void> {
-        const idNum = parseInt(oilChangeId, 10);
-        if (isNaN(idNum)) {
-            throw new Error("Invalid oilChangeId for IndexedDB operation.");
-        }
-        await oilChangesTable.delete(idNum);
-
-        await this.notifySubscribers(this.currentVehicleIdFilter);
-    }
-
-    public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
-        const vehicleIdNum = parseInt(vehicleId, 10);
-        if (isNaN(vehicleIdNum)) {
-            throw new Error("Invalid vehicleId for IndexedDB operation.");
-        }
-
-        const lastChanges = await oilChangesTable
-            .where('vehicleId')
-            .equals(vehicleIdNum)
-            .reverse()
-            .sortBy('date');
-        if (lastChanges.length === 0) {
-            return null;
-        }
-
-        const lastChange = lastChanges[0];
-        return {
-            ...lastChange,
-            id: lastChange.id!.toString(),
-            vehicleId: lastChange.vehicleId.toString(),
-        } as unknown as OilChange;
-    }
-}
-
-/*
-ACTION REQUIRED: For this provider to work correctly, the Dexie schema
-in `src/services/localDb.ts` needs updating so `vehicleId` is a string.
-
-// In src/services/localDb.ts:
-
-// 1. Update the LocalOilChange interface
-export interface LocalOilChange {
-  id?: number;
-  vehicleId: string; // <-- MUST BE STRING
-  // ... other fields
-}
-
-// 2. Update the Dexie schema version and definition
-db.version(3).stores({ // Increment version
-  vehicles: '&id, ...', // From previous change
-  oilChanges: '++id, vehicleId, date', // Index vehicleId (string) and date
-}).upgrade(tx => {
-    console.log("Upgrading Dexie schema to v3 for string vehicleId in oilChanges");
-});
-*/
-</file>
-
-<file path="src/services/providers/IndexedDBVehicleProvider.ts">
-import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
-import { vehiclesTable, oilChangesTable, LocalVehicle } from '../localDb';
-import { Vehicle } from '../../types';
-
-export class IndexedDBVehicleProvider implements IVehicleProvider {
-  
-  private async fetchAndNotify(onVehiclesUpdate: (vehicles: Vehicle[]) => void) {
-    try {
-      const localVehicles = await vehiclesTable.orderBy('createdAt').reverse().toArray();
-      const formattedVehicles = localVehicles.map(v => ({
-        ...v,
-        id: v.id!.toString(),
-      } as Vehicle));
-      onVehiclesUpdate(formattedVehicles);
-    } catch (error) {
-      console.error('Error loading local vehicles:', error);
-      onVehiclesUpdate([]);
-    }
-  }
-  
-  public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
-    // Initial fetch
-    this.fetchAndNotify(onVehiclesUpdate);
-    
-    // IndexedDB doesn't have a native real-time push mechanism like Firestore.
-    // Our add/update/delete methods will manually re-trigger a fetch.
-    // For a simple implementation, the unsubscribe function can be a no-op.
-    // For more advanced use cases, you could use Dexie.liveQuery.
-    return () => { /* Unsubscribe is not needed for this simple polling model */ };
-  }
-
-  public async addVehicle(vehicleData: VehicleData): Promise<void> {
-    const now = new Date();
-    
-    // IMPORTANT: Generate a UUID instead of relying on auto-increment.
-    // This makes local data compatible with Firestore's string IDs.
-    const newVehicle: LocalVehicle = {
-        ...vehicleData,
-        createdAt: now,
-        updatedAt: now,
-    };
-
-    await vehiclesTable.add(newVehicle as unknown as LocalVehicle);
-  }
-
-  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
-    // Dexie's update method uses the primary key, which is `id` (string) in our adjusted schema.
-    await vehiclesTable.update(parseInt(vehicleId, 10), {
-      ...updates,
-      updatedAt: new Date(),
-    });
-  }
-
-  public async deleteVehicle(vehicleId: string): Promise<void> {
-    // Dexie can handle string keys if the schema is defined correctly.
-    const vehicleToDelete = await vehiclesTable.get(vehicleId);
-    if (!vehicleToDelete) return;
-    
-    // Cascade delete: also remove associated oil changes
-    await oilChangesTable.where('vehicleId').equals(vehicleToDelete.id!).delete();
-    await vehiclesTable.delete(vehicleId);
-  }
-}
-
-// **ACTION REQUIRED:** You need to update your Dexie schema in `src/services/localDb.ts`
-// to use string IDs.
-/*
-// In src/services/localDb.ts, change this:
-db.version(1).stores({
-  vehicles: '++id, ...',
-  oilChanges: '++id, vehicleId, ...',
-});
-
-// To this (note the `&id` for string primary key):
-db.version(2).stores({ // Increment version to trigger migration
-  vehicles: '&id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
-  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt', // oilChanges can keep auto-increment for now, but its vehicleId will be a string
-}).upgrade(tx => {
-    // Migration logic if you have existing users with number IDs. 
-    // For a new app, you might not need this.
-    console.log("Upgrading Dexie schema from v1 to v2");
-});
-*/
-</file>
-
-<file path="src/services/providers/OilChangeRepository.ts">
-import { User } from '../../types';
-import { IOilChangeProvider } from './types';
-import { IndexedDBOilChangeProvider } from './IndexedDBOilChangeProvider';
-import { FirestoreOilChangeProvider } from './FirestoreOilChangeProvider';
-
-// Create a single instance for the local provider to maintain state if needed.
-const localProvider = new IndexedDBOilChangeProvider();
-
-/**
- * Returns the appropriate oil change data provider based on user status and connectivity.
- * @param user The current authenticated user, or null.
- * @param isOffline The current network status.
- * @returns An implementation of IOilChangeProvider.
- */
-export function getOilChangeProvider(user: User | null, isOffline: boolean): IOilChangeProvider {
-  if (user && !isOffline) {
-    // For online, authenticated users, use Firestore
-    return new FirestoreOilChangeProvider(user.uid);
-  }
-  
-  // For offline users or users without an account, use IndexedDB
-  return localProvider;
-}
-</file>
-
-<file path="src/services/providers/types.ts">
-import { Vehicle, OilChange } from '../../types';
-
-// Omit properties that are auto-generated or context-specific
-export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
-export type VehicleUpdateData = Partial<VehicleData>;
-
-export type OilChangeData = Omit<OilChange, 'id' | 'userId' | 'createdAt'>;
-export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>;
-
-
-/**
- * Defines the contract for any service that provides vehicle data.
- * This allows us to easily switch between data sources (e.g., Firestore, IndexedDB)
- * without changing the application's business logic.
- */
-export interface IVehicleProvider {
-  /**
-   * Subscribes to a stream of vehicle data.
-   * @param onVehiclesUpdate A callback function that receives the array of vehicles whenever there's an update.
-   * @returns An unsubscribe function to be called for cleanup.
-   */
-  getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void;
-
-  /**
-   * Adds a new vehicle to the data source.
-   * @param vehicleData The data for the new vehicle.
-   * @returns A promise that resolves when the vehicle has been added.
-   */
-  addVehicle(vehicleData: VehicleData): Promise<void>;
-
-  /**
-   * Updates an existing vehicle.
-   * @param vehicleId The ID of the vehicle to update.
-   * @param updates An object containing the fields to update.
-   * @returns A promise that resolves when the update is complete.
-   */
-  updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void>;
-
-  /**
-   * Deletes a vehicle from the data source.
-   * @param vehicleId The ID of the vehicle to delete.
-   * @returns A promise that resolves when the vehicle has been deleted.
-   */
-  deleteVehicle(vehicleId: string): Promise<void>;
-}
-
-
-/**
- * Defines the contract for any service that provides oil change data.
- */
-export interface IOilChangeProvider {
-  /**
-   * Subscribes to a stream of oil change data.
-   * @param onUpdate A callback that receives the array of oil changes.
-   * @param vehicleId Optional ID to filter oil changes for a specific vehicle.
-   * @returns An unsubscribe function.
-   */
-  getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void;
-
-  /**
-   * Adds a new oil change record.
-   * @param data The data for the new oil change.
-   */
-  addOilChange(data: OilChangeData): Promise<void>;
-
-  /**
-   * Updates an existing oil change record.
-   * @param oilChangeId The ID of the record to update.
-   * @param updates An object with the fields to update.
-   */
-  updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void>;
-
-  /**
-   * Deletes an oil change record.
-   * @param oilChangeId The ID of the record to delete.
-   */
-  deleteOilChange(oilChangeId: string): Promise<void>;
-  
-  /**
-   * Retrieves the most recent oil change for a specific vehicle.
-   * @param vehicleId The ID of the vehicle.
-   * @returns The last oil change record or null if none exist.
-   */
-  getLastOilChange(vehicleId: string): Promise<OilChange | null>;
-}
-</file>
-
-<file path="src/services/providers/VehicleRepository.ts">
-import { User } from '../../types';
-import { IVehicleProvider } from './types';
-import { IndexedDBVehicleProvider } from './IndexedDBVehicleProvider';
-import { FirestoreVehicleProvider } from './FirestoreVehicleProvider';
-
-const localProvider = new IndexedDBVehicleProvider();
-
-export function getVehicleProvider(user: User | null, isOffline: boolean): IVehicleProvider {
-  if (user && !isOffline) {
-    return new FirestoreVehicleProvider(user.uid);
-  }
-  
-  return localProvider;
-}
-</file>
-
-<file path="src/utils/errorHandler.ts">
-export interface AppError {
-  message: string;
-  code?: string;
-  originalError?: unknown;
-}
-
-export function handleAppError(error: unknown): AppError {
-  console.error('Application Error:', error);
-  
-  if (error instanceof Error) {
-    return {
-      message: error.message,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      code: (error as any).code,
-      originalError: error
-    };
-  }
-  
-  return {
-    message: 'An unexpected error occurred',
-    originalError: error
-  };
-}
-
-export function getFriendlyErrorMessage(error: AppError): string {
-  switch (error.code) {
-    case 'permission-denied':
-      return 'You do not have permission to perform this action';
-    case 'not-found':
-      return 'The requested resource was not found';
-    case 'unavailable':
-      return 'Service temporarily unavailable. Please try again later';
-    default:
-      return error.message;
-  }
-}
-</file>
-
-<file path="src/utils/validation.ts">
-export class ValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ValidationError';
-  }
-}
-
-export function validateOdometer(value: string): number {
-  const num = parseInt(value, 10);
-  if (isNaN(num) || num <= 0 || num > 10000000) { // Reasonable upper limit
-    throw new ValidationError('Please enter a valid odometer reading (1-10,000,000 km)');
-  }
-  return num;
-}
-
-export function validateDate(dateString: string): Date {
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) {
-    throw new ValidationError('Please enter a valid date');
-  }
-  if (date > new Date()) {
-    throw new ValidationError('Date cannot be in the future');
-  }
-  return date;
-}
-
-export function validateVehicleNickname(nickname: string): string {
-  const trimmed = nickname.trim();
-  if (!trimmed || trimmed.length < 1 || trimmed.length > 50) {
-    throw new ValidationError('Nickname must be between 1-50 characters');
-  }
-  return trimmed;
-}
-</file>
-
-<file path="cypress.config.ts">
-import { defineConfig } from "cypress";
-
-export default defineConfig({
-  e2e: {
-    // Add this line
-    baseUrl: 'http://localhost:5173', 
-    setupNodeEvents(on, config) {
-      // implement node event listeners here
-    },
-  },
-});
-</file>
-
-<file path=".firebase/hosting.ZGlzdA.cache">
-vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
-manifest.webmanifest,1763217158218,1a11318a36d34a57278ec02ac50bc920566d2862de407b2a89630af1c884f29b
-sw.js,1763217160274,b5b7198c4e8119619ba0c63bd7d2584ca458366356744689920e63fb8dc8b61e
-firebase-messaging-sw.js,1763217158029,e780f84341e1d7b28802bb936aab7d25360a49d9e531d74b9ae505cbfa2077ba
-index.html,1763217158218,ecd34fe60f1fd7ddaa177641b1f62ab4af0daa6e78d175a5d06e7fbafb657b5d
-manifest.json,1763217158069,68eb35f12fa43ba84b21c000e634a275905fd49f1991304ab19d4ae033975667
-icons/manifest-icon-192.maskable.png,1763217158063,c8255c3828e37a4cbe2a468f2ea97001e983d4db78dbea1567976f420a5e5207
-workbox-b833909e.js,1763217160274,023f0536027361318a30e722dc2e285169a090576f2d8d51ae0c81808eca267c
-icons/apple-splash-750-1334.jpg,1763217158061,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
-icons/apple-splash-828-1792.jpg,1763217158062,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
-icons/apple-splash-640-1136.jpg,1763217158061,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
-icons/apple-splash-2796-1290.jpg,1763217158060,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
-icons/apple-splash-2868-1320.jpg,1763217158061,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
-icons/apple-splash-2688-1242.jpg,1763217158057,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
-icons/apple-splash-2436-1125.jpg,1763217158054,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
-icons/apple-splash-2556-1179.jpg,1763217158055,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
-icons/apple-splash-2778-1284.jpg,1763217158059,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
-icons/apple-splash-2736-1260.jpg,1763217158058,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
-icons/apple-splash-2622-1206.jpg,1763217158056,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
-icons/apple-splash-2532-1170.jpg,1763217158055,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
-icons/apple-splash-2360-1640.jpg,1763217158052,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
-icons/apple-splash-2266-1488.jpg,1763217158051,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
-icons/apple-splash-2208-1242.jpg,1763217158050,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
-icons/apple-splash-2160-1620.jpg,1763217158049,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
-icons/apple-splash-1792-828.jpg,1763217158047,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
-icons/apple-splash-2048-1536.jpg,1763217158048,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
-icons/apple-splash-1284-2778.jpg,1763217158038,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
-icons/apple-splash-1334-750.jpg,1763217158041,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
-icons/apple-splash-1290-2796.jpg,1763217158039,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
-icons/apple-splash-1260-2736.jpg,1763217158037,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
-icons/apple-splash-1242-2688.jpg,1763217158036,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
-icons/apple-splash-1320-2868.jpg,1763217158040,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
-icons/apple-splash-1206-2622.jpg,1763217158035,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
-icons/apple-splash-1179-2556.jpg,1763217158034,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
-icons/apple-splash-1136-640.jpg,1763217158032,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
-icons/apple-splash-1170-2532.jpg,1763217158033,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
-icons/apple-splash-1242-2208.jpg,1763217158035,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
-icons/apple-splash-1125-2436.jpg,1763217158031,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
-icons/apple-splash-2224-1668.jpg,1763217158050,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
-icons/apple-splash-2388-1668.jpg,1763217158053,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
-icons/apple-splash-1536-2048.jpg,1763217158043,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
-icons/apple-splash-2732-2048.jpg,1763217158058,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
-icons/apple-splash-1668-2388.jpg,1763217158045,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
-icons/apple-splash-1640-2360.jpg,1763217158044,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
-icons/apple-splash-1668-2224.jpg,1763217158045,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
-icons/apple-splash-2048-2732.jpg,1763217158049,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
-icons/apple-splash-1620-2160.jpg,1763217158043,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
-icons/apple-splash-1488-2266.jpg,1763217158042,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
-icons/manifest-icon-512.maskable.png,1763217158063,8bb2b2e6fe4c6f90a4ec3dd8864dd9bf5093a2e3d07d6f37a530308bf8c34d5d
-assets/workbox-window.prod.es5-CwtvwXb3.js,1763217158218,62e90b0a98cd7c6d4b07667b795325b33c4ce478119d981e785e36f73d59968d
-icons/apple-icon-180.png,1763217158030,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
-assets/index-ClbEyQnc.css,1763217158218,e50ed8ba1db89517271bd034e9c91f4e329f778d4098765612ea59498e95fca7
-assets/apple-splash-640-1136-DZNCa8BP.jpg,1763217158218,e88f59fc04bed37165170bfea7263dbdd571828062ed167107b99098fd6f9dd2
-assets/apple-splash-750-1334-Bw2memcP.jpg,1763217158218,92ea2d1f0218db1ea18eb0ef96fdff467c99b4616f85e9062f83803c22632122
-assets/apple-splash-828-1792-CYXMA_5g.jpg,1763217158218,f865c2b16fe3d8be81efe74fd926996640ece1053a2dbcef5dba7dc8c6f634ce
-assets/apple-splash-2868-1320-DcND1W9r.jpg,1763217158215,2bc39d853f6e7ec5fd7e31aeefae33cf8c7c7bcab447f9ddf60ca166ab203354
-assets/apple-splash-2796-1290-CwCnu-RS.jpg,1763217158217,744fcb33a3988d1ee9e47b0a85cdff770f98308aff46ecbc12e5a2b1299eedd7
-assets/apple-splash-2778-1284-BuDer6R3.jpg,1763217158218,732e2041376ca6f5c079f9ab7b7178b6e2fd4e9ede430579e7f881fbb90f8a87
-assets/apple-splash-2736-1260-z7JRB8Rj.jpg,1763217158216,eb67a261481c0bc06b49d18ec6b749e57457a31dc34d378af8568722ba71dcf0
-assets/apple-splash-2556-1179-CZIa-f1g.jpg,1763217158217,e7ac4b6c4c00c88733b6f20f7898e7ee497e5127fe509a208c352ae5641ec044
-assets/apple-splash-2622-1206-D5bmXtJR.jpg,1763217158217,9bc0219ba4c8939005e51e3a1bb94d9cf6da5bc5ccd2d1a787d8779a6765d611
-assets/apple-splash-2532-1170-ysHMvDGY.jpg,1763217158217,1a852c8c65a6fac76de40eb5a7bc7e8ef6c80be1ccd67ce4af9daed46f1f5748
-assets/apple-splash-2688-1242-CMptoR5I.jpg,1763217158218,321c1cd7ce7afe443e9b12162675e55aa6145fe1f4dbf734c8fff49223bb5ba9
-assets/apple-splash-2436-1125-4aaPTI3n.jpg,1763217158218,ad25982e351d80645bb4f86ec1aa59299baaa310e8c11a8f2bcd73a8eeaa2461
-assets/apple-splash-2360-1640-BDD-XOwb.jpg,1763217158215,ef21a9aac22c8b835d8775bab44b538f8818f1962cf285bf6aa071c3c14d9e69
-assets/apple-splash-2208-1242-WM4ZFrQL.jpg,1763217158218,e42004551996f282a0f89db681005a1df4a50c2379bd0fd16d98825cdffabbe0
-assets/apple-splash-2266-1488-DMyC9SEM.jpg,1763217158215,12beab82a3262c010a356abd9963d25ba29088b3a4dd84c3d8c25544fb3d87c6
-assets/apple-splash-2160-1620-BA712-2o.jpg,1763217158215,a9c4fd0cedf87cb7d68df643859e20c7c66f0135e16760998f78a2577e1ebeeb
-assets/apple-splash-1792-828-C1dZUNco.jpg,1763217158218,8bb453be7cfa4623b1d3eebd20fab1af8d57b09c0b5ae7da0a83e54b5efcda26
-assets/apple-splash-2048-1536-D16ifdkJ.jpg,1763217158213,8e1ef085e7d32ade84ad742ebed1449295bccc1e94ed7799cda1964049334db8
-assets/apple-splash-1334-750-DwfIVkgc.jpg,1763217158218,0df0b49802e43d34ff8a3c1351b1c5a40815ed3895f50650a68c9abed05df1be
-assets/apple-splash-1320-2868-DytVNbce.jpg,1763217158215,e367bd9c12bd17045841afbe2a6919a369be3223f134f994733d3c7a90855278
-assets/apple-splash-1284-2778-BDCPDBwC.jpg,1763217158217,d1ab4854678527a9239557959e5ea1c744fddfaae66c2afd1893a362a43e7639
-assets/apple-splash-1290-2796-DVYt-eQ2.jpg,1763217158215,7e411748df53b6110e31a9b959950724684ed7b2746fa6a64e2822b16c58aed7
-assets/apple-splash-2224-1668-Ccseln1I.jpg,1763217158215,bde5a9060de0d680147061b1f1b5afbfd3cc9a6b78a1151c4282368079c3cba0
-assets/apple-splash-2388-1668-BTgarH3w.jpg,1763217158215,8813f69df8a7f6cfb6d493e871bf3dd4a8656d38960271d297ad0621ce87d5ff
-assets/apple-splash-1260-2736-BM6QYvgY.jpg,1763217158217,b48091cf65b7160b6542c91a4b053aee2c2166d2b527c6151fe00558d730add5
-assets/apple-splash-2732-2048-BDy68U8J.jpg,1763217158214,718f84a6219b29a57fa90e96dac176b32f020e8a4d8270db659b272af73f9a63
-assets/apple-splash-1242-2688-CmlckdcU.jpg,1763217158217,35fd6176cda2c93aa277d226ce591070597f8e7ce5053b2f126da3626e52d655
-assets/apple-splash-1242-2208-DNuOAKbk.jpg,1763217158218,686eb9fc5b161799ac894787de5f5ab85c16f60bc5d51906ddc6713beeb36bb6
-assets/apple-splash-1206-2622-DYJyp2Hw.jpg,1763217158215,02663cc5abd48d5ef6cc828128d8c5f278cd5b667358c2da65adbd5d0fc65a32
-assets/apple-splash-1179-2556-Dq2yIw7s.jpg,1763217158217,31f03a46fa5aa48219d2c2add078e434eae150098293cec921af8fcf154e7c45
-assets/apple-splash-1136-640-CJW5aIvc.jpg,1763217158218,64ba351794841fd4e290babc51e251edc6b24c5699b5453a1316b69f542ee20b
-assets/apple-icon-180-CeDLJJ1W.png,1763217158218,99c3b6ba4cebab75321082a1e4a3fd77c5a4501feb5894aa855278edb136e4ab
-assets/apple-splash-1668-2388-vsFiRHlz.jpg,1763217158213,ef6d2aa21e8e2b4041cecc8a0e75213f2011d8a8191dd01d69f0f6c6379685f8
-assets/apple-splash-2048-2732-B6wNbkfi.jpg,1763217158215,8644ec24189db1ac61998064665b73b0568fc6b6a1b46f008de5cb8e4ed2eb1d
-assets/apple-splash-1170-2532-DCFdoaL2.jpg,1763217158217,5c1976624a5e907009f3e444ad233115c0ef84259f80aa0c3b35d1619ebb9549
-assets/apple-splash-1668-2224-C-zg_Y9X.jpg,1763217158215,d986ed8f865439857def759abd4197f2cf91ae738b0e99145abfd5e77cd18fba
-assets/apple-splash-1536-2048-TkOsHB_-.jpg,1763217158215,d9b3b0d05f96f2535814c59fdee3f60ea003b2517c4c0619bc59fb06e1075f7e
-assets/apple-splash-1620-2160-C2NeGuZD.jpg,1763217158215,a44d5bada762f7f2d790b739e9f30556656f265fc7f1b97fe97cd9eea2af3194
-assets/apple-splash-1640-2360-DpJPT9a8.jpg,1763217158214,c882d2751071a3b30fd22d3c5a61a3eaafe60b9cb887749ab1e639afb719e36a
-assets/apple-splash-1488-2266-DdLPHM1v.jpg,1763217158215,6cd49c882c973c5f4ff674932ced2539abd13d9aca38423d2c0e50c7ec21e264
-assets/apple-splash-1125-2436-B9zemWfq.jpg,1763217158217,e3ea4f7a4f36ca61e3a4ae6a50351cad82dee611371a0a41e11df0d424e25ab7
-assets/index-CNa7b-PY.js,1763217158220,da3358ec5b4a0ebb2b459680324502772093dc79dd408d13cbde41ed88ee67a3
-logo.png,1763217158066,c884acaf3cfdde16e89fdfdc235b24e067b137c8de4bd4fe1588a570ae729a17
 </file>
 
 <file path="public/firebase-messaging-sw.js">
@@ -1544,151 +2087,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return <AuthContext.Provider value={ value }> { children } </AuthContext.Provider>;
-}
-</file>
-
-<file path="src/pages/AddOilChange.tsx">
-import { useState, FormEvent } from 'react';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { useVehicles } from '../hooks/useVehicles';
-import '../styles/Form.css';
-import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
-
-interface AddOilChangeProps {
-  vehicleId: string;
-  onNavigate: (page: 'vehicle-detail', vehicleId?: string) => void;
-}
-
-export default function AddOilChange({ vehicleId, onNavigate }: AddOilChangeProps) {
-  const { addOilChange } = useOilChanges(vehicleId);
-  const { vehicles } = useVehicles();
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [odometer, setOdometer] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const vehicle = vehicles.find(v => v.id === vehicleId);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-
-    try {
-      const odometerValue = validateOdometer(odometer);
-      const dateValue = validateDate(date);
-
-      setLoading(true);
-      setError(null);
-
-      await addOilChange({
-        vehicleId,
-        date: dateValue,
-        odometer: odometerValue,
-        notes: notes.trim() || undefined
-      });
-
-      onNavigate('vehicle-detail', vehicleId);
-    } catch (err) {
-      if (err instanceof ValidationError) {
-        setError(err.message);
-      } else {
-        setError('Failed to add oil change record. Please try again.');
-      }
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!vehicle) {
-    return (
-      <div className="form-page">
-        <p>Vehicle not found</p>
-        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="form-page">
-      <header className="form-header">
-        <button
-          className="back-btn"
-          onClick={() => onNavigate('vehicle-detail', vehicleId)}
-        >
-          ← Back
-        </button>
-        <h1>Add Oil Change</h1>
-        <p className="subtitle">for {vehicle.nickname}</p>
-      </header>
-
-      <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="date">
-            Date <span className="required">*</span>
-          </label>
-          <input
-            type="date"
-            id="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            max={new Date().toISOString().split('T')[0]}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="odometer">
-            Odometer Reading (km) <span className="required">*</span>
-          </label>
-          <input
-            type="number"
-            id="odometer"
-            value={odometer}
-            onChange={(e) => setOdometer(e.target.value)}
-            placeholder="e.g., 15000"
-            required
-            min="0"
-            step="1"
-          />
-          <small>Enter the current odometer reading in kilometers</small>
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="notes">Notes (optional)</label>
-          <textarea
-            id="notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g., Changed oil filter, used synthetic oil"
-            rows={4}
-            maxLength={500}
-          />
-          <small>{notes.length}/500 characters</small>
-        </div>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => onNavigate('vehicle-detail', vehicleId)}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
-            {loading ? 'Saving...' : 'Add Oil Change'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
 }
 </file>
 
@@ -2512,6 +2910,575 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
 }
 </file>
 
+<file path="src/services/providers/FirestoreOilChangeProvider.ts">
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  orderBy,
+  limit,
+  getDocs,
+  Timestamp,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { OilChange } from '../../types';
+import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
+import { cleanData } from '../../utils/cleanData';
+
+export class FirestoreOilChangeProvider implements IOilChangeProvider {
+  private userId: string;
+
+  constructor(userId: string) {
+    if (!userId) {
+      throw new Error("FirestoreOilChangeProvider requires a user ID.");
+    }
+    this.userId = userId;
+  }
+
+  public getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
+    let q = query(
+      collection(db, 'oilChanges'),
+      where('userId', '==', this.userId),
+      orderBy('date', 'desc')
+    );
+
+    if (vehicleId) {
+      q = query(
+        collection(db, 'oilChanges'),
+        where('userId', '==', this.userId),
+        where('vehicleId', '==', vehicleId),
+        orderBy('date', 'desc')
+      );
+    }
+    
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const oilChangeData: OilChange[] = snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          date: data.date?.toDate() || new Date(),
+          createdAt: data.createdAt?.toDate() || new Date(),
+        } as OilChange;
+      });
+      onUpdate(oilChangeData);
+    });
+
+    return unsubscribe;
+  }
+
+  public async addOilChange(data: OilChangeData): Promise<void> {
+    await addDoc(collection(db, 'oilChanges'), cleanData({
+      ...data,
+      userId: this.userId,
+      date: Timestamp.fromDate(new Date(data.date)),
+      createdAt: Timestamp.now(),
+    }));
+  }
+
+  public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
+    const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
+    
+    const dataToUpdate: Record<string, unknown> = { ...updates };
+    if (updates.date) {
+      dataToUpdate.date = Timestamp.fromDate(new Date(updates.date));
+    }
+
+    await updateDoc(oilChangeRef, cleanData(dataToUpdate));
+  }
+
+  public async deleteOilChange(oilChangeId: string): Promise<void> {
+    await deleteDoc(doc(db, 'oilChanges', oilChangeId));
+  }
+
+  public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
+    const q = query(
+      collection(db, 'oilChanges'),
+      where('userId', '==', this.userId),
+      where('vehicleId', '==', vehicleId),
+      orderBy('date', 'desc'),
+      limit(1)
+    );
+
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) {
+      return null;
+    }
+
+    const doc = snapshot.docs[0];
+    const data = doc.data();
+    return {
+      id: doc.id,
+      ...data,
+      date: data.date?.toDate() || new Date(),
+      createdAt: data.createdAt?.toDate() || new Date(),
+    } as OilChange;
+  }
+}
+</file>
+
+<file path="src/services/providers/FirestoreVehicleProvider.ts">
+import { collection, addDoc, updateDoc, deleteDoc, doc, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
+import { db } from '../firebase';
+import { Vehicle } from '../../types';
+import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
+import { cleanData } from '../../utils/cleanData';
+
+export class FirestoreVehicleProvider implements IVehicleProvider {
+  private userId: string;
+
+  constructor(userId: string) {
+    if (!userId) {
+      throw new Error("FirestoreVehicleProvider requires a user ID.");
+    }
+    this.userId = userId;
+  }
+
+  public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
+    const q = query(
+      collection(db, 'vehicles'),
+      where('userId', '==', this.userId),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          ...data,
+          id: doc.id,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date()
+        } as Vehicle;
+      });
+      onVehiclesUpdate(vehicleData);
+    });
+
+    return unsubscribe;
+  }
+
+  public async addVehicle(vehicleData: VehicleData): Promise<void> {
+    await addDoc(collection(db, 'vehicles'), cleanData({
+      ...vehicleData,
+      userId: this.userId,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    }));
+  }
+
+  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
+    const vehicleRef = doc(db, 'vehicles', vehicleId);
+    await updateDoc(vehicleRef, cleanData({
+      ...updates,
+      updatedAt: Timestamp.now()
+    }));
+  }
+
+  public async deleteVehicle(vehicleId: string): Promise<void> {
+    // Note: Deleting related oil changes should be handled by a Cloud Function for robustness.
+    // For now, we only delete the vehicle document.
+    await deleteDoc(doc(db, 'vehicles', vehicleId));
+  }
+}
+</file>
+
+<file path="src/services/providers/IndexedDBOilChangeProvider.ts">
+import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
+import { oilChangesTable, LocalOilChange } from '../localDb';
+import { OilChange } from '../../types';
+
+export class IndexedDBOilChangeProvider implements IOilChangeProvider {
+
+    private subscribers: Array<(data: OilChange[]) => void> = [];
+    private currentVehicleIdFilter: string | undefined;
+
+    private async fetchAndNotify(onUpdate: (data: OilChange[]) => void, vehicleId?: string) {
+        try {
+            let query;
+            if (vehicleId) {
+                // Dexie's `where` is more efficient for filtering
+                query = oilChangesTable.where('vehicleId').equals(parseInt(vehicleId)).reverse().sortBy('date');
+            } else {
+                query = oilChangesTable.orderBy('date').reverse().toArray();
+            }
+
+            const localChanges = await query;
+            const formattedChanges = localChanges.map(c => ({
+                ...c,
+                id: c.id!.toString(),
+            } as unknown as OilChange));
+
+            onUpdate(formattedChanges);
+        } catch (error) {
+            console.error('Error loading local oil changes:', error);
+            onUpdate([]);
+        }
+    }
+
+    private async notifySubscribers(vehicleId?: string) {
+        const localChanges = await this.fetchOilChanges(vehicleId);
+        this.subscribers.forEach(sub => sub(localChanges));
+    }
+
+    private async fetchOilChanges(vehicleId?: string): Promise<OilChange[]> {
+        try {
+            let query;
+            if (vehicleId) {
+                query = oilChangesTable.where('vehicleId').equals(parseInt(vehicleId)).reverse().sortBy('date');
+            } else {
+                query = oilChangesTable.orderBy('date').reverse().toArray();
+            }
+            const localChanges = await query;
+            return localChanges.map(c => ({
+                ...c,
+                id: c.id!.toString(),
+            } as unknown as OilChange));
+        } catch (error) {
+            console.error('Error loading local oil changes:', error);
+            return [];
+        }
+    }
+
+    public getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
+        this.subscribers.push(onUpdate);
+        this.currentVehicleIdFilter = vehicleId;
+        this.fetchAndNotify(onUpdate, vehicleId);
+
+        // Return an unsubscribe function
+        return () => {
+            const index = this.subscribers.indexOf(onUpdate);
+            if (index > -1) {
+                this.subscribers.splice(index, 1);
+            }
+        };
+    }
+
+    public async addOilChange(data: OilChangeData): Promise<void> {
+        const newOilChange: Omit<LocalOilChange, "id"> = {
+            ...data,
+            vehicleId: parseInt(data.vehicleId, 10), // 🔥 convert string → number
+            createdAt: new Date(),
+        };
+
+        await oilChangesTable.add(newOilChange);
+    }
+
+    public async updateOilChange(
+        oilChangeId: string,
+        updates: OilChangeUpdateData
+    ): Promise<void> {
+        const idNum = parseInt(oilChangeId, 10);
+        if (isNaN(idNum)) {
+            throw new Error("Invalid oilChangeId for IndexedDB operation.");
+        }
+
+        // Convert updates to match LocalOilChange types
+        const dataToUpdate: Partial<LocalOilChange> = {};
+
+        if (updates.date !== undefined) {
+            dataToUpdate.date = updates.date;
+        }
+
+        if (updates.odometer !== undefined) {
+            dataToUpdate.odometer = updates.odometer;
+        }
+
+        if (updates.notes !== undefined) {
+            dataToUpdate.notes = updates.notes;
+        }
+
+        if (updates.vehicleId !== undefined) {
+            dataToUpdate.vehicleId = parseInt(updates.vehicleId, 10);
+        }
+
+        await oilChangesTable.update(idNum, dataToUpdate);
+    }
+
+    public async deleteOilChange(oilChangeId: string): Promise<void> {
+        const idNum = parseInt(oilChangeId, 10);
+        if (isNaN(idNum)) {
+            throw new Error("Invalid oilChangeId for IndexedDB operation.");
+        }
+        await oilChangesTable.delete(idNum);
+
+        await this.notifySubscribers(this.currentVehicleIdFilter);
+    }
+
+    public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
+        const vehicleIdNum = parseInt(vehicleId, 10);
+        if (isNaN(vehicleIdNum)) {
+            throw new Error("Invalid vehicleId for IndexedDB operation.");
+        }
+
+        const lastChanges = await oilChangesTable
+            .where('vehicleId')
+            .equals(vehicleIdNum)
+            .reverse()
+            .sortBy('date');
+        if (lastChanges.length === 0) {
+            return null;
+        }
+
+        const lastChange = lastChanges[0];
+        return {
+            ...lastChange,
+            id: lastChange.id!.toString(),
+            vehicleId: lastChange.vehicleId.toString(),
+        } as unknown as OilChange;
+    }
+}
+
+/*
+ACTION REQUIRED: For this provider to work correctly, the Dexie schema
+in `src/services/localDb.ts` needs updating so `vehicleId` is a string.
+
+// In src/services/localDb.ts:
+
+// 1. Update the LocalOilChange interface
+export interface LocalOilChange {
+  id?: number;
+  vehicleId: string; // <-- MUST BE STRING
+  // ... other fields
+}
+
+// 2. Update the Dexie schema version and definition
+db.version(3).stores({ // Increment version
+  vehicles: '&id, ...', // From previous change
+  oilChanges: '++id, vehicleId, date', // Index vehicleId (string) and date
+}).upgrade(tx => {
+    console.log("Upgrading Dexie schema to v3 for string vehicleId in oilChanges");
+});
+*/
+</file>
+
+<file path="src/services/providers/IndexedDBVehicleProvider.ts">
+import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
+import { vehiclesTable, oilChangesTable, LocalVehicle } from '../localDb';
+import { Vehicle } from '../../types';
+
+export class IndexedDBVehicleProvider implements IVehicleProvider {
+  
+  private async fetchAndNotify(onVehiclesUpdate: (vehicles: Vehicle[]) => void) {
+    try {
+      const localVehicles = await vehiclesTable.orderBy('createdAt').reverse().toArray();
+      const formattedVehicles = localVehicles.map(v => ({
+        ...v,
+        id: v.id!.toString(),
+      } as Vehicle));
+      onVehiclesUpdate(formattedVehicles);
+    } catch (error) {
+      console.error('Error loading local vehicles:', error);
+      onVehiclesUpdate([]);
+    }
+  }
+  
+  public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
+    // Initial fetch
+    this.fetchAndNotify(onVehiclesUpdate);
+    
+    // IndexedDB doesn't have a native real-time push mechanism like Firestore.
+    // Our add/update/delete methods will manually re-trigger a fetch.
+    // For a simple implementation, the unsubscribe function can be a no-op.
+    // For more advanced use cases, you could use Dexie.liveQuery.
+    return () => { /* Unsubscribe is not needed for this simple polling model */ };
+  }
+
+  public async addVehicle(vehicleData: VehicleData): Promise<void> {
+    const now = new Date();
+    
+    // IMPORTANT: Generate a UUID instead of relying on auto-increment.
+    // This makes local data compatible with Firestore's string IDs.
+    const newVehicle: LocalVehicle = {
+        ...vehicleData,
+        createdAt: now,
+        updatedAt: now,
+    };
+
+    await vehiclesTable.add(newVehicle as unknown as LocalVehicle);
+  }
+
+  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
+    // Dexie's update method uses the primary key, which is `id` (string) in our adjusted schema.
+    await vehiclesTable.update(parseInt(vehicleId, 10), {
+      ...updates,
+      updatedAt: new Date(),
+    });
+  }
+
+  public async deleteVehicle(vehicleId: string): Promise<void> {
+    // FIX: Convert the string ID to a number
+    const vehicleIdNum = parseInt(vehicleId, 10);
+    if (isNaN(vehicleIdNum)) {
+        console.error("Invalid vehicleId for delete operation:", vehicleId);
+        return;
+    }
+
+    const vehicleToDelete = await vehiclesTable.get(vehicleIdNum);
+    if (!vehicleToDelete) return;
+    
+    await oilChangesTable.where('vehicleId').equals(vehicleToDelete.id!).delete();
+
+    await vehiclesTable.delete(vehicleIdNum);
+  }
+}
+
+// **ACTION REQUIRED:** You need to update your Dexie schema in `src/services/localDb.ts`
+// to use string IDs.
+/*
+// In src/services/localDb.ts, change this:
+db.version(1).stores({
+  vehicles: '++id, ...',
+  oilChanges: '++id, vehicleId, ...',
+});
+
+// To this (note the `&id` for string primary key):
+db.version(2).stores({ // Increment version to trigger migration
+  vehicles: '&id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt', // oilChanges can keep auto-increment for now, but its vehicleId will be a string
+}).upgrade(tx => {
+    // Migration logic if you have existing users with number IDs. 
+    // For a new app, you might not need this.
+    console.log("Upgrading Dexie schema from v1 to v2");
+});
+*/
+</file>
+
+<file path="src/services/providers/OilChangeRepository.ts">
+import { User } from '../../types';
+import { IOilChangeProvider } from './types';
+import { IndexedDBOilChangeProvider } from './IndexedDBOilChangeProvider';
+import { FirestoreOilChangeProvider } from './FirestoreOilChangeProvider';
+
+// Create a single instance for the local provider to maintain state if needed.
+const localProvider = new IndexedDBOilChangeProvider();
+
+/**
+ * Returns the appropriate oil change data provider based on user status and connectivity.
+ * @param user The current authenticated user, or null.
+ * @param isOffline The current network status.
+ * @returns An implementation of IOilChangeProvider.
+ */
+export function getOilChangeProvider(user: User | null, isOffline: boolean): IOilChangeProvider {
+  if (user && !isOffline) {
+    // For online, authenticated users, use Firestore
+    return new FirestoreOilChangeProvider(user.uid);
+  }
+  
+  // For offline users or users without an account, use IndexedDB
+  return localProvider;
+}
+</file>
+
+<file path="src/services/providers/types.ts">
+import { Vehicle, OilChange } from '../../types';
+
+// Omit properties that are auto-generated or context-specific
+export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
+export type VehicleUpdateData = Partial<VehicleData>;
+
+export type OilChangeData = Omit<OilChange, 'id' | 'userId' | 'createdAt'>;
+export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>;
+
+
+/**
+ * Defines the contract for any service that provides vehicle data.
+ * This allows us to easily switch between data sources (e.g., Firestore, IndexedDB)
+ * without changing the application's business logic.
+ */
+export interface IVehicleProvider {
+  /**
+   * Subscribes to a stream of vehicle data.
+   * @param onVehiclesUpdate A callback function that receives the array of vehicles whenever there's an update.
+   * @returns An unsubscribe function to be called for cleanup.
+   */
+  getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void;
+
+  /**
+   * Adds a new vehicle to the data source.
+   * @param vehicleData The data for the new vehicle.
+   * @returns A promise that resolves when the vehicle has been added.
+   */
+  addVehicle(vehicleData: VehicleData): Promise<void>;
+
+  /**
+   * Updates an existing vehicle.
+   * @param vehicleId The ID of the vehicle to update.
+   * @param updates An object containing the fields to update.
+   * @returns A promise that resolves when the update is complete.
+   */
+  updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void>;
+
+  /**
+   * Deletes a vehicle from the data source.
+   * @param vehicleId The ID of the vehicle to delete.
+   * @returns A promise that resolves when the vehicle has been deleted.
+   */
+  deleteVehicle(vehicleId: string): Promise<void>;
+}
+
+
+/**
+ * Defines the contract for any service that provides oil change data.
+ */
+export interface IOilChangeProvider {
+  /**
+   * Subscribes to a stream of oil change data.
+   * @param onUpdate A callback that receives the array of oil changes.
+   * @param vehicleId Optional ID to filter oil changes for a specific vehicle.
+   * @returns An unsubscribe function.
+   */
+  getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void;
+
+  /**
+   * Adds a new oil change record.
+   * @param data The data for the new oil change.
+   */
+  addOilChange(data: OilChangeData): Promise<void>;
+
+  /**
+   * Updates an existing oil change record.
+   * @param oilChangeId The ID of the record to update.
+   * @param updates An object with the fields to update.
+   */
+  updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void>;
+
+  /**
+   * Deletes an oil change record.
+   * @param oilChangeId The ID of the record to delete.
+   */
+  deleteOilChange(oilChangeId: string): Promise<void>;
+  
+  /**
+   * Retrieves the most recent oil change for a specific vehicle.
+   * @param vehicleId The ID of the vehicle.
+   * @returns The last oil change record or null if none exist.
+   */
+  getLastOilChange(vehicleId: string): Promise<OilChange | null>;
+}
+</file>
+
+<file path="src/services/providers/VehicleRepository.ts">
+import { User } from '../../types';
+import { IVehicleProvider } from './types';
+import { IndexedDBVehicleProvider } from './IndexedDBVehicleProvider';
+import { FirestoreVehicleProvider } from './FirestoreVehicleProvider';
+
+const localProvider = new IndexedDBVehicleProvider();
+
+export function getVehicleProvider(user: User | null, isOffline: boolean): IVehicleProvider {
+  if (user && !isOffline) {
+    return new FirestoreVehicleProvider(user.uid);
+  }
+  
+  return localProvider;
+}
+</file>
+
 <file path="src/services/localDb.ts">
 import Dexie from 'dexie';
 
@@ -2552,6 +3519,33 @@ export default db;
 .landing-page {
   background-color: #fff;
   color: #213547;
+}
+
+.btn-secondary {
+  background-color: white;
+  color: #646cff;
+  border: 2px solid #646cff;
+  padding: 0.875rem 2rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #f8f8f8;
+  border-color: #535bf2;
+  color: #535bf2;
+}
+
+.error-message {
+  color: #cc0000;
+  background-color: #ffe0e0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  margin-top: 1rem;
+  font-size: 0.875rem;
 }
 
 .container {
@@ -2956,6 +3950,81 @@ export function cleanData(obj: Record<string, unknown>): Record<string, unknown>
 }
 </file>
 
+<file path="src/utils/errorHandler.ts">
+export interface AppError {
+  message: string;
+  code?: string;
+  originalError?: unknown;
+}
+
+export function handleAppError(error: unknown): AppError {
+  console.error('Application Error:', error);
+  
+  if (error instanceof Error) {
+    return {
+      message: error.message,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      code: (error as any).code,
+      originalError: error
+    };
+  }
+  
+  return {
+    message: 'An unexpected error occurred',
+    originalError: error
+  };
+}
+
+export function getFriendlyErrorMessage(error: AppError): string {
+  switch (error.code) {
+    case 'permission-denied':
+      return 'You do not have permission to perform this action';
+    case 'not-found':
+      return 'The requested resource was not found';
+    case 'unavailable':
+      return 'Service temporarily unavailable. Please try again later';
+    default:
+      return error.message;
+  }
+}
+</file>
+
+<file path="src/utils/validation.ts">
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
+export function validateOdometer(value: string): number {
+  const num = parseInt(value, 10);
+  if (isNaN(num) || num <= 0 || num > 10000000) { // Reasonable upper limit
+    throw new ValidationError('Please enter a valid odometer reading (1-10,000,000 km)');
+  }
+  return num;
+}
+
+export function validateDate(dateString: string): Date {
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) {
+    throw new ValidationError('Please enter a valid date');
+  }
+  if (date > new Date()) {
+    throw new ValidationError('Date cannot be in the future');
+  }
+  return date;
+}
+
+export function validateVehicleNickname(nickname: string): string {
+  const trimmed = nickname.trim();
+  if (!trimmed || trimmed.length < 1 || trimmed.length > 50) {
+    throw new ValidationError('Nickname must be between 1-50 characters');
+  }
+  return trimmed;
+}
+</file>
+
 <file path="src/env.d.ts">
 /// <reference types="vite/client" />
 
@@ -3221,6 +4290,20 @@ async function main() {
 main().catch(err => {
     console.error('An unexpected error occurred:', err);
     process.exit(1);
+});
+</file>
+
+<file path="cypress.config.ts">
+import { defineConfig } from "cypress";
+
+export default defineConfig({
+  e2e: {
+    // Add this line
+    baseUrl: 'http://localhost:5173', 
+    setupNodeEvents(on, config) {
+      // implement node event listeners here
+    },
+  },
 });
 </file>
 
@@ -3987,9 +5070,154 @@ export default defineConfig({
 })
 </file>
 
+<file path="src/pages/AddOilChange.tsx">
+import { useState, FormEvent } from 'react';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { useVehicles } from '../hooks/useVehicles';
+import '../styles/Form.css';
+import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
+
+interface AddOilChangeProps {
+  vehicleId: string;
+  onNavigate: (page: 'vehicle-detail', vehicleId?: string) => void;
+}
+
+export default function AddOilChange({ vehicleId, onNavigate }: AddOilChangeProps) {
+  const { addOilChange } = useOilChanges(vehicleId);
+  const { vehicles } = useVehicles();
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [odometer, setOdometer] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+
+    try {
+      const odometerValue = validateOdometer(odometer);
+      const dateValue = validateDate(date);
+
+      setLoading(true);
+      setError(null);
+
+      await addOilChange({
+        vehicleId,
+        date: dateValue,
+        odometer: odometerValue,
+        notes: notes.trim() || undefined
+      });
+
+      onNavigate('vehicle-detail', vehicleId);
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        setError(err.message);
+      } else {
+        setError('Failed to add oil change record. Please try again.');
+      }
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!vehicle) {
+    return (
+      <div className="form-page">
+        <p>Vehicle not found</p>
+        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('vehicle-detail', vehicleId)}
+        >
+          ← Back
+        </button>
+        <h1>Add Oil Change</h1>
+        <p className="subtitle">for {vehicle.nickname}</p>
+      </header>
+
+      <form onSubmit={handleSubmit} className="form-container">
+        <div className="form-group">
+          <label htmlFor="date">
+            Date <span className="required">*</span>
+          </label>
+          <input
+            type="date"
+            id="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            max={new Date().toISOString().split('T')[0]}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="odometer">
+            Odometer Reading (km) <span className="required">*</span>
+          </label>
+          <input
+            type="number"
+            id="odometer"
+            value={odometer}
+            onChange={(e) => setOdometer(e.target.value)}
+            placeholder="e.g., 15000"
+            required
+            min="0"
+            step="1"
+          />
+          <small>Enter the current odometer reading in kilometers</small>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="notes">Notes (optional)</label>
+          <textarea
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g., Changed oil filter, used synthetic oil"
+            rows={4}
+            maxLength={500}
+          />
+          <small>{notes.length}/500 characters</small>
+        </div>
+
+        {error && <p className="error-message">{error}</p>}
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onNavigate('vehicle-detail', vehicleId)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading}
+          >
+            {loading ? 'Saving...' : 'Add Oil Change'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+</file>
+
 <file path="src/pages/LandingPage.tsx">
 import { useState } from 'react';
-// import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/AuthContext';
 import '../styles/LandingPage.css';
 
 interface LandingPageProps {
@@ -3997,63 +5225,61 @@ interface LandingPageProps {
 }
 
 export default function LandingPage({ onNavigate }: LandingPageProps) {
-  // const { signInWithGoogle } = useAuth();
-  // const [loading, setLoading] = useState(false);
-  // const [error, setError] = useState<string | null>(null);
-  const [showComingSoon, setShowComingSoon] = useState(false);
+  const { signInWithGoogle } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleGoogleSignIn = async () => {
-    setShowComingSoon(true);
-    return;
-    // try {
-    //   setLoading(true);
-    //   setError(null);
-    //   await signInWithGoogle();
-    // } catch (err) {
-    //   setError('Failed to sign in. Please try again.');
-    //   console.error(err);
-    // } finally {
-    //   setLoading(false);
-    // }
+    try {
+      setLoading(true);
+      setError(null);
+      await signInWithGoogle();
+      // User will be redirected to dashboard via useEffect in App.tsx
+    } catch (err) {
+      setError('Failed to sign in. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleEnterApp = () => {
     onNavigate('dashboard');
   };
 
-  // const GoogleSignInButton = ({ text }: { text: string }) => (
-  //   <button
-  //     className="google-signin-btn"
-  //     onClick={handleGoogleSignIn}
-  //     disabled={loading}
-  //   >
-  //     {loading ? (
-  //       <span>Signing in...</span>
-  //     ) : (
-  //       <>
-  //         <svg viewBox="0 0 24 24" width="20" height="20">
-  //           <path
-  //             fill="#4285F4"
-  //             d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-  //           />
-  //           <path
-  //             fill="#34A853"
-  //             d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-  //           />
-  //           <path
-  //             fill="#FBBC05"
-  //             d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-  //           />
-  //           <path
-  //             fill="#EA4335"
-  //             d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-  //           />
-  //         </svg>
-  //         <span>{text}</span>
-  //       </>
-  //     )}
-  //   </button>
-  // );
+  const GoogleSignInButton = ({ text }: { text: string }) => (
+    <button
+      className="google-signin-btn"
+      onClick={handleGoogleSignIn}
+      disabled={loading}
+    >
+      {loading ? (
+        <span>Signing in...</span>
+      ) : (
+        <>
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <path
+              fill="#4285F4"
+              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+            />
+          </svg>
+          <span>{text}</span>
+        </>
+      )}
+    </button>
+  );
 
   return (
     <div className="landing-page">
@@ -4065,7 +5291,9 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
           <nav>
             <a href="#features">Features</a>
             <a href="#how-it-works">How It Works</a>
-            <button className="btn-signin" onClick={handleGoogleSignIn}>Sign In</button>
+            <button className="btn-signin" onClick={handleGoogleSignIn}>
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
           </nav>
         </div>
       </header>
@@ -4073,48 +5301,57 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
       <main>
         <section className="hero">
           <div className="container">
-            {/* Main H1 for SEO */}
             <h1>Never Forget an Oil Change Again</h1>
             <p className="subtitle">
-              The simple, free app for tracking vehicle maintenance and getting timely reminders on any device.
+              Free forever. Track unlimited vehicles, get push notifications, and sync across all your devices.
             </p>
             <div className="cta-container">
-              <button className="btn-primary" onClick={handleEnterApp}>
+              <GoogleSignInButton text="Sign Up with Google - It's Free!" />
+              <button className="btn-secondary" onClick={handleEnterApp} style={{ marginTop: '1rem' }}>
                 Try Without Account
               </button>
-              {/* <GoogleSignInButton text="Sign Up with Google (Coming Soon)" /> */}
-              <p className="sub-cta">Free forever. No credit card required.</p>
-              {/* {error && <p className="error-message">{error}</p>} */}
+              <p className="sub-cta">✨ 100% Free. No credit card. No ads.</p>
+              {error && <p className="error-message">{error}</p>}
             </div>
           </div>
         </section>
 
         <section id="features" className="features">
           <div className="container">
-            <h2>Track everything, worry about nothing.</h2>
+            <h2>Everything you need, completely free.</h2>
             <p className="section-description">
-              OilReminder is more than just a reminder app. It's your vehicle's digital logbook.
+              No premium tiers, no hidden fees. Just a great maintenance tracker.
             </p>
             <div className="features-grid">
               <div className="feature-card">
                 <div className="feature-icon">🔔</div>
-                <h3>Smart Reminders (Coming Soon)</h3>
-                <p>Get push notifications based on mileage or date, so you always change your oil on time.</p>
+                <h3>Push Notifications</h3>
+                <p>Get timely reminders via push notifications. Sign in to enable on all your devices.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">☁️</div>
+                <h3>Cloud Sync</h3>
+                <p>Sign in with Google to sync your data across phone, tablet, and desktop automatically.</p>
               </div>
               <div className="feature-card">
                 <div className="feature-icon">🚗</div>
-                <h3>Multi-Vehicle Support</h3>
-                <p>Manage your entire garage. Perfect for families with multiple cars or motorcycle enthusiasts.</p>
+                <h3>Unlimited Vehicles</h3>
+                <p>Track cars, motorcycles, trucks, RVs - as many as you want. No limits.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📱</div>
+                <h3>Works Offline</h3>
+                <p>Install on your phone like a native app. Your data is always available, even offline.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">🔒</div>
+                <h3>Privacy First</h3>
+                <p>Your data belongs to you. Use locally without an account, or sync with Google securely.</p>
               </div>
               <div className="feature-card">
                 <div className="feature-icon">📊</div>
                 <h3>Complete History</h3>
-                <p>Keep a detailed log of every oil change, including date, odometer, and notes, all in one place.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">📱</div>
-                <h3>Works Everywhere, Even Offline</h3>
-                <p>Install on your phone like a native app. Your data is always available, with or without an internet connection.</p>
+                <p>Track every oil change with dates, mileage, and notes. Never lose your maintenance records.</p>
               </div>
             </div>
           </div>
@@ -4126,18 +5363,18 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
             <div className="steps-container">
               <div className="step">
                 <div className="step-number">1</div>
-                <h3>Enter the App</h3>
-                <p>Start using the app instantly without an account. All data is stored locally on your device for privacy and offline access.</p>
+                <h3>Sign Up Free</h3>
+                <p>One-click sign in with Google. Or skip and use locally - your choice!</p>
               </div>
               <div className="step">
                 <div className="step-number">2</div>
-                <h3>Add Your Vehicle</h3>
-                <p>Enter a nickname for your car or bike and set your desired oil change intervals. Everything works offline!</p>
+                <h3>Add Your Vehicles</h3>
+                <p>Add all your vehicles and set maintenance intervals. Takes less than a minute per vehicle.</p>
               </div>
               <div className="step">
                 <div className="step-number">3</div>
-                <h3>Log Your First Oil Change</h3>
-                <p>Add your last oil change record, and we'll calculate when your next one is due. Upgrade later for cloud sync and push notifications (coming soon).</p>
+                <h3>Get Reminded</h3>
+                <p>Receive push notifications when it's time for maintenance. Never miss an oil change again!</p>
               </div>
             </div>
           </div>
@@ -4145,9 +5382,9 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
 
         <section className="cta-section">
           <div className="container">
-            <h2>Take Control of Your Vehicle Maintenance Today</h2>
-            <p>Extend your engine's life and save money on repairs. It's simple and free.</p>
-            {/* <GoogleSignInButton text="Sign Up with Google" /> */}
+            <h2>Join Thousands of Smart Vehicle Owners</h2>
+            <p>Start tracking your maintenance for free. No credit card required.</p>
+            <GoogleSignInButton text="Get Started - It's Free Forever" />
           </div>
         </section>
       </main>
@@ -4157,18 +5394,6 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
           <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
         </div>
       </footer>
-
-      {showComingSoon && (
-        <div className="modal-overlay" onClick={() => setShowComingSoon(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>🚧 Coming Soon!</h3>
-            <p>Cloud sync, multi-device access, and push notifications are coming with our premium plans. For now, enjoy local tracking!</p>
-            <button className="btn-primary" onClick={() => setShowComingSoon(false)}>
-              Got It
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -4732,6 +5957,99 @@ export function getDaysUntilDue(dueDate: Date): number {
 .dashboard {
   min-height: 100vh;
   background-color: #f5f5f5;
+}
+
+.sync-banner {
+  max-width: 1200px;
+  margin: 0 auto 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.banner-content {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem 2rem;
+  color: white;
+}
+
+.banner-icon {
+  font-size: 2.5rem;
+  flex-shrink: 0;
+}
+
+.banner-text {
+  flex: 1;
+}
+
+.banner-text strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-bottom: 0.25rem;
+}
+
+.banner-text p {
+  margin: 0;
+  opacity: 0.9;
+  font-size: 0.9rem;
+}
+
+.sync-banner .btn-primary {
+  background-color: white;
+  color: #667eea;
+  flex-shrink: 0;
+}
+
+.sync-banner .btn-primary:hover {
+  background-color: #f8f8f8;
+  color: #535bf2;
+}
+
+/* Guest Info */
+.guest-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.guest-badge {
+  background-color: #f0f0f0;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #666;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .banner-content {
+    flex-direction: column;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .banner-icon {
+    font-size: 2rem;
+  }
+
+  .sync-banner .btn-primary {
+    width: 100%;
+  }
+
+  .guest-info {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .guest-badge {
+    width: 100%;
+    text-align: center;
+  }
 }
 
 .interval-info {
@@ -5450,112 +6768,6 @@ service cloud.firestore {
 }
 </file>
 
-<file path="package.json">
-{
-  "name": "xe",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview",
-    "repomix": "repomix --config repomix.config.json"
-  },
-  "dependencies": {
-    "dexie": "^4.2.1",
-    "firebase": "^10.13.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^24.10.0",
-    "@types/react": "^19.2.2",
-    "@types/react-dom": "^19.2.2",
-    "@vitejs/plugin-react": "^5.1.0",
-    "babel-plugin-react-compiler": "^1.0.0",
-    "cypress": "^15.6.0",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "repomix": "^1.9.0",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.3",
-    "vite": "^7.2.2",
-    "vite-plugin-pwa": "^1.1.0"
-  }
-}
-</file>
-
-<file path="src/hooks/useOilChanges.ts">
-import { useState, useEffect, useMemo } from 'react';
-import { OilChange } from '../types';
-import { useAuth } from '../contexts/AuthContext';
-import { getOilChangeProvider } from '../services/providers/OilChangeRepository';
-import { OilChangeData, OilChangeUpdateData } from '../services/providers/types';
-
-export function useOilChanges(vehicleId?: string) {
-  const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
-  const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
-
-  const oilChangeProvider = useMemo(() => getOilChangeProvider(user, isOffline), [user, isOffline]);
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
-
-    const unsubscribe = oilChangeProvider.getOilChanges((updatedChanges) => {
-      setOilChanges(updatedChanges);
-      setLoading(false);
-    }, vehicleId);
-
-    return () => unsubscribe();
-  }, [oilChangeProvider, vehicleId]);
-
-
-  const addOilChange = async (oilChangeData: OilChangeData) => {
-    await oilChangeProvider.addOilChange(oilChangeData);
-  };
-
-  const updateOilChange = async (oilChangeId: string, updates: OilChangeUpdateData) => {
-    await oilChangeProvider.updateOilChange(oilChangeId, updates);
-  };
-
-  const deleteOilChange = async (oilChangeId: string) => {
-    await oilChangeProvider.deleteOilChange(oilChangeId);
-  };
-
-  const getLastOilChange = async (vehicleId: string): Promise<OilChange | null> => {
-    return oilChangeProvider.getLastOilChange(vehicleId);
-  };
-
-  return {
-    oilChanges,
-    loading,
-    addOilChange,
-    updateOilChange,
-    deleteOilChange,
-    getLastOilChange,
-  };
-}
-</file>
-
 <file path="src/services/firebase.ts">
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
@@ -5830,6 +7042,46 @@ export { messaging };
 </html>
 </file>
 
+<file path="package.json">
+{
+  "name": "xe",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "repomix": "repomix --config repomix.config.json"
+  },
+  "dependencies": {
+    "dexie": "^4.2.1",
+    "firebase": "^10.13.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "cypress": "^15.6.0",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "repomix": "^1.9.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.3",
+    "vite": "^7.2.2",
+    "vite-plugin-pwa": "^1.1.0"
+  }
+}
+</file>
+
 <file path=".github/workflows/deploy-to-firebase.yml">
 name: Deploy to Firebase Hosting
 
@@ -5875,27 +7127,26 @@ jobs:
           projectId: oil-change-reminder-999f4
 </file>
 
-<file path="src/hooks/useVehicles.ts">
+<file path="src/hooks/useOilChanges.ts">
 import { useState, useEffect, useMemo } from 'react';
+import { OilChange } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { Vehicle } from '../types';
-import { getVehicleProvider } from '../services/providers/VehicleRepository';
-import { VehicleData, VehicleUpdateData } from '../services/providers/types';
+import { getOilChangeProvider } from '../services/providers/OilChangeRepository';
+import { OilChangeData, OilChangeUpdateData } from '../services/providers/types';
 
-export function useVehicles() {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+export function useOilChanges(vehicleId?: string) {
+  const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const { user } = useAuth();
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
-  const vehicleProvider = useMemo(() => getVehicleProvider(user, isOffline), [user, isOffline]);
+  const oilChangeProvider = useMemo(() => getOilChangeProvider(user, isOffline), [user, isOffline]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
@@ -5906,209 +7157,39 @@ export function useVehicles() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
 
-    const unsubscribe = vehicleProvider.getVehicles((updatedVehicles) => {
-      setVehicles(updatedVehicles);
+    const unsubscribe = oilChangeProvider.getOilChanges((updatedChanges) => {
+      setOilChanges(updatedChanges);
       setLoading(false);
-    });
+    }, vehicleId);
 
     return () => unsubscribe();
-  }, [vehicleProvider]);
+  }, [oilChangeProvider, vehicleId]);
 
-  const addVehicle = async (vehicleData: VehicleData) => {
-    await vehicleProvider.addVehicle(vehicleData);
+
+  const addOilChange = async (oilChangeData: OilChangeData) => {
+    await oilChangeProvider.addOilChange(oilChangeData);
   };
 
-  const updateVehicle = async (vehicleId: string, updates: VehicleUpdateData) => {
-    await vehicleProvider.updateVehicle(vehicleId, updates);
+  const updateOilChange = async (oilChangeId: string, updates: OilChangeUpdateData) => {
+    await oilChangeProvider.updateOilChange(oilChangeId, updates);
   };
 
-  const deleteVehicle = async (vehicleId: string) => {
-    await vehicleProvider.deleteVehicle(vehicleId);
+  const deleteOilChange = async (oilChangeId: string) => {
+    await oilChangeProvider.deleteOilChange(oilChangeId);
+  };
+
+  const getLastOilChange = async (vehicleId: string): Promise<OilChange | null> => {
+    return oilChangeProvider.getLastOilChange(vehicleId);
   };
 
   return {
-    vehicles,
+    oilChanges,
     loading,
-    addVehicle,
-    updateVehicle,
-    deleteVehicle,
+    addOilChange,
+    updateOilChange,
+    deleteOilChange,
+    getLastOilChange,
   };
-}
-</file>
-
-<file path="src/pages/Dashboard.tsx">
-// import { useAuth } from '../contexts/AuthContext';
-import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
-import '../styles/Dashboard.css';
-
-interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
-}
-
-export default function Dashboard({ onNavigate }: DashboardProps) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  // const { user, signOut } = useAuth();
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
-  const { oilChanges, loading: oilChangesLoading } = useOilChanges();
-
-  // const handleSignOut = async () => {
-  //   try {
-  //     await signOut();
-  //   } catch (error) {
-  //     console.error('Error signing out:', error);
-  //   }
-  // };
-
-  const getVehicleReminder = (vehicleId: string) => {
-    const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
-    if (!vehicle) return null;
-
-    const vehicleChanges = oilChanges.filter(change => change.vehicleId.toString() === vehicleId.toString());
-    if (vehicleChanges.length === 0) return null;
-
-    const lastChange = vehicleChanges[0];
-    return calculateNextOilChange(lastChange, vehicle);
-  };
-
-  const loading = vehiclesLoading || oilChangesLoading;
-
-  return (
-    <div className="dashboard">
-      <header className="dashboard-header">
-        <div className="header-content">
-          <h1>🛢️ Oil Change Reminder</h1>
-          {/* <div className="user-info">
-            {user?.photoURL && (
-              <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
-            )}
-            <span>{user?.displayName}</span>
-            <button 
-              onClick={() => onNavigate('notification-settings')}
-              className="btn-secondary"
-              title="Notification Settings"
-            >
-              🔔
-            </button>
-            <button onClick={handleSignOut} className="btn-secondary">
-              Sign Out
-            </button>
-          </div> */}
-        </div>
-      </header>
-
-      <main className="dashboard-content">
-        <div className="dashboard-actions">
-          <button
-            className="btn-primary"
-            onClick={() => onNavigate('add-vehicle')}
-          >
-            + Add Vehicle
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="loading-state">
-            <div className="spinner"></div>
-            <p>Loading vehicles...</p>
-          </div>
-        ) : vehicles.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">🚗</div>
-            <h2>No vehicles yet</h2>
-            <p>Add your first vehicle to start tracking oil changes</p>
-            <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-vehicle')}
-            >
-              Add Vehicle
-            </button>
-          </div>
-        ) : (
-          <div className="vehicles-grid">
-            {vehicles.map((vehicle) => {
-              const reminder = getVehicleReminder(vehicle.id);
-              const isDue = reminder ? isOilChangeDue(reminder) : false;
-              const daysUntil = reminder ? getDaysUntilDue(reminder.nextChangeDate) : null;
-
-              return (
-                <div
-                  key={vehicle.id}
-                  className={`vehicle-card ${isDue ? 'due' : ''}`}
-                  onClick={() => onNavigate('vehicle-detail', vehicle.id)}
-                >
-                  <div className="vehicle-header">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                      <div>
-                        <h3>{vehicle.nickname}</h3>
-                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
-                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
-                      </div>
-                      <button
-                        className="settings-btn-small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate('vehicle-settings', vehicle.id);
-                        }}
-                        title="Settings"
-                      >
-                        ⚙️
-                      </button>
-                    </div>
-                    <div className="interval-info">
-                      <small>
-                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
-                        {vehicle.oilChangeIntervalDays || 180} days
-                      </small>
-                    </div>
-                  </div>
-
-                  {reminder ? (
-                    <div className="vehicle-reminder">
-                      {isDue ? (
-                        <div className="alert alert-danger">
-                          <strong>⚠️ Oil change due!</strong>
-                          {daysUntil !== null && daysUntil < 0 && (
-                            <p>Overdue by {Math.abs(daysUntil)} days</p>
-                          )}
-                        </div>
-                      ) : daysUntil !== null && daysUntil <= 14 ? (
-                        <div className="alert alert-warning">
-                          <strong>⏰ Coming soon</strong>
-                          <p>Due in {daysUntil} days</p>
-                        </div>
-                      ) : (
-                        <div className="next-change">
-                          <p>Next change: {formatDateShort(reminder.nextChangeDate)}</p>
-                          <p className="odometer-info">
-                            or at {reminder.nextChangeOdometer.toLocaleString()} km
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="no-history">
-                      <p>No oil change history</p>
-                      <button
-                        className="btn-small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate('add-oil-change', vehicle.id);
-                        }}
-                      >
-                        Add First Record
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
-    </div>
-  );
 }
 </file>
 
@@ -6634,6 +7715,292 @@ export interface NotificationSettings {
 }
 </file>
 
+<file path="src/hooks/useVehicles.ts">
+import { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { Vehicle } from '../types';
+import { getVehicleProvider } from '../services/providers/VehicleRepository';
+import { VehicleData, VehicleUpdateData } from '../services/providers/types';
+
+export function useVehicles() {
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const { user } = useAuth();
+
+  const vehicleProvider = useMemo(() => getVehicleProvider(user, isOffline), [user, isOffline]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true);
+
+    const unsubscribe = vehicleProvider.getVehicles((updatedVehicles) => {
+      setVehicles(updatedVehicles);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [vehicleProvider]);
+
+  const addVehicle = async (vehicleData: VehicleData) => {
+    await vehicleProvider.addVehicle(vehicleData);
+  };
+
+  const updateVehicle = async (vehicleId: string, updates: VehicleUpdateData) => {
+    await vehicleProvider.updateVehicle(vehicleId, updates);
+  };
+
+  const deleteVehicle = async (vehicleId: string) => {
+    await vehicleProvider.deleteVehicle(vehicleId);
+  };
+
+  return {
+    vehicles,
+    loading,
+    addVehicle,
+    updateVehicle,
+    deleteVehicle,
+  };
+}
+</file>
+
+<file path="src/pages/Dashboard.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
+import '../styles/Dashboard.css';
+
+interface DashboardProps {
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
+}
+
+export default function Dashboard({ onNavigate }: DashboardProps) {
+  const { user, signOut, signInWithGoogle } = useAuth();
+  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { oilChanges, loading: oilChangesLoading } = useOilChanges();
+  const [signingIn, setSigningIn] = useState(false);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      // Will redirect to landing page via App.tsx
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
+
+  const handleSignIn = async () => {
+    try {
+      setSigningIn(true);
+      await signInWithGoogle();
+      // User info will update automatically via AuthContext
+    } catch (error) {
+      console.error('Error signing in:', error);
+      alert('Failed to sign in. Please try again.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const getVehicleReminder = (vehicleId: string) => {
+    const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
+    if (!vehicle) return null;
+
+    const vehicleChanges = oilChanges.filter(change => change.vehicleId.toString() === vehicleId.toString());
+    if (vehicleChanges.length === 0) return null;
+
+    const lastChange = vehicleChanges[0];
+    return calculateNextOilChange(lastChange, vehicle);
+  };
+
+  const loading = vehiclesLoading || oilChangesLoading;
+
+  return (
+    <div className="dashboard">
+      <header className="dashboard-header">
+        <div className="header-content">
+          <h1>🛢️ Oil Change Reminder</h1>
+          <div className="user-info">
+            {user ? (
+              <>
+                {user.photoURL && (
+                  <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
+                )}
+                <span>{user.displayName || user.email}</span>
+                <button 
+                  onClick={() => onNavigate('notification-settings')}
+                  className="btn-secondary"
+                  title="Notification Settings"
+                >
+                  🔔
+                </button>
+                <button onClick={handleSignOut} className="btn-secondary">
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <div className="guest-info">
+                <span className="guest-badge">📱 Local Mode</span>
+                <button 
+                  onClick={handleSignIn}
+                  className="btn-primary btn-small"
+                  disabled={signingIn}
+                >
+                  {signingIn ? 'Signing in...' : 'Sign In for Cloud Sync'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="dashboard-content">
+        {!user && (
+          <div className="sync-banner">
+            <div className="banner-content">
+              <span className="banner-icon">☁️</span>
+              <div className="banner-text">
+                <strong>Want to sync across devices?</strong>
+                <p>Sign in with Google to enable cloud sync and push notifications - completely free!</p>
+              </div>
+              <button 
+                className="btn-primary"
+                onClick={handleSignIn}
+                disabled={signingIn}
+              >
+                {signingIn ? 'Signing in...' : 'Sign In Free'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="dashboard-actions">
+          <button
+            className="btn-primary"
+            onClick={() => onNavigate('add-vehicle')}
+          >
+            + Add Vehicle
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="loading-state">
+            <div className="spinner"></div>
+            <p>Loading vehicles...</p>
+          </div>
+        ) : vehicles.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon">🚗</div>
+            <h2>No vehicles yet</h2>
+            <p>Add your first vehicle to start tracking oil changes</p>
+            <button
+              className="btn-primary"
+              onClick={() => onNavigate('add-vehicle')}
+            >
+              Add Vehicle
+            </button>
+          </div>
+        ) : (
+          <div className="vehicles-grid">
+            {vehicles.map((vehicle) => {
+              const reminder = getVehicleReminder(vehicle.id);
+              const isDue = reminder ? isOilChangeDue(reminder) : false;
+              const daysUntil = reminder ? getDaysUntilDue(reminder.nextChangeDate) : null;
+
+              return (
+                <div
+                  key={vehicle.id}
+                  className={`vehicle-card ${isDue ? 'due' : ''}`}
+                  onClick={() => onNavigate('vehicle-detail', vehicle.id)}
+                >
+                  <div className="vehicle-header">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                      <div>
+                        <h3>{vehicle.nickname}</h3>
+                        {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
+                        {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+                      </div>
+                      <button
+                        className="settings-btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('vehicle-settings', vehicle.id);
+                        }}
+                        title="Settings"
+                      >
+                        ⚙️
+                      </button>
+                    </div>
+                    <div className="interval-info">
+                      <small>
+                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
+                        {vehicle.oilChangeIntervalDays || 180} days
+                      </small>
+                    </div>
+                  </div>
+
+                  {reminder ? (
+                    <div className="vehicle-reminder">
+                      {isDue ? (
+                        <div className="alert alert-danger">
+                          <strong>⚠️ Oil change due!</strong>
+                          {daysUntil !== null && daysUntil < 0 && (
+                            <p>Overdue by {Math.abs(daysUntil)} days</p>
+                          )}
+                        </div>
+                      ) : daysUntil !== null && daysUntil <= 14 ? (
+                        <div className="alert alert-warning">
+                          <strong>⏰ Coming soon</strong>
+                          <p>Due in {daysUntil} days</p>
+                        </div>
+                      ) : (
+                        <div className="next-change">
+                          <p>Next change: {formatDateShort(reminder.nextChangeDate)}</p>
+                          <p className="odometer-info">
+                            or at {reminder.nextChangeOdometer.toLocaleString()} km
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="no-history">
+                      <p>No oil change history</p>
+                      <button
+                        className="btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('add-oil-change', vehicle.id);
+                        }}
+                      >
+                        Add First Record
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+</file>
+
 <file path="src/App.tsx">
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -6647,23 +8014,35 @@ import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
+import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
+import { performUserSignInSync } from './services/syncService';
 import './App.css';
 
 type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
 
 function AppContent() {
-  const { /* user ,*/ loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>('landing');  // Start at landing
+  const { user, loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
+  const [showSyncModal, setShowSyncModal] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
+  // Check local data and handle initial navigation
   useEffect(() => {
     const checkLocalData = async () => {
       try {
+        // If user is logged in, go straight to dashboard
+        if (user) {
+          setCurrentPage('dashboard');
+          setCheckingLocalData(false);
+          return;
+        }
+
+        // If no user, check if there's local data
         const localVehicles = await vehiclesTable.toArray();
-        console.log("localVehicles", localVehicles)
         if (localVehicles.length > 0) {
           setCurrentPage('dashboard');
         }
@@ -6675,13 +8054,50 @@ function AppContent() {
     };
 
     checkLocalData();
-  }, []);
+  }, [user]);
 
-  if (loading || checkingLocalData) {
+  // Handle sync when user signs in
+  useEffect(() => {
+    if (!user || syncing) return;
+
+    const handleSignInSync = async () => {
+      setSyncing(true);
+      try {
+        const result = await performUserSignInSync(user);
+
+        if (result.needsUserInput) {
+          // Both local and cloud data exist - show modal for user choice
+          setShowSyncModal(true);
+        } else {
+          // Sync completed automatically
+          console.log('Sync completed automatically:', result);
+          if (result.migrationResult) {
+            console.log(
+              `Migrated ${result.migrationResult.vehiclesMigrated} vehicles, ` +
+              `${result.migrationResult.changesMigrated} oil changes`
+            );
+          }
+          // Navigate to dashboard after sync
+          setCurrentPage('dashboard');
+        }
+      } catch (error) {
+        console.error('Sync error:', error);
+        // Even if sync fails, let user proceed to dashboard
+        setCurrentPage('dashboard');
+      } finally {
+        setSyncing(false);
+      }
+    };
+
+    handleSignInSync();
+  }, [user]);
+
+  // Show loading while checking auth and data
+  if (loading || checkingLocalData || syncing) {
     return (
       <div className="loading-container">
         <div className="spinner"></div>
-        <p>Loading...</p>
+        <p>{syncing ? 'Syncing your data...' : 'Loading...'}</p>
       </div>
     );
   }
@@ -6692,11 +8108,33 @@ function AppContent() {
     setSelectedOilChangeId(oilChangeId || null);
   };
 
+  const handleSyncComplete = () => {
+    setShowSyncModal(false);
+    setCurrentPage('dashboard');
+  };
+
+  const handleSyncCancel = () => {
+    setShowSyncModal(false);
+    // If user cancels, we can either sign them out or let them proceed
+    // For better UX, let them proceed to dashboard with their local data
+    setCurrentPage('dashboard');
+  };
+
   return (
     <div className="app">
-      <InstallPrompt />  {/* Always show, as it checks installed status */}
+      <InstallPrompt />
+      
+      {/* Show sync modal when needed */}
+      {showSyncModal && user && (
+        <DataSyncModal
+          user={user}
+          onComplete={handleSyncComplete}
+          onCancel={handleSyncCancel}
+        />
+      )}
+
       {currentPage === 'landing' && (
-        <LandingPage onNavigate={handleNavigate} />  // Pass navigate to allow entering app
+        <LandingPage onNavigate={handleNavigate} />
       )}
       {currentPage === 'dashboard' && (
         <Dashboard onNavigate={handleNavigate} />

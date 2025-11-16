@@ -1,3 +1,5 @@
+// cypress/e2e/oil-change-management.cy.ts
+
 describe('Oil Change Management', () => {
   const vehicleNickname = 'Test Car for Oil Changes';
 
@@ -56,10 +58,10 @@ describe('Oil Change Management', () => {
         // Check if any vehicle card with the test nickname exists.
         if ($body.find(`.vehicle-card:contains("${vehicleNickname}")`).length > 0) {
           cy.log(`Found a vehicle named "${vehicleNickname}" to delete.`);
-
+          
           // Click the first matching vehicle to go to its detail page.
           cy.contains('.vehicle-card', vehicleNickname).first().click();
-
+          
           // Delete the vehicle via the confirmation modal.
           cy.contains('button', 'Delete Vehicle').click();
           cy.get('.modal').contains('button', 'Delete').click();
@@ -181,7 +183,7 @@ describe('Oil Change Management', () => {
     cy.get('input#odometer').type('20000');
     cy.contains('button', 'Add Oil Change').click();
     cy.contains('.oil-change-item', '20,000 km').should('be.visible');
-
+    
     // --- TEST: Navigate and Delete ---
     // Find the record and click its delete button.
     cy.contains('.oil-change-item', '20,000 km').find('.btn-delete').click();
@@ -200,5 +202,48 @@ describe('Oil Change Management', () => {
 
     // Verify the empty state message is shown.
     cy.get('.empty-state').should('contain', 'No oil change records yet');
+  });
+
+  it('should allow a user to update oil change interval settings', () => {
+    // --- SETUP & NAVIGATION ---
+    // Navigate to the vehicle detail page.
+    cy.contains('.vehicle-card', vehicleNickname).click();
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Navigate to the settings page.
+    cy.contains('button', 'Settings').click();
+    cy.get('h1').contains('Oil Change Settings').should('be.visible');
+
+    // Verify default settings are pre-filled.
+    cy.get('input#intervalKm').should('have.value', '5000');
+    cy.get('input#intervalDays').should('have.value', '180');
+
+    // --- UPDATE SETTINGS ---
+    // Define new interval values.
+    const newKmInterval = '7500';
+    const newDaysInterval = '210';
+
+    // Clear and type the new values into the form.
+    cy.get('input#intervalKm').clear().type(newKmInterval);
+    cy.get('input#intervalDays').clear().type(newDaysInterval);
+
+    // Save the new settings.
+    cy.contains('button', 'Save Settings').click();
+
+    // --- VERIFICATION ---
+    // Verify we are back on the detail page.
+    cy.get('h1').contains(vehicleNickname).should('be.visible');
+    
+    // Verify the new settings are displayed on the detail page.
+    cy.get('.vehicle-info-card').should('contain', `${newKmInterval} km or ${newDaysInterval} days`);
+
+    // Navigate back to the dashboard to check the card.
+    cy.get('.back-btn').click();
+    cy.get('h1').contains('Oil Change Reminder').should('be.visible');
+
+    // Verify the vehicle card on the dashboard shows the updated interval.
+    cy.contains('.vehicle-card', vehicleNickname).within(() => {
+        cy.get('.interval-info').should('contain', `Every ${newKmInterval} km or ${newDaysInterval} days`);
+    });
   });
 });
