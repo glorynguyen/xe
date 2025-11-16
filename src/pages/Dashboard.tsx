@@ -1,4 +1,4 @@
-import { useAuth } from '../contexts/AuthContext';
+// import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
@@ -9,17 +9,18 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
-  const { user, signOut } = useAuth();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // const { user, signOut } = useAuth();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { oilChanges, loading: oilChangesLoading } = useOilChanges();
 
-  const handleSignOut = async () => {
-    try {
-      await signOut();
-    } catch (error) {
-      console.error('Error signing out:', error);
-    }
-  };
+  // const handleSignOut = async () => {
+  //   try {
+  //     await signOut();
+  //   } catch (error) {
+  //     console.error('Error signing out:', error);
+  //   }
+  // };
 
   const getVehicleReminder = (vehicleId: string) => {
     const vehicle = vehicles.find(v => v.id === vehicleId);
@@ -39,7 +40,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       <header className="dashboard-header">
         <div className="header-content">
           <h1>🛢️ Oil Change Reminder</h1>
-          <div className="user-info">
+          {/* <div className="user-info">
             {user?.photoURL && (
               <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
             )}
@@ -54,7 +55,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             <button onClick={handleSignOut} className="btn-secondary">
               Sign Out
             </button>
-          </div>
+          </div> */}
         </div>
       </header>
 

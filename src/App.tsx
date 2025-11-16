@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
@@ -10,27 +10,43 @@ import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
+import { vehiclesTable } from './services/localDb';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
+type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
 
 function AppContent() {
-  const { user, loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const { /* user ,*/ loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('landing');  // Start at landing
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
+  const [checkingLocalData, setCheckingLocalData] = useState(true);
 
-  if (loading) {
+  useEffect(() => {
+    const checkLocalData = async () => {
+      try {
+        const localVehicles = await vehiclesTable.toArray();
+        console.log("localVehicles", localVehicles)
+        if (localVehicles.length > 0) {
+          setCurrentPage('dashboard');
+        }
+      } catch (error) {
+        console.error('Error checking local data:', error);
+      } finally {
+        setCheckingLocalData(false);
+      }
+    };
+
+    checkLocalData();
+  }, []);
+
+  if (loading || checkingLocalData) {
     return (
       <div className="loading-container">
         <div className="spinner"></div>
         <p>Loading...</p>
       </div>
     );
-  }
-
-  if (!user) {
-    return <LandingPage />;
   }
 
   const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
@@ -41,7 +57,10 @@ function AppContent() {
 
   return (
     <div className="app">
-      {user && <InstallPrompt />}
+      <InstallPrompt />  {/* Always show, as it checks installed status */}
+      {currentPage === 'landing' && (
+        <LandingPage onNavigate={handleNavigate} />  // Pass navigate to allow entering app
+      )}
       {currentPage === 'dashboard' && (
         <Dashboard onNavigate={handleNavigate} />
       )}
