@@ -113,7 +113,6 @@ src/
     EditVehicle.tsx
     InstallPrompt.tsx
     LandingPage.tsx
-    LoginPage.tsx
     NotificationSettings.tsx
     VehicleDetail.tsx
     VehicleSettings.tsx
@@ -155,460 +154,6 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
-
-<file path="public/robots.txt">
-User-agent: *
-Allow: /
-Sitemap: https://oilreminder.app/sitemap.xml
-</file>
-
-<file path="public/sitemap.xml">
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://oilreminder.app/</loc>
-    <lastmod>2025-16-11</lastmod> 
-    <priority>1.0</priority>
-  </url>
-</urlset>
-</file>
-
-<file path="src/pages/LandingPage.tsx">
-import { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import '../styles/LandingPage.css';
-
-export default function LandingPage() {
-  const { signInWithGoogle } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleGoogleSignIn = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      await signInWithGoogle();
-    } catch (err) {
-      setError('Failed to sign in. Please try again.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const GoogleSignInButton = ({ text }: { text: string }) => (
-    <button
-      className="google-signin-btn"
-      onClick={handleGoogleSignIn}
-      disabled={loading}
-    >
-      {loading ? (
-        <span>Signing in...</span>
-      ) : (
-        <>
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-            />
-          </svg>
-          <span>{text}</span>
-        </>
-      )}
-    </button>
-  );
-
-  return (
-    <div className="landing-page">
-      <header className="landing-header">
-        <div className="container">
-          <a href="/" className="logo">
-            🛢️ OilReminder.app
-          </a>
-          <nav>
-            <a href="#features">Features</a>
-            <a href="#how-it-works">How It Works</a>
-            <button className="btn-signin" onClick={handleGoogleSignIn}>Sign In</button>
-          </nav>
-        </div>
-      </header>
-
-      <main>
-        <section className="hero">
-          <div className="container">
-            {/* Main H1 for SEO */}
-            <h1>Never Forget an Oil Change Again</h1>
-            <p className="subtitle">
-              The simple, free app for tracking vehicle maintenance and getting timely reminders on any device.
-            </p>
-            <div className="cta-container">
-              <GoogleSignInButton text="Get Started for Free" />
-              <p className="sub-cta">Free forever. No credit card required.</p>
-              {error && <p className="error-message">{error}</p>}
-            </div>
-          </div>
-        </section>
-
-        <section id="features" className="features">
-          <div className="container">
-            <h2>Track everything, worry about nothing.</h2>
-            <p className="section-description">
-              OilReminder is more than just a reminder app. It's your vehicle's digital logbook.
-            </p>
-            <div className="features-grid">
-              <div className="feature-card">
-                <div className="feature-icon">🔔</div>
-                <h3>Smart Reminders</h3>
-                <p>Get push notifications based on mileage or date, so you always change your oil on time.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">🚗</div>
-                <h3>Multi-Vehicle Support</h3>
-                <p>Manage your entire garage. Perfect for families with multiple cars or motorcycle enthusiasts.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">📊</div>
-                <h3>Complete History</h3>
-                <p>Keep a detailed log of every oil change, including date, odometer, and notes, all in one place.</p>
-              </div>
-              <div className="feature-card">
-                <div className="feature-icon">📱</div>
-                <h3>Works Everywhere, Even Offline</h3>
-                <p>Install on your phone like a native app. Your data is always available, with or without an internet connection.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="how-it-works" className="how-it-works">
-          <div className="container">
-            <h2>Get Started in 30 Seconds</h2>
-            <div className="steps-container">
-              <div className="step">
-                <div className="step-number">1</div>
-                <h3>Sign In</h3>
-                <p>Create a free account instantly with your Google login. Your data is synced securely.</p>
-              </div>
-              <div className="step">
-                <div className="step-number">2</div>
-                <h3>Add Your Vehicle</h3>
-                <p>Enter a nickname for your car or bike and set your desired oil change intervals.</p>
-              </div>
-              <div className="step">
-                <div className="step-number">3</div>
-                <h3>Log Your First Oil Change</h3>
-                <p>Add your last oil change record, and we'll calculate when your next one is due. That's it!</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="cta-section">
-          <div className="container">
-            <h2>Take Control of Your Vehicle Maintenance Today</h2>
-            <p>Extend your engine's life and save money on repairs. It's simple and free.</p>
-            <GoogleSignInButton text="Sign Up with Google" />
-          </div>
-        </section>
-      </main>
-
-      <footer className="landing-footer">
-        <div className="container">
-          <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
-        </div>
-      </footer>
-    </div>
-  );
-}
-</file>
-
-<file path="src/styles/LandingPage.css">
-.landing-page {
-  background-color: #fff;
-  color: #213547;
-}
-
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 1.5rem;
-}
-
-/* Header */
-.landing-header {
-  background-color: #fff;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 1rem 0;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  backdrop-filter: blur(10px);
-  background-color: rgba(255, 255, 255, 0.8);
-}
-
-.landing-header .container {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.logo {
-  font-weight: 700;
-  font-size: 1.25rem;
-  color: #213547;
-  text-decoration: none;
-}
-
-.landing-header nav {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-
-.landing-header nav a {
-  text-decoration: none;
-  color: #555;
-  font-weight: 500;
-  transition: color 0.2s;
-}
-
-.landing-header nav a:hover {
-  color: #646cff;
-}
-
-.btn-signin {
-  background-color: #646cff;
-  color: white;
-  border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-signin:hover {
-  background-color: #535bf2;
-}
-
-/* Hero Section */
-.hero {
-  text-align: center;
-  padding: 6rem 0;
-  background-color: #f8f9fa;
-}
-
-.hero h1 {
-  font-size: 3.5rem;
-  font-weight: 800;
-  line-height: 1.2;
-  color: #213547;
-  max-width: 800px;
-  margin: 0 auto 1rem;
-}
-
-.hero .subtitle {
-  font-size: 1.25rem;
-  color: #555;
-  max-width: 700px;
-  margin: 0 auto 2rem;
-}
-
-.cta-container {
-  margin-top: 2rem;
-}
-
-.sub-cta {
-  font-size: 0.875rem;
-  color: #888;
-  margin-top: 0.75rem;
-}
-
-.google-signin-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  background-color: white;
-  border: 1px solid #ddd;
-  padding: 0.875rem 2rem;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  color: #333;
-}
-
-.google-signin-btn:hover:not(:disabled) {
-  background-color: #f8f8f8;
-  border-color: #ccc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-/* Features Section */
-.features {
-  padding: 5rem 0;
-  text-align: center;
-}
-
-.features h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
-}
-
-.section-description {
-  font-size: 1.1rem;
-  color: #666;
-  margin-bottom: 3rem;
-  max-width: 600px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.features-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 2rem;
-  text-align: left;
-}
-
-.feature-card {
-  background-color: #f8f9fa;
-  padding: 2rem;
-  border-radius: 12px;
-  border: 1px solid #e0e0e0;
-}
-
-.feature-icon {
-  font-size: 2.5rem;
-  margin-bottom: 1rem;
-}
-
-.feature-card h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-
-.feature-card p {
-  color: #555;
-  line-height: 1.6;
-}
-
-/* How It Works Section */
-.how-it-works {
-  padding: 5rem 0;
-  background-color: #f8f9fa;
-  text-align: center;
-}
-
-.how-it-works h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 3rem;
-}
-
-.steps-container {
-  display: flex;
-  justify-content: space-between;
-  gap: 2rem;
-  text-align: center;
-}
-
-.step {
-  flex: 1;
-}
-
-.step-number {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background-color: #646cff;
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin: 0 auto 1.5rem;
-}
-
-.step h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-
-.step p {
-  color: #555;
-  line-height: 1.6;
-}
-
-/* CTA Section */
-.cta-section {
-  padding: 5rem 0;
-  text-align: center;
-  background-color: #213547;
-  color: white;
-}
-
-.cta-section h2 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
-}
-
-.cta-section p {
-  font-size: 1.1rem;
-  color: rgba(255, 255, 255, 0.8);
-  margin-bottom: 2rem;
-}
-
-/* Footer */
-.landing-footer {
-  background-color: #fff;
-  border-top: 1px solid #e0e0e0;
-  padding: 2rem 0;
-  text-align: center;
-}
-
-.landing-footer p {
-  color: #888;
-  font-size: 0.875rem;
-}
-
-/* Responsive Styles */
-@media (max-width: 768px) {
-  .hero h1 {
-    font-size: 2.5rem;
-  }
-  .hero .subtitle {
-    font-size: 1.1rem;
-  }
-  .features h2, .how-it-works h2, .cta-section h2 {
-    font-size: 2rem;
-  }
-  .steps-container {
-    flex-direction: column;
-  }
-  .landing-header nav {
-    display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
-  }
-}
-</file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
 vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
@@ -814,6 +359,23 @@ self.addEventListener('notificationclick', (event) => {
         }
     ]
 }
+</file>
+
+<file path="public/robots.txt">
+User-agent: *
+Allow: /
+Sitemap: https://oilreminder.app/sitemap.xml
+</file>
+
+<file path="public/sitemap.xml">
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://oilreminder.app/</loc>
+    <lastmod>2025-16-11</lastmod> 
+    <priority>1.0</priority>
+  </url>
+</urlset>
 </file>
 
 <file path="src/assets/react.svg">
@@ -1735,12 +1297,12 @@ export default function InstallPrompt() {
 }
 </file>
 
-<file path="src/pages/LoginPage.tsx">
+<file path="src/pages/LandingPage.tsx">
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import '../styles/LoginPage.css';
+import '../styles/LandingPage.css';
 
-export default function LoginPage() {
+export default function LandingPage() {
   const { signInWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1758,72 +1320,139 @@ export default function LoginPage() {
     }
   };
 
+  const GoogleSignInButton = ({ text }: { text: string }) => (
+    <button
+      className="google-signin-btn"
+      onClick={handleGoogleSignIn}
+      disabled={loading}
+    >
+      {loading ? (
+        <span>Signing in...</span>
+      ) : (
+        <>
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <path
+              fill="#4285F4"
+              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+            />
+          </svg>
+          <span>{text}</span>
+        </>
+      )}
+    </button>
+  );
+
   return (
-    <div className="login-page">
-      <div className="login-container">
-        <div className="login-header">
-          <div className="oil-icon">🛢️</div>
-          <h1>Oil Change Reminder</h1>
-          <p>Track your vehicle maintenance with ease</p>
+    <div className="landing-page">
+      <header className="landing-header">
+        <div className="container">
+          <a href="/" className="logo">
+            🛢️ OilReminder.app
+          </a>
+          <nav>
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <button className="btn-signin" onClick={handleGoogleSignIn}>Sign In</button>
+          </nav>
         </div>
+      </header>
 
-        <div className="login-features">
-          <div className="feature">
-            <span className="feature-icon">✓</span>
-            <span>Track multiple vehicles</span>
+      <main>
+        <section className="hero">
+          <div className="container">
+            {/* Main H1 for SEO */}
+            <h1>Never Forget an Oil Change Again</h1>
+            <p className="subtitle">
+              The simple, free app for tracking vehicle maintenance and getting timely reminders on any device.
+            </p>
+            <div className="cta-container">
+              <GoogleSignInButton text="Get Started for Free" />
+              <p className="sub-cta">Free forever. No credit card required.</p>
+              {error && <p className="error-message">{error}</p>}
+            </div>
           </div>
-          <div className="feature">
-            <span className="feature-icon">🔔</span>
-            <span>Get timely reminders</span>
+        </section>
+
+        <section id="features" className="features">
+          <div className="container">
+            <h2>Track everything, worry about nothing.</h2>
+            <p className="section-description">
+              OilReminder is more than just a reminder app. It's your vehicle's digital logbook.
+            </p>
+            <div className="features-grid">
+              <div className="feature-card">
+                <div className="feature-icon">🔔</div>
+                <h3>Smart Reminders</h3>
+                <p>Get push notifications based on mileage or date, so you always change your oil on time.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">🚗</div>
+                <h3>Multi-Vehicle Support</h3>
+                <p>Manage your entire garage. Perfect for families with multiple cars or motorcycle enthusiasts.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📊</div>
+                <h3>Complete History</h3>
+                <p>Keep a detailed log of every oil change, including date, odometer, and notes, all in one place.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📱</div>
+                <h3>Works Everywhere, Even Offline</h3>
+                <p>Install on your phone like a native app. Your data is always available, with or without an internet connection.</p>
+              </div>
+            </div>
           </div>
-          <div className="feature">
-            <span className="feature-icon">📊</span>
-            <span>View maintenance history</span>
+        </section>
+
+        <section id="how-it-works" className="how-it-works">
+          <div className="container">
+            <h2>Get Started in 30 Seconds</h2>
+            <div className="steps-container">
+              <div className="step">
+                <div className="step-number">1</div>
+                <h3>Sign In</h3>
+                <p>Create a free account instantly with your Google login. Your data is synced securely.</p>
+              </div>
+              <div className="step">
+                <div className="step-number">2</div>
+                <h3>Add Your Vehicle</h3>
+                <p>Enter a nickname for your car or bike and set your desired oil change intervals.</p>
+              </div>
+              <div className="step">
+                <div className="step-number">3</div>
+                <h3>Log Your First Oil Change</h3>
+                <p>Add your last oil change record, and we'll calculate when your next one is due. That's it!</p>
+              </div>
+            </div>
           </div>
-          <div className="feature">
-            <span className="feature-icon">📱</span>
-            <span>Works offline</span>
+        </section>
+
+        <section className="cta-section">
+          <div className="container">
+            <h2>Take Control of Your Vehicle Maintenance Today</h2>
+            <p>Extend your engine's life and save money on repairs. It's simple and free.</p>
+            <GoogleSignInButton text="Sign Up with Google" />
           </div>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <div className="container">
+          <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
         </div>
-
-        <button
-          className="google-signin-btn"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-        >
-          {loading ? (
-            <span>Signing in...</span>
-          ) : (
-            <>
-              <svg viewBox="0 0 24 24" width="20" height="20">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                />
-              </svg>
-              <span>Continue with Google</span>
-            </>
-          )}
-        </button>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <p className="login-footer">
-          Your data is securely stored and synced across devices
-        </p>
-      </div>
+      </footer>
     </div>
   );
 }
@@ -1975,6 +1604,282 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       </form>
     </div>
   );
+}
+</file>
+
+<file path="src/styles/LandingPage.css">
+.landing-page {
+  background-color: #fff;
+  color: #213547;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* Header */
+.landing-header {
+  background-color: #fff;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 1rem 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+.landing-header .container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: #213547;
+  text-decoration: none;
+}
+
+.landing-header nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.landing-header nav a {
+  text-decoration: none;
+  color: #555;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.landing-header nav a:hover {
+  color: #646cff;
+}
+
+.btn-signin {
+  background-color: #646cff;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-signin:hover {
+  background-color: #535bf2;
+}
+
+/* Hero Section */
+.hero {
+  text-align: center;
+  padding: 6rem 0;
+  background-color: #f8f9fa;
+}
+
+.hero h1 {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #213547;
+  max-width: 800px;
+  margin: 0 auto 1rem;
+}
+
+.hero .subtitle {
+  font-size: 1.25rem;
+  color: #555;
+  max-width: 700px;
+  margin: 0 auto 2rem;
+}
+
+.cta-container {
+  margin-top: 2rem;
+}
+
+.sub-cta {
+  font-size: 0.875rem;
+  color: #888;
+  margin-top: 0.75rem;
+}
+
+.google-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background-color: white;
+  border: 1px solid #ddd;
+  padding: 0.875rem 2rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #333;
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background-color: #f8f8f8;
+  border-color: #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Features Section */
+.features {
+  padding: 5rem 0;
+  text-align: center;
+}
+
+.features h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.section-description {
+  font-size: 1.1rem;
+  color: #666;
+  margin-bottom: 3rem;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 2rem;
+  text-align: left;
+}
+
+.feature-card {
+  background-color: #f8f9fa;
+  padding: 2rem;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+}
+
+.feature-icon {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.feature-card h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.feature-card p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* How It Works Section */
+.how-it-works {
+  padding: 5rem 0;
+  background-color: #f8f9fa;
+  text-align: center;
+}
+
+.how-it-works h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 3rem;
+}
+
+.steps-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  text-align: center;
+}
+
+.step {
+  flex: 1;
+}
+
+.step-number {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background-color: #646cff;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 auto 1.5rem;
+}
+
+.step h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.step p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* CTA Section */
+.cta-section {
+  padding: 5rem 0;
+  text-align: center;
+  background-color: #213547;
+  color: white;
+}
+
+.cta-section h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.cta-section p {
+  font-size: 1.1rem;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 2rem;
+}
+
+/* Footer */
+.landing-footer {
+  background-color: #fff;
+  border-top: 1px solid #e0e0e0;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.landing-footer p {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+/* Responsive Styles */
+@media (max-width: 768px) {
+  .hero h1 {
+    font-size: 2.5rem;
+  }
+  .hero .subtitle {
+    font-size: 1.1rem;
+  }
+  .features h2, .how-it-works h2, .cta-section h2 {
+    font-size: 2rem;
+  }
+  .steps-container {
+    flex-direction: column;
+  }
+  .landing-header nav {
+    display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
+  }
 }
 </file>
 
@@ -4744,128 +4649,6 @@ service cloud.firestore {
 }
 </file>
 
-<file path="index.html">
-<!doctype html>
-<html lang="en">
-
-<head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Oil Change Reminder App | Free Vehicle Maintenance Tracker</title>
-  <link rel="apple-touch-icon" href="public/icons/apple-icon-180.png">
-  <meta name="description" content="Never miss an oil change again! OilReminder is a free PWA to track oil changes for multiple cars and motorcycles, with timely push notifications and maintenance history.">
-
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-2732.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2732-2048.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2388.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2388-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1536-2048.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-1536.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1640-2360.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2360-1640.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2224.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2224-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1620-2160.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2160-1620.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1488-2266.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2266-1488.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1320-2868.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2868-1320.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1206-2622.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2622-1206.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1260-2736.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2736-1260.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1290-2796.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2796-1290.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1179-2556.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2556-1179.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1170-2532.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2532-1170.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1284-2778.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2778-1284.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1125-2436.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2436-1125.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2688.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2688-1242.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-828-1792.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1792-828.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2208.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2208-1242.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-750-1334.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1334-750.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-640-1136.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1136-640.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Oil Reminder",
-  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
-  "applicationCategory": "UtilitiesApplication",
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.9",
-    "ratingCount": "150" 
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  }
-}
-</script>
-</head>
-
-<body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
-
-</html>
-</file>
-
 <file path="src/hooks/useVehicles.ts">
 import { useState, useEffect } from 'react';
 import {
@@ -5127,6 +4910,128 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     </div>
   );
 }
+</file>
+
+<file path="index.html">
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Oil Change Reminder App | Free Vehicle Maintenance Tracker</title>
+  <link rel="apple-touch-icon" href="public/icons/apple-icon-180.png">
+  <meta name="description" content="Never miss an oil change again! OilReminder is a free PWA to track oil changes for multiple cars and motorcycles, with timely push notifications and maintenance history.">
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-2732.jpg"
+    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2732-2048.jpg"
+    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2388.jpg"
+    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2388-1668.jpg"
+    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1536-2048.jpg"
+    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-1536.jpg"
+    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1640-2360.jpg"
+    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2360-1640.jpg"
+    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1668-2224.jpg"
+    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2224-1668.jpg"
+    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1620-2160.jpg"
+    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2160-1620.jpg"
+    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1488-2266.jpg"
+    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2266-1488.jpg"
+    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1320-2868.jpg"
+    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2868-1320.jpg"
+    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1206-2622.jpg"
+    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2622-1206.jpg"
+    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1260-2736.jpg"
+    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2736-1260.jpg"
+    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1290-2796.jpg"
+    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2796-1290.jpg"
+    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1179-2556.jpg"
+    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2556-1179.jpg"
+    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1170-2532.jpg"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2532-1170.jpg"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1284-2778.jpg"
+    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2778-1284.jpg"
+    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1125-2436.jpg"
+    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2436-1125.jpg"
+    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2688.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2688-1242.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-828-1792.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1792-828.jpg"
+    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1242-2208.jpg"
+    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2208-1242.jpg"
+    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-750-1334.jpg"
+    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1334-750.jpg"
+    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-640-1136.jpg"
+    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1136-640.jpg"
+    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Oil Reminder",
+  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
+  "applicationCategory": "UtilitiesApplication",
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "4.9",
+    "ratingCount": "150" 
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
+</html>
 </file>
 
 <file path=".github/workflows/deploy-to-firebase.yml">
@@ -5699,7 +5604,6 @@ export interface NotificationSettings {
 <file path="src/App.tsx">
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import LoginPage from './pages/LoginPage';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import VehicleDetail from './pages/VehicleDetail';
