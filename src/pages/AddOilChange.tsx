@@ -2,6 +2,7 @@ import { useState, FormEvent } from 'react';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { useVehicles } from '../hooks/useVehicles';
 import '../styles/Form.css';
+import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
 
 interface AddOilChangeProps {
   vehicleId: string;
@@ -21,26 +22,28 @@ export default function AddOilChange({ vehicleId, onNavigate }: AddOilChangeProp
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    
-    if (!odometer || parseInt(odometer) <= 0) {
-      setError('Please enter a valid odometer reading');
-      return;
-    }
 
     try {
+      const odometerValue = validateOdometer(odometer);
+      const dateValue = validateDate(date);
+
       setLoading(true);
       setError(null);
-      
+
       await addOilChange({
         vehicleId,
-        date: new Date(date),
-        odometer: parseInt(odometer),
+        date: dateValue,
+        odometer: odometerValue,
         notes: notes.trim() || undefined
       });
-      
+
       onNavigate('vehicle-detail', vehicleId);
     } catch (err) {
-      setError('Failed to add oil change record. Please try again.');
+      if (err instanceof ValidationError) {
+        setError(err.message);
+      } else {
+        setError('Failed to add oil change record. Please try again.');
+      }
       console.error(err);
     } finally {
       setLoading(false);

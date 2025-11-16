@@ -23,10 +23,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   // };
 
   const getVehicleReminder = (vehicleId: string) => {
-    const vehicle = vehicles.find(v => v.id === vehicleId);
+    const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
     if (!vehicle) return null;
 
-    const vehicleChanges = oilChanges.filter(change => change.vehicleId === vehicleId);
+    const vehicleChanges = oilChanges.filter(change => change.vehicleId.toString() === vehicleId.toString());
     if (vehicleChanges.length === 0) return null;
 
     const lastChange = vehicleChanges[0];
