@@ -38,6 +38,19 @@
   <meta name="twitter:description"
     content="Never miss an oil change again! Track vehicle maintenance with reminders, history, and cloud sync. 100% free." />
   <meta name="twitter:image" content="https://oilreminder.app/og.jpeg" />
+  
+  <!-- 
+  ================================================================================
+  Google Analytics Tracking Script
+  ================================================================================
+  -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '%VITE_GA_MEASUREMENT_ID%');
+  </script>
 
   <!-- Apple Splash Screens -->
   <link rel="apple-touch-startup-image" href="/icons/apple-splash-2048-2732.jpg"
