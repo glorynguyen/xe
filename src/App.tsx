@@ -8,9 +8,11 @@ import AddOilChange from './pages/AddOilChange';
 import EditVehicle from './pages/EditVehicle';
 import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
+import NotificationSettings from './pages/NotificationSettings';
+import InstallPrompt from './pages/InstallPrompt';
 import './App.css';
 
-type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings';
+type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -39,6 +41,7 @@ function AppContent() {
 
   return (
     <div className="app">
+      {user && <InstallPrompt />}
       {currentPage === 'dashboard' && (
         <Dashboard onNavigate={handleNavigate} />
       )}
@@ -75,6 +78,9 @@ function AppContent() {
           vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
         />
+      )}
+      {currentPage === 'notification-settings' && (
+        <NotificationSettings onNavigate={handleNavigate} />
       )}
     </div>
   );

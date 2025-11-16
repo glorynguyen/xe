@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,32 +20,79 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
 
-// Initialize messaging (with error handling for browsers that don't support it)
 let messaging: ReturnType<typeof getMessaging> | null = null;
-try {
-  if ('Notification' in window && 'serviceWorker' in navigator) {
-    messaging = getMessaging(app);
+
+async function initializeMessaging() {
+  try {
+    const supported = await isSupported();
+    if (supported && 'Notification' in window && 'serviceWorker' in navigator) {
+      messaging = getMessaging(app);
+      return true;
+    }
+    return false;
+  } catch (error) {
+    console.warn('Firebase Messaging not supported:', error);
+    return false;
   }
-} catch (error) {
-  console.warn('Firebase Messaging not supported:', error);
+}
+
+initializeMessaging();
+
+export async function isNotificationSupported(): Promise<boolean> {
+  if (!('Notification' in window)) {
+    return false;
+  }
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+
+  if (isIOS && !isStandalone) {
+    return false;
+  }
+
+  return await isSupported();
 }
 
 // Request notification permission and get FCM token
 export async function requestNotificationPermission(): Promise<string | null> {
-  if (!messaging) {
-    console.warn('Messaging not initialized');
-    return null;
-  }
-
   try {
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      const token = await getToken(messaging, {
-        vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
-      });
+    const supported = await isNotificationSupported();
+    if (!supported) {
+      console.warn('Notifications not supported on this device/browser');
+      return null;
+    }
+
+    if (!messaging) {
+      const initialized = await initializeMessaging();
+      if (!initialized || !messaging) {
+        console.warn('Failed to initialize messaging');
+        return null;
+      }
+    }
+
+    if (Notification.permission === 'denied') {
+      console.warn('Notification permission denied');
+      return null;
+    }
+
+    if (Notification.permission === 'default') {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        console.warn('Notification permission not granted');
+        return null;
+      }
+    }
+
+    const token = await getToken(messaging, {
+      vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
+    });
+
+    if (token) {
       console.log('FCM Token:', token);
       return token;
     }
+
+    console.warn('Failed to get FCM token');
     return null;
   } catch (error) {
     console.error('Error getting notification permission:', error);
@@ -62,9 +109,33 @@ export function onMessageListener() {
   return new Promise((resolve) => {
     onMessage(messaging!, (payload) => {
       console.log('Message received:', payload);
+      
+      if (payload.notification && Notification.permission === 'granted') {
+        new Notification(payload.notification.title || 'Oil Change Reminder', {
+          body: payload.notification.body || 'Check your vehicles',
+          icon: '/icons/manifest-icon-192.maskable.png',
+          badge: '/icons/manifest-icon-192.maskable.png',
+          tag: 'oil-change-reminder',
+          requireInteraction: true,
+          data: payload.data
+        });
+      }
+      
       resolve(payload);
     });
   });
+}
+
+export function getNotificationPermission(): NotificationPermission {
+  if ('Notification' in window) {
+    return Notification.permission;
+  }
+  return 'denied';
+}
+
+export function isAppInstalled(): boolean {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+         (window.navigator as unknown as {standalone: boolean}).standalone === true;
 }
 
 export { messaging };

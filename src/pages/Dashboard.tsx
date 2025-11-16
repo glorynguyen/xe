@@ -5,7 +5,7 @@ import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDu
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -44,6 +44,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
             )}
             <span>{user?.displayName}</span>
+            <button 
+              onClick={() => onNavigate('notification-settings')}
+              className="btn-secondary"
+              title="Notification Settings"
+            >
+              🔔
+            </button>
             <button onClick={handleSignOut} className="btn-secondary">
               Sign Out
             </button>
