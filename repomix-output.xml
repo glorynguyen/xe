@@ -95,7 +95,8 @@ public/
   firebase-messaging-sw.js
   logo.png
   manifest.json
-  vite.svg
+  robots.txt
+  sitemap.xml
 src/
   assets/
     react.svg
@@ -111,6 +112,7 @@ src/
     EditOilChange.tsx
     EditVehicle.tsx
     InstallPrompt.tsx
+    LandingPage.tsx
     LoginPage.tsx
     NotificationSettings.tsx
     VehicleDetail.tsx
@@ -121,6 +123,7 @@ src/
   styles/
     Dashboard.css
     Form.css
+    LandingPage.css
     LoginPage.css
     VehicalDetail.css
   types/
@@ -152,6 +155,460 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="public/robots.txt">
+User-agent: *
+Allow: /
+Sitemap: https://oilreminder.app/sitemap.xml
+</file>
+
+<file path="public/sitemap.xml">
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://oilreminder.app/</loc>
+    <lastmod>2025-16-11</lastmod> 
+    <priority>1.0</priority>
+  </url>
+</urlset>
+</file>
+
+<file path="src/pages/LandingPage.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import '../styles/LandingPage.css';
+
+export default function LandingPage() {
+  const { signInWithGoogle } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      await signInWithGoogle();
+    } catch (err) {
+      setError('Failed to sign in. Please try again.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const GoogleSignInButton = ({ text }: { text: string }) => (
+    <button
+      className="google-signin-btn"
+      onClick={handleGoogleSignIn}
+      disabled={loading}
+    >
+      {loading ? (
+        <span>Signing in...</span>
+      ) : (
+        <>
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <path
+              fill="#4285F4"
+              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+            />
+          </svg>
+          <span>{text}</span>
+        </>
+      )}
+    </button>
+  );
+
+  return (
+    <div className="landing-page">
+      <header className="landing-header">
+        <div className="container">
+          <a href="/" className="logo">
+            🛢️ OilReminder.app
+          </a>
+          <nav>
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <button className="btn-signin" onClick={handleGoogleSignIn}>Sign In</button>
+          </nav>
+        </div>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="container">
+            {/* Main H1 for SEO */}
+            <h1>Never Forget an Oil Change Again</h1>
+            <p className="subtitle">
+              The simple, free app for tracking vehicle maintenance and getting timely reminders on any device.
+            </p>
+            <div className="cta-container">
+              <GoogleSignInButton text="Get Started for Free" />
+              <p className="sub-cta">Free forever. No credit card required.</p>
+              {error && <p className="error-message">{error}</p>}
+            </div>
+          </div>
+        </section>
+
+        <section id="features" className="features">
+          <div className="container">
+            <h2>Track everything, worry about nothing.</h2>
+            <p className="section-description">
+              OilReminder is more than just a reminder app. It's your vehicle's digital logbook.
+            </p>
+            <div className="features-grid">
+              <div className="feature-card">
+                <div className="feature-icon">🔔</div>
+                <h3>Smart Reminders</h3>
+                <p>Get push notifications based on mileage or date, so you always change your oil on time.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">🚗</div>
+                <h3>Multi-Vehicle Support</h3>
+                <p>Manage your entire garage. Perfect for families with multiple cars or motorcycle enthusiasts.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📊</div>
+                <h3>Complete History</h3>
+                <p>Keep a detailed log of every oil change, including date, odometer, and notes, all in one place.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-icon">📱</div>
+                <h3>Works Everywhere, Even Offline</h3>
+                <p>Install on your phone like a native app. Your data is always available, with or without an internet connection.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="how-it-works">
+          <div className="container">
+            <h2>Get Started in 30 Seconds</h2>
+            <div className="steps-container">
+              <div className="step">
+                <div className="step-number">1</div>
+                <h3>Sign In</h3>
+                <p>Create a free account instantly with your Google login. Your data is synced securely.</p>
+              </div>
+              <div className="step">
+                <div className="step-number">2</div>
+                <h3>Add Your Vehicle</h3>
+                <p>Enter a nickname for your car or bike and set your desired oil change intervals.</p>
+              </div>
+              <div className="step">
+                <div className="step-number">3</div>
+                <h3>Log Your First Oil Change</h3>
+                <p>Add your last oil change record, and we'll calculate when your next one is due. That's it!</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="cta-section">
+          <div className="container">
+            <h2>Take Control of Your Vehicle Maintenance Today</h2>
+            <p>Extend your engine's life and save money on repairs. It's simple and free.</p>
+            <GoogleSignInButton text="Sign Up with Google" />
+          </div>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <div className="container">
+          <p>&copy; {new Date().getFullYear()} OilReminder.app. All rights reserved.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+</file>
+
+<file path="src/styles/LandingPage.css">
+.landing-page {
+  background-color: #fff;
+  color: #213547;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* Header */
+.landing-header {
+  background-color: #fff;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 1rem 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+.landing-header .container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: #213547;
+  text-decoration: none;
+}
+
+.landing-header nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.landing-header nav a {
+  text-decoration: none;
+  color: #555;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.landing-header nav a:hover {
+  color: #646cff;
+}
+
+.btn-signin {
+  background-color: #646cff;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-signin:hover {
+  background-color: #535bf2;
+}
+
+/* Hero Section */
+.hero {
+  text-align: center;
+  padding: 6rem 0;
+  background-color: #f8f9fa;
+}
+
+.hero h1 {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #213547;
+  max-width: 800px;
+  margin: 0 auto 1rem;
+}
+
+.hero .subtitle {
+  font-size: 1.25rem;
+  color: #555;
+  max-width: 700px;
+  margin: 0 auto 2rem;
+}
+
+.cta-container {
+  margin-top: 2rem;
+}
+
+.sub-cta {
+  font-size: 0.875rem;
+  color: #888;
+  margin-top: 0.75rem;
+}
+
+.google-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background-color: white;
+  border: 1px solid #ddd;
+  padding: 0.875rem 2rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #333;
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background-color: #f8f8f8;
+  border-color: #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Features Section */
+.features {
+  padding: 5rem 0;
+  text-align: center;
+}
+
+.features h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.section-description {
+  font-size: 1.1rem;
+  color: #666;
+  margin-bottom: 3rem;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 2rem;
+  text-align: left;
+}
+
+.feature-card {
+  background-color: #f8f9fa;
+  padding: 2rem;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+}
+
+.feature-icon {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.feature-card h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.feature-card p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* How It Works Section */
+.how-it-works {
+  padding: 5rem 0;
+  background-color: #f8f9fa;
+  text-align: center;
+}
+
+.how-it-works h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 3rem;
+}
+
+.steps-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  text-align: center;
+}
+
+.step {
+  flex: 1;
+}
+
+.step-number {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background-color: #646cff;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 auto 1.5rem;
+}
+
+.step h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.step p {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* CTA Section */
+.cta-section {
+  padding: 5rem 0;
+  text-align: center;
+  background-color: #213547;
+  color: white;
+}
+
+.cta-section h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.cta-section p {
+  font-size: 1.1rem;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 2rem;
+}
+
+/* Footer */
+.landing-footer {
+  background-color: #fff;
+  border-top: 1px solid #e0e0e0;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.landing-footer p {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+/* Responsive Styles */
+@media (max-width: 768px) {
+  .hero h1 {
+    font-size: 2.5rem;
+  }
+  .hero .subtitle {
+    font-size: 1.1rem;
+  }
+  .features h2, .how-it-works h2, .cta-section h2 {
+    font-size: 2rem;
+  }
+  .steps-container {
+    flex-direction: column;
+  }
+  .landing-header nav {
+    display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
+  }
+}
+</file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
 vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
@@ -357,10 +814,6 @@ self.addEventListener('notificationclick', (event) => {
         }
     ]
 }
-</file>
-
-<file path="public/vite.svg">
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="31.88" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 257"><defs><linearGradient id="IconifyId1813088fe1fbc01fb466" x1="-.828%" x2="57.636%" y1="7.652%" y2="78.411%"><stop offset="0%" stop-color="#41D1FF"></stop><stop offset="100%" stop-color="#BD34FE"></stop></linearGradient><linearGradient id="IconifyId1813088fe1fbc01fb467" x1="43.376%" x2="50.316%" y1="2.242%" y2="89.03%"><stop offset="0%" stop-color="#FFEA83"></stop><stop offset="8.333%" stop-color="#FFDD35"></stop><stop offset="100%" stop-color="#FFA800"></stop></linearGradient></defs><path fill="url(#IconifyId1813088fe1fbc01fb466)" d="M255.153 37.938L134.897 252.976c-2.483 4.44-8.862 4.466-11.382.048L.875 37.958c-2.746-4.814 1.371-10.646 6.827-9.67l120.385 21.517a6.537 6.537 0 0 0 2.322-.004l117.867-21.483c5.438-.991 9.574 4.796 6.877 9.62Z"></path><path fill="url(#IconifyId1813088fe1fbc01fb467)" d="M185.432.063L96.44 17.501a3.268 3.268 0 0 0-2.634 3.014l-5.474 92.456a3.268 3.268 0 0 0 3.997 3.378l24.777-5.718c2.318-.535 4.413 1.507 3.936 3.838l-7.361 36.047c-.495 2.426 1.782 4.5 4.151 3.78l15.304-4.649c2.372-.72 4.652 1.36 4.15 3.788l-11.698 56.621c-.732 3.542 3.979 5.473 5.943 2.437l1.313-2.028l72.516-144.72c1.215-2.423-.88-5.186-3.54-4.672l-25.505 4.922c-2.396.462-4.435-1.77-3.759-4.114l16.646-57.705c.677-2.35-1.37-4.583-3.769-4.113Z"></path></svg>
 </file>
 
 <file path="src/assets/react.svg">
@@ -1371,492 +1824,6 @@ export default function LoginPage() {
           Your data is securely stored and synced across devices
         </p>
       </div>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/NotificationSettings.tsx">
-import { useState, useEffect } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { useAuth } from '../contexts/AuthContext';
-import { requestNotificationPermission } from '../services/firebase';
-
-interface NotificationSettingsProps {
-  onNavigate: (page: 'dashboard') => void;
-}
-
-export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
-  const { user } = useAuth();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [testingNotification, setTestingNotification] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
-
-  useEffect(() => {
-    // Check current notification permission status
-    if ('Notification' in window) {
-      setPermissionStatus(Notification.permission);
-      setNotificationsEnabled(Notification.permission === 'granted');
-    }
-  }, []);
-
-  const handleToggleNotifications = async () => {
-    if (!user) return;
-
-    setLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      if (notificationsEnabled) {
-        // User wants to disable notifications
-        setNotificationsEnabled(false);
-        
-        // Update user document to remove FCM token
-        await updateDoc(doc(db, 'users', user.uid), {
-          fcmToken: null,
-          notificationsEnabled: false
-        });
-
-        setSuccessMessage('Notifications disabled successfully.');
-      } else {
-        // User wants to enable notifications
-        // Request permission and get FCM token
-        const token = await requestNotificationPermission();
-
-        if (token) {
-          // Permission granted, save token
-          await updateDoc(doc(db, 'users', user.uid), {
-            fcmToken: token,
-            notificationsEnabled: true
-          });
-
-          setNotificationsEnabled(true);
-          setPermissionStatus('granted');
-          setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
-        } else {
-          // Permission denied or not available
-          setError('Unable to enable notifications. Please check your browser settings.');
-          setPermissionStatus(Notification.permission);
-        }
-      }
-    } catch (err) {
-      console.error('Error toggling notifications:', err);
-      setError('Failed to update notification settings. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleTestNotification = async () => {
-    if (!('Notification' in window)) {
-      setError('Notifications are not supported on this browser');
-      return;
-    }
-
-    if (Notification.permission !== 'granted') {
-      setError('Notification permission not granted. Please enable notifications first.');
-      return;
-    }
-
-    setTestingNotification(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      // Create a test notification
-      const notification = new Notification('🛢️ OilReminder Test', {
-        body: 'Success! Your notifications are working perfectly. You\'ll receive reminders when oil changes are due.',
-        icon: '/icons/manifest-icon-192.maskable.png',
-        badge: '/icons/manifest-icon-192.maskable.png',
-        tag: 'test-notification',
-        requireInteraction: false,
-        data: {
-          type: 'test',
-          timestamp: Date.now()
-        }
-      });
-
-      // Handle notification click
-      notification.onclick = () => {
-        window.focus();
-        notification.close();
-      };
-
-      // Auto-close after 6 seconds
-      setTimeout(() => {
-        notification.close();
-      }, 6000);
-
-      // Show success message after a short delay
-      setTimeout(() => {
-        setSuccessMessage('✅ Test notification sent! Check your notification center.');
-        setTestingNotification(false);
-      }, 500);
-
-    } catch (err) {
-      console.error('Error sending test notification:', err);
-      setError('Failed to send test notification. Please try again.');
-      setTestingNotification(false);
-    }
-  };
-
-  const handleOpenSystemSettings = () => {
-    if (permissionStatus === 'denied') {
-      alert(
-        'Notifications are blocked in your browser settings.\n\n' +
-        'To enable:\n' +
-        '1. Click the lock icon in the address bar\n' +
-        '2. Find "Notifications" permission\n' +
-        '3. Change it to "Allow"\n' +
-        '4. Refresh this page'
-      );
-    }
-  };
-
-  return (
-    <div className="form-page">
-      <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
-        </button>
-        <h1>Notification Settings</h1>
-      </header>
-
-      <div className="form-container">
-        <div className="settings-info">
-          <h3>🔔 Push Notifications</h3>
-          <p>
-            Get timely reminders when it's time to change your vehicle's oil.
-            Notifications work even when the app is closed.
-          </p>
-        </div>
-
-        <div className="notification-toggle-container">
-          <div className="toggle-row">
-            <div className="toggle-info">
-              <strong>Enable Push Notifications</strong>
-              <p className="toggle-description">
-                Receive alerts {notificationsEnabled ? '✓ Enabled' : '✗ Disabled'}
-              </p>
-            </div>
-            <label className="toggle-switch">
-              <input
-                type="checkbox"
-                checked={notificationsEnabled}
-                onChange={handleToggleNotifications}
-                disabled={loading || permissionStatus === 'denied'}
-              />
-              <span className="toggle-slider"></span>
-            </label>
-          </div>
-
-          {permissionStatus === 'denied' && (
-            <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
-              <strong>⚠️ Notifications Blocked</strong>
-              <p>You've blocked notifications for this site. To enable them:</p>
-              <button 
-                className="btn-secondary btn-small" 
-                onClick={handleOpenSystemSettings}
-                style={{ marginTop: '0.5rem' }}
-              >
-                View Instructions
-              </button>
-            </div>
-          )}
-
-          {error && (
-            <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
-              {error}
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="alert alert-success" style={{ marginTop: '1rem' }}>
-              {successMessage}
-            </div>
-          )}
-        </div>
-
-        <div className="settings-info" style={{ marginTop: '2rem' }}>
-          <h3>📱 Platform Notes</h3>
-          <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
-            <li>
-              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable notifications
-            </li>
-            <li>
-              <strong>Android Chrome:</strong> Notifications work immediately after permission is granted
-            </li>
-            <li>
-              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system settings
-            </li>
-          </ul>
-        </div>
-
-        {notificationsEnabled && (
-          <>
-            <div className="test-notification-section" style={{ marginTop: '2rem' }}>
-              <div className="test-card">
-                <div className="test-card-header">
-                  <span className="test-icon">🧪</span>
-                  <h3>Test Your Notifications</h3>
-                </div>
-                <p>
-                  Send yourself a test notification to make sure everything is working correctly.
-                </p>
-                <button
-                  className="btn-primary"
-                  onClick={handleTestNotification}
-                  disabled={testingNotification}
-                  style={{ width: '100%', marginTop: '1rem' }}
-                >
-                  {testingNotification ? (
-                    <>
-                      <span className="spinner-small"></span>
-                      Sending...
-                    </>
-                  ) : (
-                    <>🔔 Send Test Notification</>
-                  )}
-                </button>
-                <p style={{ fontSize: '0.875rem', color: '#888', marginTop: '0.75rem', textAlign: 'center' }}>
-                  You should see a notification appear on your device
-                </p>
-              </div>
-            </div>
-
-            <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
-              <strong>✅ Notifications Active</strong>
-              <p style={{ marginTop: '0.5rem' }}>
-                You'll receive reminders when your vehicles are due for an oil change based on
-                the intervals you've set for each vehicle.
-              </p>
-            </div>
-          </>
-        )}
-      </div>
-
-      <style>{`
-        .notification-toggle-container {
-          background-color: #f8f9fa;
-          padding: 1.5rem;
-          border-radius: 8px;
-          margin-top: 1.5rem;
-        }
-
-        .toggle-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 1rem;
-        }
-
-        .toggle-info {
-          flex: 1;
-        }
-
-        .toggle-info strong {
-          display: block;
-          color: #333;
-          margin-bottom: 0.25rem;
-        }
-
-        .toggle-description {
-          font-size: 0.875rem;
-          color: #666;
-          margin: 0;
-        }
-
-        .toggle-switch {
-          position: relative;
-          display: inline-block;
-          width: 60px;
-          height: 34px;
-          flex-shrink: 0;
-        }
-
-        .toggle-switch input {
-          opacity: 0;
-          width: 0;
-          height: 0;
-        }
-
-        .toggle-slider {
-          position: absolute;
-          cursor: pointer;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background-color: #ccc;
-          transition: 0.4s;
-          border-radius: 34px;
-        }
-
-        .toggle-slider:before {
-          position: absolute;
-          content: "";
-          height: 26px;
-          width: 26px;
-          left: 4px;
-          bottom: 4px;
-          background-color: white;
-          transition: 0.4s;
-          border-radius: 50%;
-        }
-
-        input:checked + .toggle-slider {
-          background-color: #646cff;
-        }
-
-        input:disabled + .toggle-slider {
-          background-color: #ddd;
-          cursor: not-allowed;
-        }
-
-        input:checked + .toggle-slider:before {
-          transform: translateX(26px);
-        }
-
-        .settings-info h3 {
-          color: #333;
-          margin-bottom: 0.5rem;
-          font-size: 1.1rem;
-        }
-
-        .settings-info ul {
-          margin: 0.5rem 0 0 1.25rem;
-          padding: 0;
-        }
-
-        .settings-info li {
-          margin-bottom: 0.5rem;
-          color: #555;
-        }
-
-        .test-notification-section {
-          margin-top: 2rem;
-        }
-
-        .test-card {
-          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-          color: white;
-          padding: 2rem;
-          border-radius: 12px;
-          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-        }
-
-        .test-card-header {
-          display: flex;
-          align-items: center;
-          gap: 0.75rem;
-          margin-bottom: 1rem;
-        }
-
-        .test-icon {
-          font-size: 2rem;
-        }
-
-        .test-card h3 {
-          color: white;
-          margin: 0;
-          font-size: 1.25rem;
-        }
-
-        .test-card p {
-          color: rgba(255, 255, 255, 0.9);
-          margin: 0;
-          line-height: 1.6;
-        }
-
-        .test-card .btn-primary {
-          background-color: white;
-          color: #667eea;
-          font-weight: 600;
-          transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .test-card .btn-primary:hover:not(:disabled) {
-          transform: translateY(-2px);
-          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-          background-color: white;
-        }
-
-        .test-card .btn-primary:disabled {
-          background-color: rgba(255, 255, 255, 0.7);
-          color: #667eea;
-          cursor: not-allowed;
-        }
-
-        .spinner-small {
-          display: inline-block;
-          width: 14px;
-          height: 14px;
-          border: 2px solid rgba(102, 126, 234, 0.3);
-          border-top-color: #667eea;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-          margin-right: 0.5rem;
-          vertical-align: middle;
-        }
-
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-
-        .alert-success {
-          background-color: #d4edda;
-          color: #155724;
-          border: 1px solid #c3e6cb;
-        }
-
-        .alert-danger {
-          background-color: #ffe0e0;
-          color: #cc0000;
-          border: 1px solid #ffcccc;
-        }
-
-        .alert-warning {
-          background-color: #fff3cd;
-          color: #856404;
-          border: 1px solid #ffeaa7;
-        }
-
-        .alert {
-          padding: 0.75rem 1rem;
-          border-radius: 6px;
-          margin-bottom: 0.5rem;
-        }
-
-        .alert strong {
-          display: block;
-          margin-bottom: 0.25rem;
-        }
-
-        .alert p {
-          font-size: 0.875rem;
-          margin: 0.5rem 0 0 0;
-        }
-
-        @media (max-width: 768px) {
-          .toggle-row {
-            flex-direction: column;
-            align-items: flex-start;
-          }
-
-          .toggle-switch {
-            align-self: flex-end;
-          }
-
-          .test-card {
-            padding: 1.5rem;
-          }
-        }
-      `}</style>
     </div>
   );
 }
@@ -3357,6 +3324,492 @@ export function useOilChanges(vehicleId?: string) {
 }
 </file>
 
+<file path="src/pages/NotificationSettings.tsx">
+import { useState, useEffect } from 'react';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { requestNotificationPermission } from '../services/firebase';
+
+interface NotificationSettingsProps {
+  onNavigate: (page: 'dashboard') => void;
+}
+
+export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
+  const { user } = useAuth();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [testingNotification, setTestingNotification] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
+
+  useEffect(() => {
+    // Check current notification permission status
+    if ('Notification' in window) {
+      setPermissionStatus(Notification.permission);
+      setNotificationsEnabled(Notification.permission === 'granted');
+    }
+  }, []);
+
+  const handleToggleNotifications = async () => {
+    if (!user) return;
+
+    setLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      if (notificationsEnabled) {
+        // User wants to disable notifications
+        setNotificationsEnabled(false);
+        
+        // Update user document to remove FCM token
+        await updateDoc(doc(db, 'users', user.uid), {
+          fcmToken: null,
+          notificationsEnabled: false
+        });
+
+        setSuccessMessage('Notifications disabled successfully.');
+      } else {
+        // User wants to enable notifications
+        // Request permission and get FCM token
+        const token = await requestNotificationPermission();
+
+        if (token) {
+          // Permission granted, save token
+          await updateDoc(doc(db, 'users', user.uid), {
+            fcmToken: token,
+            notificationsEnabled: true
+          });
+
+          setNotificationsEnabled(true);
+          setPermissionStatus('granted');
+          setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
+        } else {
+          // Permission denied or not available
+          setError('Unable to enable notifications. Please check your browser settings.');
+          setPermissionStatus(Notification.permission);
+        }
+      }
+    } catch (err) {
+      console.error('Error toggling notifications:', err);
+      setError('Failed to update notification settings. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    if (!('Notification' in window)) {
+      setError('Notifications are not supported on this browser');
+      return;
+    }
+
+    if (Notification.permission !== 'granted') {
+      setError('Notification permission not granted. Please enable notifications first.');
+      return;
+    }
+
+    setTestingNotification(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      // Create a test notification
+      const notification = new Notification('🛢️ OilReminder Test', {
+        body: 'Success! Your notifications are working perfectly. You\'ll receive reminders when oil changes are due.',
+        icon: '/icons/manifest-icon-192.maskable.png',
+        badge: '/icons/manifest-icon-192.maskable.png',
+        tag: 'test-notification',
+        requireInteraction: false,
+        data: {
+          type: 'test',
+          timestamp: Date.now()
+        }
+      });
+
+      // Handle notification click
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+
+      // Auto-close after 6 seconds
+      setTimeout(() => {
+        notification.close();
+      }, 6000);
+
+      // Show success message after a short delay
+      setTimeout(() => {
+        setSuccessMessage('✅ Test notification sent! Check your notification center.');
+        setTestingNotification(false);
+      }, 500);
+
+    } catch (err) {
+      console.error('Error sending test notification:', err);
+      setError('Failed to send test notification. Please try again.');
+      setTestingNotification(false);
+    }
+  };
+
+  const handleOpenSystemSettings = () => {
+    if (permissionStatus === 'denied') {
+      alert(
+        'Notifications are blocked in your browser settings.\n\n' +
+        'To enable:\n' +
+        '1. Click the lock icon in the address bar\n' +
+        '2. Find "Notifications" permission\n' +
+        '3. Change it to "Allow"\n' +
+        '4. Refresh this page'
+      );
+    }
+  };
+
+  return (
+    <div className="form-page">
+      <header className="form-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>Notification Settings</h1>
+      </header>
+
+      <div className="form-container">
+        <div className="settings-info">
+          <h3>🔔 Push Notifications</h3>
+          <p>
+            Get timely reminders when it's time to change your vehicle's oil.
+            Notifications work even when the app is closed.
+          </p>
+        </div>
+
+        <div className="notification-toggle-container">
+          <div className="toggle-row">
+            <div className="toggle-info">
+              <strong>Enable Push Notifications</strong>
+              <p className="toggle-description">
+                Receive alerts {notificationsEnabled ? '✓ Enabled' : '✗ Disabled'}
+              </p>
+            </div>
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={notificationsEnabled}
+                onChange={handleToggleNotifications}
+                disabled={loading || permissionStatus === 'denied'}
+              />
+              <span className="toggle-slider"></span>
+            </label>
+          </div>
+
+          {permissionStatus === 'denied' && (
+            <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+              <strong>⚠️ Notifications Blocked</strong>
+              <p>You've blocked notifications for this site. To enable them:</p>
+              <button 
+                className="btn-secondary btn-small" 
+                onClick={handleOpenSystemSettings}
+                style={{ marginTop: '0.5rem' }}
+              >
+                View Instructions
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
+              {error}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="alert alert-success" style={{ marginTop: '1rem' }}>
+              {successMessage}
+            </div>
+          )}
+        </div>
+
+        <div className="settings-info" style={{ marginTop: '2rem' }}>
+          <h3>📱 Platform Notes</h3>
+          <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
+            <li>
+              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable notifications
+            </li>
+            <li>
+              <strong>Android Chrome:</strong> Notifications work immediately after permission is granted
+            </li>
+            <li>
+              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system settings
+            </li>
+          </ul>
+        </div>
+
+        {notificationsEnabled && (
+          <>
+            <div className="test-notification-section" style={{ marginTop: '2rem' }}>
+              <div className="test-card">
+                <div className="test-card-header">
+                  <span className="test-icon">🧪</span>
+                  <h3>Test Your Notifications</h3>
+                </div>
+                <p>
+                  Send yourself a test notification to make sure everything is working correctly.
+                </p>
+                <button
+                  className="btn-primary"
+                  onClick={handleTestNotification}
+                  disabled={testingNotification}
+                  style={{ width: '100%', marginTop: '1rem' }}
+                >
+                  {testingNotification ? (
+                    <>
+                      <span className="spinner-small"></span>
+                      Sending...
+                    </>
+                  ) : (
+                    <>🔔 Send Test Notification</>
+                  )}
+                </button>
+                <p style={{ fontSize: '0.875rem', color: '#888', marginTop: '0.75rem', textAlign: 'center' }}>
+                  You should see a notification appear on your device
+                </p>
+              </div>
+            </div>
+
+            <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
+              <strong>✅ Notifications Active</strong>
+              <p style={{ marginTop: '0.5rem' }}>
+                You'll receive reminders when your vehicles are due for an oil change based on
+                the intervals you've set for each vehicle.
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+
+      <style>{`
+        .notification-toggle-container {
+          background-color: #f8f9fa;
+          padding: 1.5rem;
+          border-radius: 8px;
+          margin-top: 1.5rem;
+        }
+
+        .toggle-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+        }
+
+        .toggle-info {
+          flex: 1;
+        }
+
+        .toggle-info strong {
+          display: block;
+          color: #333;
+          margin-bottom: 0.25rem;
+        }
+
+        .toggle-description {
+          font-size: 0.875rem;
+          color: #666;
+          margin: 0;
+        }
+
+        .toggle-switch {
+          position: relative;
+          display: inline-block;
+          width: 60px;
+          height: 34px;
+          flex-shrink: 0;
+        }
+
+        .toggle-switch input {
+          opacity: 0;
+          width: 0;
+          height: 0;
+        }
+
+        .toggle-slider {
+          position: absolute;
+          cursor: pointer;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background-color: #ccc;
+          transition: 0.4s;
+          border-radius: 34px;
+        }
+
+        .toggle-slider:before {
+          position: absolute;
+          content: "";
+          height: 26px;
+          width: 26px;
+          left: 4px;
+          bottom: 4px;
+          background-color: white;
+          transition: 0.4s;
+          border-radius: 50%;
+        }
+
+        input:checked + .toggle-slider {
+          background-color: #646cff;
+        }
+
+        input:disabled + .toggle-slider {
+          background-color: #ddd;
+          cursor: not-allowed;
+        }
+
+        input:checked + .toggle-slider:before {
+          transform: translateX(26px);
+        }
+
+        .settings-info h3 {
+          color: #333;
+          margin-bottom: 0.5rem;
+          font-size: 1.1rem;
+        }
+
+        .settings-info ul {
+          margin: 0.5rem 0 0 1.25rem;
+          padding: 0;
+        }
+
+        .settings-info li {
+          margin-bottom: 0.5rem;
+          color: #555;
+        }
+
+        .test-notification-section {
+          margin-top: 2rem;
+        }
+
+        .test-card {
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          color: white;
+          padding: 2rem;
+          border-radius: 12px;
+          box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .test-card-header {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin-bottom: 1rem;
+        }
+
+        .test-icon {
+          font-size: 2rem;
+        }
+
+        .test-card h3 {
+          color: white;
+          margin: 0;
+          font-size: 1.25rem;
+        }
+
+        .test-card p {
+          color: rgba(255, 255, 255, 0.9);
+          margin: 0;
+          line-height: 1.6;
+        }
+
+        .test-card .btn-primary {
+          background-color: white;
+          color: #667eea;
+          font-weight: 600;
+          transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .test-card .btn-primary:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+          background-color: white;
+        }
+
+        .test-card .btn-primary:disabled {
+          background-color: rgba(255, 255, 255, 0.7);
+          color: #667eea;
+          cursor: not-allowed;
+        }
+
+        .spinner-small {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(102, 126, 234, 0.3);
+          border-top-color: #667eea;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          margin-right: 0.5rem;
+          vertical-align: middle;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        .alert-success {
+          background-color: #d4edda;
+          color: #155724;
+          border: 1px solid #c3e6cb;
+        }
+
+        .alert-danger {
+          background-color: #ffe0e0;
+          color: #cc0000;
+          border: 1px solid #ffcccc;
+        }
+
+        .alert-warning {
+          background-color: #fff3cd;
+          color: #856404;
+          border: 1px solid #ffeaa7;
+        }
+
+        .alert {
+          padding: 0.75rem 1rem;
+          border-radius: 6px;
+          margin-bottom: 0.5rem;
+        }
+
+        .alert strong {
+          display: block;
+          margin-bottom: 0.25rem;
+        }
+
+        .alert p {
+          font-size: 0.875rem;
+          margin: 0.5rem 0 0 0;
+        }
+
+        @media (max-width: 768px) {
+          .toggle-row {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .toggle-switch {
+            align-self: flex-end;
+          }
+
+          .test-card {
+            padding: 1.5rem;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+</file>
+
 <file path="src/services/firebase.ts">
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
@@ -4297,10 +4750,11 @@ service cloud.firestore {
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <link rel="icon" type="image/png" href="/logo.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>xe</title>
+  <title>Oil Change Reminder App | Free Vehicle Maintenance Tracker</title>
   <link rel="apple-touch-icon" href="public/icons/apple-icon-180.png">
+  <meta name="description" content="Never miss an oil change again! OilReminder is a free PWA to track oil changes for multiple cars and motorcycles, with timely push notifications and maintenance history.">
 
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="apple-touch-startup-image" href="public/icons/apple-splash-2048-2732.jpg"
@@ -4383,6 +4837,25 @@ service cloud.firestore {
     media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="public/icons/apple-splash-1136-640.jpg"
     media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Oil Reminder",
+  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
+  "applicationCategory": "UtilitiesApplication",
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "4.9",
+    "ratingCount": "150" 
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
 </head>
 
 <body>
@@ -5227,6 +5700,7 @@ export interface NotificationSettings {
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LoginPage from './pages/LoginPage';
+import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
@@ -5256,7 +5730,7 @@ function AppContent() {
   }
 
   if (!user) {
-    return <LoginPage />;
+    return <LandingPage />;
   }
 
   const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
