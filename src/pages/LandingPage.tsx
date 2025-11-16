@@ -89,7 +89,8 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
             </p>
             <div className="cta-container">
               <GoogleSignInButton text="Sign Up with Google - It's Free!" />
-              <button className="btn-secondary" onClick={handleEnterApp} style={{ marginTop: '1rem' }}>
+              <div className="or-divider">OR</div>
+              <button className="btn-secondary" onClick={handleEnterApp}>
                 Try Without Account
               </button>
               <p className="sub-cta">✨ 100% Free. No credit card. No ads.</p>
