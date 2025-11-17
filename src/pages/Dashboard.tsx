@@ -5,6 +5,7 @@ import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
+import BottomNav from '../components/BottomNav';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -214,10 +215,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             })}
           </div>
         )}
-        {showFeedbackModal && (
-          <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
-        )}
       </main>
+
+      {/* Bottom Navigation for Mobile */}
+      <BottomNav
+        currentPage="dashboard"
+        onNavigate={onNavigate}
+        onFeedback={() => setShowFeedbackModal(true)}
+        onSignOut={handleSignOut}
+      />
+
+      {showFeedbackModal && (
+        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+      )}
     </div>
   );
 }

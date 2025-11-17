@@ -12,10 +12,13 @@ import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import DataSyncModal from './components/DataSyncModal';
+import BottomNav from './components/BottomNav';
+import FeedbackModal from './components/FeedbackModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
+import {Page as PageNavType} from './components/BottomNav';
 
 type Page =
   | 'landing'
@@ -30,13 +33,14 @@ type Page =
   | 'data-export';
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Check local data and handle initial navigation
   useEffect(() => {
@@ -128,6 +132,18 @@ function AppContent() {
     setCurrentPage('dashboard');
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setCurrentPage('landing');
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
+
+  // Determine if we should show the bottom nav (not on landing page)
+  const showBottomNav = currentPage !== 'landing' && user !== null;
+
   return (
     <div className="app">
       <InstallPrompt />
@@ -141,6 +157,12 @@ function AppContent() {
         />
       )}
 
+      {/* Feedback Modal */}
+      {showFeedbackModal && (
+        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+      )}
+
+      {/* Page Content */}
       {currentPage === 'landing' && (
         <LandingPage onNavigate={handleNavigate} />
       )}
@@ -186,6 +208,16 @@ function AppContent() {
       )}
       {currentPage === 'data-export' && (
         <DataExport onNavigate={handleNavigate} />
+      )}
+
+      {/* Bottom Navigation - Show on all pages except landing when logged in */}
+      {showBottomNav && (
+        <BottomNav
+          currentPage={currentPage as PageNavType}
+          onNavigate={handleNavigate}
+          onFeedback={() => setShowFeedbackModal(true)}
+          onSignOut={handleSignOut}
+        />
       )}
     </div>
   );
