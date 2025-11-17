@@ -113,6 +113,7 @@ src/
   assets/
     react.svg
   components/
+    BottomNav.tsx
     DataSyncModal.tsx
     FeedbackModal.tsx
     SettingsMenu.tsx
@@ -187,1338 +188,6 @@ vite.config.ts
 
 <files>
 This section contains the contents of the repository's files.
-
-<file path="src/components/SettingsMenu.tsx">
-import { useState, useRef, useEffect } from 'react';
-import '../styles/SettingsMenu.css';
-
-interface SettingsMenuProps {
-  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard') => void;
-  onFeedback: () => void;
-  onSignOut: () => void;
-}
-
-export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
-
-  // Effect to lock body scroll when sidebar is open on mobile
-  useEffect(() => {
-    if (isOpen && window.innerWidth <= 768) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'auto';
-    }
-    // Cleanup function to restore scroll
-    return () => {
-      document.body.style.overflow = 'auto';
-    };
-  }, [isOpen]);
-
-  const handleMenuClick = (action: () => void) => {
-    action();
-    setIsOpen(false);
-  };
-
-  return (
-    <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
-      <button
-        className="settings-trigger"
-        onClick={() => setIsOpen(!isOpen)}
-        aria-label="Settings Menu"
-        aria-expanded={isOpen}
-      >
-        ⚙️
-      </button>
-      
-      <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
-
-      <div className="settings-dropdown">
-        <button
-          className="menu-item"
-          onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
-        >
-          <span className="menu-icon">🔔</span>
-          <span>Notifications</span>
-        </button>
-
-        <button
-          className="menu-item"
-          onClick={() => handleMenuClick(() => onNavigate('data-export'))}
-        >
-          <span className="menu-icon">📥</span>
-          <span>Export Data</span>
-        </button>
-
-        <button
-          className="menu-item"
-          onClick={() => handleMenuClick(onFeedback)}
-        >
-          <span className="menu-icon">💬</span>
-          <span>Send Feedback</span>
-        </button>
-
-        <div className="menu-divider"></div>
-
-        <button
-          className="menu-item danger"
-          onClick={() => handleMenuClick(onSignOut)}
-        >
-          <span className="menu-icon">🚪</span>
-          <span>Sign Out</span>
-        </button>
-      </div>
-    </div>
-  );
-}
-</file>
-
-<file path="src/pages/DataExport.tsx">
-import { useState } from 'react';
-import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { useAuth } from '../contexts/AuthContext';
-import { formatDateShort } from '../services/oil';
-import toast from 'react-hot-toast';
-import '../styles/DataExport.css';
-
-interface DataExportProps {
-  onNavigate: (page: 'dashboard') => void;
-}
-
-type ExportFormat = 'csv' | 'json' | 'pdf';
-
-interface ExportStats {
-  totalVehicles: number;
-  totalOilChanges: number;
-  dateRange: string;
-}
-
-export default function DataExport({ onNavigate }: DataExportProps) {
-  const { user } = useAuth();
-  const { vehicles } = useVehicles();
-  const { oilChanges } = useOilChanges();
-
-  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
-  const [includeVehicles, setIncludeVehicles] = useState(true);
-  const [includeOilChanges, setIncludeOilChanges] = useState(true);
-  const [exporting, setExporting] = useState(false);
-  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>(
-    vehicles.map(v => v.id)
-  );
-
-  const getStats = (): ExportStats => {
-    const filteredChanges = oilChanges.filter(c =>
-      selectedVehicleIds.includes(c.vehicleId)
-    );
-
-    const dates = filteredChanges.map(c => new Date(c.date).getTime());
-    const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
-    const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
-
-    return {
-      totalVehicles: selectedVehicleIds.length,
-      totalOilChanges: filteredChanges.length,
-      dateRange: minDate && maxDate
-        ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
-        : 'No data'
-    };
-  };
-
-  const stats = getStats();
-
-  // Toggle vehicle selection
-  const toggleVehicle = (vehicleId: string) => {
-    setSelectedVehicleIds(prev =>
-      prev.includes(vehicleId)
-        ? prev.filter(id => id !== vehicleId)
-        : [...prev, vehicleId]
-    );
-  };
-
-  const selectAllVehicles = () => {
-    setSelectedVehicleIds(vehicles.map(v => v.id));
-  };
-
-  const deselectAllVehicles = () => {
-    setSelectedVehicleIds([]);
-  };
-
-  // Export to CSV
-  const exportToCSV = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
-
-    let csvContent = '';
-
-    // Add metadata header
-    csvContent += `"Oil Change Reminder - Data Export"\n`;
-    csvContent += `"Generated","${new Date().toISOString()}"\n`;
-    csvContent += `"User","${user?.email || 'Guest User'}"\n`;
-    csvContent += `\n`;
-
-    // Add vehicles section
-    if (includeVehicles && filteredVehicles.length > 0) {
-      csvContent += `"VEHICLES"\n`;
-      csvContent += `"Nickname","Model","Year","Oil Change Interval (km)","Oil Change Interval (days)","Created Date"\n`;
-
-      filteredVehicles.forEach(vehicle => {
-        csvContent += `"${vehicle.nickname}","${vehicle.model || ''}","${vehicle.year || ''}","${vehicle.oilChangeIntervalKm || 5000}","${vehicle.oilChangeIntervalDays || 180}","${formatDateShort(vehicle.createdAt)}"\n`;
-      });
-      csvContent += `\n`;
-    }
-
-    // Add oil changes section
-    if (includeOilChanges && filteredChanges.length > 0) {
-      csvContent += `"OIL CHANGE HISTORY"\n`;
-      csvContent += `"Vehicle","Date","Odometer (km)","Notes"\n`;
-
-      filteredChanges.forEach(change => {
-        const vehicle = vehicles.find(v => v.id === change.vehicleId);
-        csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(change.date)}","${change.odometer}","${change.notes?.replace(/"/g, '""') || ''}"\n`;
-      });
-    }
-
-    return csvContent;
-  };
-
-  // Export to JSON
-  const exportToJSON = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
-
-    const data = {
-      exportMetadata: {
-        generatedAt: new Date().toISOString(),
-        user: user?.email || 'Guest User',
-        appVersion: '1.0.0'
-      },
-      vehicles: includeVehicles ? filteredVehicles.map(v => ({
-        id: v.id,
-        nickname: v.nickname,
-        model: v.model,
-        year: v.year,
-        oilChangeIntervalKm: v.oilChangeIntervalKm || 5000,
-        oilChangeIntervalDays: v.oilChangeIntervalDays || 180,
-        createdAt: v.createdAt.toISOString()
-      })) : [],
-      oilChanges: includeOilChanges ? filteredChanges.map(c => ({
-        id: c.id,
-        vehicleId: c.vehicleId,
-        vehicleName: vehicles.find(v => v.id === c.vehicleId)?.nickname,
-        date: c.date.toISOString(),
-        odometer: c.odometer,
-        notes: c.notes,
-        createdAt: c.createdAt.toISOString()
-      })) : []
-    };
-
-    return JSON.stringify(data, null, 2);
-  };
-
-  // Export to PDF (HTML-based, can be enhanced with jsPDF)
-  const exportToPDF = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
-
-    let htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Oil Change Reminder - Export</title>
-        <style>
-          body {
-            font-family: Arial, sans-serif;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 20px;
-            color: #333;
-          }
-          .header {
-            text-align: center;
-            border-bottom: 2px solid #646cff;
-            padding-bottom: 20px;
-            margin-bottom: 30px;
-          }
-          .header h1 {
-            color: #646cff;
-            margin: 0;
-          }
-          .metadata {
-            background-color: #f8f9fa;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 30px;
-          }
-          .metadata p {
-            margin: 5px 0;
-          }
-          .section {
-            margin-bottom: 40px;
-          }
-          .section h2 {
-            color: #333;
-            border-bottom: 1px solid #e0e0e0;
-            padding-bottom: 10px;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-          }
-          th, td {
-            padding: 12px;
-            text-align: left;
-            border-bottom: 1px solid #e0e0e0;
-          }
-          th {
-            background-color: #f8f9fa;
-            font-weight: 600;
-          }
-          tr:hover {
-            background-color: #f8f9fa;
-          }
-          .footer {
-            text-align: center;
-            margin-top: 50px;
-            padding-top: 20px;
-            border-top: 1px solid #e0e0e0;
-            color: #888;
-            font-size: 12px;
-          }
-          @media print {
-            .no-print { display: none; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>🛢️ Oil Change Reminder</h1>
-          <p>Maintenance History Report</p>
-        </div>
-        
-        <div class="metadata">
-          <p><strong>Generated:</strong> ${new Date().toLocaleString()}</p>
-          <p><strong>User:</strong> ${user?.email || 'Guest User'}</p>
-          <p><strong>Total Vehicles:</strong> ${stats.totalVehicles}</p>
-          <p><strong>Total Records:</strong> ${stats.totalOilChanges}</p>
-          <p><strong>Date Range:</strong> ${stats.dateRange}</p>
-        </div>
-    `;
-
-    // Add vehicles section
-    if (includeVehicles && filteredVehicles.length > 0) {
-      htmlContent += `
-        <div class="section">
-          <h2>Vehicles (${filteredVehicles.length})</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Nickname</th>
-                <th>Model</th>
-                <th>Year</th>
-                <th>Interval</th>
-              </tr>
-            </thead>
-            <tbody>
-      `;
-
-      filteredVehicles.forEach(vehicle => {
-        htmlContent += `
-          <tr>
-            <td><strong>${vehicle.nickname}</strong></td>
-            <td>${vehicle.model || '-'}</td>
-            <td>${vehicle.year || '-'}</td>
-            <td>${vehicle.oilChangeIntervalKm || 5000} km / ${vehicle.oilChangeIntervalDays || 180} days</td>
-          </tr>
-        `;
-      });
-
-      htmlContent += `
-            </tbody>
-          </table>
-        </div>
-      `;
-    }
-
-    // Add oil changes section
-    if (includeOilChanges && filteredChanges.length > 0) {
-      htmlContent += `
-        <div class="section">
-          <h2>Oil Change History (${filteredChanges.length})</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Vehicle</th>
-                <th>Date</th>
-                <th>Odometer</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-      `;
-
-      filteredChanges.forEach(change => {
-        const vehicle = vehicles.find(v => v.id === change.vehicleId);
-        htmlContent += `
-          <tr>
-            <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
-            <td>${formatDateShort(change.date)}</td>
-            <td>${change.odometer.toLocaleString()} km</td>
-            <td>${change.notes || '-'}</td>
-          </tr>
-        `;
-      });
-
-      htmlContent += `
-            </tbody>
-          </table>
-        </div>
-      `;
-    }
-
-    htmlContent += `
-        <div class="footer">
-          <p>Generated by Oil Change Reminder | https://oilreminder.app</p>
-          <p>This report contains ${stats.totalOilChanges} oil change records for ${stats.totalVehicles} vehicle(s)</p>
-        </div>
-      </body>
-      </html>
-    `;
-
-    return htmlContent;
-  };
-
-  // Handle export
-  const handleExport = async () => {
-    if (selectedVehicleIds.length === 0) {
-      toast.error('Please select at least one vehicle');
-      return;
-    }
-
-    if (!includeVehicles && !includeOilChanges) {
-      toast.error('Please select at least one data type to export');
-      return;
-    }
-
-    setExporting(true);
-
-    try {
-      let content: string;
-      let mimeType: string;
-      let extension: string;
-
-      switch (selectedFormat) {
-        case 'csv':
-          content = exportToCSV();
-          mimeType = 'text/csv;charset=utf-8;';
-          extension = 'csv';
-          break;
-        case 'json':
-          content = exportToJSON();
-          mimeType = 'application/json;charset=utf-8;';
-          extension = 'json';
-          break;
-        case 'pdf':
-          content = exportToPDF();
-          mimeType = 'text/html;charset=utf-8;';
-          extension = 'html';
-          break;
-      }
-
-      // Create and download file
-      const blob = new Blob([content], { type: mimeType });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-
-      const timestamp = new Date().toISOString().split('T')[0];
-      link.download = `oil-change-data-${timestamp}.${extension}`;
-
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-
-      toast.success(
-        selectedFormat === 'pdf'
-          ? 'Report generated! Open the HTML file to print as PDF'
-          : `Data exported successfully as ${extension.toUpperCase()}`
-      );
-
-      if (window.gtag) {
-        window.gtag('event', 'export_data', {
-          format: selectedFormat,
-          vehicles_count: stats.totalVehicles,
-          records_count: stats.totalOilChanges
-        });
-      }
-    } catch (error) {
-      console.error('Export error:', error);
-      toast.error('Failed to export data. Please try again.');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  return (
-    <div className="data-export-page">
-      <header className="export-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
-        </button>
-        <h1>Export Your Data</h1>
-      </header>
-
-      <div className="export-container">
-        {/* Statistics Card */}
-        <div className="stats-card">
-          <h3>📊 Export Summary</h3>
-          <div className="stats-grid">
-            <div className="stat-item">
-              <span className="stat-label">Vehicles</span>
-              <span className="stat-value">{stats.totalVehicles}</span>
-            </div>
-            <div className="stat-item">
-              <span className="stat-label">Oil Changes</span>
-              <span className="stat-value">{stats.totalOilChanges}</span>
-            </div>
-            <div className="stat-item full-width">
-              <span className="stat-label">Date Range</span>
-              <span className="stat-value small">{stats.dateRange}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Format Selection */}
-        <div className="export-section">
-          <h3>1. Choose Export Format</h3>
-          <div className="format-options">
-            <label className={`format-option ${selectedFormat === 'csv' ? 'selected' : ''}`}>
-              <input
-                type="radio"
-                name="format"
-                value="csv"
-                checked={selectedFormat === 'csv'}
-                onChange={() => setSelectedFormat('csv')}
-              />
-              <div className="format-content">
-                <span className="format-icon">📊</span>
-                <div className="format-details">
-                  <strong>CSV</strong>
-                  <small>Excel compatible, easy to analyze</small>
-                </div>
-              </div>
-              <span className="format-badge">Most Popular</span>
-            </label>
-
-            <label className={`format-option ${selectedFormat === 'json' ? 'selected' : ''}`}>
-              <input
-                type="radio"
-                name="format"
-                value="json"
-                checked={selectedFormat === 'json'}
-                onChange={() => setSelectedFormat('json')}
-              />
-              <div className="format-content">
-                <span className="format-icon">{ }</span>
-                <div className="format-details">
-                  <strong>JSON</strong>
-                  <small>Developer-friendly, structured data</small>
-                </div>
-              </div>
-            </label>
-
-            <label className={`format-option ${selectedFormat === 'pdf' ? 'selected' : ''}`}>
-              <input
-                type="radio"
-                name="format"
-                value="pdf"
-                checked={selectedFormat === 'pdf'}
-                onChange={() => setSelectedFormat('pdf')}
-              />
-              <div className="format-content">
-                <span className="format-icon">📄</span>
-                <div className="format-details">
-                  <strong>PDF Report</strong>
-                  <small>Print-ready, professional format</small>
-                </div>
-              </div>
-              {!user && <span className="format-badge pro">Premium</span>}
-            </label>
-          </div>
-        </div>
-
-        {/* Data Type Selection */}
-        <div className="export-section">
-          <h3>2. Select Data to Include</h3>
-          <div className="data-type-options">
-            <label className="checkbox-option">
-              <input
-                type="checkbox"
-                checked={includeVehicles}
-                onChange={(e) => setIncludeVehicles(e.target.checked)}
-              />
-              <div className="checkbox-content">
-                <strong>Vehicle Information</strong>
-                <small>Names, models, maintenance intervals</small>
-              </div>
-            </label>
-
-            <label className="checkbox-option">
-              <input
-                type="checkbox"
-                checked={includeOilChanges}
-                onChange={(e) => setIncludeOilChanges(e.target.checked)}
-              />
-              <div className="checkbox-content">
-                <strong>Oil Change History</strong>
-                <small>Dates, odometer readings, notes</small>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        {/* Vehicle Selection */}
-        <div className="export-section">
-          <div className="section-header-with-actions">
-            <h3>3. Select Vehicles</h3>
-            <div className="selection-actions">
-              <button
-                className="btn-text"
-                onClick={selectAllVehicles}
-                disabled={selectedVehicleIds.length === vehicles.length}
-              >
-                Select All
-              </button>
-              <button
-                className="btn-text"
-                onClick={deselectAllVehicles}
-                disabled={selectedVehicleIds.length === 0}
-              >
-                Clear All
-              </button>
-            </div>
-          </div>
-
-          {vehicles.length === 0 ? (
-            <div className="empty-state-small">
-              <p>No vehicles to export. Add some vehicles first!</p>
-            </div>
-          ) : (
-            <div className="vehicle-selection-list">
-              {vehicles.map(vehicle => {
-                const vehicleChanges = oilChanges.filter(c => c.vehicleId === vehicle.id);
-                const isSelected = selectedVehicleIds.includes(vehicle.id);
-
-                return (
-                  <label
-                    key={vehicle.id}
-                    className={`vehicle-selection-item ${isSelected ? 'selected' : ''}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleVehicle(vehicle.id)}
-                    />
-                    <div className="vehicle-selection-content">
-                      <div className="vehicle-selection-info">
-                        <strong>{vehicle.nickname}</strong>
-                        {vehicle.model && <span className="vehicle-model"> - {vehicle.model}</span>}
-                        {vehicle.year && <span className="vehicle-year"> ({vehicle.year})</span>}
-                      </div>
-                      <div className="vehicle-selection-meta">
-                        {vehicleChanges.length} oil change{vehicleChanges.length !== 1 ? 's' : ''}
-                      </div>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Export Actions */}
-        <div className="export-actions">
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('dashboard')}
-            disabled={exporting}
-          >
-            Cancel
-          </button>
-          <button
-            className="btn-primary"
-            onClick={handleExport}
-            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeOilChanges)}
-          >
-            {exporting ? (
-              <>
-                <span className="spinner-small"></span>
-                Exporting...
-              </>
-            ) : (
-              <>
-                📥 Export {selectedFormat.toUpperCase()}
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Help Text */}
-        <div className="export-help">
-          <h4>💡 Tips:</h4>
-          <ul>
-            <li>CSV files can be opened in Excel, Google Sheets, or any spreadsheet app</li>
-            <li>JSON format is perfect for importing into other apps or databases</li>
-            <li>PDF reports can be saved or printed directly from your browser</li>
-            <li>Your data stays private - exports are generated on your device</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  );
-}
-</file>
-
-<file path="src/styles/DataExport.css">
-.data-export-page {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-  padding: 2rem;
-}
-
-.export-header {
-  max-width: 900px;
-  margin: 0 auto 2rem;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.export-header h1 {
-  color: #333;
-  font-size: 2rem;
-}
-
-.export-container {
-  max-width: 900px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-}
-
-/* Statistics Card */
-.stats-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-radius: 16px;
-  padding: 2rem;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.stats-card h3 {
-  margin: 0 0 1.5rem 0;
-  font-size: 1.25rem;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.5rem;
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.stat-item.full-width {
-  grid-column: 1 / -1;
-}
-
-.stat-label {
-  font-size: 0.875rem;
-  opacity: 0.9;
-}
-
-.stat-value {
-  font-size: 2rem;
-  font-weight: 700;
-}
-
-.stat-value.small {
-  font-size: 1.25rem;
-}
-
-/* Export Sections */
-.export-section {
-  background-color: white;
-  border-radius: 12px;
-  padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.export-section h3 {
-  color: #333;
-  margin: 0 0 1.5rem 0;
-  font-size: 1.25rem;
-}
-
-.section-header-with-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-
-.section-header-with-actions h3 {
-  margin: 0;
-}
-
-.selection-actions {
-  display: flex;
-  gap: 1rem;
-}
-
-.btn-text {
-  background: none;
-  border: none;
-  color: #646cff;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  transition: color 0.2s;
-}
-
-.btn-text:hover:not(:disabled) {
-  color: #535bf2;
-  text-decoration: underline;
-}
-
-.btn-text:disabled {
-  color: #ccc;
-  cursor: not-allowed;
-}
-
-/* Format Options */
-.format-options {
-  display: grid;
-  gap: 1rem;
-}
-
-.format-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.25rem;
-  border: 2px solid #e0e0e0;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s;
-  position: relative;
-}
-
-.format-option:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
-}
-
-.format-option.selected {
-  border-color: #646cff;
-  background-color: #f0f4ff;
-  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
-}
-
-.format-option input[type="radio"] {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.format-content {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex: 1;
-}
-
-.format-icon {
-  font-size: 2rem;
-  flex-shrink: 0;
-}
-
-.format-details {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.format-details strong {
-  color: #333;
-  font-size: 1rem;
-}
-
-.format-details small {
-  color: #666;
-  font-size: 0.875rem;
-}
-
-.format-badge {
-  background-color: #28a745;
-  color: white;
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.format-badge.pro {
-  background-color: #ffc107;
-  color: #333;
-}
-
-/* Data Type Options */
-.data-type-options {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.checkbox-option {
-  display: flex;
-  align-items: start;
-  gap: 1rem;
-  padding: 1rem;
-  border: 2px solid #e0e0e0;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.checkbox-option:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
-}
-
-.checkbox-option input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  cursor: pointer;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.checkbox-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.checkbox-content strong {
-  color: #333;
-  font-size: 1rem;
-}
-
-.checkbox-content small {
-  color: #666;
-  font-size: 0.875rem;
-}
-
-/* Vehicle Selection */
-.vehicle-selection-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.vehicle-selection-item {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  border: 2px solid #e0e0e0;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.vehicle-selection-item:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
-}
-
-.vehicle-selection-item.selected {
-  border-color: #646cff;
-  background-color: #f0f4ff;
-}
-
-.vehicle-selection-item input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.vehicle-selection-content {
-  flex: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.vehicle-selection-info {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.vehicle-selection-info strong {
-  color: #333;
-  font-size: 1rem;
-}
-
-.vehicle-model {
-  color: #666;
-  font-size: 0.875rem;
-}
-
-.vehicle-year {
-  color: #888;
-  font-size: 0.875rem;
-}
-
-.vehicle-selection-meta {
-  color: #888;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-/* Empty State */
-.empty-state-small {
-  text-align: center;
-  padding: 2rem;
-  color: #888;
-}
-
-.empty-state-small p {
-  margin: 0;
-}
-
-/* Export Actions */
-.export-actions {
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-  padding: 1.5rem 0;
-}
-
-.export-actions button {
-  min-width: 150px;
-}
-
-.spinner-small {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: white;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  margin-right: 0.5rem;
-  vertical-align: middle;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Help Text */
-.export-help {
-  background-color: #f8f9fa;
-  border-left: 4px solid #646cff;
-  padding: 1.5rem;
-  border-radius: 8px;
-  margin-top: 1rem;
-}
-
-.export-help h4 {
-  margin: 0 0 1rem 0;
-  color: #333;
-  font-size: 1rem;
-}
-
-.export-help ul {
-  margin: 0;
-  padding-left: 1.5rem;
-  color: #555;
-  line-height: 1.8;
-}
-
-.export-help li {
-  margin-bottom: 0.5rem;
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
-  .data-export-page {
-    padding: 1rem;
-  }
-
-  .export-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .export-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .export-section {
-    padding: 1.5rem;
-  }
-
-  .section-header-with-actions {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .selection-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .format-content {
-    gap: 0.75rem;
-  }
-
-  .format-icon {
-    font-size: 1.5rem;
-  }
-
-  .format-badge {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-  }
-
-  .vehicle-selection-content {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-  }
-
-  .vehicle-selection-info {
-    flex-wrap: wrap;
-  }
-
-  .export-actions {
-    flex-direction: column-reverse;
-  }
-
-  .export-actions button {
-    width: 100%;
-  }
-}
-
-/* Print Styles */
-@media print {
-  .data-export-page {
-    background: white;
-  }
-
-  .export-header,
-  .export-actions,
-  .export-help {
-    display: none;
-  }
-}
-</file>
-
-<file path="src/styles/SettingsMenu.css">
-.settings-menu {
-  position: relative;
-}
-
-.settings-trigger {
-  background: none;
-  outline: none;
-  border: none;
-  font-size: 1.5rem;
-  cursor: pointer;
-  padding: 0.5rem;
-  transition: transform 0.2s;
-  border-radius: 8px;
-}
-
-.settings-trigger:hover {
-  transform: rotate(45deg);
-}
-
-/* Hidden on desktop, used for mobile sidebar overlay */
-.settings-backdrop {
-  display: none;
-}
-
-/* Default: Desktop Dropdown Styles */
-.settings-dropdown {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  right: 0;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  min-width: 220px;
-  padding: 0.5rem;
-  z-index: 1000;
-
-  /* Start hidden and transition into view */
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-10px);
-  transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s;
-}
-
-/* Open state for desktop dropdown */
-.settings-menu.is-open .settings-dropdown {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
-
-.menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: none;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  border-radius: 8px;
-  transition: background-color 0.2s;
-  color: #333;
-  font-size: 0.95rem;
-}
-
-.menu-item:hover {
-  background-color: #f8f9fa;
-}
-
-.menu-item.danger {
-  color: #dc3545;
-}
-
-.menu-item.danger:hover {
-  background-color: #fff5f5;
-}
-
-.menu-icon {
-  font-size: 1.25rem;
-  width: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.menu-divider {
-  height: 1px;
-  background-color: #e0e0e0;
-  margin: 0.5rem 0;
-}
-
-
-/* === MOBILE SIDEBAR STYLES === */
-@media (max-width: 768px) {
-  /* Style the backdrop for the sidebar */
-  .settings-backdrop {
-    display: block;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background-color: rgba(0, 0, 0, 0.5);
-    z-index: 999;
-    
-    /* Start transparent and fade in */
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.3s ease-in-out, visibility 0.3s;
-  }
-
-  .settings-menu.is-open .settings-backdrop {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  /* Transform the dropdown into a sidebar */
-  .settings-dropdown {
-    /* Override desktop absolute positioning */
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: 280px;
-    height: 100%;
-    min-width: unset;
-    border-radius: 0;
-    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
-    padding: 2rem 1rem;
-    
-    /* Start off-screen and slide in from the right */
-    transform: translateX(100%);
-    transition: transform 0.3s ease-in-out;
-
-    /* Override desktop visibility logic */
-    opacity: 1;
-    visibility: visible;
-  }
-
-  /* Open state for mobile sidebar */
-  .settings-menu.is-open .settings-dropdown {
-    transform: translateX(0);
-  }
-}
-</file>
-
-<file path="src/types/global.d.ts">
-export {};
-
-declare global {
-  interface Window {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    gtag?: (...args: any[]) => void;
-  }
-}
-</file>
 
 <file path=".firebase/hosting.ZGlzdA.cache">
 vite.svg,1763217158070,12b282beddfe94d624e7f1155761299a42ce1e3eac8053ebe3f38bd1fa04816c
@@ -2414,6 +1083,286 @@ Sitemap: https://oilreminder.app/sitemap.xml
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="35.93" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 228"><path fill="#00D8FF" d="M210.483 73.824a171.49 171.49 0 0 0-8.24-2.597c.465-1.9.893-3.777 1.273-5.621c6.238-30.281 2.16-54.676-11.769-62.708c-13.355-7.7-35.196.329-57.254 19.526a171.23 171.23 0 0 0-6.375 5.848a155.866 155.866 0 0 0-4.241-3.917C100.759 3.829 77.587-4.822 63.673 3.233C50.33 10.957 46.379 33.89 51.995 62.588a170.974 170.974 0 0 0 1.892 8.48c-3.28.932-6.445 1.924-9.474 2.98C17.309 83.498 0 98.307 0 113.668c0 15.865 18.582 31.778 46.812 41.427a145.52 145.52 0 0 0 6.921 2.165a167.467 167.467 0 0 0-2.01 9.138c-5.354 28.2-1.173 50.591 12.134 58.266c13.744 7.926 36.812-.22 59.273-19.855a145.567 145.567 0 0 0 5.342-4.923a168.064 168.064 0 0 0 6.92 6.314c21.758 18.722 43.246 26.282 56.54 18.586c13.731-7.949 18.194-32.003 12.4-61.268a145.016 145.016 0 0 0-1.535-6.842c1.62-.48 3.21-.974 4.76-1.488c29.348-9.723 48.443-25.443 48.443-41.52c0-15.417-17.868-30.326-45.517-39.844Zm-6.365 70.984c-1.4.463-2.836.91-4.3 1.345c-3.24-10.257-7.612-21.163-12.963-32.432c5.106-11 9.31-21.767 12.459-31.957c2.619.758 5.16 1.557 7.61 2.4c23.69 8.156 38.14 20.213 38.14 29.504c0 9.896-15.606 22.743-40.946 31.14Zm-10.514 20.834c2.562 12.94 2.927 24.64 1.23 33.787c-1.524 8.219-4.59 13.698-8.382 15.893c-8.067 4.67-25.32-1.4-43.927-17.412a156.726 156.726 0 0 1-6.437-5.87c7.214-7.889 14.423-17.06 21.459-27.246c12.376-1.098 24.068-2.894 34.671-5.345a134.17 134.17 0 0 1 1.386 6.193ZM87.276 214.515c-7.882 2.783-14.16 2.863-17.955.675c-8.075-4.657-11.432-22.636-6.853-46.752a156.923 156.923 0 0 1 1.869-8.499c10.486 2.32 22.093 3.988 34.498 4.994c7.084 9.967 14.501 19.128 21.976 27.15a134.668 134.668 0 0 1-4.877 4.492c-9.933 8.682-19.886 14.842-28.658 17.94ZM50.35 144.747c-12.483-4.267-22.792-9.812-29.858-15.863c-6.35-5.437-9.555-10.836-9.555-15.216c0-9.322 13.897-21.212 37.076-29.293c2.813-.98 5.757-1.905 8.812-2.773c3.204 10.42 7.406 21.315 12.477 32.332c-5.137 11.18-9.399 22.249-12.634 32.792a134.718 134.718 0 0 1-6.318-1.979Zm12.378-84.26c-4.811-24.587-1.616-43.134 6.425-47.789c8.564-4.958 27.502 2.111 47.463 19.835a144.318 144.318 0 0 1 3.841 3.545c-7.438 7.987-14.787 17.08-21.808 26.988c-12.04 1.116-23.565 2.908-34.161 5.309a160.342 160.342 0 0 1-1.76-7.887Zm110.427 27.268a347.8 347.8 0 0 0-7.785-12.803c8.168 1.033 15.994 2.404 23.343 4.08c-2.206 7.072-4.956 14.465-8.193 22.045a381.151 381.151 0 0 0-7.365-13.322Zm-45.032-43.861c5.044 5.465 10.096 11.566 15.065 18.186a322.04 322.04 0 0 0-30.257-.006c4.974-6.559 10.069-12.652 15.192-18.18ZM82.802 87.83a323.167 323.167 0 0 0-7.227 13.238c-3.184-7.553-5.909-14.98-8.134-22.152c7.304-1.634 15.093-2.97 23.209-3.984a321.524 321.524 0 0 0-7.848 12.897Zm8.081 65.352c-8.385-.936-16.291-2.203-23.593-3.793c2.26-7.3 5.045-14.885 8.298-22.6a321.187 321.187 0 0 0 7.257 13.246c2.594 4.48 5.28 8.868 8.038 13.147Zm37.542 31.03c-5.184-5.592-10.354-11.779-15.403-18.433c4.902.192 9.899.29 14.978.29c5.218 0 10.376-.117 15.453-.343c-4.985 6.774-10.018 12.97-15.028 18.486Zm52.198-57.817c3.422 7.8 6.306 15.345 8.596 22.52c-7.422 1.694-15.436 3.058-23.88 4.071a382.417 382.417 0 0 0 7.859-13.026a347.403 347.403 0 0 0 7.425-13.565Zm-16.898 8.101a358.557 358.557 0 0 1-12.281 19.815a329.4 329.4 0 0 1-23.444.823c-7.967 0-15.716-.248-23.178-.732a310.202 310.202 0 0 1-12.513-19.846h.001a307.41 307.41 0 0 1-10.923-20.627a310.278 310.278 0 0 1 10.89-20.637l-.001.001a307.318 307.318 0 0 1 12.413-19.761c7.613-.576 15.42-.876 23.31-.876H128c7.926 0 15.743.303 23.354.883a329.357 329.357 0 0 1 12.335 19.695a358.489 358.489 0 0 1 11.036 20.54a329.472 329.472 0 0 1-11 20.722Zm22.56-122.124c8.572 4.944 11.906 24.881 6.52 51.026c-.344 1.668-.73 3.367-1.15 5.09c-10.622-2.452-22.155-4.275-34.23-5.408c-7.034-10.017-14.323-19.124-21.64-27.008a160.789 160.789 0 0 1 5.888-5.4c18.9-16.447 36.564-22.941 44.612-18.3ZM128 90.808c12.625 0 22.86 10.235 22.86 22.86s-10.235 22.86-22.86 22.86s-22.86-10.235-22.86-22.86s10.235-22.86 22.86-22.86Z"></path></svg>
 </file>
 
+<file path="src/components/BottomNav.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+
+export type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export';
+
+interface BottomNavProps {
+    currentPage: Page;
+    onNavigate: (page: Page) => void;
+    onFeedback: () => void;
+    onSignOut: () => void;
+}
+
+export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignOut }: BottomNavProps) {
+    const { user } = useAuth();
+    const [showMoreMenu, setShowMoreMenu] = useState(false);
+
+    // Determine if we're on the dashboard or a related page
+    const isOnDashboard = currentPage === 'dashboard';
+    const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
+
+    const handleNavClick = (page: Page) => {
+        onNavigate(page);
+        setShowMoreMenu(false);
+    };
+
+    return (
+        <>
+            {/* Backdrop for more menu */}
+            {showMoreMenu && (
+                <div
+                    className="more-menu-backdrop"
+                    onClick={() => setShowMoreMenu(false)}
+                    style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                        zIndex: 999,
+                    }}
+                />
+            )}
+
+            {/* More Menu */}
+            {showMoreMenu && (
+                <div className="more-menu">
+                    <div className="more-menu-header">
+                        <h3>More Options</h3>
+                        <button
+                            className="close-more-menu"
+                            onClick={() => setShowMoreMenu(false)}
+                            aria-label="Close menu"
+                        >
+                            ×
+                        </button>
+                    </div>
+
+                    <div className="more-menu-items">
+                        <button
+                            className="more-menu-item"
+                            onClick={() => {
+                                handleNavClick('notification-settings');
+                            }}
+                        >
+                            <span className="more-menu-icon">🔔</span>
+                            <span>Notifications</span>
+                        </button>
+
+                        <button
+                            className="more-menu-item"
+                            onClick={() => {
+                                handleNavClick('data-export');
+                            }}
+                        >
+                            <span className="more-menu-icon">📥</span>
+                            <span>Export Data</span>
+                        </button>
+
+                        <button
+                            className="more-menu-item"
+                            onClick={() => {
+                                setShowMoreMenu(false);
+                                onFeedback();
+                            }}
+                        >
+                            <span className="more-menu-icon">💬</span>
+                            <span>Send Feedback</span>
+                        </button>
+
+                        {user && (
+                            <>
+                                <div className="more-menu-divider"></div>
+                                <button
+                                    className="more-menu-item danger"
+                                    onClick={() => {
+                                        setShowMoreMenu(false);
+                                        onSignOut();
+                                    }}
+                                >
+                                    <span className="more-menu-icon">🚪</span>
+                                    <span>Sign Out</span>
+                                </button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Bottom Navigation */}
+            <nav className="bottom-nav">
+                <div className="bottom-nav-container">
+                    <button
+                        className={`nav-item ${isOnDashboard ? 'active' : ''}`}
+                        onClick={() => handleNavClick('dashboard')}
+                        aria-label="Home"
+                    >
+                        <span className="nav-icon">🏠</span>
+                        <span className="nav-label">Home</span>
+                    </button>
+
+                    <button
+                        className={`nav-item ${isOnAddPage ? 'active' : ''}`}
+                        onClick={() => handleNavClick('add-vehicle')}
+                        aria-label="Add Vehicle"
+                    >
+                        <span className="nav-icon">➕</span>
+                        <span className="nav-label">Add</span>
+                    </button>
+
+                    <button
+                        className={`nav-item ${currentPage === 'data-export' ? 'active' : ''}`}
+                        onClick={() => handleNavClick('data-export')}
+                        aria-label="Export"
+                    >
+                        <span className="nav-icon">📊</span>
+                        <span className="nav-label">Export</span>
+                    </button>
+
+                    <button
+                        className={`nav-item ${showMoreMenu ? 'active' : ''}`}
+                        onClick={() => setShowMoreMenu(!showMoreMenu)}
+                        aria-label="More"
+                    >
+                        <span className="nav-icon">⚙️</span>
+                        <span className="nav-label">More</span>
+                    </button>
+                </div>
+            </nav>
+
+            <style>{`
+        .more-menu {
+          position: fixed;
+          bottom: calc(70px + env(safe-area-inset-bottom));
+          left: 0;
+          right: 0;
+          background-color: white;
+          border-top-left-radius: 16px;
+          border-top-right-radius: 16px;
+          box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+          z-index: 1000;
+          animation: slideUp 0.3s ease-out;
+          max-height: 60vh;
+          overflow-y: auto;
+        }
+
+        @keyframes slideUp {
+          from {
+            transform: translateY(100%);
+            opacity: 0;
+          }
+          to {
+            transform: translateY(0);
+            opacity: 1;
+          }
+        }
+
+        .more-menu-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 1.25rem 1.5rem;
+          border-bottom: 1px solid #e0e0e0;
+        }
+
+        .more-menu-header h3 {
+          margin: 0;
+          font-size: 1.25rem;
+          color: #333;
+        }
+
+        .close-more-menu {
+          background: none;
+          border: none;
+          font-size: 2rem;
+          color: #666;
+          cursor: pointer;
+          padding: 0;
+          width: 32px;
+          height: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: color 0.2s;
+        }
+
+        .close-more-menu:hover {
+          color: #333;
+        }
+
+        .more-menu-items {
+          padding: 0.5rem 0;
+        }
+
+        .more-menu-item {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 1rem;
+          padding: 1rem 1.5rem;
+          background: none;
+          border: none;
+          text-align: left;
+          cursor: pointer;
+          transition: background-color 0.2s;
+          color: #333;
+          font-size: 1rem;
+        }
+
+        .more-menu-item:hover {
+          background-color: #f8f8f8;
+        }
+
+        .more-menu-item:active {
+          background-color: #f0f0f0;
+        }
+
+        .more-menu-item.danger {
+          color: #dc3545;
+        }
+
+        .more-menu-item.danger:hover {
+          background-color: #fff5f5;
+        }
+
+        .more-menu-icon {
+          font-size: 1.5rem;
+          width: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .more-menu-divider {
+          height: 1px;
+          background-color: #e0e0e0;
+          margin: 0.5rem 0;
+        }
+
+        /* Adjust for devices with notches */
+        @supports (padding: env(safe-area-inset-bottom)) {
+          .more-menu {
+            bottom: calc(70px + env(safe-area-inset-bottom));
+          }
+        }
+
+        /* Tablet and desktop - hide everything */
+        @media (min-width: 769px) {
+          .more-menu-backdrop,
+          .more-menu {
+            display: none !important;
+          }
+        }
+      `}</style>
+        </>
+    );
+}
+</file>
+
 <file path="src/components/DataSyncModal.tsx">
 import { useState } from 'react';
 import { SyncService } from '../services/syncService';
@@ -2821,6 +1770,107 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
 }
 </file>
 
+<file path="src/components/SettingsMenu.tsx">
+import { useState, useRef, useEffect } from 'react';
+import '../styles/SettingsMenu.css';
+
+interface SettingsMenuProps {
+  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard') => void;
+  onFeedback: () => void;
+  onSignOut: () => void;
+}
+
+export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Effect to lock body scroll when sidebar is open on mobile
+  useEffect(() => {
+    if (isOpen && window.innerWidth <= 768) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'auto';
+    }
+    // Cleanup function to restore scroll
+    return () => {
+      document.body.style.overflow = 'auto';
+    };
+  }, [isOpen]);
+
+  const handleMenuClick = (action: () => void) => {
+    action();
+    setIsOpen(false);
+  };
+
+  return (
+    <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
+      <button
+        className="settings-trigger"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-label="Settings Menu"
+        aria-expanded={isOpen}
+      >
+        ⚙️
+      </button>
+      
+      <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
+
+      <div className="settings-dropdown">
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
+        >
+          <span className="menu-icon">🔔</span>
+          <span>Notifications</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('data-export'))}
+        >
+          <span className="menu-icon">📥</span>
+          <span>Export Data</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(onFeedback)}
+        >
+          <span className="menu-icon">💬</span>
+          <span>Send Feedback</span>
+        </button>
+
+        <div className="menu-divider"></div>
+
+        <button
+          className="menu-item danger"
+          onClick={() => handleMenuClick(onSignOut)}
+        >
+          <span className="menu-icon">🚪</span>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+</file>
+
 <file path="src/contexts/AuthContext.tsx">
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import {
@@ -3038,6 +2088,615 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+</file>
+
+<file path="src/pages/DataExport.tsx">
+import { useState } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { useAuth } from '../contexts/AuthContext';
+import { formatDateShort } from '../services/oil';
+import toast from 'react-hot-toast';
+import '../styles/DataExport.css';
+
+interface DataExportProps {
+  onNavigate: (page: 'dashboard') => void;
+}
+
+type ExportFormat = 'csv' | 'json' | 'pdf';
+
+interface ExportStats {
+  totalVehicles: number;
+  totalOilChanges: number;
+  dateRange: string;
+}
+
+export default function DataExport({ onNavigate }: DataExportProps) {
+  const { user } = useAuth();
+  const { vehicles } = useVehicles();
+  const { oilChanges } = useOilChanges();
+
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
+  const [includeVehicles, setIncludeVehicles] = useState(true);
+  const [includeOilChanges, setIncludeOilChanges] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>(
+    vehicles.map(v => v.id)
+  );
+
+  const getStats = (): ExportStats => {
+    const filteredChanges = oilChanges.filter(c =>
+      selectedVehicleIds.includes(c.vehicleId)
+    );
+
+    const dates = filteredChanges.map(c => new Date(c.date).getTime());
+    const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
+    const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
+
+    return {
+      totalVehicles: selectedVehicleIds.length,
+      totalOilChanges: filteredChanges.length,
+      dateRange: minDate && maxDate
+        ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
+        : 'No data'
+    };
+  };
+
+  const stats = getStats();
+
+  // Toggle vehicle selection
+  const toggleVehicle = (vehicleId: string) => {
+    setSelectedVehicleIds(prev =>
+      prev.includes(vehicleId)
+        ? prev.filter(id => id !== vehicleId)
+        : [...prev, vehicleId]
+    );
+  };
+
+  const selectAllVehicles = () => {
+    setSelectedVehicleIds(vehicles.map(v => v.id));
+  };
+
+  const deselectAllVehicles = () => {
+    setSelectedVehicleIds([]);
+  };
+
+  // Export to CSV
+  const exportToCSV = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    let csvContent = '';
+
+    // Add metadata header
+    csvContent += `"Oil Change Reminder - Data Export"\n`;
+    csvContent += `"Generated","${new Date().toISOString()}"\n`;
+    csvContent += `"User","${user?.email || 'Guest User'}"\n`;
+    csvContent += `\n`;
+
+    // Add vehicles section
+    if (includeVehicles && filteredVehicles.length > 0) {
+      csvContent += `"VEHICLES"\n`;
+      csvContent += `"Nickname","Model","Year","Oil Change Interval (km)","Oil Change Interval (days)","Created Date"\n`;
+
+      filteredVehicles.forEach(vehicle => {
+        csvContent += `"${vehicle.nickname}","${vehicle.model || ''}","${vehicle.year || ''}","${vehicle.oilChangeIntervalKm || 5000}","${vehicle.oilChangeIntervalDays || 180}","${formatDateShort(vehicle.createdAt)}"\n`;
+      });
+      csvContent += `\n`;
+    }
+
+    // Add oil changes section
+    if (includeOilChanges && filteredChanges.length > 0) {
+      csvContent += `"OIL CHANGE HISTORY"\n`;
+      csvContent += `"Vehicle","Date","Odometer (km)","Notes"\n`;
+
+      filteredChanges.forEach(change => {
+        const vehicle = vehicles.find(v => v.id === change.vehicleId);
+        csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(change.date)}","${change.odometer}","${change.notes?.replace(/"/g, '""') || ''}"\n`;
+      });
+    }
+
+    return csvContent;
+  };
+
+  // Export to JSON
+  const exportToJSON = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    const data = {
+      exportMetadata: {
+        generatedAt: new Date().toISOString(),
+        user: user?.email || 'Guest User',
+        appVersion: '1.0.0'
+      },
+      vehicles: includeVehicles ? filteredVehicles.map(v => ({
+        id: v.id,
+        nickname: v.nickname,
+        model: v.model,
+        year: v.year,
+        oilChangeIntervalKm: v.oilChangeIntervalKm || 5000,
+        oilChangeIntervalDays: v.oilChangeIntervalDays || 180,
+        createdAt: v.createdAt.toISOString()
+      })) : [],
+      oilChanges: includeOilChanges ? filteredChanges.map(c => ({
+        id: c.id,
+        vehicleId: c.vehicleId,
+        vehicleName: vehicles.find(v => v.id === c.vehicleId)?.nickname,
+        date: c.date.toISOString(),
+        odometer: c.odometer,
+        notes: c.notes,
+        createdAt: c.createdAt.toISOString()
+      })) : []
+    };
+
+    return JSON.stringify(data, null, 2);
+  };
+
+  // Export to PDF (HTML-based, can be enhanced with jsPDF)
+  const exportToPDF = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    let htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Oil Change Reminder - Export</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+          }
+          .header {
+            text-align: center;
+            border-bottom: 2px solid #646cff;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+          }
+          .header h1 {
+            color: #646cff;
+            margin: 0;
+          }
+          .metadata {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+          }
+          .metadata p {
+            margin: 5px 0;
+          }
+          .section {
+            margin-bottom: 40px;
+          }
+          .section h2 {
+            color: #333;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 10px;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+          }
+          th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+          }
+          th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+          }
+          tr:hover {
+            background-color: #f8f9fa;
+          }
+          .footer {
+            text-align: center;
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #e0e0e0;
+            color: #888;
+            font-size: 12px;
+          }
+          @media print {
+            .no-print { display: none; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>🛢️ Oil Change Reminder</h1>
+          <p>Maintenance History Report</p>
+        </div>
+        
+        <div class="metadata">
+          <p><strong>Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>User:</strong> ${user?.email || 'Guest User'}</p>
+          <p><strong>Total Vehicles:</strong> ${stats.totalVehicles}</p>
+          <p><strong>Total Records:</strong> ${stats.totalOilChanges}</p>
+          <p><strong>Date Range:</strong> ${stats.dateRange}</p>
+        </div>
+    `;
+
+    // Add vehicles section
+    if (includeVehicles && filteredVehicles.length > 0) {
+      htmlContent += `
+        <div class="section">
+          <h2>Vehicles (${filteredVehicles.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Nickname</th>
+                <th>Model</th>
+                <th>Year</th>
+                <th>Interval</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      filteredVehicles.forEach(vehicle => {
+        htmlContent += `
+          <tr>
+            <td><strong>${vehicle.nickname}</strong></td>
+            <td>${vehicle.model || '-'}</td>
+            <td>${vehicle.year || '-'}</td>
+            <td>${vehicle.oilChangeIntervalKm || 5000} km / ${vehicle.oilChangeIntervalDays || 180} days</td>
+          </tr>
+        `;
+      });
+
+      htmlContent += `
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // Add oil changes section
+    if (includeOilChanges && filteredChanges.length > 0) {
+      htmlContent += `
+        <div class="section">
+          <h2>Oil Change History (${filteredChanges.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Date</th>
+                <th>Odometer</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      filteredChanges.forEach(change => {
+        const vehicle = vehicles.find(v => v.id === change.vehicleId);
+        htmlContent += `
+          <tr>
+            <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
+            <td>${formatDateShort(change.date)}</td>
+            <td>${change.odometer.toLocaleString()} km</td>
+            <td>${change.notes || '-'}</td>
+          </tr>
+        `;
+      });
+
+      htmlContent += `
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    htmlContent += `
+        <div class="footer">
+          <p>Generated by Oil Change Reminder | https://oilreminder.app</p>
+          <p>This report contains ${stats.totalOilChanges} oil change records for ${stats.totalVehicles} vehicle(s)</p>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return htmlContent;
+  };
+
+  // Handle export
+  const handleExport = async () => {
+    if (selectedVehicleIds.length === 0) {
+      toast.error('Please select at least one vehicle');
+      return;
+    }
+
+    if (!includeVehicles && !includeOilChanges) {
+      toast.error('Please select at least one data type to export');
+      return;
+    }
+
+    setExporting(true);
+
+    try {
+      let content: string;
+      let mimeType: string;
+      let extension: string;
+
+      switch (selectedFormat) {
+        case 'csv':
+          content = exportToCSV();
+          mimeType = 'text/csv;charset=utf-8;';
+          extension = 'csv';
+          break;
+        case 'json':
+          content = exportToJSON();
+          mimeType = 'application/json;charset=utf-8;';
+          extension = 'json';
+          break;
+        case 'pdf':
+          content = exportToPDF();
+          mimeType = 'text/html;charset=utf-8;';
+          extension = 'html';
+          break;
+      }
+
+      // Create and download file
+      const blob = new Blob([content], { type: mimeType });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+
+      const timestamp = new Date().toISOString().split('T')[0];
+      link.download = `oil-change-data-${timestamp}.${extension}`;
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(
+        selectedFormat === 'pdf'
+          ? 'Report generated! Open the HTML file to print as PDF'
+          : `Data exported successfully as ${extension.toUpperCase()}`
+      );
+
+      if (window.gtag) {
+        window.gtag('event', 'export_data', {
+          format: selectedFormat,
+          vehicles_count: stats.totalVehicles,
+          records_count: stats.totalOilChanges
+        });
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      toast.error('Failed to export data. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="data-export-page">
+      <header className="export-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>Export Your Data</h1>
+      </header>
+
+      <div className="export-container">
+        {/* Statistics Card */}
+        <div className="stats-card">
+          <h3>📊 Export Summary</h3>
+          <div className="stats-grid">
+            <div className="stat-item">
+              <span className="stat-label">Vehicles</span>
+              <span className="stat-value">{stats.totalVehicles}</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-label">Oil Changes</span>
+              <span className="stat-value">{stats.totalOilChanges}</span>
+            </div>
+            <div className="stat-item full-width">
+              <span className="stat-label">Date Range</span>
+              <span className="stat-value small">{stats.dateRange}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Format Selection */}
+        <div className="export-section">
+          <h3>1. Choose Export Format</h3>
+          <div className="format-options">
+            <label className={`format-option ${selectedFormat === 'csv' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="csv"
+                checked={selectedFormat === 'csv'}
+                onChange={() => setSelectedFormat('csv')}
+              />
+              <div className="format-content">
+                <span className="format-icon">📊</span>
+                <div className="format-details">
+                  <strong>CSV</strong>
+                  <small>Excel compatible, easy to analyze</small>
+                </div>
+              </div>
+              <span className="format-badge">Most Popular</span>
+            </label>
+
+            <label className={`format-option ${selectedFormat === 'json' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="json"
+                checked={selectedFormat === 'json'}
+                onChange={() => setSelectedFormat('json')}
+              />
+              <div className="format-content">
+                <span className="format-icon">{ }</span>
+                <div className="format-details">
+                  <strong>JSON</strong>
+                  <small>Developer-friendly, structured data</small>
+                </div>
+              </div>
+            </label>
+
+            <label className={`format-option ${selectedFormat === 'pdf' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="pdf"
+                checked={selectedFormat === 'pdf'}
+                onChange={() => setSelectedFormat('pdf')}
+              />
+              <div className="format-content">
+                <span className="format-icon">📄</span>
+                <div className="format-details">
+                  <strong>PDF Report</strong>
+                  <small>Print-ready, professional format</small>
+                </div>
+              </div>
+              {!user && <span className="format-badge pro">Premium</span>}
+            </label>
+          </div>
+        </div>
+
+        {/* Data Type Selection */}
+        <div className="export-section">
+          <h3>2. Select Data to Include</h3>
+          <div className="data-type-options">
+            <label className="checkbox-option">
+              <input
+                type="checkbox"
+                checked={includeVehicles}
+                onChange={(e) => setIncludeVehicles(e.target.checked)}
+              />
+              <div className="checkbox-content">
+                <strong>Vehicle Information</strong>
+                <small>Names, models, maintenance intervals</small>
+              </div>
+            </label>
+
+            <label className="checkbox-option">
+              <input
+                type="checkbox"
+                checked={includeOilChanges}
+                onChange={(e) => setIncludeOilChanges(e.target.checked)}
+              />
+              <div className="checkbox-content">
+                <strong>Oil Change History</strong>
+                <small>Dates, odometer readings, notes</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {/* Vehicle Selection */}
+        <div className="export-section">
+          <div className="section-header-with-actions">
+            <h3>3. Select Vehicles</h3>
+            <div className="selection-actions">
+              <button
+                className="btn-text"
+                onClick={selectAllVehicles}
+                disabled={selectedVehicleIds.length === vehicles.length}
+              >
+                Select All
+              </button>
+              <button
+                className="btn-text"
+                onClick={deselectAllVehicles}
+                disabled={selectedVehicleIds.length === 0}
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          {vehicles.length === 0 ? (
+            <div className="empty-state-small">
+              <p>No vehicles to export. Add some vehicles first!</p>
+            </div>
+          ) : (
+            <div className="vehicle-selection-list">
+              {vehicles.map(vehicle => {
+                const vehicleChanges = oilChanges.filter(c => c.vehicleId === vehicle.id);
+                const isSelected = selectedVehicleIds.includes(vehicle.id);
+
+                return (
+                  <label
+                    key={vehicle.id}
+                    className={`vehicle-selection-item ${isSelected ? 'selected' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleVehicle(vehicle.id)}
+                    />
+                    <div className="vehicle-selection-content">
+                      <div className="vehicle-selection-info">
+                        <strong>{vehicle.nickname}</strong>
+                        {vehicle.model && <span className="vehicle-model"> - {vehicle.model}</span>}
+                        {vehicle.year && <span className="vehicle-year"> ({vehicle.year})</span>}
+                      </div>
+                      <div className="vehicle-selection-meta">
+                        {vehicleChanges.length} oil change{vehicleChanges.length !== 1 ? 's' : ''}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Export Actions */}
+        <div className="export-actions">
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('dashboard')}
+            disabled={exporting}
+          >
+            Cancel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={handleExport}
+            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeOilChanges)}
+          >
+            {exporting ? (
+              <>
+                <span className="spinner-small"></span>
+                Exporting...
+              </>
+            ) : (
+              <>
+                📥 Export {selectedFormat.toUpperCase()}
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Help Text */}
+        <div className="export-help">
+          <h4>💡 Tips:</h4>
+          <ul>
+            <li>CSV files can be opened in Excel, Google Sheets, or any spreadsheet app</li>
+            <li>JSON format is perfect for importing into other apps or databases</li>
+            <li>PDF reports can be saved or printed directly from your browser</li>
+            <li>Your data stays private - exports are generated on your device</li>
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
@@ -4718,6 +4377,470 @@ export async function performUserSignInSync(user: User): Promise<{
 }
 </file>
 
+<file path="src/styles/DataExport.css">
+.data-export-page {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 2rem;
+}
+
+.export-header {
+  max-width: 900px;
+  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.export-header h1 {
+  color: #333;
+  font-size: 2rem;
+}
+
+.export-container {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* Statistics Card */
+.stats-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.stats-card h3 {
+  margin: 0 0 1.5rem 0;
+  font-size: 1.25rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stat-item.full-width {
+  grid-column: 1 / -1;
+}
+
+.stat-label {
+  font-size: 0.875rem;
+  opacity: 0.9;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.stat-value.small {
+  font-size: 1.25rem;
+}
+
+/* Export Sections */
+.export-section {
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.export-section h3 {
+  color: #333;
+  margin: 0 0 1.5rem 0;
+  font-size: 1.25rem;
+}
+
+.section-header-with-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.section-header-with-actions h3 {
+  margin: 0;
+}
+
+.selection-actions {
+  display: flex;
+  gap: 1rem;
+}
+
+.btn-text {
+  background: none;
+  border: none;
+  color: #646cff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  transition: color 0.2s;
+}
+
+.btn-text:hover:not(:disabled) {
+  color: #535bf2;
+  text-decoration: underline;
+}
+
+.btn-text:disabled {
+  color: #ccc;
+  cursor: not-allowed;
+}
+
+/* Format Options */
+.format-options {
+  display: grid;
+  gap: 1rem;
+}
+
+.format-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.format-option:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.format-option.selected {
+  border-color: #646cff;
+  background-color: #f0f4ff;
+  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
+}
+
+.format-option input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.format-content {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1;
+}
+
+.format-icon {
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.format-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.format-details strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.format-details small {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.format-badge {
+  background-color: #28a745;
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.format-badge.pro {
+  background-color: #ffc107;
+  color: #333;
+}
+
+/* Data Type Options */
+.data-type-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.checkbox-option {
+  display: flex;
+  align-items: start;
+  gap: 1rem;
+  padding: 1rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.checkbox-option:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.checkbox-option input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.checkbox-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.checkbox-content strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.checkbox-content small {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+/* Vehicle Selection */
+.vehicle-selection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vehicle-selection-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.vehicle-selection-item:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.vehicle-selection-item.selected {
+  border-color: #646cff;
+  background-color: #f0f4ff;
+}
+
+.vehicle-selection-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vehicle-selection-content {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.vehicle-selection-info {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.vehicle-selection-info strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.vehicle-model {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.vehicle-year {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+.vehicle-selection-meta {
+  color: #888;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+/* Empty State */
+.empty-state-small {
+  text-align: center;
+  padding: 2rem;
+  color: #888;
+}
+
+.empty-state-small p {
+  margin: 0;
+}
+
+/* Export Actions */
+.export-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  padding: 1.5rem 0;
+}
+
+.export-actions button {
+  min-width: 150px;
+}
+
+.spinner-small {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Help Text */
+.export-help {
+  background-color: #f8f9fa;
+  border-left: 4px solid #646cff;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-top: 1rem;
+}
+
+.export-help h4 {
+  margin: 0 0 1rem 0;
+  color: #333;
+  font-size: 1rem;
+}
+
+.export-help ul {
+  margin: 0;
+  padding-left: 1.5rem;
+  color: #555;
+  line-height: 1.8;
+}
+
+.export-help li {
+  margin-bottom: 0.5rem;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .data-export-page {
+    padding: 1rem;
+  }
+
+  .export-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .export-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .export-section {
+    padding: 1.5rem;
+  }
+
+  .section-header-with-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .selection-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .format-content {
+    gap: 0.75rem;
+  }
+
+  .format-icon {
+    font-size: 1.5rem;
+  }
+
+  .format-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .vehicle-selection-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .vehicle-selection-info {
+    flex-wrap: wrap;
+  }
+
+  .export-actions {
+    flex-direction: column-reverse;
+  }
+
+  .export-actions button {
+    width: 100%;
+  }
+}
+
+/* Print Styles */
+@media print {
+  .data-export-page {
+    background: white;
+  }
+
+  .export-header,
+  .export-actions,
+  .export-help {
+    display: none;
+  }
+}
+</file>
+
 <file path="src/styles/LoginPage.css">
 .login-page {
   min-height: 100vh;
@@ -4832,6 +4955,164 @@ export async function performUserSignInSync(user: User): Promise<{
 
   .login-features {
     grid-template-columns: 1fr;
+  }
+}
+</file>
+
+<file path="src/styles/SettingsMenu.css">
+.settings-menu {
+  position: relative;
+}
+
+.settings-trigger {
+  background: none;
+  outline: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: transform 0.2s;
+  border-radius: 8px;
+}
+
+.settings-trigger:hover {
+  transform: rotate(45deg);
+}
+
+/* Hidden on desktop, used for mobile sidebar overlay */
+.settings-backdrop {
+  display: none;
+}
+
+/* Default: Desktop Dropdown Styles */
+.settings-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  min-width: 220px;
+  padding: 0.5rem;
+  z-index: 1000;
+
+  /* Start hidden and transition into view */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px);
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s;
+}
+
+/* Open state for desktop dropdown */
+.settings-menu.is-open .settings-dropdown {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color 0.2s;
+  color: #333;
+  font-size: 0.95rem;
+}
+
+.menu-item:hover {
+  background-color: #f8f9fa;
+}
+
+.menu-item.danger {
+  color: #dc3545;
+}
+
+.menu-item.danger:hover {
+  background-color: #fff5f5;
+}
+
+.menu-icon {
+  font-size: 1.25rem;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-divider {
+  height: 1px;
+  background-color: #e0e0e0;
+  margin: 0.5rem 0;
+}
+
+
+/* === MOBILE SIDEBAR STYLES === */
+@media (max-width: 768px) {
+  /* Style the backdrop for the sidebar */
+  .settings-backdrop {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+    
+    /* Start transparent and fade in */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease-in-out, visibility 0.3s;
+  }
+
+  .settings-menu.is-open .settings-backdrop {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Transform the dropdown into a sidebar */
+  .settings-dropdown {
+    /* Override desktop absolute positioning */
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 280px;
+    height: 100%;
+    min-width: unset;
+    border-radius: 0;
+    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
+    padding: 2rem 1rem;
+    
+    /* Start off-screen and slide in from the right */
+    transform: translateX(100%);
+    transition: transform 0.3s ease-in-out;
+
+    /* Override desktop visibility logic */
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Open state for mobile sidebar */
+  .settings-menu.is-open .settings-dropdown {
+    transform: translateX(0);
+  }
+}
+</file>
+
+<file path="src/types/global.d.ts">
+export {};
+
+declare global {
+  interface Window {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    gtag?: (...args: any[]) => void;
   }
 }
 </file>
@@ -7261,71 +7542,6 @@ export function getDaysUntilDue(dueDate: Date): number {
 }
 </file>
 
-<file path="src/index.css">
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  min-width: 100vw;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
-}
-</file>
-
 <file path=".env.example">
 # Firebase Configuration
 # Get these values from your Firebase Console: https://console.firebase.google.com/
@@ -7522,323 +7738,6 @@ export function isAppInstalled(): boolean {
 }
 
 export { messaging };
-</file>
-
-<file path="src/styles/Dashboard.css">
-.dashboard {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-}
-
-.sync-banner {
-  max-width: 1200px;
-  margin: 0 auto 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  padding: 0;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.banner-content {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 1.5rem 2rem;
-  color: white;
-}
-
-.banner-icon {
-  font-size: 2.5rem;
-  flex-shrink: 0;
-}
-
-.banner-text {
-  flex: 1;
-}
-
-.banner-text strong {
-  display: block;
-  font-size: 1.1rem;
-  margin-bottom: 0.25rem;
-}
-
-.banner-text p {
-  margin: 0;
-  opacity: 0.9;
-  font-size: 0.9rem;
-}
-
-.sync-banner .btn-primary {
-  background-color: white;
-  color: #667eea;
-  flex-shrink: 0;
-}
-
-.sync-banner .btn-primary:hover {
-  background-color: #f8f8f8;
-  color: #535bf2;
-}
-
-/* Guest Info */
-.guest-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.guest-badge {
-  background-color: #f0f0f0;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #666;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .banner-content {
-    flex-direction: column;
-    text-align: center;
-    padding: 1.5rem;
-  }
-
-  .banner-icon {
-    font-size: 2rem;
-  }
-
-  .sync-banner .btn-primary {
-    width: 100%;
-  }
-
-  .guest-info {
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .guest-badge {
-    width: 100%;
-    text-align: center;
-  }
-}
-
-.interval-info {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid #e0e0e0;
-}
-
-.interval-info small {
-  color: #888;
-  font-size: 0.75rem;
-}
-
-
-.dashboard-header {
-  background-color: white;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 1.5rem 2rem;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.header-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.dashboard-header h1 {
-  font-size: 1.75rem;
-  color: #333;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.user-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.user-info span {
-  font-weight: 500;
-  color: #555;
-}
-
-.dashboard-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
-}
-
-.dashboard-actions {
-  margin-bottom: 2rem;
-}
-
-.loading-state {
-  text-align: center;
-  padding: 4rem 2rem;
-}
-
-.loading-state .spinner {
-  margin: 0 auto 1rem;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 4rem 2rem;
-  background-color: white;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-
-.empty-icon {
-  font-size: 4rem;
-  margin-bottom: 1rem;
-}
-
-.empty-state h2 {
-  color: #333;
-  margin-bottom: 0.5rem;
-}
-
-.empty-state p {
-  color: #666;
-  margin-bottom: 2rem;
-}
-
-.vehicles-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1.5rem;
-}
-
-.vehicle-card {
-  background-color: white;
-  border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-  border: 2px solid transparent;
-}
-
-.vehicle-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-.vehicle-card.due {
-  border-color: #ff4444;
-}
-
-.vehicle-header h3 {
-  color: #333;
-  margin-bottom: 0.25rem;
-  font-size: 1.25rem;
-}
-
-.vehicle-model {
-  color: #666;
-  font-size: 0.875rem;
-  margin-bottom: 0.25rem;
-}
-
-.vehicle-year {
-  color: #888;
-  font-size: 0.875rem;
-}
-
-.vehicle-reminder {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e0e0e0;
-}
-
-.alert {
-  padding: 0.75rem;
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
-}
-
-.alert strong {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-
-.alert p {
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-.alert-danger {
-  background-color: #ffe0e0;
-  color: #cc0000;
-}
-
-.alert-warning {
-  background-color: #fff3cd;
-  color: #856404;
-}
-
-.next-change {
-  font-size: 0.875rem;
-  color: #555;
-}
-
-.next-change p {
-  margin-bottom: 0.25rem;
-}
-
-.odometer-info {
-  color: #888;
-  font-size: 0.8125rem;
-}
-
-.no-history {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e0e0e0;
-  text-align: center;
-}
-
-.no-history p {
-  color: #888;
-  font-size: 0.875rem;
-  margin-bottom: 0.75rem;
-}
-
-@media (max-width: 768px) {
-  .dashboard-header {
-    padding: 1rem;
-  }
-
-  .header-content {
-    flex-direction: column;
-    gap: 1rem;
-    align-items: flex-start;
-  }
-
-  .dashboard-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .dashboard-content {
-    padding: 1rem;
-  }
-
-  .vehicles-grid {
-    grid-template-columns: 1fr;
-  }
-}
 </file>
 
 <file path="src/styles/LandingPage.css">
@@ -8161,53 +8060,67 @@ export { messaging };
 }
 </file>
 
-<file path="firestore.rules">
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function rateLimit(maxOps) {
-      return request.time < resource.data.lastReset + duration.value(1, 'h') 
-        ? resource.data.count < maxOps
-        : true;
-    }
+<file path="src/index.css">
+:root {
+  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
 
-    // Check user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #242424;
 
-    // Check user owns the existing resource (read/update/delete)
-    function isOwnerExisting() {
-      return isAuthenticated() && resource.data.userId == request.auth.uid;
-    }
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 
-    // Check user owns the new resource (create)
-    function isOwnerNew() {
-      return isAuthenticated() && request.resource.data.userId == request.auth.uid;
-    }
+a {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+a:hover {
+  color: #535bf2;
+}
 
-    // ========== USERS COLLECTION ==========
-    match /users/{userId} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
-    }
+body {
+  margin: 0;
+  min-width: 100vw;
+  min-height: 100vh;
+}
 
-    // ========== VEHICLES COLLECTION ==========
-    match /vehicles/{vehicleId} {
-      allow create: if isOwnerNew() && rateLimit(10);
-      allow read, update, delete: if isOwnerExisting();
-    }
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
 
-    // ========== OIL CHANGES COLLECTION ==========
-    match /oilChanges/{changeId} {
-      allow create: if isOwnerNew() && rateLimit(10);
-      allow read, update, delete: if isOwnerExisting();
-    }
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #646cff;
+}
 
-    // ========== FEEDBACK COLLECTION ==========
-    match /feedback/{feedbackId} {
-      allow create: if request.auth != null && rateLimit(10);
-      allow read: if false;
-    }
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #ffffff;
+  }
+  a:hover {
+    color: #747bff;
+  }
+  button {
+    background-color: #f9f9f9;
   }
 }
 </file>
@@ -8985,6 +8898,57 @@ export interface NotificationSettings {
 }
 </file>
 
+<file path="firestore.rules">
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function rateLimit(maxOps) {
+      return request.time < resource.data.lastReset + duration.value(1, 'h') 
+        ? resource.data.count < maxOps
+        : true;
+    }
+
+    // Check user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check user owns the existing resource (read/update/delete)
+    function isOwnerExisting() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Check user owns the new resource (create)
+    function isOwnerNew() {
+      return isAuthenticated() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ========== USERS COLLECTION ==========
+    match /users/{userId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ========== VEHICLES COLLECTION ==========
+    match /vehicles/{vehicleId} {
+      allow create: if isOwnerNew() && rateLimit(10);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== OIL CHANGES COLLECTION ==========
+    match /oilChanges/{changeId} {
+      allow create: if isOwnerNew() && rateLimit(10);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== FEEDBACK COLLECTION ==========
+    match /feedback/{feedbackId} {
+      allow create: if request.auth != null && rateLimit(10);
+      allow read: if false;
+    }
+  }
+}
+</file>
+
 <file path="package.json">
 {
   "name": "xe",
@@ -9130,6 +9094,643 @@ export function useVehicles() {
     updateVehicle,
     deleteVehicle,
   };
+}
+</file>
+
+<file path="src/styles/Dashboard.css">
+.dashboard {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+}
+
+.bottom-nav {
+  display: none; /* Hidden by default on desktop */
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: white;
+  border-top: 1px solid #e0e0e0;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  padding: 0.5rem 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav-container {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  max-width: 100%;
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  min-width: 60px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  color: #666;
+  transition: all 0.2s;
+  border-radius: 8px;
+  position: relative;
+}
+
+.nav-item:active {
+  transform: scale(0.95);
+}
+
+.nav-item.active {
+  color: #646cff;
+}
+
+.nav-item.active .nav-icon {
+  transform: scale(1.1);
+}
+
+.nav-icon {
+  font-size: 1.5rem;
+  transition: transform 0.2s;
+}
+
+.nav-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Add visual indicator for active tab */
+.nav-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 2px;
+  background-color: #646cff;
+  transition: width 0.3s ease;
+}
+
+.nav-item.active::before {
+  width: 40px;
+}
+
+/* More Menu Styles */
+.more-menu-backdrop {
+  display: none;
+}
+
+.more-menu {
+  display: none;
+}
+
+/* Mobile Styles */
+@media (max-width: 768px) {
+  /* Show bottom nav on mobile */
+  .bottom-nav {
+    display: block;
+  }
+
+  /* Add padding to pages to prevent content being hidden behind nav */
+  .dashboard,
+  .vehicle-detail,
+  .form-page,
+  .data-export-page {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .dashboard-content {
+    padding-bottom: 1rem;
+  }
+
+  /* Hide desktop settings menu on mobile */
+  .dashboard-header .user-info .settings-menu {
+    display: none;
+  }
+
+  /* Adjust header layout for mobile */
+  .dashboard-header .header-content {
+    padding-bottom: 0;
+  }
+
+  .dashboard-header h1 {
+    font-size: 1.25rem;
+  }
+
+  /* Adjust user info for mobile */
+  .user-info {
+    gap: 0.5rem;
+  }
+
+  .user-info span {
+    display: none; /* Hide username on very small screens */
+  }
+
+  .user-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Guest info adjustments */
+  .guest-info {
+    flex-direction: row !important;
+    gap: 0.5rem !important;
+    align-items: center;
+  }
+
+  .guest-badge {
+    width: auto !important;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    padding: 0.375rem 0.75rem;
+  }
+
+  .guest-info .btn-primary {
+    font-size: 0.8rem;
+    padding: 0.5rem 0.875rem;
+    white-space: nowrap;
+  }
+
+  /* Hide back buttons since we have bottom nav */
+  .form-header .back-btn,
+  .detail-header .back-btn,
+  .export-header .back-btn {
+    display: none;
+  }
+
+  /* Center headers when back button is hidden */
+  .form-header,
+  .detail-header,
+  .export-header {
+    justify-content: center;
+  }
+
+  .form-header h1,
+  .detail-header h1,
+  .export-header h1 {
+    text-align: center;
+  }
+
+  /* Adjust form layout */
+  .form-page {
+    min-height: calc(100vh - 70px);
+  }
+
+  .form-container {
+    margin-bottom: 2rem;
+  }
+
+  /* Adjust action buttons */
+  .form-actions,
+  .card-actions,
+  .modal-actions {
+    margin-bottom: 1rem;
+  }
+
+  /* Adjust empty state */
+  .empty-state {
+    padding-bottom: 2rem;
+  }
+
+  /* Modal adjustments */
+  .modal-overlay {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+
+  /* More menu mobile styles */
+  .more-menu {
+    display: block;
+    position: fixed;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    background-color: white;
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    animation: slideUp 0.3s ease-out;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  .more-menu-backdrop {
+    display: block;
+  }
+
+  /* Dashboard actions adjustment */
+  .dashboard-actions {
+    margin-bottom: 1.5rem;
+  }
+
+  .dashboard-actions .btn-primary {
+    width: 100%;
+  }
+}
+
+/* Animation for more menu */
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Tablet adjustments */
+@media (min-width: 769px) and (max-width: 1024px) {
+  /* Keep desktop layout for tablets */
+  .bottom-nav {
+    display: none !important;
+  }
+}
+
+/* Safe area for devices with notches */
+@supports (padding: env(safe-area-inset-bottom)) {
+  .bottom-nav {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  @media (max-width: 768px) {
+    .more-menu {
+      bottom: calc(70px + env(safe-area-inset-bottom));
+    }
+  }
+}
+
+/* Accessibility improvements */
+.nav-item:focus {
+  outline: 2px solid #646cff;
+  outline-offset: 2px;
+}
+
+.nav-item:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .nav-icon,
+  .more-menu {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Animation for active state */
+@keyframes bounce {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+.nav-item.active .nav-icon {
+  animation: bounce 0.3s ease-in-out;
+}
+
+/* Smooth page transitions */
+.app {
+  transition: padding-bottom 0.3s ease;
+}
+
+/* Very small mobile devices */
+@media (max-width: 360px) {
+  .nav-label {
+    font-size: 0.65rem;
+  }
+
+  .nav-icon {
+    font-size: 1.25rem;
+  }
+
+  .nav-item {
+    min-width: 50px;
+    padding: 0.5rem 0.5rem;
+  }
+}
+
+.sync-banner {
+  max-width: 1200px;
+  margin: 0 auto 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.banner-content {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem 2rem;
+  color: white;
+}
+
+.banner-icon {
+  font-size: 2.5rem;
+  flex-shrink: 0;
+}
+
+.banner-text {
+  flex: 1;
+}
+
+.banner-text strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-bottom: 0.25rem;
+}
+
+.banner-text p {
+  margin: 0;
+  opacity: 0.9;
+  font-size: 0.9rem;
+}
+
+.sync-banner .btn-primary {
+  background-color: white;
+  color: #667eea;
+  flex-shrink: 0;
+}
+
+.sync-banner .btn-primary:hover {
+  background-color: #f8f8f8;
+  color: #535bf2;
+}
+
+/* Guest Info */
+.guest-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.guest-badge {
+  background-color: #f0f0f0;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #666;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .banner-content {
+    flex-direction: column;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .banner-icon {
+    font-size: 2rem;
+  }
+
+  .sync-banner .btn-primary {
+    width: 100%;
+  }
+
+  .guest-info {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .guest-badge {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+.interval-info {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.interval-info small {
+  color: #888;
+  font-size: 0.75rem;
+}
+
+
+.dashboard-header {
+  background-color: white;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 1.5rem 2rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.header-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dashboard-header h1 {
+  font-size: 1.75rem;
+  color: #333;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-info span {
+  font-weight: 500;
+  color: #555;
+}
+
+.dashboard-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.dashboard-actions {
+  margin-bottom: 2rem;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 4rem 2rem;
+}
+
+.loading-state .spinner {
+  margin: 0 auto 1rem;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 4rem 2rem;
+  background-color: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.empty-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+}
+
+.empty-state h2 {
+  color: #333;
+  margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+  color: #666;
+  margin-bottom: 2rem;
+}
+
+.vehicles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.5rem;
+}
+
+.vehicle-card {
+  background-color: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border: 2px solid transparent;
+}
+
+.vehicle-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.vehicle-card.due {
+  border-color: #ff4444;
+}
+
+.vehicle-header h3 {
+  color: #333;
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+}
+
+.vehicle-model {
+  color: #666;
+  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+}
+
+.vehicle-year {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+.vehicle-reminder {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.alert {
+  padding: 0.75rem;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+}
+
+.alert strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.alert p {
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.alert-danger {
+  background-color: #ffe0e0;
+  color: #cc0000;
+}
+
+.alert-warning {
+  background-color: #fff3cd;
+  color: #856404;
+}
+
+.next-change {
+  font-size: 0.875rem;
+  color: #555;
+}
+
+.next-change p {
+  margin-bottom: 0.25rem;
+}
+
+.odometer-info {
+  color: #888;
+  font-size: 0.8125rem;
+}
+
+.no-history {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e0e0e0;
+  text-align: center;
+}
+
+.no-history p {
+  color: #888;
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  .dashboard-header {
+    padding: 1rem;
+  }
+
+  .header-content {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+
+  .dashboard-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .dashboard-content {
+    padding: 1rem;
+  }
+
+  .vehicles-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </file>
 
@@ -9307,6 +9908,7 @@ import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
+import BottomNav from '../components/BottomNav';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -9516,10 +10118,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             })}
           </div>
         )}
-        {showFeedbackModal && (
-          <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
-        )}
       </main>
+
+      {/* Bottom Navigation for Mobile */}
+      <BottomNav
+        currentPage="dashboard"
+        onNavigate={onNavigate}
+        onFeedback={() => setShowFeedbackModal(true)}
+        onSignOut={handleSignOut}
+      />
+
+      {showFeedbackModal && (
+        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+      )}
     </div>
   );
 }
@@ -9540,10 +10151,13 @@ import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import DataSyncModal from './components/DataSyncModal';
+import BottomNav from './components/BottomNav';
+import FeedbackModal from './components/FeedbackModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
+import {Page as PageNavType} from './components/BottomNav';
 
 type Page =
   | 'landing'
@@ -9558,13 +10172,14 @@ type Page =
   | 'data-export';
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Check local data and handle initial navigation
   useEffect(() => {
@@ -9656,6 +10271,18 @@ function AppContent() {
     setCurrentPage('dashboard');
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setCurrentPage('landing');
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
+
+  // Determine if we should show the bottom nav (not on landing page)
+  const showBottomNav = currentPage !== 'landing' && user !== null;
+
   return (
     <div className="app">
       <InstallPrompt />
@@ -9669,6 +10296,12 @@ function AppContent() {
         />
       )}
 
+      {/* Feedback Modal */}
+      {showFeedbackModal && (
+        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+      )}
+
+      {/* Page Content */}
       {currentPage === 'landing' && (
         <LandingPage onNavigate={handleNavigate} />
       )}
@@ -9714,6 +10347,16 @@ function AppContent() {
       )}
       {currentPage === 'data-export' && (
         <DataExport onNavigate={handleNavigate} />
+      )}
+
+      {/* Bottom Navigation - Show on all pages except landing when logged in */}
+      {showBottomNav && (
+        <BottomNav
+          currentPage={currentPage as PageNavType}
+          onNavigate={handleNavigate}
+          onFeedback={() => setShowFeedbackModal(true)}
+          onSignOut={handleSignOut}
+        />
       )}
     </div>
   );

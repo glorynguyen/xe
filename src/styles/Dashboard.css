@@ -157,14 +157,7 @@
     padding: 0.5rem 0.875rem;
     white-space: nowrap;
   }
-
-  /* Hide back buttons since we have bottom nav */
-  .form-header .back-btn,
-  .detail-header .back-btn,
-  .export-header .back-btn {
-    display: none;
-  }
-
+  
   /* Center headers when back button is hidden */
   .form-header,
   .detail-header,
