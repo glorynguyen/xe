@@ -1,0 +1,144 @@
+.settings-menu {
+  position: relative;
+}
+
+.settings-trigger {
+  background: none;
+  outline: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: transform 0.2s;
+  border-radius: 8px;
+}
+
+.settings-trigger:hover {
+  transform: rotate(45deg);
+}
+
+/* Hidden on desktop, used for mobile sidebar overlay */
+.settings-backdrop {
+  display: none;
+}
+
+/* Default: Desktop Dropdown Styles */
+.settings-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  min-width: 220px;
+  padding: 0.5rem;
+  z-index: 1000;
+
+  /* Start hidden and transition into view */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px);
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s;
+}
+
+/* Open state for desktop dropdown */
+.settings-menu.is-open .settings-dropdown {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color 0.2s;
+  color: #333;
+  font-size: 0.95rem;
+}
+
+.menu-item:hover {
+  background-color: #f8f9fa;
+}
+
+.menu-item.danger {
+  color: #dc3545;
+}
+
+.menu-item.danger:hover {
+  background-color: #fff5f5;
+}
+
+.menu-icon {
+  font-size: 1.25rem;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-divider {
+  height: 1px;
+  background-color: #e0e0e0;
+  margin: 0.5rem 0;
+}
+
+
+/* === MOBILE SIDEBAR STYLES === */
+@media (max-width: 768px) {
+  /* Style the backdrop for the sidebar */
+  .settings-backdrop {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+    
+    /* Start transparent and fade in */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease-in-out, visibility 0.3s;
+  }
+
+  .settings-menu.is-open .settings-backdrop {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Transform the dropdown into a sidebar */
+  .settings-dropdown {
+    /* Override desktop absolute positioning */
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 280px;
+    height: 100%;
+    min-width: unset;
+    border-radius: 0;
+    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
+    padding: 2rem 1rem;
+    
+    /* Start off-screen and slide in from the right */
+    transform: translateX(100%);
+    transition: transform 0.3s ease-in-out;
+
+    /* Override desktop visibility logic */
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Open state for mobile sidebar */
+  .settings-menu.is-open .settings-dropdown {
+    transform: translateX(0);
+  }
+}

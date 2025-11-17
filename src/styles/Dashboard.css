@@ -311,8 +311,4 @@
   .vehicles-grid {
     grid-template-columns: 1fr;
   }
-
-  .user-info span {
-    display: none;
-  }
 }

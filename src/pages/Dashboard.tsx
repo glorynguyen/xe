@@ -4,10 +4,11 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
 import FeedbackModal from '../components/FeedbackModal';
+import SettingsMenu from '../components/SettingsMenu';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -64,22 +65,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
                 )}
                 <span>{user.displayName || user.email}</span>
-                <button
-                  className="btn-secondary"
-                  onClick={() => setShowFeedbackModal(true)}
-                >
-                  Feedback
-                </button>
-                <button
-                  onClick={() => onNavigate('notification-settings')}
-                  className="btn-secondary"
-                  title="Notification Settings"
-                >
-                  🔔
-                </button>
-                <button onClick={handleSignOut} className="btn-secondary">
-                  Sign Out
-                </button>
+                <SettingsMenu
+                  onNavigate={onNavigate}
+                  onFeedback={() => setShowFeedbackModal(true)}
+                  onSignOut={handleSignOut}
+                />
               </>
             ) : (
               <div className="guest-info">

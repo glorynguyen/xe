@@ -1,0 +1,98 @@
+import { useState, useRef, useEffect } from 'react';
+import '../styles/SettingsMenu.css';
+
+interface SettingsMenuProps {
+  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard') => void;
+  onFeedback: () => void;
+  onSignOut: () => void;
+}
+
+export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Effect to lock body scroll when sidebar is open on mobile
+  useEffect(() => {
+    if (isOpen && window.innerWidth <= 768) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'auto';
+    }
+    // Cleanup function to restore scroll
+    return () => {
+      document.body.style.overflow = 'auto';
+    };
+  }, [isOpen]);
+
+  const handleMenuClick = (action: () => void) => {
+    action();
+    setIsOpen(false);
+  };
+
+  return (
+    <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
+      <button
+        className="settings-trigger"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-label="Settings Menu"
+        aria-expanded={isOpen}
+      >
+        ⚙️
+      </button>
+      
+      <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
+
+      <div className="settings-dropdown">
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
+        >
+          <span className="menu-icon">🔔</span>
+          <span>Notifications</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('data-export'))}
+        >
+          <span className="menu-icon">📥</span>
+          <span>Export Data</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(onFeedback)}
+        >
+          <span className="menu-icon">💬</span>
+          <span>Send Feedback</span>
+        </button>
+
+        <div className="menu-divider"></div>
+
+        <button
+          className="menu-item danger"
+          onClick={() => handleMenuClick(onSignOut)}
+        >
+          <span className="menu-icon">🚪</span>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+  );
+}

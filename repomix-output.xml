@@ -115,6 +115,7 @@ src/
   components/
     DataSyncModal.tsx
     FeedbackModal.tsx
+    SettingsMenu.tsx
   contexts/
     AuthContext.tsx
   hooks/
@@ -124,6 +125,7 @@ src/
     AddOilChange.tsx
     AddVehicle.tsx
     Dashboard.tsx
+    DataExport.tsx
     EditOilChange.tsx
     EditVehicle.tsx
     InstallPrompt.tsx
@@ -146,11 +148,14 @@ src/
     syncService.ts
   styles/
     Dashboard.css
+    DataExport.css
     Form.css
     LandingPage.css
     LoginPage.css
+    SettingsMenu.css
     VehicalDetail.css
   types/
+    global.d.ts
     index.ts
   utils/
     cleanData.ts
@@ -183,119 +188,1335 @@ vite.config.ts
 <files>
 This section contains the contents of the repository's files.
 
-<file path="src/components/FeedbackModal.tsx">
-import { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import { db } from '../services/firebase';
-import { addDoc, collection, Timestamp } from 'firebase/firestore';
-import toast from 'react-hot-toast';
+<file path="src/components/SettingsMenu.tsx">
+import { useState, useRef, useEffect } from 'react';
+import '../styles/SettingsMenu.css';
 
-interface FeedbackModalProps {
-  onClose: () => void;
+interface SettingsMenuProps {
+  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard') => void;
+  onFeedback: () => void;
+  onSignOut: () => void;
 }
 
-export default function FeedbackModal({ onClose }: FeedbackModalProps) {
-  const { user } = useAuth();
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [email, setEmail] = useState(user?.email || '');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !description.trim()) {
-      setError('Please fill in title and description');
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Effect to lock body scroll when sidebar is open on mobile
+  useEffect(() => {
+    if (isOpen && window.innerWidth <= 768) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'auto';
+    }
+    // Cleanup function to restore scroll
+    return () => {
+      document.body.style.overflow = 'auto';
+    };
+  }, [isOpen]);
+
+  const handleMenuClick = (action: () => void) => {
+    action();
+    setIsOpen(false);
+  };
+
+  return (
+    <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
+      <button
+        className="settings-trigger"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-label="Settings Menu"
+        aria-expanded={isOpen}
+      >
+        ⚙️
+      </button>
+      
+      <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
+
+      <div className="settings-dropdown">
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
+        >
+          <span className="menu-icon">🔔</span>
+          <span>Notifications</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('data-export'))}
+        >
+          <span className="menu-icon">📥</span>
+          <span>Export Data</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(onFeedback)}
+        >
+          <span className="menu-icon">💬</span>
+          <span>Send Feedback</span>
+        </button>
+
+        <div className="menu-divider"></div>
+
+        <button
+          className="menu-item danger"
+          onClick={() => handleMenuClick(onSignOut)}
+        >
+          <span className="menu-icon">🚪</span>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="src/pages/DataExport.tsx">
+import { useState } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { useOilChanges } from '../hooks/useOilChanges';
+import { useAuth } from '../contexts/AuthContext';
+import { formatDateShort } from '../services/oil';
+import toast from 'react-hot-toast';
+import '../styles/DataExport.css';
+
+interface DataExportProps {
+  onNavigate: (page: 'dashboard') => void;
+}
+
+type ExportFormat = 'csv' | 'json' | 'pdf';
+
+interface ExportStats {
+  totalVehicles: number;
+  totalOilChanges: number;
+  dateRange: string;
+}
+
+export default function DataExport({ onNavigate }: DataExportProps) {
+  const { user } = useAuth();
+  const { vehicles } = useVehicles();
+  const { oilChanges } = useOilChanges();
+
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
+  const [includeVehicles, setIncludeVehicles] = useState(true);
+  const [includeOilChanges, setIncludeOilChanges] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>(
+    vehicles.map(v => v.id)
+  );
+
+  const getStats = (): ExportStats => {
+    const filteredChanges = oilChanges.filter(c =>
+      selectedVehicleIds.includes(c.vehicleId)
+    );
+
+    const dates = filteredChanges.map(c => new Date(c.date).getTime());
+    const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
+    const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
+
+    return {
+      totalVehicles: selectedVehicleIds.length,
+      totalOilChanges: filteredChanges.length,
+      dateRange: minDate && maxDate
+        ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
+        : 'No data'
+    };
+  };
+
+  const stats = getStats();
+
+  // Toggle vehicle selection
+  const toggleVehicle = (vehicleId: string) => {
+    setSelectedVehicleIds(prev =>
+      prev.includes(vehicleId)
+        ? prev.filter(id => id !== vehicleId)
+        : [...prev, vehicleId]
+    );
+  };
+
+  const selectAllVehicles = () => {
+    setSelectedVehicleIds(vehicles.map(v => v.id));
+  };
+
+  const deselectAllVehicles = () => {
+    setSelectedVehicleIds([]);
+  };
+
+  // Export to CSV
+  const exportToCSV = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    let csvContent = '';
+
+    // Add metadata header
+    csvContent += `"Oil Change Reminder - Data Export"\n`;
+    csvContent += `"Generated","${new Date().toISOString()}"\n`;
+    csvContent += `"User","${user?.email || 'Guest User'}"\n`;
+    csvContent += `\n`;
+
+    // Add vehicles section
+    if (includeVehicles && filteredVehicles.length > 0) {
+      csvContent += `"VEHICLES"\n`;
+      csvContent += `"Nickname","Model","Year","Oil Change Interval (km)","Oil Change Interval (days)","Created Date"\n`;
+
+      filteredVehicles.forEach(vehicle => {
+        csvContent += `"${vehicle.nickname}","${vehicle.model || ''}","${vehicle.year || ''}","${vehicle.oilChangeIntervalKm || 5000}","${vehicle.oilChangeIntervalDays || 180}","${formatDateShort(vehicle.createdAt)}"\n`;
+      });
+      csvContent += `\n`;
+    }
+
+    // Add oil changes section
+    if (includeOilChanges && filteredChanges.length > 0) {
+      csvContent += `"OIL CHANGE HISTORY"\n`;
+      csvContent += `"Vehicle","Date","Odometer (km)","Notes"\n`;
+
+      filteredChanges.forEach(change => {
+        const vehicle = vehicles.find(v => v.id === change.vehicleId);
+        csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(change.date)}","${change.odometer}","${change.notes?.replace(/"/g, '""') || ''}"\n`;
+      });
+    }
+
+    return csvContent;
+  };
+
+  // Export to JSON
+  const exportToJSON = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    const data = {
+      exportMetadata: {
+        generatedAt: new Date().toISOString(),
+        user: user?.email || 'Guest User',
+        appVersion: '1.0.0'
+      },
+      vehicles: includeVehicles ? filteredVehicles.map(v => ({
+        id: v.id,
+        nickname: v.nickname,
+        model: v.model,
+        year: v.year,
+        oilChangeIntervalKm: v.oilChangeIntervalKm || 5000,
+        oilChangeIntervalDays: v.oilChangeIntervalDays || 180,
+        createdAt: v.createdAt.toISOString()
+      })) : [],
+      oilChanges: includeOilChanges ? filteredChanges.map(c => ({
+        id: c.id,
+        vehicleId: c.vehicleId,
+        vehicleName: vehicles.find(v => v.id === c.vehicleId)?.nickname,
+        date: c.date.toISOString(),
+        odometer: c.odometer,
+        notes: c.notes,
+        createdAt: c.createdAt.toISOString()
+      })) : []
+    };
+
+    return JSON.stringify(data, null, 2);
+  };
+
+  // Export to PDF (HTML-based, can be enhanced with jsPDF)
+  const exportToPDF = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
+    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+
+    let htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Oil Change Reminder - Export</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+          }
+          .header {
+            text-align: center;
+            border-bottom: 2px solid #646cff;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+          }
+          .header h1 {
+            color: #646cff;
+            margin: 0;
+          }
+          .metadata {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+          }
+          .metadata p {
+            margin: 5px 0;
+          }
+          .section {
+            margin-bottom: 40px;
+          }
+          .section h2 {
+            color: #333;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 10px;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+          }
+          th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+          }
+          th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+          }
+          tr:hover {
+            background-color: #f8f9fa;
+          }
+          .footer {
+            text-align: center;
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #e0e0e0;
+            color: #888;
+            font-size: 12px;
+          }
+          @media print {
+            .no-print { display: none; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>🛢️ Oil Change Reminder</h1>
+          <p>Maintenance History Report</p>
+        </div>
+        
+        <div class="metadata">
+          <p><strong>Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>User:</strong> ${user?.email || 'Guest User'}</p>
+          <p><strong>Total Vehicles:</strong> ${stats.totalVehicles}</p>
+          <p><strong>Total Records:</strong> ${stats.totalOilChanges}</p>
+          <p><strong>Date Range:</strong> ${stats.dateRange}</p>
+        </div>
+    `;
+
+    // Add vehicles section
+    if (includeVehicles && filteredVehicles.length > 0) {
+      htmlContent += `
+        <div class="section">
+          <h2>Vehicles (${filteredVehicles.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Nickname</th>
+                <th>Model</th>
+                <th>Year</th>
+                <th>Interval</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      filteredVehicles.forEach(vehicle => {
+        htmlContent += `
+          <tr>
+            <td><strong>${vehicle.nickname}</strong></td>
+            <td>${vehicle.model || '-'}</td>
+            <td>${vehicle.year || '-'}</td>
+            <td>${vehicle.oilChangeIntervalKm || 5000} km / ${vehicle.oilChangeIntervalDays || 180} days</td>
+          </tr>
+        `;
+      });
+
+      htmlContent += `
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // Add oil changes section
+    if (includeOilChanges && filteredChanges.length > 0) {
+      htmlContent += `
+        <div class="section">
+          <h2>Oil Change History (${filteredChanges.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Date</th>
+                <th>Odometer</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      filteredChanges.forEach(change => {
+        const vehicle = vehicles.find(v => v.id === change.vehicleId);
+        htmlContent += `
+          <tr>
+            <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
+            <td>${formatDateShort(change.date)}</td>
+            <td>${change.odometer.toLocaleString()} km</td>
+            <td>${change.notes || '-'}</td>
+          </tr>
+        `;
+      });
+
+      htmlContent += `
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    htmlContent += `
+        <div class="footer">
+          <p>Generated by Oil Change Reminder | https://oilreminder.app</p>
+          <p>This report contains ${stats.totalOilChanges} oil change records for ${stats.totalVehicles} vehicle(s)</p>
+        </div>
+      </body>
+      </html>
+    `;
+
+    return htmlContent;
+  };
+
+  // Handle export
+  const handleExport = async () => {
+    if (selectedVehicleIds.length === 0) {
+      toast.error('Please select at least one vehicle');
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    if (!includeVehicles && !includeOilChanges) {
+      toast.error('Please select at least one data type to export');
+      return;
+    }
+
+    setExporting(true);
 
     try {
-      await addDoc(collection(db, 'feedback'), {
-        userId: user?.uid || 'anonymous',
-        title: title.trim(),
-        description: description.trim(),
-        email: email.trim() || null,
-        timestamp: Timestamp.now(),
-      });
+      let content: string;
+      let mimeType: string;
+      let extension: string;
 
-      toast.success('Thank you for your feedback! 🚀');
-      onClose();
-    } catch (err) {
-      console.error('Feedback submission error:', err);
-      setError('Failed to submit feedback. Please try again.');
-      toast.error('Failed to submit feedback');
+      switch (selectedFormat) {
+        case 'csv':
+          content = exportToCSV();
+          mimeType = 'text/csv;charset=utf-8;';
+          extension = 'csv';
+          break;
+        case 'json':
+          content = exportToJSON();
+          mimeType = 'application/json;charset=utf-8;';
+          extension = 'json';
+          break;
+        case 'pdf':
+          content = exportToPDF();
+          mimeType = 'text/html;charset=utf-8;';
+          extension = 'html';
+          break;
+      }
+
+      // Create and download file
+      const blob = new Blob([content], { type: mimeType });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+
+      const timestamp = new Date().toISOString().split('T')[0];
+      link.download = `oil-change-data-${timestamp}.${extension}`;
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(
+        selectedFormat === 'pdf'
+          ? 'Report generated! Open the HTML file to print as PDF'
+          : `Data exported successfully as ${extension.toUpperCase()}`
+      );
+
+      if (window.gtag) {
+        window.gtag('event', 'export_data', {
+          format: selectedFormat,
+          vehicles_count: stats.totalVehicles,
+          records_count: stats.totalOilChanges
+        });
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      toast.error('Failed to export data. Please try again.');
     } finally {
-      setLoading(false);
+      setExporting(false);
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>Share Your Feedback</h3>
-        <p>
-          Your feedback helps us improve—anonymous unless you provide email.
-        </p>
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="title">Title *</label>
-            <input
-              id="title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., New Feature Idea"
-              required
-              disabled={loading}
-            />
+    <div className="data-export-page">
+      <header className="export-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>Export Your Data</h1>
+      </header>
+
+      <div className="export-container">
+        {/* Statistics Card */}
+        <div className="stats-card">
+          <h3>📊 Export Summary</h3>
+          <div className="stats-grid">
+            <div className="stat-item">
+              <span className="stat-label">Vehicles</span>
+              <span className="stat-value">{stats.totalVehicles}</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-label">Oil Changes</span>
+              <span className="stat-value">{stats.totalOilChanges}</span>
+            </div>
+            <div className="stat-item full-width">
+              <span className="stat-label">Date Range</span>
+              <span className="stat-value small">{stats.dateRange}</span>
+            </div>
           </div>
-          <div className="form-group">
-            <label htmlFor="description">Description *</label>
-            <textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Tell us more about your idea or feedback..."
-              rows={5}
-              required
-              disabled={loading}
-            />
+        </div>
+
+        {/* Format Selection */}
+        <div className="export-section">
+          <h3>1. Choose Export Format</h3>
+          <div className="format-options">
+            <label className={`format-option ${selectedFormat === 'csv' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="csv"
+                checked={selectedFormat === 'csv'}
+                onChange={() => setSelectedFormat('csv')}
+              />
+              <div className="format-content">
+                <span className="format-icon">📊</span>
+                <div className="format-details">
+                  <strong>CSV</strong>
+                  <small>Excel compatible, easy to analyze</small>
+                </div>
+              </div>
+              <span className="format-badge">Most Popular</span>
+            </label>
+
+            <label className={`format-option ${selectedFormat === 'json' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="json"
+                checked={selectedFormat === 'json'}
+                onChange={() => setSelectedFormat('json')}
+              />
+              <div className="format-content">
+                <span className="format-icon">{ }</span>
+                <div className="format-details">
+                  <strong>JSON</strong>
+                  <small>Developer-friendly, structured data</small>
+                </div>
+              </div>
+            </label>
+
+            <label className={`format-option ${selectedFormat === 'pdf' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="pdf"
+                checked={selectedFormat === 'pdf'}
+                onChange={() => setSelectedFormat('pdf')}
+              />
+              <div className="format-content">
+                <span className="format-icon">📄</span>
+                <div className="format-details">
+                  <strong>PDF Report</strong>
+                  <small>Print-ready, professional format</small>
+                </div>
+              </div>
+              {!user && <span className="format-badge pro">Premium</span>}
+            </label>
           </div>
-          <div className="form-group">
-            <label htmlFor="email">Email (optional)</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="For follow-up if needed"
-              disabled={loading}
-            />
+        </div>
+
+        {/* Data Type Selection */}
+        <div className="export-section">
+          <h3>2. Select Data to Include</h3>
+          <div className="data-type-options">
+            <label className="checkbox-option">
+              <input
+                type="checkbox"
+                checked={includeVehicles}
+                onChange={(e) => setIncludeVehicles(e.target.checked)}
+              />
+              <div className="checkbox-content">
+                <strong>Vehicle Information</strong>
+                <small>Names, models, maintenance intervals</small>
+              </div>
+            </label>
+
+            <label className="checkbox-option">
+              <input
+                type="checkbox"
+                checked={includeOilChanges}
+                onChange={(e) => setIncludeOilChanges(e.target.checked)}
+              />
+              <div className="checkbox-content">
+                <strong>Oil Change History</strong>
+                <small>Dates, odometer readings, notes</small>
+              </div>
+            </label>
           </div>
-          {error && <p className="error-message">{error}</p>}
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={onClose}
-              disabled={loading}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={loading}
-            >
-              {loading ? 'Submitting...' : 'Submit Feedback'}
-            </button>
+        </div>
+
+        {/* Vehicle Selection */}
+        <div className="export-section">
+          <div className="section-header-with-actions">
+            <h3>3. Select Vehicles</h3>
+            <div className="selection-actions">
+              <button
+                className="btn-text"
+                onClick={selectAllVehicles}
+                disabled={selectedVehicleIds.length === vehicles.length}
+              >
+                Select All
+              </button>
+              <button
+                className="btn-text"
+                onClick={deselectAllVehicles}
+                disabled={selectedVehicleIds.length === 0}
+              >
+                Clear All
+              </button>
+            </div>
           </div>
-        </form>
+
+          {vehicles.length === 0 ? (
+            <div className="empty-state-small">
+              <p>No vehicles to export. Add some vehicles first!</p>
+            </div>
+          ) : (
+            <div className="vehicle-selection-list">
+              {vehicles.map(vehicle => {
+                const vehicleChanges = oilChanges.filter(c => c.vehicleId === vehicle.id);
+                const isSelected = selectedVehicleIds.includes(vehicle.id);
+
+                return (
+                  <label
+                    key={vehicle.id}
+                    className={`vehicle-selection-item ${isSelected ? 'selected' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleVehicle(vehicle.id)}
+                    />
+                    <div className="vehicle-selection-content">
+                      <div className="vehicle-selection-info">
+                        <strong>{vehicle.nickname}</strong>
+                        {vehicle.model && <span className="vehicle-model"> - {vehicle.model}</span>}
+                        {vehicle.year && <span className="vehicle-year"> ({vehicle.year})</span>}
+                      </div>
+                      <div className="vehicle-selection-meta">
+                        {vehicleChanges.length} oil change{vehicleChanges.length !== 1 ? 's' : ''}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Export Actions */}
+        <div className="export-actions">
+          <button
+            className="btn-secondary"
+            onClick={() => onNavigate('dashboard')}
+            disabled={exporting}
+          >
+            Cancel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={handleExport}
+            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeOilChanges)}
+          >
+            {exporting ? (
+              <>
+                <span className="spinner-small"></span>
+                Exporting...
+              </>
+            ) : (
+              <>
+                📥 Export {selectedFormat.toUpperCase()}
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Help Text */}
+        <div className="export-help">
+          <h4>💡 Tips:</h4>
+          <ul>
+            <li>CSV files can be opened in Excel, Google Sheets, or any spreadsheet app</li>
+            <li>JSON format is perfect for importing into other apps or databases</li>
+            <li>PDF reports can be saved or printed directly from your browser</li>
+            <li>Your data stays private - exports are generated on your device</li>
+          </ul>
+        </div>
       </div>
     </div>
   );
+}
+</file>
+
+<file path="src/styles/DataExport.css">
+.data-export-page {
+  min-height: 100vh;
+  background-color: #f5f5f5;
+  padding: 2rem;
+}
+
+.export-header {
+  max-width: 900px;
+  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.export-header h1 {
+  color: #333;
+  font-size: 2rem;
+}
+
+.export-container {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* Statistics Card */
+.stats-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.stats-card h3 {
+  margin: 0 0 1.5rem 0;
+  font-size: 1.25rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stat-item.full-width {
+  grid-column: 1 / -1;
+}
+
+.stat-label {
+  font-size: 0.875rem;
+  opacity: 0.9;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.stat-value.small {
+  font-size: 1.25rem;
+}
+
+/* Export Sections */
+.export-section {
+  background-color: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.export-section h3 {
+  color: #333;
+  margin: 0 0 1.5rem 0;
+  font-size: 1.25rem;
+}
+
+.section-header-with-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.section-header-with-actions h3 {
+  margin: 0;
+}
+
+.selection-actions {
+  display: flex;
+  gap: 1rem;
+}
+
+.btn-text {
+  background: none;
+  border: none;
+  color: #646cff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  transition: color 0.2s;
+}
+
+.btn-text:hover:not(:disabled) {
+  color: #535bf2;
+  text-decoration: underline;
+}
+
+.btn-text:disabled {
+  color: #ccc;
+  cursor: not-allowed;
+}
+
+/* Format Options */
+.format-options {
+  display: grid;
+  gap: 1rem;
+}
+
+.format-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.format-option:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.format-option.selected {
+  border-color: #646cff;
+  background-color: #f0f4ff;
+  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
+}
+
+.format-option input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.format-content {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1;
+}
+
+.format-icon {
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.format-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.format-details strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.format-details small {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.format-badge {
+  background-color: #28a745;
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.format-badge.pro {
+  background-color: #ffc107;
+  color: #333;
+}
+
+/* Data Type Options */
+.data-type-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.checkbox-option {
+  display: flex;
+  align-items: start;
+  gap: 1rem;
+  padding: 1rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.checkbox-option:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.checkbox-option input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.checkbox-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.checkbox-content strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.checkbox-content small {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+/* Vehicle Selection */
+.vehicle-selection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vehicle-selection-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.vehicle-selection-item:hover {
+  border-color: #646cff;
+  background-color: #f8f9ff;
+}
+
+.vehicle-selection-item.selected {
+  border-color: #646cff;
+  background-color: #f0f4ff;
+}
+
+.vehicle-selection-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vehicle-selection-content {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.vehicle-selection-info {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.vehicle-selection-info strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.vehicle-model {
+  color: #666;
+  font-size: 0.875rem;
+}
+
+.vehicle-year {
+  color: #888;
+  font-size: 0.875rem;
+}
+
+.vehicle-selection-meta {
+  color: #888;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+/* Empty State */
+.empty-state-small {
+  text-align: center;
+  padding: 2rem;
+  color: #888;
+}
+
+.empty-state-small p {
+  margin: 0;
+}
+
+/* Export Actions */
+.export-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  padding: 1.5rem 0;
+}
+
+.export-actions button {
+  min-width: 150px;
+}
+
+.spinner-small {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Help Text */
+.export-help {
+  background-color: #f8f9fa;
+  border-left: 4px solid #646cff;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-top: 1rem;
+}
+
+.export-help h4 {
+  margin: 0 0 1rem 0;
+  color: #333;
+  font-size: 1rem;
+}
+
+.export-help ul {
+  margin: 0;
+  padding-left: 1.5rem;
+  color: #555;
+  line-height: 1.8;
+}
+
+.export-help li {
+  margin-bottom: 0.5rem;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .data-export-page {
+    padding: 1rem;
+  }
+
+  .export-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .export-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .export-section {
+    padding: 1.5rem;
+  }
+
+  .section-header-with-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .selection-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .format-content {
+    gap: 0.75rem;
+  }
+
+  .format-icon {
+    font-size: 1.5rem;
+  }
+
+  .format-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .vehicle-selection-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .vehicle-selection-info {
+    flex-wrap: wrap;
+  }
+
+  .export-actions {
+    flex-direction: column-reverse;
+  }
+
+  .export-actions button {
+    width: 100%;
+  }
+}
+
+/* Print Styles */
+@media print {
+  .data-export-page {
+    background: white;
+  }
+
+  .export-header,
+  .export-actions,
+  .export-help {
+    display: none;
+  }
+}
+</file>
+
+<file path="src/styles/SettingsMenu.css">
+.settings-menu {
+  position: relative;
+}
+
+.settings-trigger {
+  background: none;
+  outline: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  transition: transform 0.2s;
+  border-radius: 8px;
+}
+
+.settings-trigger:hover {
+  transform: rotate(45deg);
+}
+
+/* Hidden on desktop, used for mobile sidebar overlay */
+.settings-backdrop {
+  display: none;
+}
+
+/* Default: Desktop Dropdown Styles */
+.settings-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  min-width: 220px;
+  padding: 0.5rem;
+  z-index: 1000;
+
+  /* Start hidden and transition into view */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px);
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s;
+}
+
+/* Open state for desktop dropdown */
+.settings-menu.is-open .settings-dropdown {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color 0.2s;
+  color: #333;
+  font-size: 0.95rem;
+}
+
+.menu-item:hover {
+  background-color: #f8f9fa;
+}
+
+.menu-item.danger {
+  color: #dc3545;
+}
+
+.menu-item.danger:hover {
+  background-color: #fff5f5;
+}
+
+.menu-icon {
+  font-size: 1.25rem;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-divider {
+  height: 1px;
+  background-color: #e0e0e0;
+  margin: 0.5rem 0;
+}
+
+
+/* === MOBILE SIDEBAR STYLES === */
+@media (max-width: 768px) {
+  /* Style the backdrop for the sidebar */
+  .settings-backdrop {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+    
+    /* Start transparent and fade in */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease-in-out, visibility 0.3s;
+  }
+
+  .settings-menu.is-open .settings-backdrop {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Transform the dropdown into a sidebar */
+  .settings-dropdown {
+    /* Override desktop absolute positioning */
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 280px;
+    height: 100%;
+    min-width: unset;
+    border-radius: 0;
+    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
+    padding: 2rem 1rem;
+    
+    /* Start off-screen and slide in from the right */
+    transform: translateX(100%);
+    transition: transform 0.3s ease-in-out;
+
+    /* Override desktop visibility logic */
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Open state for mobile sidebar */
+  .settings-menu.is-open .settings-dropdown {
+    transform: translateX(0);
+  }
+}
+</file>
+
+<file path="src/types/global.d.ts">
+export {};
+
+declare global {
+  interface Window {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    gtag?: (...args: any[]) => void;
+  }
 }
 </file>
 
@@ -1479,6 +2700,122 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           }
         }
       `}</style>
+    </div>
+  );
+}
+</file>
+
+<file path="src/components/FeedbackModal.tsx">
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { db } from '../services/firebase';
+import { addDoc, collection, Timestamp } from 'firebase/firestore';
+import toast from 'react-hot-toast';
+
+interface FeedbackModalProps {
+  onClose: () => void;
+}
+
+export default function FeedbackModal({ onClose }: FeedbackModalProps) {
+  const { user } = useAuth();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [email, setEmail] = useState(user?.email || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) {
+      setError('Please fill in title and description');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await addDoc(collection(db, 'feedback'), {
+        userId: user?.uid || 'anonymous',
+        title: title.trim(),
+        description: description.trim(),
+        email: email.trim() || null,
+        timestamp: Timestamp.now(),
+      });
+
+      toast.success('Thank you for your feedback! 🚀');
+      onClose();
+    } catch (err) {
+      console.error('Feedback submission error:', err);
+      setError('Failed to submit feedback. Please try again.');
+      toast.error('Failed to submit feedback');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h3>Share Your Feedback</h3>
+        <p>
+          Your feedback helps us improve—anonymous unless you provide email.
+        </p>
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="title">Title *</label>
+            <input
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., New Feature Idea"
+              required
+              disabled={loading}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="description">Description *</label>
+            <textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Tell us more about your idea or feedback..."
+              rows={5}
+              required
+              disabled={loading}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="email">Email (optional)</label>
+            <input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="For follow-up if needed"
+              disabled={loading}
+            />
+          </div>
+          {error && <p className="error-message">{error}</p>}
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onClose}
+              disabled={loading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading}
+            >
+              {loading ? 'Submitting...' : 'Submit Feedback'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
@@ -5974,10 +7311,6 @@ button {
 button:hover {
   border-color: #646cff;
 }
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
 
 @media (prefers-color-scheme: light) {
   :root {
@@ -6037,52 +7370,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
-</file>
-
-<file path="firestore.rules">
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-
-    // Check user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    // Check user owns the existing resource (read/update/delete)
-    function isOwnerExisting() {
-      return isAuthenticated() && resource.data.userId == request.auth.uid;
-    }
-
-    // Check user owns the new resource (create)
-    function isOwnerNew() {
-      return isAuthenticated() && request.resource.data.userId == request.auth.uid;
-    }
-
-    // ========== USERS COLLECTION ==========
-    match /users/{userId} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
-    }
-
-    // ========== VEHICLES COLLECTION ==========
-    match /vehicles/{vehicleId} {
-      allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
-    }
-
-    // ========== OIL CHANGES COLLECTION ==========
-    match /oilChanges/{changeId} {
-      allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
-    }
-
-    // ========== FEEDBACK COLLECTION ==========
-    match /feedback/{feedbackId} {
-      allow create: if request.auth != null;
-      allow read: if false;
-    }
-  }
-}
 </file>
 
 <file path="src/services/firebase.ts">
@@ -6551,10 +7838,6 @@ export { messaging };
   .vehicles-grid {
     grid-template-columns: 1fr;
   }
-
-  .user-info span {
-    display: none;
-  }
 }
 </file>
 
@@ -6878,43 +8161,53 @@ export { messaging };
 }
 </file>
 
-<file path="package.json">
-{
-  "name": "xe",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview",
-    "repomix": "repomix --config repomix.config.json"
-  },
-  "dependencies": {
-    "dexie": "^4.2.1",
-    "firebase": "^10.13.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-hot-toast": "^2.6.0"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^24.10.0",
-    "@types/react": "^19.2.2",
-    "@types/react-dom": "^19.2.2",
-    "@vitejs/plugin-react": "^5.1.0",
-    "babel-plugin-react-compiler": "^1.0.0",
-    "cypress": "^15.6.0",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "repomix": "^1.9.0",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.3",
-    "vite": "^7.2.2",
-    "vite-plugin-pwa": "^1.1.0"
+<file path="firestore.rules">
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function rateLimit(maxOps) {
+      return request.time < resource.data.lastReset + duration.value(1, 'h') 
+        ? resource.data.count < maxOps
+        : true;
+    }
+
+    // Check user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check user owns the existing resource (read/update/delete)
+    function isOwnerExisting() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Check user owns the new resource (create)
+    function isOwnerNew() {
+      return isAuthenticated() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ========== USERS COLLECTION ==========
+    match /users/{userId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ========== VEHICLES COLLECTION ==========
+    match /vehicles/{vehicleId} {
+      allow create: if isOwnerNew() && rateLimit(10);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== OIL CHANGES COLLECTION ==========
+    match /oilChanges/{changeId} {
+      allow create: if isOwnerNew() && rateLimit(10);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== FEEDBACK COLLECTION ==========
+    match /feedback/{feedbackId} {
+      allow create: if request.auth != null && rateLimit(10);
+      allow read: if false;
+    }
   }
 }
 </file>
@@ -7692,6 +8985,47 @@ export interface NotificationSettings {
 }
 </file>
 
+<file path="package.json">
+{
+  "name": "xe",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "repomix": "repomix --config repomix.config.json"
+  },
+  "dependencies": {
+    "dexie": "^4.2.1",
+    "firebase": "^10.13.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-hot-toast": "^2.6.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "cypress": "^15.6.0",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "repomix": "^1.9.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.3",
+    "vite": "^7.2.2",
+    "vite-plugin-pwa": "^1.1.0"
+  }
+}
+</file>
+
 <file path=".github/workflows/deploy-to-firebase.yml">
 name: Deploy to Firebase Hosting
 
@@ -7972,10 +9306,11 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
 import FeedbackModal from '../components/FeedbackModal';
+import SettingsMenu from '../components/SettingsMenu';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -8032,22 +9367,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
                 )}
                 <span>{user.displayName || user.email}</span>
-                <button
-                  className="btn-secondary"
-                  onClick={() => setShowFeedbackModal(true)}
-                >
-                  Feedback
-                </button>
-                <button
-                  onClick={() => onNavigate('notification-settings')}
-                  className="btn-secondary"
-                  title="Notification Settings"
-                >
-                  🔔
-                </button>
-                <button onClick={handleSignOut} className="btn-secondary">
-                  Sign Out
-                </button>
+                <SettingsMenu
+                  onNavigate={onNavigate}
+                  onFeedback={() => setShowFeedbackModal(true)}
+                  onSignOut={handleSignOut}
+                />
               </>
             ) : (
               <div className="guest-info">
@@ -8214,13 +9538,24 @@ import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
+import DataExport from './pages/DataExport';
 import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
 
-type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
+type Page =
+  | 'landing'
+  | 'dashboard'
+  | 'vehicle-detail'
+  | 'add-vehicle'
+  | 'add-oil-change'
+  | 'edit-vehicle'
+  | 'edit-oil-change'
+  | 'vehicle-settings'
+  | 'notification-settings'
+  | 'data-export';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -8376,6 +9711,9 @@ function AppContent() {
       )}
       {currentPage === 'notification-settings' && (
         <NotificationSettings onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'data-export' && (
+        <DataExport onNavigate={handleNavigate} />
       )}
     </div>
   );

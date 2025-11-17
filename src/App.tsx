@@ -10,13 +10,24 @@ import EditOilChange from './pages/EditOilChange';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
+import DataExport from './pages/DataExport';
 import DataSyncModal from './components/DataSyncModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
 
-type Page = 'landing' | 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings' | 'notification-settings';
+type Page =
+  | 'landing'
+  | 'dashboard'
+  | 'vehicle-detail'
+  | 'add-vehicle'
+  | 'add-oil-change'
+  | 'edit-vehicle'
+  | 'edit-oil-change'
+  | 'vehicle-settings'
+  | 'notification-settings'
+  | 'data-export';
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -172,6 +183,9 @@ function AppContent() {
       )}
       {currentPage === 'notification-settings' && (
         <NotificationSettings onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'data-export' && (
+        <DataExport onNavigate={handleNavigate} />
       )}
     </div>
   );
