@@ -1,9 +1,9 @@
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
-import { vehiclesTable, oilChangesTable, LocalVehicle } from '../localDb';
+import { vehiclesTable, oilChangesTable, maintenanceRecordsTable, LocalVehicle } from '../localDb';
 import { Vehicle } from '../../types';
 
 export class IndexedDBVehicleProvider implements IVehicleProvider {
-  
+
   private async fetchAndNotify(onVehiclesUpdate: (vehicles: Vehicle[]) => void) {
     try {
       const localVehicles = await vehiclesTable.orderBy('createdAt').reverse().toArray();
@@ -17,11 +17,11 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       onVehiclesUpdate([]);
     }
   }
-  
+
   public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
     // Initial fetch
     this.fetchAndNotify(onVehiclesUpdate);
-    
+
     // IndexedDB doesn't have a native real-time push mechanism like Firestore.
     // Our add/update/delete methods will manually re-trigger a fetch.
     // For a simple implementation, the unsubscribe function can be a no-op.
@@ -31,13 +31,13 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
 
   public async addVehicle(vehicleData: VehicleData): Promise<void> {
     const now = new Date();
-    
+
     // IMPORTANT: Generate a UUID instead of relying on auto-increment.
     // This makes local data compatible with Firestore's string IDs.
     const newVehicle: LocalVehicle = {
-        ...vehicleData,
-        createdAt: now,
-        updatedAt: now,
+      ...vehicleData,
+      createdAt: now,
+      updatedAt: now,
     };
 
     await vehiclesTable.add(newVehicle as unknown as LocalVehicle);
@@ -55,14 +55,15 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     // FIX: Convert the string ID to a number
     const vehicleIdNum = parseInt(vehicleId, 10);
     if (isNaN(vehicleIdNum)) {
-        console.error("Invalid vehicleId for delete operation:", vehicleId);
-        return;
+      console.error("Invalid vehicleId for delete operation:", vehicleId);
+      return;
     }
 
     const vehicleToDelete = await vehiclesTable.get(vehicleIdNum);
     if (!vehicleToDelete) return;
-    
+
     await oilChangesTable.where('vehicleId').equals(vehicleToDelete.id!).delete();
+    await maintenanceRecordsTable.where('vehicleId').equals(vehicleToDelete.id!).delete();
 
     await vehiclesTable.delete(vehicleIdNum);
   }

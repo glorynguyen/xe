@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {
-  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard') => void;
+  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard' | 'manage-reminder-types') => void;
   onFeedback: () => void;
   onSignOut: () => void;
 }
@@ -52,13 +52,22 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Settings Menu"
         aria-expanded={isOpen}
+        data-testid="settings-button"
       >
         ⚙️
       </button>
-      
+
       <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
 
       <div className="settings-dropdown">
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('manage-reminder-types'))}
+        >
+          <span className="menu-icon">📋</span>
+          <span>Manage Reminder Types</span>
+        </button>
+
         <button
           className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}

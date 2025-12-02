@@ -1,4 +1,4 @@
-import { Vehicle, OilChange } from '../../types';
+import { Vehicle, OilChange, ReminderType, MaintenanceRecord } from '../../types';
 
 // Omit properties that are auto-generated or context-specific
 export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
@@ -6,6 +6,10 @@ export type VehicleUpdateData = Partial<VehicleData>;
 
 export type OilChangeData = Omit<OilChange, 'id' | 'userId' | 'createdAt'>;
 export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>;
+
+export type ReminderTypeData = Omit<ReminderType, 'id'>;
+export type MaintenanceRecordData = Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>;
+export type MaintenanceRecordUpdateData = Partial<Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>>;
 
 
 /**
@@ -47,39 +51,35 @@ export interface IVehicleProvider {
 
 /**
  * Defines the contract for any service that provides oil change data.
+ * @deprecated Use IMaintenanceRecordProvider instead
  */
 export interface IOilChangeProvider {
-  /**
-   * Subscribes to a stream of oil change data.
-   * @param onUpdate A callback that receives the array of oil changes.
-   * @param vehicleId Optional ID to filter oil changes for a specific vehicle.
-   * @returns An unsubscribe function.
-   */
   getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void;
-
-  /**
-   * Adds a new oil change record.
-   * @param data The data for the new oil change.
-   */
   addOilChange(data: OilChangeData): Promise<void>;
-
-  /**
-   * Updates an existing oil change record.
-   * @param oilChangeId The ID of the record to update.
-   * @param updates An object with the fields to update.
-   */
   updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void>;
-
-  /**
-   * Deletes an oil change record.
-   * @param oilChangeId The ID of the record to delete.
-   */
   deleteOilChange(oilChangeId: string): Promise<void>;
-  
-  /**
-   * Retrieves the most recent oil change for a specific vehicle.
-   * @param vehicleId The ID of the vehicle.
-   * @returns The last oil change record or null if none exist.
-   */
   getLastOilChange(vehicleId: string): Promise<OilChange | null>;
+}
+
+/**
+ * Defines the contract for any service that provides maintenance record data.
+ */
+export interface IMaintenanceRecordProvider {
+  getMaintenanceRecords(onUpdate: (data: MaintenanceRecord[]) => void, vehicleId?: string, reminderTypeId?: string): () => void;
+  addMaintenanceRecord(data: MaintenanceRecordData): Promise<void>;
+  updateMaintenanceRecord(recordId: string, updates: MaintenanceRecordUpdateData): Promise<void>;
+  deleteMaintenanceRecord(recordId: string): Promise<void>;
+  getLastMaintenanceRecord(vehicleId: string, reminderTypeId: string): Promise<MaintenanceRecord | null>;
+}
+
+/**
+ * Defines the contract for any service that provides reminder type data.
+ */
+export interface IReminderTypeProvider {
+  getReminderTypes(onUpdate: (data: ReminderType[]) => void): () => void;
+  getAll(): Promise<ReminderType[]>;
+  getById(id: string): Promise<ReminderType | null>;
+  create(type: ReminderTypeData): Promise<string>;
+  update(id: string, updates: Partial<ReminderTypeData>): Promise<void>;
+  delete(id: string): Promise<void>;
 }

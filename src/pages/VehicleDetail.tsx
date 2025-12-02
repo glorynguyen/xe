@@ -1,21 +1,41 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { formatDateShort, formatOdometerReading } from '../services/oil';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useReminderTypes } from '../hooks/useReminderTypes';
+import { formatDateShort, formatOdometerReading } from '../services/maintenance';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
   vehicleId: string;
-  onNavigate: (page: 'dashboard' | 'add-oil-change' | 'edit-vehicle' | 'edit-oil-change' | 'vehicle-settings', vehicleId?: string, oilChangeId?: string) => void;
+  onNavigate: (page: any, vehicleId?: string, recordId?: string) => void;
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
   const { vehicles, deleteVehicle } = useVehicles();
-  const { oilChanges, deleteOilChange } = useOilChanges(vehicleId);
+  const { maintenanceRecords, deleteMaintenanceRecord } = useMaintenanceRecords(vehicleId);
+  const { reminderTypes } = useReminderTypes();
+
+  const [activeTypeId, setActiveTypeId] = useState<string>(() => {
+    return localStorage.getItem('vehicleDetail_activeTab') || 'oil-change';
+  });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deletingChangeId, setDeletingChangeId] = useState<string | null>(null);
+  const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
 
   const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  const handleTabChange = (typeId: string) => {
+    setActiveTypeId(typeId);
+    localStorage.setItem('vehicleDetail_activeTab', typeId);
+  };
+
+  // Filter records for the active type
+  const activeRecords = useMemo(() => {
+    return maintenanceRecords
+      .filter(r => r.reminderTypeId === activeTypeId)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [maintenanceRecords, activeTypeId]);
+
+  const activeType = reminderTypes.find(t => t.id === activeTypeId);
 
   if (!vehicle) {
     return (
@@ -36,13 +56,13 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
     }
   };
 
-  const handleDeleteOilChange = async (changeId: string) => {
+  const handleDeleteRecord = async (recordId: string) => {
     try {
-      await deleteOilChange(changeId);
-      setDeletingChangeId(null);
+      await deleteMaintenanceRecord(recordId);
+      setDeletingRecordId(null);
     } catch (error) {
-      console.error('Error deleting oil change:', error);
-      alert('Failed to delete oil change record');
+      console.error('Error deleting record:', error);
+      alert('Failed to delete maintenance record');
     }
   };
 
@@ -53,122 +73,133 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
           ← Back
         </button>
         <h1>{vehicle.nickname}</h1>
-        <button
-          className="settings-btn"
-          onClick={() => onNavigate('vehicle-settings', vehicleId)}
-          title="Oil Change Settings"
-        >
-          ⚙️
-        </button>
+        <div className="vehicle-actions">
+          <button
+            className="edit-btn"
+            onClick={() => onNavigate('edit-vehicle', vehicleId)}
+            title="Edit Vehicle"
+          >
+            ✏️
+          </button>
+          <button
+            className="delete-btn"
+            onClick={() => setShowDeleteConfirm(true)}
+            title="Delete Vehicle"
+          >
+            🗑️
+          </button>
+          <button
+            className="settings-btn"
+            onClick={() => onNavigate('vehicle-settings', vehicleId)}
+            title="Vehicle Settings"
+          >
+            ⚙️
+          </button>
+        </div>
       </header>
 
       <div className="vehicle-info-card">
-        <h2>Vehicle Information</h2>
         <div className="info-grid">
           <div className="info-item">
-            <label>Nickname:</label>
-            <span>{vehicle.nickname}</span>
+            <label>Model:</label>
+            <span>{vehicle.model || 'N/A'}</span>
           </div>
-          {vehicle.model && (
-            <div className="info-item">
-              <label>Model:</label>
-              <span>{vehicle.model}</span>
-            </div>
-          )}
-          {vehicle.year && (
-            <div className="info-item">
-              <label>Year:</label>
-              <span>{vehicle.year}</span>
-            </div>
-          )}
           <div className="info-item">
-            <label>Change oil every:</label>
-            <span>
-              {vehicle.oilChangeIntervalKm || 5000} km or{' '}
-              {vehicle.oilChangeIntervalDays || 180} days
-            </span>
+            <label>Year:</label>
+            <span>{vehicle.year || 'N/A'}</span>
           </div>
-        </div>
-        <div className="card-actions">
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('edit-vehicle', vehicleId)}
-          >
-            Edit Info
-          </button>
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('vehicle-settings', vehicleId)}
-          >
-            ⚙️ Settings
-          </button>
-          <button
-            className="btn-danger"
-            onClick={() => setShowDeleteConfirm(true)}
-          >
-            Delete Vehicle
-          </button>
         </div>
       </div>
 
-      <div className="oil-changes-section">
-        <div className="section-header">
-          <h2>Oil Change History</h2>
-          <button
-            className="btn-primary"
-            onClick={() => onNavigate('add-oil-change', vehicleId)}
-          >
-            + Add Oil Change
-          </button>
-        </div>
-
-        {oilChanges.length === 0 ? (
-          <div className="empty-state">
-            <p>No oil change records yet</p>
+      <div className="maintenance-section">
+        <div className="tabs-scroll-container">
+          <div className="tabs-header">
+            {reminderTypes.map(type => (
+              <button
+                key={type.id}
+                className={`tab-btn ${activeTypeId === type.id ? 'active' : ''}`}
+                onClick={() => handleTabChange(type.id)}
+              >
+                <span className="tab-icon">{type.icon || '🔧'}</span>
+                <span className="tab-label">{type.name}</span>
+              </button>
+            ))}
             <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-oil-change', vehicleId)}
+              className="tab-btn add-type-btn"
+              onClick={() => onNavigate('manage-reminder-types')}
+              title="Add Custom Reminder Type"
             >
-              Add First Record
+              <span className="tab-icon">+</span>
             </button>
           </div>
-        ) : (
-          <div className="oil-changes-list">
-            {oilChanges.map((change) => (
-              <div key={change.id} className="oil-change-item">
-                <div className="change-info">
-                  <div className="change-date">
-                    <strong>{formatDateShort(change.date)}</strong>
-                  </div>
-                  <div className="change-odometer">
-                    {formatOdometerReading(change.odometer)}
-                  </div>
-                  {change.notes && (
-                    <div className="change-notes">
-                      <em>{change.notes}</em>
-                    </div>
-                  )}
-                </div>
-                <div className="change-actions">
-                  <button
-                    className="btn-edit"
-                    onClick={() => onNavigate('edit-oil-change', vehicleId, change.id)}
-                    aria-label={`Edit oil change from ${formatDateShort(change.date)}`}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    className="btn-delete"
-                    onClick={() => setDeletingChangeId(change.id)}
-                    aria-label={`Delete oil change from ${formatDateShort(change.date)}`}
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-            ))}
+        </div>
+
+        <div className="tab-content">
+          <div className="section-header">
+            <h2>{activeType?.name} History</h2>
+            <button
+              className="btn-primary"
+              onClick={() => {
+                // We need to pass the activeTypeId to the add page
+                // For now, we'll store it in localStorage as a workaround
+                // or we can update the onNavigate signature later.
+                localStorage.setItem('selectedReminderTypeId', activeTypeId);
+                onNavigate('add-oil-change', vehicleId);
+              }}
+            >
+              + Add Record
+            </button>
           </div>
-        )}
+
+          {activeRecords.length === 0 ? (
+            <div className="empty-state">
+              <p>No records for {activeType?.name}</p>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  localStorage.setItem('selectedReminderTypeId', activeTypeId);
+                  onNavigate('add-oil-change', vehicleId);
+                }}
+              >
+                Add First Record
+              </button>
+            </div>
+          ) : (
+            <div className="records-list">
+              {activeRecords.map((record) => (
+                <div key={record.id} className="record-item">
+                  <div className="record-info">
+                    <div className="record-date">
+                      <strong>{formatDateShort(record.date)}</strong>
+                    </div>
+                    <div className="record-odometer">
+                      {formatOdometerReading(record.odometer)}
+                    </div>
+                    {record.notes && (
+                      <div className="record-notes">
+                        <em>{record.notes}</em>
+                      </div>
+                    )}
+                  </div>
+                  <div className="record-actions">
+                    <button
+                      className="btn-edit"
+                      onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      className="btn-delete"
+                      onClick={() => setDeletingRecordId(record.id)}
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {showDeleteConfirm && (
@@ -176,7 +207,7 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>Delete Vehicle?</h3>
             <p>
-              This will permanently delete "{vehicle.nickname}" and all its oil change records.
+              This will permanently delete "{vehicle.nickname}" and all its records.
               This action cannot be undone.
             </p>
             <div className="modal-actions">
@@ -197,21 +228,21 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
         </div>
       )}
 
-      {deletingChangeId && (
-        <div className="modal-overlay" onClick={() => setDeletingChangeId(null)}>
+      {deletingRecordId && (
+        <div className="modal-overlay" onClick={() => setDeletingRecordId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Oil Change Record?</h3>
+            <h3>Delete Record?</h3>
             <p>This action cannot be undone.</p>
             <div className="modal-actions">
               <button
                 className="btn-secondary"
-                onClick={() => setDeletingChangeId(null)}
+                onClick={() => setDeletingRecordId(null)}
               >
                 Cancel
               </button>
               <button
                 className="btn-danger"
-                onClick={() => handleDeleteOilChange(deletingChangeId)}
+                onClick={() => handleDeleteRecord(deletingRecordId)}
               >
                 Delete
               </button>

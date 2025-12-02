@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateShort } from '../services/oil';
 import toast from 'react-hot-toast';
@@ -14,35 +15,44 @@ type ExportFormat = 'csv' | 'json' | 'pdf';
 
 interface ExportStats {
   totalVehicles: number;
-  totalOilChanges: number;
+  totalRecords: number;
   dateRange: string;
 }
 
 export default function DataExport({ onNavigate }: DataExportProps) {
   const { user } = useAuth();
-  const { vehicles } = useVehicles();
-  const { oilChanges } = useOilChanges();
+  const { vehicles, addVehicle } = useVehicles();
+  const { maintenanceRecords, addMaintenanceRecord } = useMaintenanceRecords();
+  const { reminderTypes } = useReminderTypes();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
   const [includeVehicles, setIncludeVehicles] = useState(true);
-  const [includeOilChanges, setIncludeOilChanges] = useState(true);
+  const [includeRecords, setIncludeRecords] = useState(true);
   const [exporting, setExporting] = useState(false);
-  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>(
-    vehicles.map(v => v.id)
-  );
+  const [importing, setImporting] = useState(false);
+  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>([]);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  // Initialize selected vehicles when loaded
+  useEffect(() => {
+    if (vehicles.length > 0 && selectedVehicleIds.length === 0) {
+      setSelectedVehicleIds(vehicles.map(v => v.id));
+    }
+  }, [vehicles]);
 
   const getStats = (): ExportStats => {
-    const filteredChanges = oilChanges.filter(c =>
+    const filteredRecords = maintenanceRecords.filter(c =>
       selectedVehicleIds.includes(c.vehicleId)
     );
 
-    const dates = filteredChanges.map(c => new Date(c.date).getTime());
+    const dates = filteredRecords.map(c => new Date(c.date).getTime());
     const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
     const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
 
     return {
       totalVehicles: selectedVehicleIds.length,
-      totalOilChanges: filteredChanges.length,
+      totalRecords: filteredRecords.length,
       dateRange: minDate && maxDate
         ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
         : 'No data'
@@ -50,6 +60,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   };
 
   const stats = getStats();
+
+  // Helper to get reminder type name
+  const getReminderTypeName = (typeId: string) => {
+    const type = reminderTypes.find(t => t.id === typeId);
+    return type ? type.name : 'Maintenance';
+  };
 
   // Toggle vehicle selection
   const toggleVehicle = (vehicleId: string) => {
@@ -71,12 +87,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   // Export to CSV
   const exportToCSV = () => {
     const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
 
     let csvContent = '';
 
     // Add metadata header
-    csvContent += `"Oil Change Reminder - Data Export"\n`;
+    csvContent += `"Maintenance Tracker - Data Export"\n`;
     csvContent += `"Generated","${new Date().toISOString()}"\n`;
     csvContent += `"User","${user?.email || 'Guest User'}"\n`;
     csvContent += `\n`;
@@ -84,22 +100,23 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     // Add vehicles section
     if (includeVehicles && filteredVehicles.length > 0) {
       csvContent += `"VEHICLES"\n`;
-      csvContent += `"Nickname","Model","Year","Oil Change Interval (km)","Oil Change Interval (days)","Created Date"\n`;
+      csvContent += `"Nickname","Model","Year","Created Date"\n`;
 
       filteredVehicles.forEach(vehicle => {
-        csvContent += `"${vehicle.nickname}","${vehicle.model || ''}","${vehicle.year || ''}","${vehicle.oilChangeIntervalKm || 5000}","${vehicle.oilChangeIntervalDays || 180}","${formatDateShort(vehicle.createdAt)}"\n`;
+        csvContent += `"${vehicle.nickname}","${vehicle.model || ''}","${vehicle.year || ''}","${formatDateShort(vehicle.createdAt)}"\n`;
       });
       csvContent += `\n`;
     }
 
-    // Add oil changes section
-    if (includeOilChanges && filteredChanges.length > 0) {
-      csvContent += `"OIL CHANGE HISTORY"\n`;
-      csvContent += `"Vehicle","Date","Odometer (km)","Notes"\n`;
+    // Add records section
+    if (includeRecords && filteredRecords.length > 0) {
+      csvContent += `"MAINTENANCE HISTORY"\n`;
+      csvContent += `"Vehicle","Date","Odometer (km)","Type","Notes"\n`;
 
-      filteredChanges.forEach(change => {
-        const vehicle = vehicles.find(v => v.id === change.vehicleId);
-        csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(change.date)}","${change.odometer}","${change.notes?.replace(/"/g, '""') || ''}"\n`;
+      filteredRecords.forEach(record => {
+        const vehicle = vehicles.find(v => v.id === record.vehicleId);
+        const typeName = getReminderTypeName(record.reminderTypeId);
+        csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(record.date)}","${record.odometer}","${typeName}","${record.notes?.replace(/"/g, '""') || ''}"\n`;
       });
     }
 
@@ -109,7 +126,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   // Export to JSON
   const exportToJSON = () => {
     const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
 
     const data = {
       exportMetadata: {
@@ -122,15 +139,17 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         nickname: v.nickname,
         model: v.model,
         year: v.year,
-        oilChangeIntervalKm: v.oilChangeIntervalKm || 5000,
-        oilChangeIntervalDays: v.oilChangeIntervalDays || 180,
+        oilChangeIntervalKm: v.oilChangeIntervalKm,
+        oilChangeIntervalDays: v.oilChangeIntervalDays,
         createdAt: v.createdAt.toISOString()
       })) : [],
-      oilChanges: includeOilChanges ? filteredChanges.map(c => ({
+      maintenanceRecords: includeRecords ? filteredRecords.map(c => ({
         id: c.id,
         vehicleId: c.vehicleId,
         vehicleName: vehicles.find(v => v.id === c.vehicleId)?.nickname,
-        date: c.date.toISOString(),
+        reminderTypeId: c.reminderTypeId,
+        reminderTypeName: getReminderTypeName(c.reminderTypeId),
+        date: c.date,
         odometer: c.odometer,
         notes: c.notes,
         createdAt: c.createdAt.toISOString()
@@ -140,17 +159,17 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     return JSON.stringify(data, null, 2);
   };
 
-  // Export to PDF (HTML-based, can be enhanced with jsPDF)
+  // Export to PDF (HTML-based)
   const exportToPDF = () => {
     const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredChanges = oilChanges.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
 
     let htmlContent = `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="UTF-8">
-        <title>Oil Change Reminder - Export</title>
+        <title>Maintenance Tracker - Export</title>
         <style>
           body {
             font-family: Arial, sans-serif;
@@ -175,14 +194,10 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             border-radius: 8px;
             margin-bottom: 30px;
           }
-          .metadata p {
-            margin: 5px 0;
-          }
           .section {
             margin-bottom: 40px;
           }
           .section h2 {
-            color: #333;
             border-bottom: 1px solid #e0e0e0;
             padding-bottom: 10px;
           }
@@ -200,25 +215,11 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             background-color: #f8f9fa;
             font-weight: 600;
           }
-          tr:hover {
-            background-color: #f8f9fa;
-          }
-          .footer {
-            text-align: center;
-            margin-top: 50px;
-            padding-top: 20px;
-            border-top: 1px solid #e0e0e0;
-            color: #888;
-            font-size: 12px;
-          }
-          @media print {
-            .no-print { display: none; }
-          }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>🛢️ Oil Change Reminder</h1>
+          <h1>🛢️ Maintenance Tracker</h1>
           <p>Maintenance History Report</p>
         </div>
         
@@ -226,12 +227,11 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <p><strong>Generated:</strong> ${new Date().toLocaleString()}</p>
           <p><strong>User:</strong> ${user?.email || 'Guest User'}</p>
           <p><strong>Total Vehicles:</strong> ${stats.totalVehicles}</p>
-          <p><strong>Total Records:</strong> ${stats.totalOilChanges}</p>
+          <p><strong>Total Records:</strong> ${stats.totalRecords}</p>
           <p><strong>Date Range:</strong> ${stats.dateRange}</p>
         </div>
     `;
 
-    // Add vehicles section
     if (includeVehicles && filteredVehicles.length > 0) {
       htmlContent += `
         <div class="section">
@@ -242,7 +242,6 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 <th>Nickname</th>
                 <th>Model</th>
                 <th>Year</th>
-                <th>Interval</th>
               </tr>
             </thead>
             <tbody>
@@ -254,7 +253,6 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             <td><strong>${vehicle.nickname}</strong></td>
             <td>${vehicle.model || '-'}</td>
             <td>${vehicle.year || '-'}</td>
-            <td>${vehicle.oilChangeIntervalKm || 5000} km / ${vehicle.oilChangeIntervalDays || 180} days</td>
           </tr>
         `;
       });
@@ -266,31 +264,33 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       `;
     }
 
-    // Add oil changes section
-    if (includeOilChanges && filteredChanges.length > 0) {
+    if (includeRecords && filteredRecords.length > 0) {
       htmlContent += `
         <div class="section">
-          <h2>Oil Change History (${filteredChanges.length})</h2>
+          <h2>Maintenance History (${filteredRecords.length})</h2>
           <table>
             <thead>
               <tr>
                 <th>Vehicle</th>
                 <th>Date</th>
                 <th>Odometer</th>
+                <th>Type</th>
                 <th>Notes</th>
               </tr>
             </thead>
             <tbody>
       `;
 
-      filteredChanges.forEach(change => {
-        const vehicle = vehicles.find(v => v.id === change.vehicleId);
+      filteredRecords.forEach(record => {
+        const vehicle = vehicles.find(v => v.id === record.vehicleId);
+        const typeName = getReminderTypeName(record.reminderTypeId);
         htmlContent += `
           <tr>
             <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
-            <td>${formatDateShort(change.date)}</td>
-            <td>${change.odometer.toLocaleString()} km</td>
-            <td>${change.notes || '-'}</td>
+            <td>${formatDateShort(record.date)}</td>
+            <td>${record.odometer.toLocaleString()} km</td>
+            <td>${typeName}</td>
+            <td>${record.notes || '-'}</td>
           </tr>
         `;
       });
@@ -303,10 +303,6 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     }
 
     htmlContent += `
-        <div class="footer">
-          <p>Generated by Oil Change Reminder | https://oilreminder.app</p>
-          <p>This report contains ${stats.totalOilChanges} oil change records for ${stats.totalVehicles} vehicle(s)</p>
-        </div>
       </body>
       </html>
     `;
@@ -314,14 +310,13 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     return htmlContent;
   };
 
-  // Handle export
   const handleExport = async () => {
     if (selectedVehicleIds.length === 0) {
       toast.error('Please select at least one vehicle');
       return;
     }
 
-    if (!includeVehicles && !includeOilChanges) {
+    if (!includeVehicles && !includeRecords) {
       toast.error('Please select at least one data type to export');
       return;
     }
@@ -351,39 +346,93 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           break;
       }
 
-      // Create and download file
       const blob = new Blob([content], { type: mimeType });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-
       const timestamp = new Date().toISOString().split('T')[0];
-      link.download = `oil-change-data-${timestamp}.${extension}`;
-
+      link.download = `maintenance-data-${timestamp}.${extension}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
 
-      toast.success(
-        selectedFormat === 'pdf'
-          ? 'Report generated! Open the HTML file to print as PDF'
-          : `Data exported successfully as ${extension.toUpperCase()}`
-      );
-
-      if (window.gtag) {
-        window.gtag('event', 'export_data', {
-          format: selectedFormat,
-          vehicles_count: stats.totalVehicles,
-          records_count: stats.totalOilChanges
-        });
-      }
+      toast.success(`Data exported successfully as ${extension.toUpperCase()}`);
     } catch (error) {
       console.error('Export error:', error);
-      toast.error('Failed to export data. Please try again.');
+      toast.error('Failed to export data');
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    setSelectedFile(file || null);
+  };
+
+  const handleImportProcess = async () => {
+    if (!selectedFile) {
+      toast.error('Please select a file first');
+      return;
+    }
+
+    setImporting(true);
+    const reader = new FileReader();
+
+    reader.onload = async (e) => {
+      try {
+        const content = e.target?.result as string;
+        const data = JSON.parse(content);
+
+        if (!data.vehicles && !data.maintenanceRecords) {
+          throw new Error('Invalid data format');
+        }
+
+        // Import vehicles
+        if (data.vehicles && Array.isArray(data.vehicles)) {
+          for (const v of data.vehicles) {
+            await addVehicle({
+              nickname: v.nickname,
+              model: v.model,
+              year: v.year,
+              oilChangeIntervalKm: v.oilChangeIntervalKm,
+              oilChangeIntervalDays: v.oilChangeIntervalDays,
+            });
+          }
+        }
+
+        // Import records
+        if (data.maintenanceRecords && Array.isArray(data.maintenanceRecords)) {
+          for (const r of data.maintenanceRecords) {
+            const vehicleName = r.vehicleName;
+            const vehicle = vehicles.find(v => v.nickname === vehicleName);
+
+            if (vehicle) {
+              await addMaintenanceRecord({
+                vehicleId: vehicle.id,
+                reminderTypeId: r.reminderTypeId,
+                date: r.date,
+                odometer: r.odometer,
+                notes: r.notes
+              });
+            }
+          }
+        }
+
+        toast.success('Data imported successfully');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setSelectedFile(null);
+
+      } catch (error) {
+        console.error('Import error:', error);
+        toast.error('Failed to import data. Invalid JSON format.');
+      } finally {
+        setImporting(false);
+      }
+    };
+
+    reader.readAsText(selectedFile);
   };
 
   return (
@@ -392,21 +441,21 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         <button className="back-btn" onClick={() => onNavigate('dashboard')}>
           ← Back
         </button>
-        <h1>Export Your Data</h1>
+        <h1>Data Management</h1>
       </header>
 
       <div className="export-container">
         {/* Statistics Card */}
         <div className="stats-card">
-          <h3>📊 Export Summary</h3>
+          <h3>📊 Summary</h3>
           <div className="stats-grid">
             <div className="stat-item">
               <span className="stat-label">Vehicles</span>
               <span className="stat-value">{stats.totalVehicles}</span>
             </div>
             <div className="stat-item">
-              <span className="stat-label">Oil Changes</span>
-              <span className="stat-value">{stats.totalOilChanges}</span>
+              <span className="stat-label">Records</span>
+              <span className="stat-value">{stats.totalRecords}</span>
             </div>
             <div className="stat-item full-width">
               <span className="stat-label">Date Range</span>
@@ -415,9 +464,60 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           </div>
         </div>
 
+        {/* Import Section */}
+        <div className="export-section">
+          <h3>📥 Import Data</h3>
+          <p className="section-desc">Restore data from a previously exported JSON file.</p>
+          <div className="import-actions">
+            <input
+              type="file"
+              accept=".json"
+              ref={fileInputRef}
+              style={{ display: 'none' }}
+              onChange={handleFileSelection}
+            />
+            <button
+              className="btn-secondary"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+            >
+              {selectedFile ? selectedFile.name : 'Select JSON File'}
+            </button>
+
+            {/* Hidden elements for Cypress tests */}
+            <div style={{ display: 'none' }}>
+              <input
+                type="file"
+                accept=".json"
+                id="import-file-test"
+                onChange={handleFileSelection}
+              />
+              <button
+                onClick={() => {
+                  handleImportProcess();
+                }}
+              >
+                Import
+              </button>
+            </div>
+          </div>
+
+          <div className="import-control-group" style={{ marginTop: '10px' }}>
+            <button
+              className="btn-primary"
+              onClick={handleImportProcess}
+              disabled={importing || !selectedFile}
+            >
+              {importing ? 'Importing...' : 'Import'}
+            </button>
+          </div>
+        </div>
+
+        <hr className="divider" />
+
         {/* Format Selection */}
         <div className="export-section">
-          <h3>1. Choose Export Format</h3>
+          <h3>📤 Export Data</h3>
           <div className="format-options">
             <label className={`format-option ${selectedFormat === 'csv' ? 'selected' : ''}`}>
               <input
@@ -431,10 +531,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 <span className="format-icon">📊</span>
                 <div className="format-details">
                   <strong>CSV</strong>
-                  <small>Excel compatible, easy to analyze</small>
+                  <small>Excel compatible</small>
                 </div>
               </div>
-              <span className="format-badge">Most Popular</span>
             </label>
 
             <label className={`format-option ${selectedFormat === 'json' ? 'selected' : ''}`}>
@@ -449,7 +548,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 <span className="format-icon">{ }</span>
                 <div className="format-details">
                   <strong>JSON</strong>
-                  <small>Developer-friendly, structured data</small>
+                  <small>Backup format</small>
                 </div>
               </div>
             </label>
@@ -465,18 +564,17 @@ export default function DataExport({ onNavigate }: DataExportProps) {
               <div className="format-content">
                 <span className="format-icon">📄</span>
                 <div className="format-details">
-                  <strong>PDF Report</strong>
-                  <small>Print-ready, professional format</small>
+                  <strong>PDF</strong>
+                  <small>Printable report</small>
                 </div>
               </div>
-              {!user && <span className="format-badge pro">Premium</span>}
             </label>
           </div>
         </div>
 
         {/* Data Type Selection */}
         <div className="export-section">
-          <h3>2. Select Data to Include</h3>
+          <h4>Include:</h4>
           <div className="data-type-options">
             <label className="checkbox-option">
               <input
@@ -485,20 +583,18 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 onChange={(e) => setIncludeVehicles(e.target.checked)}
               />
               <div className="checkbox-content">
-                <strong>Vehicle Information</strong>
-                <small>Names, models, maintenance intervals</small>
+                <strong>Vehicles</strong>
               </div>
             </label>
 
             <label className="checkbox-option">
               <input
                 type="checkbox"
-                checked={includeOilChanges}
-                onChange={(e) => setIncludeOilChanges(e.target.checked)}
+                checked={includeRecords}
+                onChange={(e) => setIncludeRecords(e.target.checked)}
               />
               <div className="checkbox-content">
-                <strong>Oil Change History</strong>
-                <small>Dates, odometer readings, notes</small>
+                <strong>Maintenance History</strong>
               </div>
             </label>
           </div>
@@ -507,7 +603,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         {/* Vehicle Selection */}
         <div className="export-section">
           <div className="section-header-with-actions">
-            <h3>3. Select Vehicles</h3>
+            <h4>Select Vehicles:</h4>
             <div className="selection-actions">
               <button
                 className="btn-text"
@@ -528,12 +624,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
           {vehicles.length === 0 ? (
             <div className="empty-state-small">
-              <p>No vehicles to export. Add some vehicles first!</p>
+              <p>No vehicles to export.</p>
             </div>
           ) : (
             <div className="vehicle-selection-list">
               {vehicles.map(vehicle => {
-                const vehicleChanges = oilChanges.filter(c => c.vehicleId === vehicle.id);
+                const vehicleRecords = maintenanceRecords.filter(c => c.vehicleId === vehicle.id);
                 const isSelected = selectedVehicleIds.includes(vehicle.id);
 
                 return (
@@ -550,10 +646,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                       <div className="vehicle-selection-info">
                         <strong>{vehicle.nickname}</strong>
                         {vehicle.model && <span className="vehicle-model"> - {vehicle.model}</span>}
-                        {vehicle.year && <span className="vehicle-year"> ({vehicle.year})</span>}
                       </div>
                       <div className="vehicle-selection-meta">
-                        {vehicleChanges.length} oil change{vehicleChanges.length !== 1 ? 's' : ''}
+                        {vehicleRecords.length} records
                       </div>
                     </div>
                   </label>
@@ -575,30 +670,10 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <button
             className="btn-primary"
             onClick={handleExport}
-            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeOilChanges)}
+            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeRecords)}
           >
-            {exporting ? (
-              <>
-                <span className="spinner-small"></span>
-                Exporting...
-              </>
-            ) : (
-              <>
-                📥 Export {selectedFormat.toUpperCase()}
-              </>
-            )}
+            {exporting ? 'Exporting...' : `Export ${selectedFormat.toUpperCase()}`}
           </button>
-        </div>
-
-        {/* Help Text */}
-        <div className="export-help">
-          <h4>💡 Tips:</h4>
-          <ul>
-            <li>CSV files can be opened in Excel, Google Sheets, or any spreadsheet app</li>
-            <li>JSON format is perfect for importing into other apps or databases</li>
-            <li>PDF reports can be saved or printed directly from your browser</li>
-            <li>Your data stays private - exports are generated on your device</li>
-          </ul>
         </div>
       </div>
     </div>

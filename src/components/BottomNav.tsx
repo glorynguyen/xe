@@ -4,151 +4,154 @@ import { useAuth } from '../contexts/AuthContext';
 export type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export';
 
 interface BottomNavProps {
-    currentPage: Page;
-    onNavigate: (page: Page) => void;
-    onFeedback: () => void;
-    onSignOut: () => void;
+  currentPage: Page;
+  onNavigate: (page: Page) => void;
+  onFeedback: () => void;
+  onSignOut: () => void;
 }
 
 export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignOut }: BottomNavProps) {
-    const { user } = useAuth();
-    const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const { user } = useAuth();
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
-    // Determine if we're on the dashboard or a related page
-    const isOnDashboard = currentPage === 'dashboard';
-    const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
+  // Determine if we're on the dashboard or a related page
+  const isOnDashboard = currentPage === 'dashboard';
+  const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
 
-    const handleNavClick = (page: Page) => {
-        onNavigate(page);
-        setShowMoreMenu(false);
-    };
+  const handleNavClick = (page: Page) => {
+    onNavigate(page);
+    setShowMoreMenu(false);
+  };
 
-    return (
-        <>
-            {/* Backdrop for more menu */}
-            {showMoreMenu && (
-                <div
-                    className="more-menu-backdrop"
-                    onClick={() => setShowMoreMenu(false)}
-                    style={{
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                        zIndex: 999,
-                    }}
-                />
+  return (
+    <>
+      {/* Backdrop for more menu */}
+      {showMoreMenu && (
+        <div
+          className="more-menu-backdrop"
+          onClick={() => setShowMoreMenu(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            zIndex: 999,
+          }}
+        />
+      )}
+
+      {/* More Menu */}
+      {showMoreMenu && (
+        <div className="more-menu">
+          <div className="more-menu-header">
+            <h3>More Options</h3>
+            <button
+              className="close-more-menu"
+              onClick={() => setShowMoreMenu(false)}
+              aria-label="Close menu"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="more-menu-items">
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('notification-settings');
+              }}
+            >
+              <span className="more-menu-icon">🔔</span>
+              <span>Notifications</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('data-export');
+              }}
+            >
+              <span className="more-menu-icon">📥</span>
+              <span>Export Data</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                setShowMoreMenu(false);
+                onFeedback();
+              }}
+            >
+              <span className="more-menu-icon">💬</span>
+              <span>Send Feedback</span>
+            </button>
+
+            {user && (
+              <>
+                <div className="more-menu-divider"></div>
+                <button
+                  className="more-menu-item danger"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onSignOut();
+                  }}
+                >
+                  <span className="more-menu-icon">🚪</span>
+                  <span>Sign Out</span>
+                </button>
+              </>
             )}
+          </div>
+        </div>
+      )}
 
-            {/* More Menu */}
-            {showMoreMenu && (
-                <div className="more-menu">
-                    <div className="more-menu-header">
-                        <h3>More Options</h3>
-                        <button
-                            className="close-more-menu"
-                            onClick={() => setShowMoreMenu(false)}
-                            aria-label="Close menu"
-                        >
-                            ×
-                        </button>
-                    </div>
+      {/* Bottom Navigation */}
+      <nav className="bottom-nav">
+        <div className="bottom-nav-container">
+          <button
+            className={`nav-item ${isOnDashboard ? 'active' : ''}`}
+            onClick={() => handleNavClick('dashboard')}
+            aria-label="Home"
+            data-testid="dashboard-btn"
+          >
+            <span className="nav-icon">🏠</span>
+            <span className="nav-label">Home</span>
+          </button>
 
-                    <div className="more-menu-items">
-                        <button
-                            className="more-menu-item"
-                            onClick={() => {
-                                handleNavClick('notification-settings');
-                            }}
-                        >
-                            <span className="more-menu-icon">🔔</span>
-                            <span>Notifications</span>
-                        </button>
+          <button
+            className={`nav-item ${isOnAddPage ? 'active' : ''}`}
+            onClick={() => handleNavClick('add-vehicle')}
+            aria-label="Add Vehicle"
+            data-testid="add-vehicle-btn"
+          >
+            <span className="nav-icon">➕</span>
+            <span className="nav-label">Add</span>
+          </button>
 
-                        <button
-                            className="more-menu-item"
-                            onClick={() => {
-                                handleNavClick('data-export');
-                            }}
-                        >
-                            <span className="more-menu-icon">📥</span>
-                            <span>Export Data</span>
-                        </button>
+          <button
+            className={`nav-item ${currentPage === 'data-export' ? 'active' : ''}`}
+            onClick={() => handleNavClick('data-export')}
+            aria-label="Export"
+          >
+            <span className="nav-icon">📊</span>
+            <span className="nav-label">Export</span>
+          </button>
 
-                        <button
-                            className="more-menu-item"
-                            onClick={() => {
-                                setShowMoreMenu(false);
-                                onFeedback();
-                            }}
-                        >
-                            <span className="more-menu-icon">💬</span>
-                            <span>Send Feedback</span>
-                        </button>
+          <button
+            className={`nav-item ${showMoreMenu ? 'active' : ''}`}
+            onClick={() => setShowMoreMenu(!showMoreMenu)}
+            aria-label="More"
+            data-testid="settings-button"
+          >
+            <span className="nav-icon">⚙️</span>
+            <span className="nav-label">More</span>
+          </button>
+        </div>
+      </nav>
 
-                        {user && (
-                            <>
-                                <div className="more-menu-divider"></div>
-                                <button
-                                    className="more-menu-item danger"
-                                    onClick={() => {
-                                        setShowMoreMenu(false);
-                                        onSignOut();
-                                    }}
-                                >
-                                    <span className="more-menu-icon">🚪</span>
-                                    <span>Sign Out</span>
-                                </button>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {/* Bottom Navigation */}
-            <nav className="bottom-nav">
-                <div className="bottom-nav-container">
-                    <button
-                        className={`nav-item ${isOnDashboard ? 'active' : ''}`}
-                        onClick={() => handleNavClick('dashboard')}
-                        aria-label="Home"
-                    >
-                        <span className="nav-icon">🏠</span>
-                        <span className="nav-label">Home</span>
-                    </button>
-
-                    <button
-                        className={`nav-item ${isOnAddPage ? 'active' : ''}`}
-                        onClick={() => handleNavClick('add-vehicle')}
-                        aria-label="Add Vehicle"
-                    >
-                        <span className="nav-icon">➕</span>
-                        <span className="nav-label">Add</span>
-                    </button>
-
-                    <button
-                        className={`nav-item ${currentPage === 'data-export' ? 'active' : ''}`}
-                        onClick={() => handleNavClick('data-export')}
-                        aria-label="Export"
-                    >
-                        <span className="nav-icon">📊</span>
-                        <span className="nav-label">Export</span>
-                    </button>
-
-                    <button
-                        className={`nav-item ${showMoreMenu ? 'active' : ''}`}
-                        onClick={() => setShowMoreMenu(!showMoreMenu)}
-                        aria-label="More"
-                    >
-                        <span className="nav-icon">⚙️</span>
-                        <span className="nav-label">More</span>
-                    </button>
-                </div>
-            </nav>
-
-            <style>{`
+      <style>{`
         .more-menu {
           position: fixed;
           bottom: calc(70px + env(safe-area-inset-bottom));
@@ -272,6 +275,6 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
           }
         }
       `}</style>
-        </>
-    );
+    </>
+  );
 }

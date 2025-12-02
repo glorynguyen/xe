@@ -1,0 +1,72 @@
+import { MaintenanceRecord, MaintenanceReminder, Vehicle, ReminderType } from '../types';
+
+export function calculateNextMaintenance(
+    lastRecord: MaintenanceRecord,
+    vehicle: Vehicle,
+    reminderType: ReminderType,
+    currentOdometer: number = 0
+): MaintenanceReminder {
+    // Get interval from vehicle-specific settings or reminder type defaults
+    const intervals = vehicle.reminderIntervals?.[reminderType.id];
+
+    const daysInterval = intervals?.days
+        || reminderType.defaultIntervalDays
+        || 180;
+
+    const kmInterval = intervals?.km
+        || reminderType.defaultIntervalKm
+        || 5000;
+
+    const lastDate = new Date(lastRecord.date);
+    const nextDate = new Date(lastDate);
+    nextDate.setDate(nextDate.getDate() + daysInterval);
+
+    const nextOdometer = lastRecord.odometer + kmInterval;
+
+    const today = new Date();
+    const daysRemaining = Math.ceil(
+        (nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+    );
+
+    const kmRemaining = Math.max(0, nextOdometer - currentOdometer);
+
+    return {
+        vehicleId: lastRecord.vehicleId,
+        reminderTypeId: reminderType.id,
+        reminderTypeName: reminderType.name,
+        nextChangeDate: nextDate,
+        nextChangeOdometer: nextOdometer,
+        daysRemaining,
+        kmRemaining
+    };
+}
+
+export function isMaintenanceDue(
+    reminder: MaintenanceReminder,
+    currentOdometer: number = 0,
+    warningDays: number = 14, // Warn 2 weeks in advance
+    warningKm: number = 500   // Warn 500km in advance
+): boolean {
+    return (
+        reminder.daysRemaining <= warningDays ||
+        (currentOdometer > 0 && reminder.kmRemaining <= warningKm)
+    );
+}
+
+export function formatOdometerReading(km: number): string {
+    return new Intl.NumberFormat('en-US').format(km) + ' km';
+}
+
+export function formatDateShort(date: Date): string {
+    return new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+    }).format(new Date(date));
+}
+
+export function getDaysUntilDue(dueDate: Date): number {
+    const today = new Date();
+    const due = new Date(dueDate);
+    return Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}

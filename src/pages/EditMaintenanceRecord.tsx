@@ -1,0 +1,188 @@
+import { useState, FormEvent, useEffect } from 'react';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useVehicles } from '../hooks/useVehicles';
+import { useReminderTypes } from '../hooks/useReminderTypes';
+import { MaintenanceRecord } from '../types';
+import '../styles/Form.css';
+import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
+
+interface EditMaintenanceRecordProps {
+    vehicleId: string;
+    oilChangeId: string; // Keeping prop name for compatibility, but it's recordId
+    onNavigate: (page: any, vehicleId: string) => void;
+}
+
+// Helper to format date for input[type=date]
+const formatDateForInput = (date: Date) => {
+    return date.toISOString().split('T')[0];
+};
+
+export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId, onNavigate }: EditMaintenanceRecordProps) {
+    const { maintenanceRecords, updateMaintenanceRecord } = useMaintenanceRecords(vehicleId);
+    const { vehicles } = useVehicles();
+    const { reminderTypes } = useReminderTypes();
+
+    const [record, setRecord] = useState<MaintenanceRecord | undefined>(undefined);
+    const [date, setDate] = useState('');
+    const [odometer, setOdometer] = useState('');
+    const [notes, setNotes] = useState('');
+    const [reminderTypeId, setReminderTypeId] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const vehicle = vehicles.find(v => v.id === vehicleId);
+
+    useEffect(() => {
+        const currentRecord = maintenanceRecords.find(r => r.id === recordId);
+        setRecord(currentRecord);
+        if (currentRecord) {
+            setDate(formatDateForInput(currentRecord.date));
+            setOdometer(currentRecord.odometer.toString());
+            setNotes(currentRecord.notes || '');
+            setReminderTypeId(currentRecord.reminderTypeId);
+        }
+    }, [maintenanceRecords, recordId]);
+
+    const handleSubmit = async (e: FormEvent) => {
+        e.preventDefault();
+
+        try {
+            const odometerValue = validateOdometer(odometer);
+            const dateValue = validateDate(date);
+
+            if (!reminderTypeId) {
+                throw new ValidationError('Please select a maintenance type');
+            }
+
+            setLoading(true);
+            setError(null);
+
+            await updateMaintenanceRecord(recordId, {
+                reminderTypeId,
+                date: dateValue,
+                odometer: odometerValue,
+                notes: notes.trim() || undefined
+            });
+
+            onNavigate('vehicle-detail', vehicleId);
+        } catch (err) {
+            if (err instanceof ValidationError) {
+                setError(err.message);
+            } else {
+                setError('Failed to update maintenance record. Please try again.');
+            }
+            console.error(err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    if (!vehicle || !record) {
+        return (
+            <div className="form-page">
+                <p>Loading data...</p>
+                <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
+            </div>
+        );
+    }
+
+    return (
+        <div className="form-page">
+            <header className="form-header">
+                <button
+                    className="back-btn"
+                    onClick={() => onNavigate('vehicle-detail', vehicleId)}
+                >
+                    ← Back
+                </button>
+                <h1>Edit Maintenance Record</h1>
+                <p className="subtitle">for {vehicle.nickname}</p>
+            </header>
+
+            <form onSubmit={handleSubmit} className="form-container">
+                <div className="form-group">
+                    <label htmlFor="reminderType">
+                        Maintenance Type <span className="required">*</span>
+                    </label>
+                    <select
+                        id="reminderType"
+                        value={reminderTypeId}
+                        onChange={(e) => setReminderTypeId(e.target.value)}
+                        required
+                        className="form-select"
+                    >
+                        {reminderTypes.map(type => (
+                            <option key={type.id} value={type.id}>
+                                {type.icon} {type.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="date">
+                        Date <span className="required">*</span>
+                    </label>
+                    <input
+                        type="date"
+                        id="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        max={new Date().toISOString().split('T')[0]}
+                        required
+                    />
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="odometer">
+                        Odometer Reading (km) <span className="required">*</span>
+                    </label>
+                    <input
+                        type="number"
+                        id="odometer"
+                        value={odometer}
+                        onChange={(e) => setOdometer(e.target.value)}
+                        placeholder="e.g., 15000"
+                        required
+                        min="0"
+                        step="1"
+                    />
+                    <small>Enter the current odometer reading in kilometers</small>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="notes">Notes (optional)</label>
+                    <textarea
+                        id="notes"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="e.g., Changed oil filter, used synthetic oil"
+                        rows={4}
+                        maxLength={500}
+                    />
+                    <small>{notes.length}/500 characters</small>
+                </div>
+
+                {error && <p className="error-message">{error}</p>}
+
+                <div className="form-actions">
+                    <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => onNavigate('vehicle-detail', vehicleId)}
+                        disabled={loading}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        className="btn-primary"
+                        disabled={loading}
+                    >
+                        {loading ? 'Saving...' : 'Save Changes'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}

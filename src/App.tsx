@@ -4,33 +4,37 @@ import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
-import AddOilChange from './pages/AddOilChange';
+import AddMaintenanceRecord from './pages/AddMaintenanceRecord';
 import EditVehicle from './pages/EditVehicle';
-import EditOilChange from './pages/EditOilChange';
+import EditMaintenanceRecord from './pages/EditMaintenanceRecord';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
+import ManageReminderTypes from './pages/ManageReminderTypes';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
+import { migrateOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
-import {Page as PageNavType} from './components/BottomNav';
+import { Page as PageNavType } from './components/BottomNav';
 
 type Page =
   | 'landing'
   | 'dashboard'
   | 'vehicle-detail'
   | 'add-vehicle'
-  | 'add-oil-change'
+  | 'add-oil-change' // Keeping for backward compatibility if needed
+  | 'add-maintenance-record'
   | 'edit-vehicle'
   | 'edit-oil-change'
   | 'vehicle-settings'
   | 'notification-settings'
-  | 'data-export';
+  | 'data-export'
+  | 'manage-reminder-types';
 
 function AppContent() {
   const { user, loading, signOut } = useAuth();
@@ -46,6 +50,9 @@ function AppContent() {
   useEffect(() => {
     const checkLocalData = async () => {
       try {
+        // Run migration
+        await migrateOilChangesToMaintenanceRecords();
+
         // If user is logged in, go straight to dashboard
         if (user) {
           setCurrentPage('dashboard');
@@ -178,8 +185,8 @@ function AppContent() {
       {currentPage === 'add-vehicle' && (
         <AddVehicle onNavigate={handleNavigate} />
       )}
-      {currentPage === 'add-oil-change' && selectedVehicleId && (
-        <AddOilChange
+      {(currentPage === 'add-oil-change' || currentPage === 'add-maintenance-record') && selectedVehicleId && (
+        <AddMaintenanceRecord
           vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
         />
@@ -191,7 +198,7 @@ function AppContent() {
         />
       )}
       {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
-        <EditOilChange
+        <EditMaintenanceRecord
           vehicleId={selectedVehicleId}
           oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
@@ -208,6 +215,9 @@ function AppContent() {
       )}
       {currentPage === 'data-export' && (
         <DataExport onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'manage-reminder-types' && (
+        <ManageReminderTypes onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

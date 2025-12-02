@@ -1,18 +1,19 @@
 import { useState, FormEvent, useEffect } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
+import { useReminderTypes } from '../hooks/useReminderTypes';
 import { Vehicle } from '../types';
 import '../styles/Form.css';
 
 interface VehicleSettingsProps {
   vehicleId: string;
-  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+  onNavigate: (page: any, vehicleId: string) => void;
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { vehicles, updateVehicle } = useVehicles();
+  const { reminderTypes } = useReminderTypes();
   const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
-  const [intervalKm, setIntervalKm] = useState('5000');
-  const [intervalDays, setIntervalDays] = useState('180');
+  const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,25 +21,42 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     const currentVehicle = vehicles.find(v => v.id === vehicleId);
     setVehicle(currentVehicle);
     if (currentVehicle) {
-      setIntervalKm((currentVehicle.oilChangeIntervalKm || 5000).toString());
-      setIntervalDays((currentVehicle.oilChangeIntervalDays || 180).toString());
+      // Initialize intervals from vehicle's reminderIntervals or defaults
+      const initialIntervals: Record<string, { km?: number; days?: number }> = {};
+      reminderTypes.forEach(type => {
+        const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
+        initialIntervals[type.id] = {
+          km: vehicleInterval?.km || type.defaultIntervalKm,
+          days: vehicleInterval?.days || type.defaultIntervalDays
+        };
+      });
+      setIntervals(initialIntervals);
     }
-  }, [vehicles, vehicleId]);
+  }, [vehicles, vehicleId, reminderTypes]);
+
+  const handleIntervalChange = (typeId: string, field: 'km' | 'days', value: string) => {
+    setIntervals(prev => ({
+      ...prev,
+      [typeId]: {
+        ...prev[typeId],
+        [field]: value ? parseInt(value) : undefined
+      }
+    }));
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    const kmValue = parseInt(intervalKm);
-    const daysValue = parseInt(intervalDays);
-
-    if (!intervalKm || kmValue <= 0) {
-      setError('Please enter a valid kilometer interval');
-      return;
-    }
-
-    if (!intervalDays || daysValue <= 0) {
-      setError('Please enter a valid day interval');
-      return;
+    // Validate all intervals
+    for (const [typeId, interval] of Object.entries(intervals)) {
+      if (interval.km && interval.km <= 0) {
+        setError('All kilometer intervals must be positive');
+        return;
+      }
+      if (interval.days && interval.days <= 0) {
+        setError('All day intervals must be positive');
+        return;
+      }
     }
 
     try {
@@ -46,8 +64,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       setError(null);
 
       await updateVehicle(vehicleId, {
-        oilChangeIntervalKm: kmValue,
-        oilChangeIntervalDays: daysValue
+        reminderIntervals: intervals
       });
 
       onNavigate('vehicle-detail', vehicleId);
@@ -69,57 +86,56 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
         <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
           ← Back
         </button>
-        <h1>Oil Change Settings</h1>
+        <h1>Maintenance Intervals</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
         <div className="settings-info">
-          <p>Configure how often you want to change oil for this vehicle. The app will remind you when either condition is met.</p>
+          <p>Configure maintenance intervals for each type. The app will remind you when either condition is met.</p>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="intervalKm">
-            Change Oil Every (km) <span className="required">*</span>
-          </label>
-          <input
-            type="number"
-            id="intervalKm"
-            value={intervalKm}
-            onChange={(e) => setIntervalKm(e.target.value)}
-            placeholder="e.g., 5000"
-            required
-            min="100"
-            step="100"
-          />
-          <small>Recommended: 3000-5000 km for motorcycles, 5000-10000 km for cars</small>
-        </div>
+        {reminderTypes.map(type => (
+          <div key={type.id} className="interval-group" style={{ marginBottom: '2rem', padding: '1.5rem', backgroundColor: '#f9f9f9', borderRadius: '12px' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span>{type.icon}</span>
+              <span>{type.name}</span>
+            </h3>
 
-        <div className="form-group">
-          <label htmlFor="intervalDays">
-            Or Every (days) <span className="required">*</span>
-          </label>
-          <input
-            type="number"
-            id="intervalDays"
-            value={intervalDays}
-            onChange={(e) => setIntervalDays(e.target.value)}
-            placeholder="e.g., 180"
-            required
-            min="30"
-            step="30"
-          />
-          <small>Recommended: 90-180 days (3-6 months) for regular use</small>
-        </div>
+            <div className="form-group">
+              <label htmlFor={`${type.id}-km`}>
+                Every (km)
+              </label>
+              <input
+                type="number"
+                id={`${type.id}-km`}
+                value={intervals[type.id]?.km || ''}
+                onChange={(e) => handleIntervalChange(type.id, 'km', e.target.value)}
+                placeholder={`Default: ${type.defaultIntervalKm || 'N/A'}`}
+                min="100"
+                step="100"
+              />
+            </div>
 
-        <div className="settings-info" style={{ marginTop: '1.5rem', padding: '1rem', backgroundColor: '#f0f7ff', borderRadius: '8px' }}>
-          <strong>💡 How it works:</strong>
-          <ul style={{ marginTop: '0.5rem', marginLeft: '1.25rem', lineHeight: '1.6' }}>
-            <li>You'll be reminded when you reach <strong>{intervalKm} km</strong></li>
-            <li>Or after <strong>{intervalDays} days</strong> (about {Math.round(parseInt(intervalDays) / 30)} months)</li>
-            <li>Whichever comes first!</li>
-          </ul>
-        </div>
+            <div className="form-group">
+              <label htmlFor={`${type.id}-days`}>
+                Or Every (days)
+              </label>
+              <input
+                type="number"
+                id={`${type.id}-days`}
+                value={intervals[type.id]?.days || ''}
+                onChange={(e) => handleIntervalChange(type.id, 'days', e.target.value)}
+                placeholder={`Default: ${type.defaultIntervalDays || 'N/A'}`}
+                min="1"
+                step="1"
+              />
+              {intervals[type.id]?.days && (
+                <small>About {Math.round((intervals[type.id]?.days || 0) / 30)} months</small>
+              )}
+            </div>
+          </div>
+        ))}
 
         {error && <p className="error-message">{error}</p>}
 

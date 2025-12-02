@@ -1,28 +1,29 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
-import { useOilChanges } from '../hooks/useOilChanges';
-import { calculateNextOilChange, isOilChangeDue, formatDateShort, getDaysUntilDue } from '../services/oil';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useReminderTypes } from '../hooks/useReminderTypes';
+import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import BottomNav from '../components/BottomNav';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export', vehicleId?: string) => void;
+  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export' | 'manage-reminder-types', vehicleId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { user, signOut, signInWithGoogle } = useAuth();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
-  const { oilChanges, loading: oilChangesLoading } = useOilChanges();
+  const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
+  const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const [signingIn, setSigningIn] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   const handleSignOut = async () => {
     try {
       await signOut();
-      // Will redirect to landing page via App.tsx
     } catch (error) {
       console.error('Error signing out:', error);
     }
@@ -32,7 +33,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     try {
       setSigningIn(true);
       await signInWithGoogle();
-      // User info will update automatically via AuthContext
     } catch (error) {
       console.error('Error signing in:', error);
       alert('Failed to sign in. Please try again.');
@@ -41,24 +41,34 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     }
   };
 
-  const getVehicleReminder = (vehicleId: string) => {
+  const getVehicleReminders = (vehicleId: string) => {
     const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
-    if (!vehicle) return null;
+    if (!vehicle) return [];
 
-    const vehicleChanges = oilChanges.filter(change => change.vehicleId.toString() === vehicleId.toString());
-    if (vehicleChanges.length === 0) return null;
+    const vehicleRecords = maintenanceRecords.filter(r => r.vehicleId.toString() === vehicleId.toString());
 
-    const lastChange = vehicleChanges[0];
-    return calculateNextOilChange(lastChange, vehicle);
+    // Calculate reminder for each type
+    const reminders = reminderTypes.map(type => {
+      // Find last record for this type
+      const lastRecord = vehicleRecords
+        .filter(r => r.reminderTypeId === type.id)
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+
+      if (!lastRecord) return null;
+
+      return calculateNextMaintenance(lastRecord, vehicle, type);
+    }).filter(Boolean); // Remove nulls
+
+    return reminders;
   };
 
-  const loading = vehiclesLoading || oilChangesLoading;
+  const loading = vehiclesLoading || recordsLoading || typesLoading;
 
   return (
     <div className="dashboard">
       <header className="dashboard-header">
         <div className="header-content">
-          <h1>🛢️ Oil Change Reminder</h1>
+          <h1>🛢️ Maintenance Tracker</h1>
           <div className="user-info">
             {user ? (
               <>
@@ -66,11 +76,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <img src={user.photoURL} alt={user.displayName || 'User'} className="user-avatar" />
                 )}
                 <span>{user.displayName || user.email}</span>
-                <SettingsMenu
-                  onNavigate={onNavigate}
-                  onFeedback={() => setShowFeedbackModal(true)}
-                  onSignOut={handleSignOut}
-                />
               </>
             ) : (
               <div className="guest-info">
@@ -84,6 +89,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </button>
               </div>
             )}
+            <SettingsMenu
+              onNavigate={onNavigate}
+              onFeedback={() => setShowFeedbackModal(true)}
+              onSignOut={handleSignOut}
+            />
           </div>
         </div>
       </header>
@@ -126,7 +136,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           <div className="empty-state">
             <div className="empty-icon">🚗</div>
             <h2>No vehicles yet</h2>
-            <p>Add your first vehicle to start tracking oil changes</p>
+            <p>Add your first vehicle to start tracking maintenance</p>
             <button
               className="btn-primary"
               onClick={() => onNavigate('add-vehicle')}
@@ -137,14 +147,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         ) : (
           <div className="vehicles-grid">
             {vehicles.map((vehicle) => {
-              const reminder = getVehicleReminder(vehicle.id);
-              const isDue = reminder ? isOilChangeDue(reminder) : false;
-              const daysUntil = reminder ? getDaysUntilDue(reminder.nextChangeDate) : null;
+              const reminders = getVehicleReminders(vehicle.id);
+              // Check if any reminder is due (for card styling)
+              const anyDue = reminders.some(r => r && isMaintenanceDue(r));
 
               return (
                 <div
                   key={vehicle.id}
-                  className={`vehicle-card ${isDue ? 'due' : ''}`}
+                  className={`vehicle-card ${anyDue ? 'due' : ''}`}
                   onClick={() => onNavigate('vehicle-detail', vehicle.id)}
                 >
                   <div className="vehicle-header">
@@ -165,51 +175,49 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                         ⚙️
                       </button>
                     </div>
-                    <div className="interval-info">
-                      <small>
-                        Oil change: Every {vehicle.oilChangeIntervalKm || 5000} km or{' '}
-                        {vehicle.oilChangeIntervalDays || 180} days
-                      </small>
-                    </div>
                   </div>
 
-                  {reminder ? (
-                    <div className="vehicle-reminder">
-                      {isDue ? (
-                        <div className="alert alert-danger">
-                          <strong>⚠️ Oil change due!</strong>
-                          {daysUntil !== null && daysUntil < 0 && (
-                            <p>Overdue by {Math.abs(daysUntil)} days</p>
-                          )}
-                        </div>
-                      ) : daysUntil !== null && daysUntil <= 14 ? (
-                        <div className="alert alert-warning">
-                          <strong>⏰ Coming soon</strong>
-                          <p>Due in {daysUntil} days</p>
-                        </div>
-                      ) : (
-                        <div className="next-change">
-                          <p>Next change: {formatDateShort(reminder.nextChangeDate)}</p>
-                          <p className="odometer-info">
-                            or at {reminder.nextChangeOdometer.toLocaleString()} km
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="no-history">
-                      <p>No oil change history</p>
-                      <button
-                        className="btn-small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigate('add-oil-change', vehicle.id);
-                        }}
-                      >
-                        Add First Record
-                      </button>
-                    </div>
-                  )}
+                  <div className="vehicle-reminders-list">
+                    {reminders.length > 0 ? (
+                      reminders.map((reminder) => {
+                        if (!reminder) return null;
+                        const isDue = isMaintenanceDue(reminder);
+                        const daysUntil = getDaysUntilDue(reminder.nextChangeDate);
+                        const reminderType = reminderTypes.find(t => t.id === reminder.reminderTypeId);
+
+                        return (
+                          <div key={reminder.reminderTypeId} className={`reminder-item ${isDue ? 'due' : ''}`}>
+                            <div className="reminder-icon">{reminderType?.icon || '🔧'}</div>
+                            <div className="reminder-details">
+                              <span className="reminder-name">{reminder.reminderTypeName}</span>
+                              {isDue ? (
+                                <span className="reminder-status overdue">
+                                  {daysUntil < 0 ? `Overdue by ${Math.abs(daysUntil)} days` : 'Due soon'}
+                                </span>
+                              ) : (
+                                <span className="reminder-status">
+                                  Next: {formatDateShort(reminder.nextChangeDate)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="no-history">
+                        <p>No maintenance history</p>
+                        <button
+                          className="btn-small"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigate('add-oil-change', vehicle.id);
+                          }}
+                        >
+                          Add First Record
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -217,7 +225,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         )}
       </main>
 
-      {/* Bottom Navigation for Mobile */}
       <BottomNav
         currentPage="dashboard"
         onNavigate={onNavigate}
