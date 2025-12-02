@@ -26,7 +26,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   }, []);
 
   const handleToggleNotifications = async () => {
-    if (!user) return;
+    if (!user) {
+      setError('Please sign in to enable notifications');
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -36,7 +39,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       if (notificationsEnabled) {
         // User wants to disable notifications
         setNotificationsEnabled(false);
-        
+
         // Update user document to remove FCM token
         await updateDoc(doc(db, 'users', user.uid), {
           fcmToken: null,
@@ -180,8 +183,8 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
               <strong>⚠️ Notifications Blocked</strong>
               <p>You've blocked notifications for this site. To enable them:</p>
-              <button 
-                className="btn-secondary btn-small" 
+              <button
+                className="btn-secondary btn-small"
                 onClick={handleOpenSystemSettings}
                 style={{ marginTop: '0.5rem' }}
               >
