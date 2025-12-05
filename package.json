@@ -8,7 +8,15 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "repomix": "repomix --config repomix.config.json"
+    "repomix": "repomix --config repomix.config.json",
+    "emulator": "firebase emulators:start --only auth,firestore",
+    "cypress:open": "cypress open",
+    "cypress:open:emulator": "VITE_USE_EMULATOR=true cypress open",
+    "test:e2e": "echo 'Run: npm run emulator (Terminal 1), npm run dev (Terminal 2), npm run cypress:open:emulator (Terminal 3)'",
+    "test:auth": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/authenticated-features.cy.ts'",
+    "test:consistency": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/data-consistency.cy.ts'",
+    "test:precommit": "VITE_USE_EMULATOR=true cypress run",
+    "prepare": "husky"
   },
   "dependencies": {
     "dexie": "^4.2.1",

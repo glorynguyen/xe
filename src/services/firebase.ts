@@ -1,10 +1,11 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { 
-  initializeFirestore, 
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
+import {
+  initializeFirestore,
   persistentLocalCache,
-  persistentMultipleTabManager
-} from 'firebase/firestore'; 
+  persistentMultipleTabManager,
+  connectFirestoreEmulator
+} from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
@@ -27,6 +28,25 @@ export const db = initializeFirestore(app, {
   })
 });
 export const googleProvider = new GoogleAuthProvider();
+
+// Connect to Firebase Emulator if in Cypress or development mode
+const useEmulator = import.meta.env.VITE_USE_EMULATOR === 'true' ||
+  (typeof window !== 'undefined' && (window as any).Cypress);
+
+if (useEmulator) {
+  try {
+    // Connect Auth Emulator
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    console.log('🔧 Connected to Firebase Auth Emulator');
+
+    // Connect Firestore Emulator
+    connectFirestoreEmulator(db, '127.0.0.1', 8081);
+    console.log('🔧 Connected to Firestore Emulator');
+  } catch (error) {
+    console.warn('Failed to connect to Firebase Emulator:', error);
+  }
+}
+
 
 let messaging: ReturnType<typeof getMessaging> | null = null;
 
@@ -117,7 +137,7 @@ export function onMessageListener() {
   return new Promise((resolve) => {
     onMessage(messaging!, (payload) => {
       console.log('Message received:', payload);
-      
+
       if (payload.notification && Notification.permission === 'granted') {
         new Notification(payload.notification.title || 'Oil Change Reminder', {
           body: payload.notification.body || 'Check your vehicles',
@@ -128,7 +148,7 @@ export function onMessageListener() {
           data: payload.data
         });
       }
-      
+
       resolve(payload);
     });
   });
@@ -143,7 +163,7 @@ export function getNotificationPermission(): NotificationPermission {
 
 export function isAppInstalled(): boolean {
   return window.matchMedia('(display-mode: standalone)').matches ||
-         (window.navigator as unknown as {standalone: boolean}).standalone === true;
+    (window.navigator as unknown as { standalone: boolean }).standalone === true;
 }
 
 export { messaging };
