@@ -6,6 +6,8 @@ This walkthrough documents the setup of Husky pre-commit hooks to enforce Cypres
 ## Changes
 1.  **Installed Husky**: Initialized Husky in the project.
 2.  **Configured Pre-commit Hook**: Created `.husky/pre-commit` to run `npm run test:precommit`.
+    - Added NVM sourcing (`. ~/.nvm/nvm.sh`) to ensure `npm` is found in GUI git clients.
+    - Added `unset ELECTRON_RUN_AS_NODE` to prevent Cypress from failing with `MODULE_NOT_FOUND`.
 3.  **Added Script**: Added `test:precommit` to `package.json` which runs `VITE_USE_EMULATOR=true cypress run`.
 4.  **Skipped Failing Tests**:
     - Skipped `data-consistency.cy.ts` (failing on empty state check).

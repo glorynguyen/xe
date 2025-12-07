@@ -64,6 +64,11 @@
   background-repeat: no-repeat;
   background-position: right 1rem center;
   background-size: 1em;
+  /* PWA: Minimum touch target */
+  min-height: 44px;
+  /* PWA: Improve mobile input */
+  -webkit-appearance: none;
+  -moz-appearance: none;
 }
 
 .form-group select:focus {

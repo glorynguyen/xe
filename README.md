@@ -1,238 +1,344 @@
-# 🛠️ Oil Change Reminder – PWA
+# 🛢️ Maintenance Tracker – Progressive Web App
 
-A lightweight Progressive Web App (PWA) built with Vite + React to help motorbike/car owners track mileage, schedule oil changes, and receive push notifications.
+A comprehensive vehicle maintenance tracking application built with React, Firebase, and IndexedDB. Track multiple vehicles, manage maintenance schedules, and never miss a service reminder again.
 
-This app is designed to be offline-first, installable on both iOS & Android, and fast enough to run smoothly even on low-end devices.
+![Dashboard](screenshots/dashboard_with_demo_car_1764915958809.png)
 
-## 🚀 Features
+## ✨ Features
 
-### 🔧 Core Features
+### 🚗 Vehicle Management
+- **Multiple Vehicles**: Track unlimited cars, motorcycles, or any vehicle
+- **Detailed Information**: Store nickname, model, year, and custom intervals
+- **Quick Overview**: Dashboard shows all vehicles with maintenance status at a glance
+- **Visual Indicators**: Color-coded cards highlight overdue maintenance
 
--   Add and manage multiple vehicles
--   Track last oil change date & odometer
--   Automatically calculate upcoming oil change schedule
--   Push notifications when it’s time to change oil
--   History of all oil changes
--   Works offline (service worker caching)
--   Installable PWA (Add to Home Screen)
+### 📝 Maintenance Tracking
+- **Complete History**: Log all maintenance activities with dates, odometer readings, and notes
+- **Multiple Reminder Types**: Oil changes, tire rotations, inspections, and more
+- **Custom Intervals**: Set unique maintenance schedules for each vehicle
+- **Automatic Calculations**: App calculates next service date based on km and time intervals
+- **Overdue Alerts**: Visual warnings when maintenance is past due
 
-### 🛡️ Tech Features
+### 🔔 Smart Reminders
+- **Customizable Types**: Create custom reminder categories with icons
+- **Dual Tracking**: Monitor both mileage-based and time-based intervals
+- **Status Dashboard**: See all upcoming and overdue maintenance at a glance
+- **Flexible Management**: Edit or delete reminder types as needed
 
--   SPA using Vite + React
--   PWA via `vite-plugin-pwa`
--   **Firebase**:
-    -   Authentication (Google Login)
-    -   Firestore (cloud database)
-    -   FCM (Web Push Notifications)
--   SCSS modules for styling (optional Tailwind)
+### ☁️ Cloud Sync & Local Storage
+- **Offline-First**: Works completely offline with IndexedDB
+- **Google Sign-In**: Optional cloud sync across devices
+- **Data Consistency**: Automatic sync when online
+- **Local Mode**: Full functionality without an account
+- **Conflict Resolution**: Smart merging of local and cloud data
 
-## 📦 Tech Stack
+### 📊 Data Management
+- **Export to JSON**: Backup all your data
+- **Import Data**: Restore from previous exports
+- **Data Validation**: Ensures data integrity on import
+- **Privacy First**: Your data stays on your device unless you enable cloud sync
 
-| Layer              | Technology                                   |
-| ------------------ | -------------------------------------------- |
-| **Frontend**       | React + Vite                                 |
-| **State Mgmt.**    | Zustand / React Context (choose one)         |
-| **PWA**            | `vite-plugin-pwa`                            |
-| **Database**       | Firebase Firestore                           |
-| **Authentication** | Firebase Auth                                |
-| **Push Notify**    | Firebase Cloud Messaging (FCM)               |
-| **Hosting**        | Firebase Hosting / Vercel / Netlify          |
-| **Styling**        | SCSS Modules                                 |
+### 📱 Progressive Web App
+- **Installable**: Add to home screen on iOS and Android
+- **Offline Support**: Service worker caching for offline use
+- **Responsive Design**: Works on desktop, tablet, and mobile
+- **Fast Loading**: Optimized performance with Vite
+- **Modern UI**: Clean, intuitive interface
 
-## 📁 Project Structure
+## 🎯 Screenshots
 
-```
-.
-├── public/
-│   ├── manifest.json      # PWA manifest
-│   ├── icons/             # App icons
-│   └── firebase-messaging-sw.js
-├── src/
-│   ├── components/        # UI components
-│   ├── pages/             # App screens
-│   ├── hooks/             # Custom hooks
-│   ├── stores/            # Zustand or context stores
-│   ├── services/          # Firebase / notification logic
-│   ├── styles/            # SCSS modules
-│   ├── sw.js              # Custom service worker
-│   ├── main.jsx           # App bootstrap
-│   └── App.jsx            # Router entry
-├── vite.config.js
-├── package.json
-└── README.md
-```
+### Dashboard
+![Dashboard Overview](screenshots/dashboard_populated_1764915928016.png)
+*Main dashboard showing all vehicles and their maintenance status*
 
-## 🧩 Installation
+### Add Vehicle
+![Add Vehicle Form](screenshots/add_vehicle_form_1764915938258.png)
+*Simple form to add new vehicles with custom intervals*
 
-1.  **Clone project**
-    ```sh
-    git clone https://github.com/yourusername/oil-change-pwa.git
-    cd oil-change-pwa
-    ```
+### Vehicle Details
+![Vehicle Details](screenshots/vehicle_details_demo_car_1764916968191.png)
+*Detailed view showing maintenance history and upcoming reminders*
 
-2.  **Install dependencies**
-    ```sh
-    npm install
-    ```
+### Add Maintenance Record
+![Add Record](screenshots/add_record_form_1764915978317.png)
+*Log maintenance activities with date, odometer, and notes*
 
-3.  **Environment variables**
+### Reminder Types
+![Reminder Types](screenshots/reminder_types_page_1764916022924.png)
+*Manage and customize maintenance reminder categories*
 
-    Create a `.env` file in the root directory:
+### Data Export
+![Export Data](screenshots/export_data_page_1764916063406.png)
+*Export and import your data for backup and portability*
 
-    ```env
-    VITE_FIREBASE_API_KEY=xxxx
-    VITE_FIREBASE_AUTH_DOMAIN=xxxx
-    VITE_FIREBASE_PROJECT_ID=xxxx
-    VITE_FIREBASE_SENDER_ID=xxxx
-    VITE_FIREBASE_APP_ID=xxxx
-    VITE_FIREBASE_VAPID_KEY=xxxx
-    ```
-    Get these credentials from your Firebase project console.
+## 🛠️ Tech Stack
 
-## 🔥 Run Development Server
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | React 19 + TypeScript |
+| **Build Tool** | Vite 7 |
+| **State Management** | React Context API |
+| **Local Database** | Dexie (IndexedDB wrapper) |
+| **Cloud Database** | Firebase Firestore |
+| **Authentication** | Firebase Auth (Google) |
+| **PWA** | vite-plugin-pwa |
+| **Styling** | Vanilla CSS with CSS Modules |
+| **Testing** | Cypress (E2E) |
+| **Code Quality** | ESLint + TypeScript |
+| **Git Hooks** | Husky (pre-commit tests) |
 
-```sh
+## 📦 Installation
+
+### Prerequisites
+- Node.js 18+ (using NVM recommended)
+- Firebase project (for cloud sync features)
+
+### Setup
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/yourusername/xe.git
+   cd xe
+   ```
+
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
+
+3. **Configure Firebase** (optional, for cloud sync)
+   
+   Create a `.env` file in the root directory:
+   ```env
+   VITE_FIREBASE_API_KEY=your_api_key
+   VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
+   VITE_FIREBASE_PROJECT_ID=your_project_id
+   VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
+   VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
+   VITE_FIREBASE_APP_ID=your_app_id
+   VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
+   ```
+
+4. **Run development server**
+   ```bash
+   npm run dev
+   ```
+   App runs at: `http://localhost:5173`
+
+## 🧪 Testing
+
+### Run All Tests
+```bash
+# Start emulator (Terminal 1)
+npm run emulator
+
+# Start dev server (Terminal 2)
 npm run dev
+
+# Run all Cypress tests (Terminal 3)
+npm run test:precommit
 ```
 
-App runs at: 👉 `http://localhost:5173/`
+### Individual Test Suites
+```bash
+# Authentication tests
+npm run test:auth
 
-## 🏗️ Build for Production
+# Data consistency tests
+npm run test:consistency
 
-```sh
-# Build the app for production
+# Open Cypress UI
+npm run cypress:open:emulator
+```
+
+### Pre-commit Hook
+Husky automatically runs all Cypress tests before each commit to ensure code quality.
+
+## 🏗️ Build & Deploy
+
+### Production Build
+```bash
 npm run build
+```
 
-# Preview the production build locally
+### Preview Production Build
+```bash
 npm run preview
 ```
 
-## 📱 PWA Setup
-
-PWA plugin configuration in `vite.config.js`:
-
-```javascript
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import { VitePWA } from 'vite-plugin-pwa'
-
-export default defineConfig({
-  plugins: [
-    react(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
-      manifest: {
-        name: 'Oil Change Reminder',
-        short_name: 'OilReminder',
-        description: 'A simple app to track vehicle oil changes.',
-        theme_color: '#ffffff',
-        icons: [
-          {
-            src: 'icons/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png'
-          },
-          {
-            src: 'icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable'
-          }
-        ]
-      }
-    })
-  ]
-})
-```
-
-## 📬 Push Notifications (FCM)
-
-To support push notifications:
-
-1.  Enable Firebase Cloud Messaging in your Firebase project.
-2.  Generate and upload your VAPID key to the Firebase console.
-3.  Add a `firebase-messaging-sw.js` file in the `/public` directory.
-4.  Request notification permission from the user within your app.
-
-**Service worker example (`/public/firebase-messaging-sw.js`):**
-```javascript
-// Scripts for firebase and firebase messaging
-importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-messaging-compat.js');
-
-// Initialize the Firebase app in the service worker
-// with the same config as in the main app
-firebase.initializeApp({
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
-});
-
-// Retrieve an instance of Firebase Messaging
-const messaging = firebase.messaging();
-```
-
-## 🔄 Oil Change Logic
-
-You can customize the calculation logic inside `/src/services/oil.js`:
-```javascript
-// Example logic
-const nextChangeDate = lastChangeDate + X_DAYS;
-const nextChangeKm = lastChangeKm + Y_KM;
-```
-
-## ☁️ Deployment Options
-
-### Firebase Hosting (recommended)
-```sh
+### Deploy to Firebase Hosting
+```bash
 npm run build
 firebase deploy
 ```
 
-### Vercel
-Connect your Git repository, and Vercel will automatically build and deploy your project.
+### Deploy to Vercel/Netlify
+Connect your Git repository, and the platform will automatically build and deploy.
 
-### Netlify
-Connect your Git repository or drag and drop the `dist/` folder into the Netlify UI.
+## 📁 Project Structure
 
-## 🛡️ Security Notes
+```
+xe/
+├── public/
+│   ├── manifest.json          # PWA manifest
+│   └── icons/                 # App icons
+├── src/
+│   ├── components/            # Reusable UI components
+│   │   ├── BottomNav.tsx
+│   │   ├── FeedbackModal.tsx
+│   │   └── SettingsMenu.tsx
+│   ├── contexts/              # React contexts
+│   │   └── AuthContext.tsx
+│   ├── hooks/                 # Custom React hooks
+│   │   ├── useVehicles.ts
+│   │   ├── useMaintenanceRecords.ts
+│   │   └── useReminderTypes.ts
+│   ├── pages/                 # Application pages
+│   │   ├── Dashboard.tsx
+│   │   ├── VehicleDetail.tsx
+│   │   ├── AddVehicle.tsx
+│   │   ├── AddOilChange.tsx
+│   │   ├── VehicleSettings.tsx
+│   │   ├── ManageReminderTypes.tsx
+│   │   └── DataExport.tsx
+│   ├── services/              # Business logic
+│   │   ├── firebase.ts        # Firebase config
+│   │   ├── localDb.ts         # Dexie/IndexedDB setup
+│   │   ├── maintenance.ts     # Maintenance calculations
+│   │   ├── sync.ts            # Cloud sync logic
+│   │   └── providers/         # Data providers
+│   ├── styles/                # CSS modules
+│   ├── types/                 # TypeScript types
+│   ├── App.tsx                # Main app component
+│   └── main.tsx               # Entry point
+├── cypress/
+│   ├── e2e/                   # E2E test specs
+│   │   ├── authenticated-features.cy.ts
+│   │   ├── comprehensive-workflows.cy.ts
+│   │   └── data-consistency.cy.ts
+│   └── support/               # Cypress support files
+├── .husky/                    # Git hooks
+│   └── pre-commit             # Pre-commit test runner
+├── firebase.json              # Firebase config
+├── vite.config.ts             # Vite configuration
+└── package.json
+```
 
--   Store minimal vehicle information (e.g., nickname, model).
--   Never store sensitive real-world identifiers like VIN or license plate numbers.
--   A Privacy Policy is recommended for any public release.
+## 🔧 Configuration
 
-## 🧩 Roadmap
+### PWA Configuration
+The app is configured as a PWA in `vite.config.ts`:
+- Automatic service worker updates
+- Offline caching strategy
+- Installable on mobile devices
+- Custom app icons and theme colors
 
-#### v1.0 (MVP)
--   [x] Add a single vehicle
--   [x] Track oil change history
--   [x] Push notifications for reminders
--   [x] PWA installation support
--   [x] Basic offline support
+### Firebase Emulator
+For local development and testing:
+```bash
+npm run emulator
+```
+This starts:
+- Auth emulator on port 9099
+- Firestore emulator on port 8081
 
-#### v1.1
--   [ ] Multi-vehicle support
--   [ ] Dark mode
--   [ ] Improved UI/UX and animations
+## 🎨 Customization
 
-#### v2.0
--   [ ] Sync data across multiple devices for a logged-in user
--   [ ] Export maintenance history (CSV/PDF)
--   [ ] Integration with local garages (optional feature)
+### Adding Custom Reminder Types
+1. Navigate to Settings → Manage Reminder Types
+2. Click "Add Reminder Type"
+3. Enter name, icon, and default intervals
+4. Save and use in maintenance records
+
+### Modifying Calculation Logic
+Edit `src/services/maintenance.ts` to customize:
+- Next maintenance date calculations
+- Overdue threshold logic
+- Reminder priority sorting
+
+## 🔐 Privacy & Security
+
+- **Local-First**: All data stored locally by default
+- **Optional Cloud Sync**: Sign in only if you want cross-device sync
+- **No Tracking**: No analytics or third-party trackers
+- **Data Ownership**: Export your data anytime
+- **Secure Auth**: Firebase Authentication with Google Sign-In
+
+## 🗺️ Roadmap
+
+### ✅ Completed (v1.0)
+- [x] Multiple vehicle support
+- [x] Maintenance history tracking
+- [x] Custom reminder types
+- [x] Cloud sync with Firebase
+- [x] Offline-first with IndexedDB
+- [x] Data export/import
+- [x] PWA installation
+- [x] Responsive design
+- [x] Comprehensive E2E tests
+- [x] Pre-commit test hooks
+
+### 🚧 In Progress (v1.1)
+- [ ] Push notifications for reminders
+- [ ] Dark mode support
+- [ ] PDF export for maintenance history
+- [ ] Service cost tracking
+- [ ] Fuel consumption tracking
+
+### 🔮 Future (v2.0)
+- [ ] Multi-language support
+- [ ] Garage/mechanic integration
+- [ ] Parts inventory tracking
+- [ ] Photo attachments for records
+- [ ] Calendar integration
+- [ ] Sharing vehicles with family members
 
 ## 🤝 Contributing
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Make your changes
+4. Run tests (`npm run test:precommit`)
+5. Commit your changes (`git commit -m 'Add amazing feature'`)
+6. Push to the branch (`git push origin feature/amazing-feature`)
+7. Open a Pull Request
+
+### Development Guidelines
+- Write tests for new features
+- Follow existing code style
+- Update documentation as needed
+- Ensure all tests pass before submitting PR
+
+## 🐛 Troubleshooting
+
+### Husky pre-commit hook fails
+If you encounter `MODULE_NOT_FOUND` or `command not found` errors:
+- The `.husky/pre-commit` hook includes NVM sourcing and ELECTRON_RUN_AS_NODE fixes
+- Ensure you have the emulator and dev server running before committing
+
+### Firebase connection issues
+- Check your `.env` file has correct Firebase credentials
+- Verify Firebase project has Auth and Firestore enabled
+- For local testing, use `npm run emulator`
+
+### IndexedDB errors
+- Clear browser cache and IndexedDB
+- Check browser console for specific errors
+- Ensure browser supports IndexedDB (all modern browsers do)
 
 ## 📄 License
 
-[MIT License](https://opensource.org/licenses/MIT)
+[MIT License](LICENSE)
+
+## 🙏 Acknowledgments
+
+- Built with [React](https://react.dev/)
+- Powered by [Firebase](https://firebase.google.com/)
+- Tested with [Cypress](https://www.cypress.io/)
+- Icons from various emoji sets
+
+---
+
+**Made with ❤️ for vehicle owners who want to stay on top of maintenance**

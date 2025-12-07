@@ -17,7 +17,7 @@ export default defineConfig({
         short_name: 'OilReminder',
         description: 'Track vehicle oil changes and get timely reminders',
         theme_color: '#646cff',
-        background_color: '#242424',
+        background_color: '#f5f5f5',
         display: 'standalone',
         start_url: '/',
         icons: [
