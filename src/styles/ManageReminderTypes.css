@@ -135,6 +135,7 @@
 
 .fab-add {
   position: fixed;
+  padding: 2.5rem;
   bottom: calc(2rem + env(safe-area-inset-bottom));
   right: 1.5rem;
   width: 56px;
