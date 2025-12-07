@@ -205,7 +205,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                 <div className="modal-overlay" onClick={() => setDeletingType(null)}>
                     <div className="modal-content" onClick={e => e.stopPropagation()}>
                         <h2>Delete "{deletingType.name}"?</h2>
-                        <p style={{ marginBottom: '1.5rem', color: 'var(--text-secondary)' }}>
+                        <p style={{ marginBottom: '1.5rem', color: '#6b7280', lineHeight: '1.5' }}>
                             Existing maintenance records will remain but lose this category association.
                         </p>
                         <div className="modal-actions">
