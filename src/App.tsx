@@ -17,7 +17,7 @@ import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
-import { migrateOilChangesToMaintenanceRecords } from './utils/migration';
+import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
 import { Page as PageNavType } from './components/BottomNav';
@@ -83,6 +83,12 @@ function AppContent() {
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
+
+        // Run Firebase migration for oilChanges -> maintenanceRecords
+        const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
+        if (migrationResult.migrated > 0) {
+          console.log(`[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`);
+        }
 
         if (result.needsUserInput) {
           // Both local and cloud data exist - show modal for user choice
