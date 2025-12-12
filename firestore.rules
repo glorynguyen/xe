@@ -33,9 +33,21 @@ service cloud.firestore {
       allow read, update, delete: if isOwnerExisting();
     }
 
-    // ========== OIL CHANGES COLLECTION ==========
+    // ========== OIL CHANGES COLLECTION (Legacy - backward compatibility) ==========
     match /oilChanges/{changeId} {
       allow create: if isOwnerNew() && rateLimit(10);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== MAINTENANCE RECORDS COLLECTION ==========
+    match /maintenanceRecords/{recordId} {
+      allow create: if isOwnerNew() && rateLimit(50);
+      allow read, update, delete: if isOwnerExisting();
+    }
+
+    // ========== REMINDER TYPES COLLECTION ==========
+    match /reminderTypes/{typeId} {
+      allow create: if isOwnerNew() && rateLimit(20);
       allow read, update, delete: if isOwnerExisting();
     }
 

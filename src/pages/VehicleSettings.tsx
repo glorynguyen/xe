@@ -48,7 +48,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     e.preventDefault();
 
     // Validate all intervals
-    for (const [typeId, interval] of Object.entries(intervals)) {
+    for (const [_typeId, interval] of Object.entries(intervals)) {
       if (interval.km && interval.km <= 0) {
         setError('All kilometer intervals must be positive');
         return;

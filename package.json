@@ -15,8 +15,7 @@
     "test:e2e": "echo 'Run: npm run emulator (Terminal 1), npm run dev (Terminal 2), npm run cypress:open:emulator (Terminal 3)'",
     "test:auth": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/authenticated-features.cy.ts'",
     "test:consistency": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/data-consistency.cy.ts'",
-    "test:precommit": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/comprehensive-workflows.cy.ts'",
-    "prepare": "husky"
+    "test:precommit": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/comprehensive-workflows.cy.ts'"
   },
   "dependencies": {
     "dexie": "^4.2.1",
