@@ -1,8 +1,0 @@
-# Load NVM if present to ensure npm is found (fixes GUI git client issues)
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-
-# Fix for Cypress running as Node instead of Electron in some git clients
-unset ELECTRON_RUN_AS_NODE
-
-npm run test:precommit

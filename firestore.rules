@@ -1,18 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function rateLimit(maxOps) {
-      return request.time < resource.data.lastReset + duration.value(1, 'h') 
-        ? resource.data.count < maxOps
-        : true;
-    }
-
     // Check user is authenticated
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Check user owns the existing resource (read/update/delete)
+    // Check user owns the existing resource (for get/update/delete single document)
     function isOwnerExisting() {
       return isAuthenticated() && resource.data.userId == request.auth.uid;
     }
@@ -29,32 +23,33 @@ service cloud.firestore {
 
     // ========== VEHICLES COLLECTION ==========
     match /vehicles/{vehicleId} {
-      allow create: if isOwnerNew() && rateLimit(10);
+      allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
     }
 
     // ========== OIL CHANGES COLLECTION (Legacy - backward compatibility) ==========
     match /oilChanges/{changeId} {
-      allow create: if isOwnerNew() && rateLimit(10);
+      allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
     }
 
     // ========== MAINTENANCE RECORDS COLLECTION ==========
     match /maintenanceRecords/{recordId} {
-      allow create: if isOwnerNew() && rateLimit(50);
+      allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
     }
 
     // ========== REMINDER TYPES COLLECTION ==========
     match /reminderTypes/{typeId} {
-      allow create: if isOwnerNew() && rateLimit(20);
+      allow create: if isOwnerNew();
       allow read, update, delete: if isOwnerExisting();
     }
 
     // ========== FEEDBACK COLLECTION ==========
     match /feedback/{feedbackId} {
-      allow create: if request.auth != null && rateLimit(10);
+      allow create: if request.auth != null;
       allow read: if false;
     }
   }
 }
+

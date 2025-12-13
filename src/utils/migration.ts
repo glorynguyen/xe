@@ -67,19 +67,23 @@ export async function migrateFirestoreOilChangesToMaintenanceRecords(userId: str
             return { success: true, migrated: 0, skipped: 0 };
         }
 
-        // 2. Get existing maintenanceRecords with reminderTypeId 'oil-change' for this user
+        // 2. Get existing maintenanceRecords for this user
+        // Note: Query only by userId to avoid composite index requirement
+        // We filter by reminderTypeId client-side
         const existingRecordsQuery = query(
             collection(db, 'maintenanceRecords'),
-            where('userId', '==', userId),
-            where('reminderTypeId', '==', 'oil-change')
+            where('userId', '==', userId)
         );
         const existingRecordsSnapshot = await getDocs(existingRecordsQuery);
 
         // Create a Set of existing record signatures to detect duplicates
         // We use vehicleId + date + odometer as a unique signature
+        // Filter client-side for oil-change records only
         const existingSignatures = new Set<string>();
         existingRecordsSnapshot.docs.forEach(doc => {
             const data = doc.data();
+            // Only consider oil-change records for duplicate detection
+            if (data.reminderTypeId !== 'oil-change') return;
             const date = data.date?.toDate?.() || data.date;
             const signature = `${data.vehicleId}-${date?.getTime?.() || date}-${data.odometer}`;
             existingSignatures.add(signature);
