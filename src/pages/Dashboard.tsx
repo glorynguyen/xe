@@ -7,6 +7,7 @@ import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUnt
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import BottomNav from '../components/BottomNav';
+import DashboardStats from '../components/DashboardStats';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -118,6 +119,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
         )}
 
+        <DashboardStats
+          vehicles={vehicles}
+          maintenanceRecords={maintenanceRecords}
+          reminderTypes={reminderTypes}
+          loading={loading}
+        />
+
         <div className="dashboard-actions">
           <button
             className="btn-primary"
@@ -198,6 +206,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                 <span className="reminder-status">
                                   Next: {formatDateShort(reminder.nextChangeDate)}
                                 </span>
+                              )}
+                              {reminder.estimatedDaysBasedOnDriving && (
+                                <p className="prediction">
+                                  Estimated: {reminder.estimatedDaysBasedOnDriving} days (based on driving)
+                                </p>
                               )}
                             </div>
                           </div>

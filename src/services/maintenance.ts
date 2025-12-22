@@ -29,6 +29,11 @@ export function calculateNextMaintenance(
     );
 
     const kmRemaining = Math.max(0, nextOdometer - currentOdometer);
+    let estimatedDaysBasedOnDriving: number | undefined;
+    if (vehicle.averageWeeklyKm && vehicle.averageWeeklyKm > 0) {
+        const dailyKm = vehicle.averageWeeklyKm / 7;
+        estimatedDaysBasedOnDriving = Math.max(0, Math.ceil(kmRemaining / dailyKm));
+    }
 
     return {
         vehicleId: lastRecord.vehicleId,
@@ -37,7 +42,8 @@ export function calculateNextMaintenance(
         nextChangeDate: nextDate,
         nextChangeOdometer: nextOdometer,
         daysRemaining,
-        kmRemaining
+        kmRemaining,
+        estimatedDaysBasedOnDriving,
     };
 }
 

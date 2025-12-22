@@ -6,6 +6,7 @@ export interface Vehicle {
   year?: number;
   oilChangeIntervalKm?: number;
   oilChangeIntervalDays?: number;
+  averageWeeklyKm?: number;
   // New: Custom intervals per reminder type
   reminderIntervals?: {
     [reminderTypeId: string]: {
@@ -66,6 +67,7 @@ export interface MaintenanceReminder {
   nextChangeOdometer: number;
   daysRemaining: number;
   kmRemaining: number;
+  estimatedDaysBasedOnDriving?: number;
 }
 
 export interface User {

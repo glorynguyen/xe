@@ -6,7 +6,7 @@ import '../styles/Form.css';
 
 interface VehicleSettingsProps {
   vehicleId: string;
-  onNavigate: (page: any, vehicleId: string) => void;
+  onNavigate: (page: unknown, vehicleId: string) => void;
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
@@ -16,6 +16,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
   const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [averageWeeklyKm, setAverageWeeklyKm] = useState(vehicle?.averageWeeklyKm?.toString() || '');
 
   useEffect(() => {
     const currentVehicle = vehicles.find(v => v.id === vehicleId);
@@ -64,7 +65,8 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       setError(null);
 
       await updateVehicle(vehicleId, {
-        reminderIntervals: intervals
+        reminderIntervals: intervals,
+        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm) : undefined
       });
 
       onNavigate('vehicle-detail', vehicleId);
@@ -133,6 +135,19 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
               {intervals[type.id]?.days && (
                 <small>About {Math.round((intervals[type.id]?.days || 0) / 30)} months</small>
               )}
+            </div>
+            <div className="form-group">
+              <label htmlFor="averageWeeklyKm">How many km do you drive per week on average? (optional)</label>
+              <input
+                type="number"
+                id="averageWeeklyKm"
+                value={averageWeeklyKm}
+                onChange={(e) => setAverageWeeklyKm(e.target.value)}
+                placeholder="e.g., 200"
+                min="0"
+                step="10"
+              />
+              <small>Use this for personalized due date predictions based on your driving habits</small>
             </div>
           </div>
         ))}
