@@ -6,7 +6,8 @@ import '../styles/Form.css';
 
 interface VehicleSettingsProps {
   vehicleId: string;
-  onNavigate: (page: unknown, vehicleId: string) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onNavigate: (page: any, vehicleId: string) => void;
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
