@@ -27,9 +27,9 @@
   position: absolute;
   top: calc(100% + 0.5rem);
   right: 0;
-  background: white;
+  background: var(--card-bg);
   border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 20px var(--card-shadow);
   min-width: 220px;
   padding: 0.5rem;
   z-index: 1000;
@@ -60,20 +60,20 @@
   cursor: pointer;
   border-radius: 8px;
   transition: background-color 0.2s;
-  color: #333;
+  color: var(--text-primary);
   font-size: 0.95rem;
 }
 
 .menu-item:hover {
-  background-color: #f8f9fa;
+  background-color: var(--bg-color);
 }
 
 .menu-item.danger {
-  color: #dc3545;
+  color: var(--danger-color);
 }
 
 .menu-item.danger:hover {
-  background-color: #fff5f5;
+  background-color: var(--warning-bg);
 }
 
 .menu-icon {
@@ -86,7 +86,7 @@
 
 .menu-divider {
   height: 1px;
-  background-color: #e0e0e0;
+  background-color: var(--border-color);
   margin: 0.5rem 0;
 }
 
@@ -125,7 +125,7 @@
     height: 100%;
     min-width: unset;
     border-radius: 0;
-    box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
+    box-shadow: -4px 0 15px var(--card-shadow);
     padding: 2rem 1rem;
     
     /* Start off-screen and slide in from the right */

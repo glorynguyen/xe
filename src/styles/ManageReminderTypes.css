@@ -1,17 +1,17 @@
 .manage-reminder-types {
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  background-color: var(--bg-background, #f5f7fa);
+  background-color: var(--bg-color);
   min-height: 100vh;
 
-  /* Define CSS variables for consistent theming */
-  --bg-card: #ffffff;
-  --bg-secondary: #f3f4f6;
-  --bg-input: #ffffff;
-  --bg-background: #f5f7fa;
-  --text-primary: #1f2937;
-  --text-secondary: #6b7280;
-  --border-color: #d1d5db;
-  --primary-color: #646cff;
+  /* Use global CSS variables for consistent theming */
+  --bg-card: var(--card-bg);
+  --bg-secondary: var(--bg-color);
+  --bg-input: var(--input-bg);
+  --bg-background: var(--bg-color);
+  --text-primary: var(--text-primary);
+  --text-secondary: var(--text-secondary);
+  --border-color: var(--border-color);
+  --primary-color: var(--primary-color);
   --primary-rgb: 100, 108, 255;
 }
 
@@ -20,11 +20,11 @@
   align-items: center;
   padding: calc(1rem + env(safe-area-inset-top)) 1rem 1rem 1rem;
   background: var(--bg-card);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px var(--card-shadow);
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .back-btn {
@@ -54,7 +54,7 @@
   background: var(--bg-card);
   padding: 1rem;
   border-radius: 16px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 2px 4px var(--card-shadow);
   transition: transform 0.1s;
 }
 
@@ -83,6 +83,7 @@
   margin: 0 0 0.25rem 0;
   font-size: 1rem;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .type-info p {
@@ -94,8 +95,8 @@
 .badge-default {
   display: inline-block;
   font-size: 0.7rem;
-  background: #e2e8f0;
-  color: #475569;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
   padding: 2px 8px;
   border-radius: 10px;
   margin-top: 4px;
@@ -126,11 +127,11 @@
 }
 
 .btn-icon.delete {
-  color: #ef4444;
+  color: var(--danger-color);
 }
 
 .btn-icon.delete:hover {
-  background: #fee2e2;
+  background: var(--warning-bg);
 }
 
 .fab-add {
@@ -174,7 +175,7 @@
 }
 
 .modal-content {
-  background: #ffffff;
+  background: var(--card-bg);
   padding: 1.5rem;
   border-radius: 20px;
   width: 90%;
@@ -201,7 +202,7 @@
   font-size: 1.25rem;
   text-align: center;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--text-primary);
 }
 
 .form-group {
@@ -213,23 +214,23 @@
   margin-bottom: 0.5rem;
   font-weight: 600;
   font-size: 0.9rem;
-  color: #374151;
+  color: var(--text-primary);
 }
 
 .form-group input {
   width: 100%;
   padding: 0.75rem 1rem;
-  border: 2px solid #d1d5db;
+  border: 2px solid var(--border-color);
   border-radius: 12px;
   font-size: 16px;
-  background: #ffffff;
-  color: #1f2937;
+  background: var(--input-bg);
+  color: var(--text-primary);
   box-sizing: border-box;
   transition: border-color 0.2s;
 }
 
 .form-group input:focus {
-  border-color: #646cff;
+  border-color: var(--primary-color);
   outline: none;
   box-shadow: 0 0 0 3px rgba(100, 108, 255, 0.1);
 }
@@ -263,19 +264,19 @@
 }
 
 .btn-secondary {
-  background: #f3f4f6;
-  color: #1f2937;
-  border: 1px solid #d1d5db;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
 }
 
 .btn-primary {
-  background: #646cff;
+  background: var(--primary-color);
   color: white;
   box-shadow: 0 2px 8px rgba(100, 108, 255, 0.3);
 }
 
 .btn-primary:hover {
-  background: #535bf2;
+  background: var(--primary-hover);
 }
 
 .btn-primary:active {
@@ -311,7 +312,7 @@
     display: block;
     width: 40px;
     height: 4px;
-    background: #e2e8f0;
+    background: var(--border-color);
     border-radius: 2px;
     margin: -0.5rem auto 1.5rem auto;
   }

@@ -8,12 +8,12 @@
 }
 
 .login-container {
-  background-color: white;
+  background-color: var(--card-bg);
   border-radius: 16px;
   padding: 3rem 2rem;
   max-width: 480px;
   width: 100%;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 10px 40px var(--card-shadow);
 }
 
 .login-header {
@@ -27,13 +27,13 @@
 }
 
 .login-header h1 {
-  color: #333;
+  color: var(--text-primary);
   margin-bottom: 0.5rem;
   font-size: 2rem;
 }
 
 .login-header p {
-  color: #666;
+  color: var(--text-secondary);
   font-size: 1rem;
 }
 
@@ -49,7 +49,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: #555;
+  color: var(--text-secondary);
 }
 
 .feature-icon {
@@ -63,21 +63,21 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  background-color: white;
-  border: 1px solid #ddd;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
   padding: 0.875rem 1.5rem;
   border-radius: 8px;
   font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s;
-  color: #333;
+  color: var(--text-primary);
 }
 
 .google-signin-btn:hover {
-  background-color: #f8f8f8;
-  border-color: #ccc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background-color: var(--bg-color);
+  border-color: var(--border-color);
+  box-shadow: 0 2px 8px var(--card-shadow);
 }
 
 .google-signin-btn:active {
@@ -97,7 +97,7 @@
   text-align: center;
   margin-top: 2rem;
   font-size: 0.875rem;
-  color: #888;
+  color: var(--text-muted);
 }
 
 @media (max-width: 640px) {

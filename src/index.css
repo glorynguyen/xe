@@ -4,29 +4,92 @@
   font-weight: 400;
 
   color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Theme Variables - Shared (Primary) */
+  --primary-color: #646cff;
+  --primary-hover: #747bff;
+  --danger-color: #ff4444;
+}
+
+/* Default (System/Light) */
+:root, :root.theme-light {
+  --bg-color: #f5f5f5;
+  --bg-secondary: #ffffff;
+  --text-primary: #213547;
+  --text-secondary: #555555;
+  --text-muted: #888888;
+  --border-color: #e0e0e0;
+  --card-bg: #ffffff;
+  --card-shadow: rgba(0, 0, 0, 0.08);
+  --input-bg: #ffffff;
+  --input-border: #dddddd;
+  --nav-bg: #ffffff;
+  --nav-text: #666666;
+  --warning-bg: #fff3cd;
+  --warning-text: #856404;
+  --success-bg: #d4edda;
+  --success-text: #155724;
+}
+
+/* Explicit Dark Theme */
+:root.theme-dark {
+  --bg-color: #121212;
+  --bg-secondary: #1e1e1e;
+  --text-primary: #e0e0e0;
+  --text-secondary: #b0b0b0;
+  --text-muted: #808080;
+  --border-color: #333333;
+  --card-bg: #1e1e1e;
+  --card-shadow: rgba(0, 0, 0, 0.3);
+  --input-bg: #2d2d2d;
+  --input-border: #444444;
+  --nav-bg: #1e1e1e;
+  --nav-text: #b0b0b0;
+  --warning-bg: #332b00;
+  --warning-text: #ffcc00;
+  --success-bg: #1b2e1b;
+  --success-text: #71d071;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) {
+    --bg-color: #121212;
+    --bg-secondary: #1e1e1e;
+    --text-primary: #e0e0e0;
+    --text-secondary: #b0b0b0;
+    --text-muted: #808080;
+    --border-color: #333333;
+    --card-bg: #1e1e1e;
+    --card-shadow: rgba(0, 0, 0, 0.3);
+    --input-bg: #2d2d2d;
+    --input-border: #444444;
+    --nav-bg: #1e1e1e;
+    --nav-text: #b0b0b0;
+    --primary-color: #747bff;
+    --primary-hover: #858cff;
+    --warning-bg: #332b00;
+    --warning-text: #ffcc00;
+    --success-bg: #1b2e1b;
+    --success-text: #71d071;
+  }
 }
 
 a {
   font-weight: 500;
-  color: #646cff;
+  color: var(--primary-color);
   text-decoration: inherit;
 }
 
 a:hover {
-  color: #535bf2;
+  color: var(--primary-hover);
 }
 
 body {
   margin: 0;
   min-width: 100vw;
   min-height: 100vh;
+  color: var(--text-primary);
+  background-color: var(--bg-color);
   /* PWA: Prevent zoom on input focus (iOS) */
   touch-action: manipulation;
   /* PWA: Smooth font rendering */
@@ -37,6 +100,7 @@ body {
 h1 {
   font-size: 3.2em;
   line-height: 1.1;
+  color: var(--text-primary);
 }
 
 button {
@@ -46,36 +110,41 @@ button {
   font-size: 1em;
   font-weight: 500;
   font-family: inherit;
-  background-color: #1a1a1a;
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
   cursor: pointer;
-  transition: border-color 0.25s;
+  transition: border-color 0.25s, background-color 0.25s, color 0.25s;
 }
 
 button:hover {
-  border-color: #646cff;
+  border-color: var(--primary-color);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
+.btn-primary {
+  background-color: var(--primary-color);
+  color: white;
+}
 
-  a:hover {
-    color: #747bff;
-  }
+.btn-primary:hover {
+  background-color: var(--primary-hover);
+}
 
-  button {
-    background-color: #f9f9f9;
-  }
+.btn-secondary {
+  background-color: var(--bg-color);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover {
+  background-color: var(--border-color);
 }
 
 /* PWA: Skeleton loading screen */
 .skeleton {
   background: linear-gradient(90deg,
-      #f0f0f0 25%,
-      #e0e0e0 50%,
-      #f0f0f0 75%);
+      var(--bg-color) 25%,
+      var(--border-color) 50%,
+      var(--bg-color) 75%);
   background-size: 200% 100%;
   animation: loading 1.5s ease-in-out infinite;
   border-radius: 4px;

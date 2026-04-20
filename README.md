@@ -11,15 +11,18 @@ A comprehensive vehicle maintenance tracking application built with React, Fireb
 - **Detailed Information**: Store nickname, model, year, and custom intervals
 - **Quick Overview**: Dashboard shows all vehicles with maintenance status at a glance
 - **Visual Indicators**: Color-coded cards highlight overdue maintenance
+- **Full Editing**: Edit vehicle details and maintenance intervals anytime
 
 ### 📝 Maintenance Tracking
 - **Complete History**: Log all maintenance activities with dates, odometer readings, and notes
-- **Multiple Reminder Types**: Oil changes, tire rotations, inspections, and more
+- **Specialized Oil Changes**: Dedicated workflow for tracking oil changes with specific intervals
+- **Multiple Reminder Types**: Tire rotations, inspections, brake service, and more
 - **Custom Intervals**: Set unique maintenance schedules for each vehicle
 - **Automatic Calculations**: App calculates next service date based on km and time intervals
 - **Overdue Alerts**: Visual warnings when maintenance is past due
 
 ### 🔔 Smart Reminders
+- **Push Notifications**: Receive real-time alerts on your device when maintenance is due (supports iOS and Android)
 - **Customizable Types**: Create custom reminder categories with icons
 - **Dual Tracking**: Monitor both mileage-based and time-based intervals
 - **Status Dashboard**: See all upcoming and overdue maintenance at a glance
@@ -33,17 +36,17 @@ A comprehensive vehicle maintenance tracking application built with React, Fireb
 - **Conflict Resolution**: Smart merging of local and cloud data
 
 ### 📊 Data Management
-- **Export to JSON**: Backup all your data
-- **Import Data**: Restore from previous exports
-- **Data Validation**: Ensures data integrity on import
+- **Export to JSON**: Backup all your data for portability
+- **Import Data**: Restore from previous exports with full validation
+- **User Feedback**: Share ideas or report issues directly through the app
 - **Privacy First**: Your data stays on your device unless you enable cloud sync
 
 ### 📱 Progressive Web App
-- **Installable**: Add to home screen on iOS and Android
-- **Offline Support**: Service worker caching for offline use
-- **Responsive Design**: Works on desktop, tablet, and mobile
-- **Fast Loading**: Optimized performance with Vite
-- **Modern UI**: Clean, intuitive interface
+- **Installable**: Add to home screen for a native app experience
+- **Offline Support**: Service worker caching for reliable offline use
+- **Responsive Design**: Optimized for desktop, tablet, and mobile
+- **Fast Loading**: High performance powered by Vite 7
+- **Modern UI**: Clean, intuitive interface with interactive feedback
 
 ## 🎯 Screenshots
 
@@ -81,11 +84,18 @@ A comprehensive vehicle maintenance tracking application built with React, Fireb
 | **Local Database** | Dexie (IndexedDB wrapper) |
 | **Cloud Database** | Firebase Firestore |
 | **Authentication** | Firebase Auth (Google) |
+| **Notifications** | Firebase Cloud Messaging (FCM) |
+| **Architecture** | Repository & Provider Pattern |
 | **PWA** | vite-plugin-pwa |
 | **Styling** | Vanilla CSS with CSS Modules |
 | **Testing** | Cypress (E2E) |
-| **Code Quality** | ESLint + TypeScript |
-| **Git Hooks** | Husky (pre-commit tests) |
+
+## 📦 Architecture
+
+The application follows a decoupled **Repository and Provider pattern** to handle multiple data sources seamlessly:
+- **Repositories**: Define the business logic and high-level data operations.
+- **Providers**: Implement the actual data fetching for specific platforms (Firestore vs. IndexedDB).
+- **Sync Service**: Orchestrates data movement between local and cloud providers to ensure offline-first reliability.
 
 ## 📦 Installation
 
@@ -183,44 +193,23 @@ xe/
 │   ├── manifest.json          # PWA manifest
 │   └── icons/                 # App icons
 ├── src/
-│   ├── components/            # Reusable UI components
-│   │   ├── BottomNav.tsx
-│   │   ├── FeedbackModal.tsx
-│   │   └── SettingsMenu.tsx
-│   ├── contexts/              # React contexts
-│   │   └── AuthContext.tsx
-│   ├── hooks/                 # Custom React hooks
-│   │   ├── useVehicles.ts
-│   │   ├── useMaintenanceRecords.ts
-│   │   └── useReminderTypes.ts
-│   ├── pages/                 # Application pages
-│   │   ├── Dashboard.tsx
-│   │   ├── VehicleDetail.tsx
-│   │   ├── AddVehicle.tsx
-│   │   ├── AddOilChange.tsx
-│   │   ├── VehicleSettings.tsx
-│   │   ├── ManageReminderTypes.tsx
-│   │   └── DataExport.tsx
-│   ├── services/              # Business logic
-│   │   ├── firebase.ts        # Firebase config
-│   │   ├── localDb.ts         # Dexie/IndexedDB setup
-│   │   ├── maintenance.ts     # Maintenance calculations
-│   │   ├── sync.ts            # Cloud sync logic
-│   │   └── providers/         # Data providers
-│   ├── styles/                # CSS modules
-│   ├── types/                 # TypeScript types
-│   ├── App.tsx                # Main app component
-│   └── main.tsx               # Entry point
+│   ├── components/            # Reusable UI components (Modals, Nav, etc.)
+│   ├── contexts/              # React Contexts (Auth, State)
+│   ├── hooks/                 # Custom React hooks for data access
+│   ├── pages/                 # Application views and routing
+│   ├── services/              # Core business logic
+│   │   ├── providers/         # Implementation of data providers (Firestore/IndexedDB)
+│   │   ├── syncService.ts     # Cloud-local synchronization logic
+│   │   └── maintenance.ts     # Service calculation logic
+│   ├── styles/                # CSS modules and global styles
+│   ├── types/                 # TypeScript interfaces and types
+│   ├── utils/                 # Helpers (validation, migration, cleaning)
+│   ├── App.tsx                # Main app component & routing
+│   └── main.tsx               # Application entry point
 ├── cypress/
-│   ├── e2e/                   # E2E test specs
-│   │   ├── authenticated-features.cy.ts
-│   │   ├── comprehensive-workflows.cy.ts
-│   │   └── data-consistency.cy.ts
+│   ├── e2e/                   # E2E test specs (includes automated screenshots)
 │   └── support/               # Cypress support files
 ├── .husky/                    # Git hooks
-│   └── pre-commit             # Pre-commit test runner
-├── firebase.json              # Firebase config
-├── vite.config.ts             # Vite configuration
 └── package.json
 ```
 
@@ -272,15 +261,15 @@ Edit `src/services/maintenance.ts` to customize:
 - [x] Custom reminder types
 - [x] Cloud sync with Firebase
 - [x] Offline-first with IndexedDB
+- [x] Push notifications for reminders (v1.1 feature merged early)
+- [x] Dark mode support (Manual toggle & System preference)
+- [x] User feedback system
 - [x] Data export/import
 - [x] PWA installation
-- [x] Responsive design
-- [x] Comprehensive E2E tests
-- [x] Pre-commit test hooks
+- [x] Automated screenshot generation (Cypress)
+- [x] Repository/Provider architecture
 
 ### 🚧 In Progress (v1.1)
-- [ ] Push notifications for reminders
-- [ ] Dark mode support
 - [ ] PDF export for maintenance history
 - [ ] Service cost tracking
 - [ ] Fuel consumption tracking

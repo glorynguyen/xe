@@ -1,6 +1,6 @@
 .data-export-page {
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background-color: var(--bg-color);
   padding: 2rem;
 }
 
@@ -13,7 +13,7 @@
 }
 
 .export-header h1 {
-  color: #333;
+  color: var(--text-primary);
   font-size: 2rem;
 }
 
@@ -71,14 +71,14 @@
 
 /* Export Sections */
 .export-section {
-  background-color: white;
+  background-color: var(--card-bg);
   border-radius: 12px;
   padding: 2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px var(--card-shadow);
 }
 
 .export-section h3 {
-  color: #333;
+  color: var(--text-primary);
   margin: 0 0 1.5rem 0;
   font-size: 1.25rem;
 }
@@ -110,7 +110,7 @@
 .btn-text {
   background: none;
   border: none;
-  color: #646cff;
+  color: var(--primary-color);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
@@ -119,12 +119,12 @@
 }
 
 .btn-text:hover:not(:disabled) {
-  color: #535bf2;
+  color: var(--primary-hover);
   text-decoration: underline;
 }
 
 .btn-text:disabled {
-  color: #ccc;
+  color: var(--text-muted);
   cursor: not-allowed;
 }
 
@@ -139,7 +139,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.25rem;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--border-color);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.2s;
@@ -147,14 +147,14 @@
 }
 
 .format-option:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
+  border-color: var(--primary-color);
+  background-color: var(--bg-color);
 }
 
 .format-option.selected {
-  border-color: #646cff;
-  background-color: #f0f4ff;
-  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.2);
+  border-color: var(--primary-color);
+  background-color: var(--bg-secondary);
+  box-shadow: 0 2px 8px var(--card-shadow);
 }
 
 .format-option input[type="radio"] {
@@ -183,12 +183,12 @@
 }
 
 .format-details strong {
-  color: #333;
+  color: var(--text-primary);
   font-size: 1rem;
 }
 
 .format-details small {
-  color: #666;
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
@@ -219,15 +219,15 @@
   align-items: start;
   gap: 1rem;
   padding: 1rem;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--border-color);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .checkbox-option:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
+  border-color: var(--primary-color);
+  background-color: var(--bg-color);
 }
 
 .checkbox-option input[type="checkbox"] {
@@ -245,12 +245,12 @@
 }
 
 .checkbox-content strong {
-  color: #333;
+  color: var(--text-primary);
   font-size: 1rem;
 }
 
 .checkbox-content small {
-  color: #666;
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
@@ -266,20 +266,20 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .vehicle-selection-item:hover {
-  border-color: #646cff;
-  background-color: #f8f9ff;
+  border-color: var(--primary-color);
+  background-color: var(--bg-color);
 }
 
 .vehicle-selection-item.selected {
-  border-color: #646cff;
-  background-color: #f0f4ff;
+  border-color: var(--primary-color);
+  background-color: var(--bg-secondary);
 }
 
 .vehicle-selection-item input[type="checkbox"] {
@@ -303,22 +303,22 @@
 }
 
 .vehicle-selection-info strong {
-  color: #333;
+  color: var(--text-primary);
   font-size: 1rem;
 }
 
 .vehicle-model {
-  color: #666;
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
 .vehicle-year {
-  color: #888;
+  color: var(--text-muted);
   font-size: 0.875rem;
 }
 
 .vehicle-selection-meta {
-  color: #888;
+  color: var(--text-muted);
   font-size: 0.875rem;
   white-space: nowrap;
 }
@@ -327,7 +327,7 @@
 .empty-state-small {
   text-align: center;
   padding: 2rem;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .empty-state-small p {
@@ -364,8 +364,8 @@
 
 /* Help Text */
 .export-help {
-  background-color: #f8f9fa;
-  border-left: 4px solid #646cff;
+  background-color: var(--bg-color);
+  border-left: 4px solid var(--primary-color);
   padding: 1.5rem;
   border-radius: 8px;
   margin-top: 1rem;
@@ -373,14 +373,14 @@
 
 .export-help h4 {
   margin: 0 0 1rem 0;
-  color: #333;
+  color: var(--text-primary);
   font-size: 1rem;
 }
 
 .export-help ul {
   margin: 0;
   padding-left: 1.5rem;
-  color: #555;
+  color: var(--text-secondary);
   line-height: 1.8;
 }
 

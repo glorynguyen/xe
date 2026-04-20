@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {
@@ -9,6 +10,7 @@ interface SettingsMenuProps {
 
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,6 +47,24 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
     setIsOpen(false);
   };
 
+  const toggleTheme = () => {
+    if (theme === 'light') setTheme('dark');
+    else if (theme === 'dark') setTheme('system');
+    else setTheme('light');
+  };
+
+  const getThemeIcon = () => {
+    if (theme === 'light') return '☀️';
+    if (theme === 'dark') return '🌙';
+    return '🌓';
+  };
+
+  const getThemeLabel = () => {
+    if (theme === 'light') return 'Light Mode';
+    if (theme === 'dark') return 'Dark Mode';
+    return 'System Theme';
+  };
+
   return (
     <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
       <button
@@ -60,6 +80,16 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
       <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
 
       <div className="settings-dropdown">
+        <button
+          className="menu-item"
+          onClick={toggleTheme}
+        >
+          <span className="menu-icon">{getThemeIcon()}</span>
+          <span>{getThemeLabel()}</span>
+        </button>
+
+        <div className="menu-divider"></div>
+
         <button
           className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('manage-reminder-types'))}

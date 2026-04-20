@@ -19,6 +19,7 @@ import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
+import { ThemeProvider } from './contexts/ThemeContext';
 import './App.css';
 import { Page as PageNavType } from './components/BottomNav';
 
@@ -241,25 +242,27 @@ function AppContent() {
 
 function App() {
   return (
-    <AuthProvider>
-      <Toaster
-        position="top-center"
-        toastOptions={{
-          duration: 5000,
-          style: {
-            background: '#333',
-            color: '#fff',
-          },
-          success: {
-            style: { background: '#28a745' },
-          },
-          error: {
-            style: { background: '#dc3545' },
-          },
-        }}
-      />
-      <AppContent />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            duration: 5000,
+            style: {
+              background: '#333',
+              color: '#fff',
+            },
+            success: {
+              style: { background: '#28a745' },
+            },
+            error: {
+              style: { background: '#dc3545' },
+            },
+          }}
+        />
+        <AppContent />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
