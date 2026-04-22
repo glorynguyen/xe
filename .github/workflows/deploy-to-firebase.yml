@@ -19,8 +19,8 @@ jobs:
           node-version: '22'
           cache: 'yarn'
 
-      - name: Install Yarn
-        run: npm install -g yarn
+      - name: Enable Corepack
+        run: corepack enable
 
       - name: Install dependencies and build
         env:

@@ -106,6 +106,18 @@
   color: var(--text-primary);
 }
 
+.info-item.total-spend {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.spend-value {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--primary-color);
+}
+
 .mileage-display span {
   display: flex;
   flex-direction: column;
@@ -212,6 +224,13 @@
   font-weight: 600;
   margin-top: 0.25rem;
   font-size: 0.875rem;
+}
+
+.record-cost {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
 }
 
 .record-notes {

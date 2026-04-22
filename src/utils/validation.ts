@@ -13,6 +13,15 @@ export function validateOdometer(value: string): number {
   return num;
 }
 
+export function validateCost(value: string): number | undefined {
+  if (!value || value.trim() === '') return undefined;
+  const num = parseFloat(value);
+  if (isNaN(num) || num < 0) {
+    throw new ValidationError('Please enter a valid cost (e.g., 50.00)');
+  }
+  return num;
+}
+
 export function validateDate(dateString: string): Date {
   const date = new Date(dateString);
   if (isNaN(date.getTime())) {

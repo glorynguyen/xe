@@ -99,8 +99,8 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
         </div>
 
         {reminderTypes.map(type => (
-          <div key={type.id} className="interval-group" style={{ marginBottom: '2rem', padding: '1.5rem', backgroundColor: '#f9f9f9', borderRadius: '12px' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div key={type.id} className="interval-group">
+            <h3 className="interval-group-title">
               <span>{type.icon}</span>
               <span>{type.name}</span>
             </h3>

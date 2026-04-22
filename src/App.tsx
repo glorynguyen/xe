@@ -20,6 +20,7 @@ import { performUserSignInSync } from './services/syncService';
 import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { CurrencyProvider } from './contexts/CurrencyContext';
 import './App.css';
 import { Page as PageNavType } from './components/BottomNav';
 
@@ -244,6 +245,7 @@ function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <CurrencyProvider>
         <Toaster
           position="top-center"
           toastOptions={{
@@ -261,6 +263,7 @@ function App() {
           }}
         />
         <AppContent />
+        </CurrencyProvider>
       </AuthProvider>
     </ThemeProvider>
   );

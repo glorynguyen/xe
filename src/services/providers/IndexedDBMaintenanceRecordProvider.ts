@@ -47,6 +47,8 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             reminderTypeId: data.reminderTypeId,
             date: data.date,
             odometer: data.odometer,
+            cost: data.cost,
+            currency: data.currency,
             notes: data.notes,
             createdAt: new Date()
         } as any);
@@ -98,6 +100,8 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             reminderTypeId: local.reminderTypeId,
             date: local.date,
             odometer: local.odometer,
+            cost: local.cost,
+            currency: local.currency,
             notes: local.notes,
             createdAt: local.createdAt
         };

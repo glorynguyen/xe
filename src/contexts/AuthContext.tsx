@@ -55,7 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             email: firebaseUser.email,
             displayName: firebaseUser.displayName,
             photoURL: firebaseUser.photoURL,
-            fcmToken: userData?.fcmToken || null
+            fcmToken: userData?.fcmToken || null,
+            currency: userData?.currency || undefined
         };
     };
 

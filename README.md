@@ -263,6 +263,7 @@ Edit `src/services/maintenance.ts` to customize:
 - [x] Offline-first with IndexedDB
 - [x] Push notifications for reminders (v1.1 feature merged early)
 - [x] Dark mode support (Manual toggle & System preference)
+- [x] Service cost tracking & analytics
 - [x] User feedback system
 - [x] Data export/import
 - [x] PWA installation
@@ -271,7 +272,6 @@ Edit `src/services/maintenance.ts` to customize:
 
 ### 🚧 In Progress (v1.1)
 - [ ] PDF export for maintenance history
-- [ ] Service cost tracking
 - [ ] Fuel consumption tracking
 
 ### 🔮 Future (v2.0)

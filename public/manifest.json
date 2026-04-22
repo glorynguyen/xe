@@ -1,7 +1,7 @@
 {
-    "name": "Oil Change Reminder",
+    "name": "OilReminder - Free Car Maintenance Tracker",
     "short_name": "OilReminder",
-    "description": "Track vehicle oil changes and get timely reminders",
+    "description": "Free car maintenance tracker with oil change reminders, tire & brake service logs, cost tracking, push notifications, and data export. Works offline.",
     "theme_color": "#646cff",
     "background_color": "#f5f5f5",
     "display": "standalone",
@@ -36,7 +36,9 @@
     ],
     "categories": [
         "productivity",
-        "utilities"
+        "utilities",
+        "auto",
+        "lifestyle"
     ],
     "screenshots": [],
     "shortcuts": [

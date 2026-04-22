@@ -46,6 +46,8 @@ export interface MaintenanceRecord {
   reminderTypeId: string;  // links to ReminderType
   date: Date;
   odometer: number;
+  cost?: number;           // New: Optional service cost
+  currency?: string;       // New: Currency code (e.g., "USD")
   notes?: string;
   createdAt: Date;
 }
@@ -77,6 +79,7 @@ export interface User {
   photoURL: string | null;
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
+  currency?: string; // ISO 4217 currency code, default 'USD'
 }
 
 export interface NotificationSettings {

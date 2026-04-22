@@ -2,9 +2,10 @@ import { useState, FormEvent, useEffect } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
 import { MaintenanceRecord } from '../types';
 import '../styles/Form.css';
-import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
+import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 
 interface EditMaintenanceRecordProps {
     vehicleId: string;
@@ -21,10 +22,13 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
     const { maintenanceRecords, updateMaintenanceRecord } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
     const { reminderTypes } = useReminderTypes();
+    const { currency } = useCurrency();
+    const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 
     const [record, setRecord] = useState<MaintenanceRecord | undefined>(undefined);
     const [date, setDate] = useState('');
     const [odometer, setOdometer] = useState('');
+    const [cost, setCost] = useState('');
     const [notes, setNotes] = useState('');
     const [reminderTypeId, setReminderTypeId] = useState('');
     const [loading, setLoading] = useState(false);
@@ -38,6 +42,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
         if (currentRecord) {
             setDate(formatDateForInput(currentRecord.date));
             setOdometer(currentRecord.odometer.toString());
+            setCost(currentRecord.cost?.toString() || '');
             setNotes(currentRecord.notes || '');
             setReminderTypeId(currentRecord.reminderTypeId);
         }
@@ -49,6 +54,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
         try {
             const odometerValue = validateOdometer(odometer);
             const dateValue = validateDate(date);
+            const costValue = validateCost(cost);
 
             if (!reminderTypeId) {
                 throw new ValidationError('Please select a maintenance type');
@@ -61,6 +67,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
                 reminderTypeId,
                 date: dateValue,
                 odometer: odometerValue,
+                ...(costValue !== undefined && { cost: costValue, currency: record?.currency || currency }),
                 notes: notes.trim() || undefined
             });
 
@@ -148,6 +155,23 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
                         step="1"
                     />
                     <small>Enter the current odometer reading in kilometers</small>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="cost">Service Cost (optional)</label>
+                    <div className="input-with-prefix">
+                        <span className="input-prefix">{currencySymbol}</span>
+                        <input
+                            type="number"
+                            id="cost"
+                            value={cost}
+                            onChange={(e) => setCost(e.target.value)}
+                            placeholder="0.00"
+                            min="0"
+                            step="0.01"
+                        />
+                    </div>
+                    <small>Enter the total cost of this service</small>
                 </div>
 
                 <div className="form-group">

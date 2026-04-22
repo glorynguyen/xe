@@ -284,6 +284,120 @@
   margin-bottom: 2rem;
 }
 
+/* Maintenance Types Section */
+.maintenance-types {
+  padding: 5rem 0;
+  background-color: var(--bg-secondary);
+  text-align: center;
+}
+
+.maintenance-types h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.types-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.5rem;
+  text-align: center;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.type-card {
+  background-color: var(--bg-color);
+  padding: 1.75rem 1.5rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+
+.type-card:hover {
+  box-shadow: 0 4px 16px var(--card-shadow);
+  transform: translateY(-2px);
+}
+
+.type-icon {
+  font-size: 2.5rem;
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.type-card h3 {
+  font-size: 1.1rem;
+  margin-bottom: 0.5rem;
+}
+
+.type-card p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* FAQ Section */
+.faq-section {
+  padding: 5rem 0;
+  background-color: var(--bg-color);
+  text-align: center;
+}
+
+.faq-section h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 2.5rem;
+}
+
+.faq-grid {
+  max-width: 750px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.faq-item {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  margin-bottom: 0.75rem;
+  overflow: hidden;
+  background-color: var(--bg-secondary);
+}
+
+.faq-item summary {
+  padding: 1.125rem 1.25rem;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-primary);
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: '+';
+  font-size: 1.25rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  transition: transform 0.2s;
+}
+
+.faq-item[open] summary::after {
+  content: '−';
+}
+
+.faq-item p {
+  padding: 0 1.25rem 1.125rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0;
+}
+
 /* Footer */
 .landing-footer {
   background-color: var(--bg-secondary);
@@ -305,7 +419,7 @@
   .hero .subtitle {
     font-size: 1.1rem;
   }
-  .features h2, .how-it-works h2, .cta-section h2 {
+  .features h2, .how-it-works h2, .cta-section h2, .maintenance-types h2, .faq-section h2 {
     font-size: 2rem;
   }
   .steps-container {
@@ -313,5 +427,8 @@
   }
   .landing-header nav {
     display: none; /* Simple mobile solution, can be replaced with a hamburger menu */
+  }
+  .types-grid {
+    grid-template-columns: 1fr 1fr;
   }
 }

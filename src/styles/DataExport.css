@@ -39,7 +39,7 @@
   font-size: 1.25rem;
 }
 
-.stats-grid {
+.stats-card .stats-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 1.5rem;
@@ -55,17 +55,17 @@
   grid-column: 1 / -1;
 }
 
-.stat-label {
+.stats-card .stat-label {
   font-size: 0.875rem;
   opacity: 0.9;
 }
 
-.stat-value {
+.stats-card .stat-value {
   font-size: 2rem;
   font-weight: 700;
 }
 
-.stat-value.small {
+.stats-card .stat-value.small {
   font-size: 1.25rem;
 }
 
@@ -403,7 +403,7 @@
     font-size: 1.5rem;
   }
 
-  .stats-grid {
+  .stats-card .stats-grid {
     grid-template-columns: 1fr;
   }
 

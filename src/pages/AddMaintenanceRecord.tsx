@@ -2,8 +2,9 @@ import { useState, FormEvent, useEffect } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
 import '../styles/Form.css';
-import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
+import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 
 interface AddMaintenanceRecordProps {
     vehicleId: string;
@@ -14,9 +15,12 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
     const { addMaintenanceRecord, maintenanceRecords } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
     const { reminderTypes } = useReminderTypes();
+    const { currency } = useCurrency();
+    const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 
     const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
     const [odometer, setOdometer] = useState('');
+    const [cost, setCost] = useState('');
     const [notes, setNotes] = useState('');
     const [reminderTypeId, setReminderTypeId] = useState('');
     const [loading, setLoading] = useState(false);
@@ -49,6 +53,7 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
         try {
             const odometerValue = validateOdometer(odometer);
             const dateValue = validateDate(date);
+            const costValue = validateCost(cost);
 
             // Check for decreasing odometer
             const maxOdometer = maintenanceRecords.reduce((max, record) => Math.max(max, record.odometer), 0);
@@ -68,6 +73,7 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
                 reminderTypeId,
                 date: dateValue,
                 odometer: odometerValue,
+                ...(costValue !== undefined && { cost: costValue, currency }),
                 notes: notes.trim() || undefined
             });
 
@@ -155,6 +161,24 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
                         step="1"
                     />
                     <small>Enter the current odometer reading in kilometers</small>
+                </div>
+
+                <div className="form-group">
+                    <label htmlFor="cost">Service Cost (optional)</label>
+                    <div className="input-with-prefix">
+                        <span className="input-prefix">{currencySymbol}</span>
+                        <input
+                            type="number"
+                            id="cost"
+                            value={cost}
+                            onChange={(e) => setCost(e.target.value)}
+                            placeholder="0.00"
+                            min="0"
+                            step="0.01"
+                            aria-describedby="cost-help"
+                        />
+                    </div>
+                    <small id="cost-help">Enter the total cost of this service</small>
                 </div>
 
                 <div className="form-group">

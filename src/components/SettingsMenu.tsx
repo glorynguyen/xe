@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
+import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {
@@ -11,6 +12,7 @@ interface SettingsMenuProps {
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { theme, setTheme } = useTheme();
+  const { currency, setCurrency } = useCurrency();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,6 +67,17 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
     return 'System Theme';
   };
 
+  const cycleCurrency = () => {
+    const currentIndex = SUPPORTED_CURRENCIES.findIndex(c => c.code === currency);
+    const nextIndex = (currentIndex + 1) % SUPPORTED_CURRENCIES.length;
+    setCurrency(SUPPORTED_CURRENCIES[nextIndex].code);
+  };
+
+  const getCurrencyLabel = () => {
+    const found = SUPPORTED_CURRENCIES.find(c => c.code === currency);
+    return found ? found.label : currency;
+  };
+
   return (
     <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
       <button
@@ -86,6 +99,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         >
           <span className="menu-icon">{getThemeIcon()}</span>
           <span>{getThemeLabel()}</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={cycleCurrency}
+          aria-label={`Change currency, currently ${getCurrencyLabel()}`}
+        >
+          <span aria-hidden="true" className="menu-icon">💲</span>
+          <span>Currency: {getCurrencyLabel()}</span>
         </button>
 
         <div className="menu-divider"></div>

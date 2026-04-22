@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '../types';
 import { calculateNextMaintenance, isMaintenanceDue, getDaysUntilDue } from '../services/maintenance';
+import { formatCurrency } from '../utils/formatting';
+import { useCurrency } from '../contexts/CurrencyContext';
 import './DashboardStats.css';
 
 interface DashboardStatsProps {
@@ -15,6 +17,7 @@ interface Stats {
   totalRecords: number;
   upcomingCount: number;
   overdueCount: number;
+  totalSpend: number;
 }
 
 export default function DashboardStats({
@@ -23,18 +26,21 @@ export default function DashboardStats({
   reminderTypes,
   loading = false
 }: DashboardStatsProps) {
+  const { currency } = useCurrency();
   const stats = useMemo<Stats>(() => {
     if (loading || !vehicles.length) {
       return {
         totalVehicles: vehicles.length,
         totalRecords: maintenanceRecords.length,
         upcomingCount: 0,
-        overdueCount: 0
+        overdueCount: 0,
+        totalSpend: 0
       };
     }
 
     let upcomingCount = 0;
     let overdueCount = 0;
+    const totalSpend = maintenanceRecords.reduce((sum, record) => sum + (record.cost || 0), 0);
 
     vehicles.forEach(vehicle => {
       const vehicleRecords = maintenanceRecords.filter(
@@ -69,7 +75,8 @@ export default function DashboardStats({
       totalVehicles: vehicles.length,
       totalRecords: maintenanceRecords.length,
       upcomingCount,
-      overdueCount
+      overdueCount,
+      totalSpend
     };
   }, [vehicles, maintenanceRecords, reminderTypes, loading]);
 
@@ -97,6 +104,14 @@ export default function DashboardStats({
           <div className="stat-content">
             <span className="stat-value">{stats.totalRecords}</span>
             <span className="stat-label">Records</span>
+          </div>
+        </div>
+
+        <div className="stat-card" data-testid="stat-spend">
+          <div className="stat-icon">💰</div>
+          <div className="stat-content">
+            <span className="stat-value">{formatCurrency(stats.totalSpend, currency, true)}</span>
+            <span className="stat-label">Total Spent</span>
           </div>
         </div>
 

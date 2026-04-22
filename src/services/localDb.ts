@@ -15,6 +15,14 @@ db.version(2).stores({
   reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
 });
 
+// Version 3: Add cost and currency indexes to maintenance records
+db.version(3).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -47,6 +55,8 @@ export interface LocalMaintenanceRecord {
   reminderTypeId: string;
   date: Date;
   odometer: number;
+  cost?: number;
+  currency?: string;
   notes?: string;
   createdAt: Date;
 }

@@ -3,6 +3,8 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { formatDateShort, formatOdometerReading } from '../services/maintenance';
+import { formatCurrency } from '../utils/formatting';
+import { useCurrency } from '../contexts/CurrencyContext';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
@@ -14,6 +16,7 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
   const { vehicles, deleteVehicle } = useVehicles();
   const { maintenanceRecords, deleteMaintenanceRecord } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes();
+  const { currency } = useCurrency();
 
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
     return localStorage.getItem('vehicleDetail_activeTab') || 'oil-change';
@@ -22,6 +25,11 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
 
   const vehicle = vehicles.find(v => v.id === vehicleId);
+
+  // Calculate total spend for this vehicle
+  const totalSpend = useMemo(() => {
+    return maintenanceRecords.reduce((sum, record) => sum + (record.cost || 0), 0);
+  }, [maintenanceRecords]);
 
   const handleTabChange = (typeId: string) => {
     setActiveTypeId(typeId);
@@ -108,6 +116,10 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             <label>Year:</label>
             <span>{vehicle.year || 'N/A'}</span>
           </div>
+          <div className="info-item total-spend">
+            <label>Total Spend:</label>
+            <span className="spend-value">{formatCurrency(totalSpend, currency)}</span>
+          </div>
         </div>
       </div>
 
@@ -175,6 +187,11 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
                     <div className="record-odometer">
                       {formatOdometerReading(record.odometer)}
                     </div>
+                    {record.cost !== undefined && (
+                      <div className="record-cost">
+                        {formatCurrency(record.cost, record.currency || currency)}
+                      </div>
+                    )}
                     {record.notes && (
                       <div className="record-notes">
                         <em>{record.notes}</em>
