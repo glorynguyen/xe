@@ -24,7 +24,6 @@ export function useReminderTypes() {
     }, []);
 
     useEffect(() => {
-        setLoading(true);
         const unsubscribe = repository.subscribe((types) => {
             setReminderTypes(types);
             setLoading(false);

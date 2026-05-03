@@ -43,7 +43,8 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
                     ...data,
                     id: doc.id,
                     date: data.date?.toDate() || new Date(),
-                    createdAt: data.createdAt?.toDate() || new Date()
+                    createdAt: data.createdAt?.toDate() || new Date(),
+                    receiptPhotos: data.receiptPhotos ?? [],
                 } as MaintenanceRecord;
             });
             onUpdate(records);
@@ -100,7 +101,8 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
             ...data,
             id: doc.id,
             date: data.date?.toDate() || new Date(),
-            createdAt: data.createdAt?.toDate() || new Date()
+            createdAt: data.createdAt?.toDate() || new Date(),
+            receiptPhotos: data.receiptPhotos ?? [],
         } as MaintenanceRecord;
     }
 }

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { ReminderType } from '../types';
+import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
 
 interface ManageReminderTypesProps {
-    onNavigate: (page: any, vehicleId?: string) => void;
+    onNavigate: (page: Page, vehicleId?: string) => void;
 }
 
 export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesProps) {
@@ -19,204 +19,160 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     const [kmInterval, setKmInterval] = useState('');
     const [daysInterval, setDaysInterval] = useState('');
 
-    const handleSave = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        const km = kmInterval ? parseInt(kmInterval) : undefined;
-        const days = daysInterval ? parseInt(daysInterval) : undefined;
-
-        if (editingType) {
-            await updateReminderType(editingType.id, {
-                name,
-                icon,
-                defaultIntervalKm: km,
-                defaultIntervalDays: days
-            });
-        } else {
-            await createCustomType(name, icon, { km, days });
-        }
-
-        closeModal();
-    };
-
-    const openAddModal = () => {
-        setEditingType(null);
+    const resetForm = () => {
         setName('');
         setIcon('🔧');
         setKmInterval('');
         setDaysInterval('');
-        setShowAddModal(true);
     };
 
-    const openEditModal = (type: ReminderType) => {
+    const handleAdd = async () => {
+        if (!name.trim()) return;
+        
+        await createCustomType(name, icon, {
+            km: kmInterval ? parseInt(kmInterval) : undefined,
+            days: daysInterval ? parseInt(daysInterval) : undefined
+        });
+        
+        setShowAddModal(false);
+        resetForm();
+    };
+
+    const handleUpdate = async () => {
+        if (!editingType || !name.trim()) return;
+
+        await updateReminderType(editingType.id, {
+            name,
+            icon,
+            defaultIntervalKm: kmInterval ? parseInt(kmInterval) : undefined,
+            defaultIntervalDays: daysInterval ? parseInt(daysInterval) : undefined
+        });
+
+        setEditingType(null);
+        resetForm();
+    };
+
+    const handleDelete = async () => {
+        if (!deletingType) return;
+        await deleteReminderType(deletingType.id);
+        setDeletingType(null);
+    };
+
+    const openEdit = (type: ReminderType) => {
         setEditingType(type);
         setName(type.name);
         setIcon(type.icon || '🔧');
         setKmInterval(type.defaultIntervalKm?.toString() || '');
         setDaysInterval(type.defaultIntervalDays?.toString() || '');
-        setShowAddModal(true);
     };
 
-    const closeModal = () => {
-        setShowAddModal(false);
-        setEditingType(null);
-    };
-
-    const promptDelete = (type: ReminderType) => {
-        setDeletingType(type);
-    };
-
-    const confirmDelete = async () => {
-        if (deletingType) {
-            await deleteReminderType(deletingType.id);
-            setDeletingType(null);
-        }
-    };
-
-    if (loading) {
-        return <div className="loading-state"><div className="spinner"></div></div>;
-    }
+    if (loading) return <div className="manage-types-page"><p>Loading...</p></div>;
 
     return (
-        <div className="manage-reminder-types">
+        <div className="manage-types-page">
             <header className="page-header">
-                <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Go back">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M19 12H5M12 19l-7-7 7-7" />
-                    </svg>
+                <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+                    ← Back
                 </button>
-                <h1>Reminder Types</h1>
+                <h1>Maintenance Types</h1>
+                <button className="btn-primary" onClick={() => setShowAddModal(true)}>
+                    + New Type
+                </button>
             </header>
 
-            <main className="page-content">
-                <div className="types-list">
-                    {reminderTypes.map(type => (
-                        <div key={type.id} className="type-card" onClick={() => type.isCustom && openEditModal(type)}>
-                            <div className="type-icon">{type.icon || '🔧'}</div>
-                            <div className="type-info">
-                                <h3>{type.name}</h3>
-                                <p>
-                                    {type.defaultIntervalKm?.toLocaleString()} km / {type.defaultIntervalDays} days
-                                </p>
-                                {!type.isCustom && <span className="badge-default">Default</span>}
+            <div className="types-list">
+                {reminderTypes.map(type => (
+                    <div key={type.id} className="type-item">
+                        <div className="type-icon">{type.icon || '🔧'}</div>
+                        <div className="type-info">
+                            <div className="type-name">
+                                {type.name}
+                                {!type.isCustom && <span className="badge">System</span>}
                             </div>
+                            <div className="type-intervals">
+                                {type.defaultIntervalKm ? `${type.defaultIntervalKm.toLocaleString()} km` : 'No km interval'}
+                                {' • '}
+                                {type.defaultIntervalDays ? `${type.defaultIntervalDays} days` : 'No day interval'}
+                            </div>
+                        </div>
+                        <div className="type-actions">
+                            <button className="btn-edit" onClick={() => openEdit(type)}>✏️</button>
                             {type.isCustom && (
-                                <div className="type-actions">
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); openEditModal(type); }}
-                                        className="btn-icon edit"
-                                        data-testid="edit-btn"
-                                        aria-label="Edit type"
-                                    >
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                                        </svg>
-                                    </button>
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); promptDelete(type); }}
-                                        className="btn-icon delete"
-                                        data-testid="delete-btn"
-                                        aria-label="Delete type"
-                                    >
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                            <polyline points="3 6 5 6 21 6"></polyline>
-                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                        </svg>
-                                    </button>
-                                </div>
+                                <button className="btn-delete" onClick={() => setDeletingType(type)}>🗑️</button>
                             )}
                         </div>
-                    ))}
-                </div>
+                    </div>
+                ))}
+            </div>
 
-                <button className="fab-add" onClick={openAddModal} aria-label="Add new type" data-testid="add-reminder-type-btn">
-                    <span>+</span>
-                </button>
-            </main>
+            {/* Add/Edit Modal */}
+            {(showAddModal || editingType) && (
+                <div className="modal-overlay" onClick={() => { setShowAddModal(false); setEditingType(null); resetForm(); }}>
+                    <div className="modal" onClick={e => e.stopPropagation()}>
+                        <h3>{editingType ? 'Edit Type' : 'Add New Maintenance Type'}</h3>
+                        
+                        <div className="form-group">
+                            <label>Name</label>
+                            <input 
+                                type="text" 
+                                value={name} 
+                                onChange={e => setName(e.target.value)} 
+                                placeholder="e.g., Brake Fluid"
+                            />
+                        </div>
 
-            {showAddModal && (
-                <div className="modal-overlay" onClick={closeModal}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()}>
-                        <h2>{editingType ? 'Edit Type' : 'New Type'}</h2>
-                        <form onSubmit={handleSave}>
+                        <div className="form-group">
+                            <label>Icon (Emoji)</label>
+                            <input 
+                                type="text" 
+                                value={icon} 
+                                onChange={e => setIcon(e.target.value)} 
+                                placeholder="🔧"
+                            />
+                        </div>
+
+                        <div className="form-grid">
                             <div className="form-group">
-                                <label>Name</label>
-                                <input
-                                    id="name"
-                                    type="text"
-                                    value={name}
-                                    onChange={e => setName(e.target.value)}
-                                    required
-                                    placeholder="e.g., Coolant Flush"
-                                    autoComplete="off"
+                                <label>Default KM</label>
+                                <input 
+                                    type="number" 
+                                    value={kmInterval} 
+                                    onChange={e => setKmInterval(e.target.value)} 
+                                    placeholder="10000"
                                 />
                             </div>
-
                             <div className="form-group">
-                                <label>Icon (Emoji)</label>
-                                <input
-                                    id="icon"
-                                    type="text"
-                                    value={icon}
-                                    onChange={e => setIcon(e.target.value)}
-                                    maxLength={2}
-                                    placeholder="🔧"
+                                <label>Default Days</label>
+                                <input 
+                                    type="number" 
+                                    value={daysInterval} 
+                                    onChange={e => setDaysInterval(e.target.value)} 
+                                    placeholder="365"
                                 />
                             </div>
+                        </div>
 
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label>Interval (km)</label>
-                                    <input
-                                        id="intervalKm"
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern="[0-9]*"
-                                        value={kmInterval}
-                                        onChange={e => setKmInterval(e.target.value)}
-                                        placeholder="5000"
-                                    />
-                                </div>
-                                <div className="form-group">
-                                    <label>Interval (days)</label>
-                                    <input
-                                        id="intervalDays"
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern="[0-9]*"
-                                        value={daysInterval}
-                                        onChange={e => setDaysInterval(e.target.value)}
-                                        placeholder="180"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="modal-actions">
-                                <button type="button" onClick={closeModal} className="btn-secondary">Cancel</button>
-                                <button type="submit" className="btn-primary">{editingType ? 'Save Changes' : 'Save Type'}</button>
-                            </div>
-                        </form>
+                        <div className="modal-actions">
+                            <button className="btn-secondary" onClick={() => { setShowAddModal(false); setEditingType(null); resetForm(); }}>
+                                Cancel
+                            </button>
+                            <button className="btn-primary" onClick={editingType ? handleUpdate : handleAdd}>
+                                {editingType ? 'Save' : 'Add'}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
 
+            {/* Delete Confirm */}
             {deletingType && (
                 <div className="modal-overlay" onClick={() => setDeletingType(null)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()}>
-                        <h2>Delete "{deletingType.name}"?</h2>
-                        <p style={{ marginBottom: '1.5rem', color: '#6b7280', lineHeight: '1.5' }}>
-                            Existing maintenance records will remain but lose this category association.
-                        </p>
+                    <div className="modal" onClick={e => e.stopPropagation()}>
+                        <h3>Delete Type?</h3>
+                        <p>Are you sure you want to delete "{deletingType.name}"? This will not delete existing records but will remove the reminder type.</p>
                         <div className="modal-actions">
-                            <button onClick={() => setDeletingType(null)} className="btn-secondary">Cancel</button>
-                            <button
-                                onClick={confirmDelete}
-                                className="btn-primary"
-                                style={{ background: '#ef4444' }}
-                            >
-                                Delete
-                            </button>
+                            <button className="btn-secondary" onClick={() => setDeletingType(null)}>Cancel</button>
+                            <button className="btn-danger" onClick={handleDelete}>Delete</button>
                         </div>
                     </div>
                 </div>

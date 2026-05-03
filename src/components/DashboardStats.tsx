@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '../types';
 import { calculateNextMaintenance, isMaintenanceDue, getDaysUntilDue } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
-import { useCurrency } from '../contexts/CurrencyContext';
+import { useCurrency } from '../hooks/useCurrency';
 import './DashboardStats.css';
 
 interface DashboardStatsProps {

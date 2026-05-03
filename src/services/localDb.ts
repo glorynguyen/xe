@@ -23,6 +23,16 @@ db.version(3).stores({
   reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
 });
 
+// Version 4: Add receiptPhotos blob store. Receipt photo refs (id+size) live on the
+// maintenance record itself; the actual blob lives in this store keyed by uuid.
+db.version(4).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -58,6 +68,14 @@ export interface LocalMaintenanceRecord {
   cost?: number;
   currency?: string;
   notes?: string;
+  receiptPhotos?: { id: string; size: number; uploadedAt?: Date }[];
+  createdAt: Date;
+}
+
+export interface LocalReceiptPhoto {
+  id: string;
+  blob: Blob;
+  size: number;
   createdAt: Date;
 }
 
@@ -74,5 +92,6 @@ export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
 export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
+export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
 
 export default db;

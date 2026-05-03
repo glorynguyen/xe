@@ -4,12 +4,13 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { formatDateShort, formatOdometerReading } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
-import { useCurrency } from '../contexts/CurrencyContext';
+import { useCurrency } from '../hooks/useCurrency';
+import { Page } from '../types';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
   vehicleId: string;
-  onNavigate: (page: any, vehicleId?: string, recordId?: string) => void;
+  onNavigate: (page: Page, vehicleId?: string, recordId?: string) => void;
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
@@ -180,7 +181,11 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             <div className="records-list">
               {activeRecords.map((record) => (
                 <div key={record.id} className="record-item">
-                  <div className="record-info">
+                  <div 
+                    className="record-info" 
+                    onClick={() => onNavigate('view-maintenance-record', vehicleId, record.id)}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <div className="record-date">
                       <strong>{formatDateShort(record.date)}</strong>
                     </div>

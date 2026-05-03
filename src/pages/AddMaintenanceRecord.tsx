@@ -2,13 +2,17 @@ import { useState, FormEvent, useEffect } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
+import { useCurrency } from '../hooks/useCurrency';
+import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
+import ReceiptCapModal from '../components/ReceiptCapModal';
+import { ReceiptPhotoRef, Page } from '../types';
 import '../styles/Form.css';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 
 interface AddMaintenanceRecordProps {
     vehicleId: string;
-    onNavigate: (page: any, vehicleId?: string) => void;
+    onNavigate: (page: Page, vehicleId?: string) => void;
 }
 
 export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaintenanceRecordProps) {
@@ -23,6 +27,8 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
     const [cost, setCost] = useState('');
     const [notes, setNotes] = useState('');
     const [reminderTypeId, setReminderTypeId] = useState('');
+    const [receiptPhotos, setReceiptPhotos] = useState<ReceiptPhotoRef[]>([]);
+    const [capReason, setCapReason] = useState<'vehicle-cap' | 'total-cap' | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +44,7 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
             // Default to first type (usually oil change)
             setReminderTypeId(reminderTypes[0].id);
         }
-    }, [reminderTypes]);
+    }, [reminderTypes, reminderTypeId]);
 
     // If reminderTypes loads later, ensure we have a default
     useEffect(() => {
@@ -74,6 +80,7 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
                 date: dateValue,
                 odometer: odometerValue,
                 ...(costValue !== undefined && { cost: costValue, currency }),
+                ...(receiptPhotos.length > 0 && { receiptPhotos }),
                 notes: notes.trim() || undefined
             });
 
@@ -193,6 +200,21 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
                     />
                     <small>{notes.length}/500 characters</small>
                 </div>
+
+                <div className="form-group">
+                    <label>Receipt Photos (optional)</label>
+                    <ReceiptPhotoUploader
+                        vehicleId={vehicleId}
+                        photos={receiptPhotos}
+                        onChange={setReceiptPhotos}
+                        onCapHit={setCapReason}
+                        disabled={loading}
+                    />
+                </div>
+
+                {capReason && (
+                    <ReceiptCapModal reason={capReason} onClose={() => setCapReason(null)} />
+                )}
 
                 {error && <p className="error-message">{error}</p>}
 

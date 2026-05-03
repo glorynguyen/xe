@@ -1,3 +1,18 @@
+export type Page =
+  | 'landing'
+  | 'dashboard'
+  | 'vehicle-detail'
+  | 'add-vehicle'
+  | 'add-oil-change' 
+  | 'add-maintenance-record'
+  | 'view-maintenance-record'
+  | 'edit-vehicle'
+  | 'edit-oil-change'
+  | 'vehicle-settings'
+  | 'notification-settings'
+  | 'data-export'
+  | 'manage-reminder-types';
+
 export interface Vehicle {
   id: string;
   userId: string;
@@ -38,6 +53,15 @@ export interface ReminderType {
   defaultIntervalDays?: number;
 }
 
+// Reference to a receipt photo attached to a maintenance record.
+// Photos are stored as compressed webp blobs in IndexedDB (always) and
+// optionally mirrored to Firebase Storage when the user is signed in.
+export interface ReceiptPhotoRef {
+  id: string;          // uuid; used as key in IndexedDB and Storage path
+  size: number;        // bytes (after compression)
+  uploadedAt?: Date;   // present iff successfully uploaded to Firebase Storage
+}
+
 // Replace OilChange with generic MaintenanceRecord
 export interface MaintenanceRecord {
   id: string;
@@ -49,6 +73,7 @@ export interface MaintenanceRecord {
   cost?: number;           // New: Optional service cost
   currency?: string;       // New: Currency code (e.g., "USD")
   notes?: string;
+  receiptPhotos?: ReceiptPhotoRef[];
   createdAt: Date;
 }
 

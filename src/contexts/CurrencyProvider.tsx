@@ -1,0 +1,52 @@
+import { useState, useEffect, ReactNode } from 'react';
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { useAuth } from './AuthContext';
+import { CurrencyContext } from './CurrencyContext';
+
+const DEFAULT_CURRENCY = 'USD';
+
+export function CurrencyProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+
+  const [currency, setCurrencyState] = useState<string>(() => {
+    const saved = localStorage.getItem('currency');
+    return saved || DEFAULT_CURRENCY;
+  });
+
+  // Sync currency from user profile on login
+  useEffect(() => {
+    if (user?.currency && user.currency !== currency) {
+      setCurrencyState(user.currency);
+      localStorage.setItem('currency', user.currency);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.currency]);
+
+  const setCurrency = async (newCurrency: string) => {
+    const previousCurrency = currency;
+    setCurrencyState(newCurrency);
+    localStorage.setItem('currency', newCurrency);
+
+    // Persist to Firestore if logged in
+    if (user?.uid) {
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          currency: newCurrency,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        // Rollback on failure
+        setCurrencyState(previousCurrency);
+        localStorage.setItem('currency', previousCurrency);
+        console.error('Failed to save currency preference:', error);
+      }
+    }
+  };
+
+  return (
+    <CurrencyContext.Provider value={{ currency, setCurrency }}>
+      {children}
+    </CurrencyContext.Provider>
+  );
+}

@@ -2,7 +2,7 @@
 // Complete sync architecture for merging IndexedDB with Firebase
 
 import { User } from '../types';
-import { vehiclesTable, oilChangesTable } from './localDb';
+import { vehiclesTable, maintenanceRecordsTable } from './localDb';
 import { collection, getDocs, writeBatch, doc, setDoc, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
@@ -29,13 +29,13 @@ export class SyncService {
    */
   async checkSyncStatus(): Promise<SyncStatus> {
     const localVehicles = await vehiclesTable.toArray();
-    const localChanges = await oilChangesTable.toArray();
+    const localRecords = await maintenanceRecordsTable.toArray();
     
     const cloudVehicles = await getDocs(
       query(collection(db, 'vehicles'), where('userId', '==', this.userId))
     );
-    const cloudChanges = await getDocs(
-      query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+    const cloudRecords = await getDocs(
+      query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId))
     );
 
     const migrationKey = `migration_completed_${this.userId}`;
@@ -45,8 +45,8 @@ export class SyncService {
     return {
       lastSyncTimestamp: lastSync,
       migrationCompleted,
-      hasLocalData: localVehicles.length > 0 || localChanges.length > 0,
-      hasCloudData: !cloudVehicles.empty || !cloudChanges.empty
+      hasLocalData: localVehicles.length > 0 || localRecords.length > 0,
+      hasCloudData: !cloudVehicles.empty || !cloudRecords.empty
     };
   }
 
@@ -56,19 +56,19 @@ export class SyncService {
   async performInitialMigration(): Promise<{
     success: boolean;
     vehiclesMigrated: number;
-    changesMigrated: number;
+    recordsMigrated: number;
     errors: string[];
   }> {
     const errors: string[] = [];
     let vehiclesMigrated = 0;
-    let changesMigrated = 0;
+    let recordsMigrated = 0;
 
     try {
       // Get all local data
       const localVehicles = await vehiclesTable.toArray();
-      const localChanges = await oilChangesTable.toArray();
+      const localRecords = await maintenanceRecordsTable.toArray();
 
-      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localChanges.length} oil changes`);
+      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records`);
 
       // Create a map to track old ID -> new Firebase ID
       const vehicleIdMap = new Map<number, string>();
@@ -86,6 +86,7 @@ export class SyncService {
             year: vehicle.year,
             oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
             oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
+            reminderIntervals: vehicle.reminderIntervals || {},
             createdAt: vehicle.createdAt,
             updatedAt: new Date()
           }));
@@ -102,39 +103,43 @@ export class SyncService {
         }
       }
 
-      // Migrate oil changes with updated vehicle IDs
+      // Migrate maintenance records with updated vehicle IDs
       const batch = writeBatch(db);
-      for (const change of localChanges) {
+      for (const record of localRecords) {
         try {
-          const changeRef = doc(collection(db, 'oilChanges'));
+          const recordRef = doc(collection(db, 'maintenanceRecords'));
           
           // Get the new Firebase ID for this vehicle
-          const newVehicleId = vehicleIdMap.get(change.vehicleId);
+          const newVehicleId = vehicleIdMap.get(record.vehicleId);
           
           if (!newVehicleId) {
-            console.error('Could not find new vehicle ID for oil change:', change);
-            errors.push(`Failed to migrate oil change: vehicle ID not found`);
+            console.error('Could not find new vehicle ID for maintenance record:', record);
+            errors.push(`Failed to migrate record: vehicle ID not found`);
             continue;
           }
 
-          batch.set(changeRef, {
+          batch.set(recordRef, cleanData({
             userId: this.userId,
             vehicleId: newVehicleId, // Use new Firebase ID
-            date: change.date,
-            odometer: change.odometer,
-            notes: change.notes,
-            createdAt: change.createdAt
-          });
+            reminderTypeId: record.reminderTypeId,
+            date: record.date,
+            odometer: record.odometer,
+            cost: record.cost,
+            currency: record.currency,
+            notes: record.notes,
+            receiptPhotos: record.receiptPhotos || [],
+            createdAt: record.createdAt
+          }));
 
-          changesMigrated++;
+          recordsMigrated++;
         } catch (error) {
-          console.error('Error migrating oil change:', change, error);
-          errors.push(`Failed to migrate oil change record`);
+          console.error('Error migrating maintenance record:', record, error);
+          errors.push(`Failed to migrate maintenance record`);
         }
       }
 
-      // Commit all oil changes at once
-      if (changesMigrated > 0) {
+      // Commit all records at once
+      if (recordsMigrated > 0) {
         await batch.commit();
       }
 
@@ -142,12 +147,12 @@ export class SyncService {
       localStorage.setItem(`migration_completed_${this.userId}`, 'true');
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
 
-      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${changesMigrated} oil changes`);
+      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records`);
 
       return {
         success: errors.length === 0,
         vehiclesMigrated,
-        changesMigrated,
+        recordsMigrated,
         errors
       };
     } catch (error) {
@@ -156,7 +161,7 @@ export class SyncService {
       return {
         success: false,
         vehiclesMigrated,
-        changesMigrated,
+        recordsMigrated: 0,
         errors
       };
     }
@@ -164,17 +169,15 @@ export class SyncService {
 
   /**
    * Step 3: Clear local data after successful migration
-   * (Optional - you might want to keep it as backup)
    */
   async clearLocalData(): Promise<void> {
     await vehiclesTable.clear();
-    await oilChangesTable.clear();
+    await maintenanceRecordsTable.clear();
     console.log('Local data cleared after migration');
   }
 
   /**
    * Step 4: Download cloud data to local cache
-   * (Used after migration or when starting fresh)
    */
   async downloadCloudDataToLocal(): Promise<void> {
     try {
@@ -183,38 +186,52 @@ export class SyncService {
         query(collection(db, 'vehicles'), where('userId', '==', this.userId))
       );
 
-      // Get all cloud oil changes
-      const changesSnapshot = await getDocs(
-        query(collection(db, 'oilChanges'), where('userId', '==', this.userId))
+      // Get all cloud records
+      const recordsSnapshot = await getDocs(
+        query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId))
       );
 
       // Clear local first
       await this.clearLocalData();
 
+      // We need to map Firebase String IDs to IndexedDB Number IDs (legacy constraint of this app)
+      const vehicleIdMap = new Map<string, number>();
+
       // Download vehicles
       for (const docSnap of vehiclesSnapshot.docs) {
         const data = docSnap.data();
+        const localId = Date.now() + Math.floor(Math.random() * 1000);
+        vehicleIdMap.set(docSnap.id, localId);
+
         await vehiclesTable.add({
-          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()), // Convert Firebase ID to number
+          id: localId,
           nickname: data.nickname,
           model: data.model,
           year: data.year,
           oilChangeIntervalKm: data.oilChangeIntervalKm,
           oilChangeIntervalDays: data.oilChangeIntervalDays,
+          reminderIntervals: data.reminderIntervals || {},
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date()
         });
       }
 
-      // Download oil changes
-      for (const docSnap of changesSnapshot.docs) {
+      // Download maintenance records
+      for (const docSnap of recordsSnapshot.docs) {
         const data = docSnap.data();
-        await oilChangesTable.add({
-          id: parseInt(docSnap.id.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
-          vehicleId: parseInt(data.vehicleId.replace(/\D/g, '').slice(0, 10) || Date.now().toString()),
+        const localVehicleId = vehicleIdMap.get(data.vehicleId);
+
+        if (!localVehicleId) continue;
+
+        await maintenanceRecordsTable.add({
+          vehicleId: localVehicleId,
+          reminderTypeId: data.reminderTypeId,
           date: data.date?.toDate() || new Date(),
           odometer: data.odometer,
+          cost: data.cost,
+          currency: data.currency,
           notes: data.notes,
+          receiptPhotos: data.receiptPhotos || [],
           createdAt: data.createdAt?.toDate() || new Date()
         });
       }
@@ -233,17 +250,14 @@ export class SyncService {
   async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
     switch (userChoice) {
       case 'keep-local':
-        // Upload local, overwrite cloud
         await this.performInitialMigration();
         break;
 
       case 'keep-cloud':
-        // Download cloud, overwrite local
         await this.downloadCloudDataToLocal();
         break;
 
       case 'merge':
-        // Complex merge logic - keep both, deduplicate by nickname/date
         await this.performSmartMerge();
         break;
     }
@@ -252,16 +266,15 @@ export class SyncService {
   }
 
   /**
-   * Step 6: Smart merge - keep both local and cloud, deduplicate
+   * Step 6: Smart merge
    */
   private async performSmartMerge(): Promise<void> {
-    // Get both datasets
+    // Legacy merge logic remains largely the same but updated for maintenanceRecords
     const localVehicles = await vehiclesTable.toArray();
     const cloudVehicles = await getDocs(
       query(collection(db, 'vehicles'), where('userId', '==', this.userId))
     );
 
-    // Create a map of cloud vehicles by nickname (to detect duplicates)
     const cloudVehicleMap = new Map();
     cloudVehicles.docs.forEach(doc => {
       const data = doc.data();
@@ -271,28 +284,23 @@ export class SyncService {
       });
     });
 
-    // Merge vehicles
     for (const localVehicle of localVehicles) {
       const key = localVehicle.nickname.toLowerCase().trim();
       
       if (cloudVehicleMap.has(key)) {
-        // Duplicate found - keep the one with more recent data
         const cloudVehicle = cloudVehicleMap.get(key);
         const localUpdated = localVehicle.updatedAt.getTime();
         const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
 
         if (localUpdated > cloudUpdated) {
-          // Local is newer - update cloud
-          await setDoc(doc(db, 'vehicles', cloudVehicle.id), {
+          await setDoc(doc(db, 'vehicles', cloudVehicle.id), cleanData({
             ...cloudVehicle,
             ...localVehicle,
             userId: this.userId,
             updatedAt: new Date()
-          });
+          }));
         }
-        // If cloud is newer, do nothing (already in cloud)
       } else {
-        // No duplicate - add to cloud
         const vehicleRef = doc(collection(db, 'vehicles'));
         await setDoc(vehicleRef, cleanData({
           userId: this.userId,
@@ -301,6 +309,7 @@ export class SyncService {
           year: localVehicle.year,
           oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
           oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
+          reminderIntervals: localVehicle.reminderIntervals || {},
           createdAt: localVehicle.createdAt,
           updatedAt: new Date()
         }));
@@ -317,8 +326,12 @@ export class SyncService {
 export async function performUserSignInSync(user: User): Promise<{
   needsUserInput: boolean;
   syncStatus: SyncStatus;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  migrationResult?: any;
+  migrationResult?: {
+    success: boolean;
+    vehiclesMigrated: number;
+    recordsMigrated: number;
+    errors: string[];
+  };
 }> {
   const syncService = new SyncService(user.uid);
   const status = await syncService.checkSyncStatus();

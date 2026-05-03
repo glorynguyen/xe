@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { useTheme } from '../contexts/ThemeContext';
-import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
+import { useTheme } from '../hooks/useTheme';
+import { useCurrency } from '../hooks/useCurrency';
+import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {

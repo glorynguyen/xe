@@ -25,7 +25,6 @@ export function useMaintenanceRecords(vehicleId?: string, reminderTypeId?: strin
     }, []);
 
     useEffect(() => {
-        setLoading(true);
         const unsubscribe = repository.subscribe((records) => {
             setMaintenanceRecords(records);
             setLoading(false);

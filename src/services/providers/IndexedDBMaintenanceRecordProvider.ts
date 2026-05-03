@@ -50,8 +50,9 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             cost: data.cost,
             currency: data.currency,
             notes: data.notes,
+            receiptPhotos: data.receiptPhotos,
             createdAt: new Date()
-        } as any);
+        });
     }
 
     async updateMaintenanceRecord(recordId: string, updates: MaintenanceRecordUpdateData): Promise<void> {
@@ -61,15 +62,19 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             throw new Error(`Invalid record ID: ${recordId}`);
         }
 
-        const localUpdates: any = { ...updates };
+        const { vehicleId: _, ...rest } = updates;
+        const localUpdates: Record<string, unknown> = { ...rest };
+        
         if (updates.vehicleId) {
-            localUpdates.vehicleId = parseInt(updates.vehicleId);
-            if (isNaN(localUpdates.vehicleId)) {
+            const vid = parseInt(updates.vehicleId);
+            if (isNaN(vid)) {
                 throw new Error(`Invalid vehicle ID: ${updates.vehicleId}`);
             }
+            localUpdates.vehicleId = vid;
         }
 
-        await maintenanceRecordsTable.update(id, localUpdates);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await maintenanceRecordsTable.update(id, localUpdates as any);
     }
 
     async deleteMaintenanceRecord(recordId: string): Promise<void> {
@@ -103,6 +108,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             cost: local.cost,
             currency: local.currency,
             notes: local.notes,
+            receiptPhotos: local.receiptPhotos,
             createdAt: local.createdAt
         };
     }

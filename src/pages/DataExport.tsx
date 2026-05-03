@@ -39,7 +39,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     if (vehicles.length > 0 && selectedVehicleIds.length === 0) {
       setSelectedVehicleIds(vehicles.map(v => v.id));
     }
-  }, [vehicles]);
+  }, [vehicles, selectedVehicleIds.length]);
 
   const getStats = (): ExportStats => {
     const filteredRecords = maintenanceRecords.filter(c =>

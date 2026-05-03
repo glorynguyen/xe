@@ -2,15 +2,18 @@ import { useState, FormEvent, useEffect } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { useCurrency, SUPPORTED_CURRENCIES } from '../contexts/CurrencyContext';
-import { MaintenanceRecord } from '../types';
+import { useCurrency } from '../hooks/useCurrency';
+import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import { MaintenanceRecord, ReceiptPhotoRef, Page } from '../types';
+import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
+import ReceiptCapModal from '../components/ReceiptCapModal';
 import '../styles/Form.css';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 
 interface EditMaintenanceRecordProps {
     vehicleId: string;
     oilChangeId: string; // Keeping prop name for compatibility, but it's recordId
-    onNavigate: (page: any, vehicleId: string) => void;
+    onNavigate: (page: Page, vehicleId?: string) => void;
 }
 
 // Helper to format date for input[type=date]
@@ -31,6 +34,8 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
     const [cost, setCost] = useState('');
     const [notes, setNotes] = useState('');
     const [reminderTypeId, setReminderTypeId] = useState('');
+    const [receiptPhotos, setReceiptPhotos] = useState<ReceiptPhotoRef[]>([]);
+    const [capReason, setCapReason] = useState<'vehicle-cap' | 'total-cap' | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +50,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
             setCost(currentRecord.cost?.toString() || '');
             setNotes(currentRecord.notes || '');
             setReminderTypeId(currentRecord.reminderTypeId);
+            setReceiptPhotos(currentRecord.receiptPhotos ?? []);
         }
     }, [maintenanceRecords, recordId]);
 
@@ -68,6 +74,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
                 date: dateValue,
                 odometer: odometerValue,
                 ...(costValue !== undefined && { cost: costValue, currency: record?.currency || currency }),
+                receiptPhotos,
                 notes: notes.trim() || undefined
             });
 
@@ -186,6 +193,21 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
                     />
                     <small>{notes.length}/500 characters</small>
                 </div>
+
+                <div className="form-group">
+                    <label>Receipt Photos (optional)</label>
+                    <ReceiptPhotoUploader
+                        vehicleId={vehicleId}
+                        photos={receiptPhotos}
+                        onChange={setReceiptPhotos}
+                        onCapHit={setCapReason}
+                        disabled={loading}
+                    />
+                </div>
+
+                {capReason && (
+                    <ReceiptCapModal reason={capReason} onClose={() => setCapReason(null)} />
+                )}
 
                 {error && <p className="error-message">{error}</p>}
 

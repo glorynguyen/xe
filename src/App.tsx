@@ -7,6 +7,7 @@ import AddVehicle from './pages/AddVehicle';
 import AddMaintenanceRecord from './pages/AddMaintenanceRecord';
 import EditVehicle from './pages/EditVehicle';
 import EditMaintenanceRecord from './pages/EditMaintenanceRecord';
+import ViewMaintenanceRecord from './pages/ViewMaintenanceRecord';
 import VehicleSettings from './pages/VehicleSettings';
 import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
@@ -19,24 +20,11 @@ import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
-import { ThemeProvider } from './contexts/ThemeContext';
-import { CurrencyProvider } from './contexts/CurrencyContext';
+import { ThemeProvider } from './contexts/ThemeProvider';
+import { CurrencyProvider } from './contexts/CurrencyProvider';
+import { Page } from './types';
 import './App.css';
 import { Page as PageNavType } from './components/BottomNav';
-
-type Page =
-  | 'landing'
-  | 'dashboard'
-  | 'vehicle-detail'
-  | 'add-vehicle'
-  | 'add-oil-change' // Keeping for backward compatibility if needed
-  | 'add-maintenance-record'
-  | 'edit-vehicle'
-  | 'edit-oil-change'
-  | 'vehicle-settings'
-  | 'notification-settings'
-  | 'data-export'
-  | 'manage-reminder-types';
 
 function AppContent() {
   const { user, loading, signOut } = useAuth();
@@ -101,7 +89,7 @@ function AppContent() {
           if (result.migrationResult) {
             console.log(
               `Migrated ${result.migrationResult.vehiclesMigrated} vehicles, ` +
-              `${result.migrationResult.changesMigrated} oil changes`
+              `${result.migrationResult.recordsMigrated} maintenance records`
             );
           }
           // Navigate to dashboard after sync
@@ -202,6 +190,13 @@ function AppContent() {
       {currentPage === 'edit-vehicle' && selectedVehicleId && (
         <EditVehicle
           vehicleId={selectedVehicleId}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {currentPage === 'view-maintenance-record' && selectedVehicleId && selectedOilChangeId && (
+        <ViewMaintenanceRecord
+          vehicleId={selectedVehicleId}
+          oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
         />
       )}

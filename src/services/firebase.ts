@@ -6,6 +6,7 @@ import {
   persistentMultipleTabManager,
   connectFirestoreEmulator
 } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
@@ -27,11 +28,12 @@ export const db = initializeFirestore(app, {
     tabManager: persistentMultipleTabManager()
   })
 });
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Connect to Firebase Emulator if in Cypress or development mode
 const useEmulator = import.meta.env.VITE_USE_EMULATOR === 'true' ||
-  (typeof window !== 'undefined' && (window as any).Cypress);
+  (typeof window !== 'undefined' && 'Cypress' in window);
 
 if (useEmulator) {
   try {
@@ -42,6 +44,10 @@ if (useEmulator) {
     // Connect Firestore Emulator
     connectFirestoreEmulator(db, '127.0.0.1', 8081);
     console.log('🔧 Connected to Firestore Emulator');
+
+    // Connect Storage Emulator
+    connectStorageEmulator(storage, '127.0.0.1', 9199);
+    console.log('🔧 Connected to Firebase Storage Emulator');
   } catch (error) {
     console.warn('Failed to connect to Firebase Emulator:', error);
   }

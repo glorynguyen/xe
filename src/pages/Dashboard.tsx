@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
@@ -21,6 +21,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const [signingIn, setSigningIn] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'overdue' | 'upcoming' | 'up-to-date'>('all');
 
   const handleSignOut = async () => {
     try {
@@ -42,26 +44,61 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     }
   };
 
-  const getVehicleReminders = (vehicleId: string) => {
-    const vehicle = vehicles.find(v => v.id.toString() === vehicleId.toString());
-    if (!vehicle) return [];
+  const vehicleRemindersMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof calculateNextMaintenance>[]>();
+    vehicles.forEach(vehicle => {
+      const vehicleRecords = maintenanceRecords.filter(
+        r => r.vehicleId.toString() === vehicle.id.toString()
+      );
+      const reminders = reminderTypes.map(type => {
+        const lastRecord = vehicleRecords
+          .filter(r => r.reminderTypeId === type.id)
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+        if (!lastRecord) return null;
+        return calculateNextMaintenance(lastRecord, vehicle, type);
+      }).filter((r): r is NonNullable<typeof r> => r != null);
+      map.set(vehicle.id.toString(), reminders);
+    });
+    return map;
+  }, [vehicles, maintenanceRecords, reminderTypes]);
 
-    const vehicleRecords = maintenanceRecords.filter(r => r.vehicleId.toString() === vehicleId.toString());
+  const getVehicleReminders = (vehicleId: string) =>
+    vehicleRemindersMap.get(vehicleId.toString()) ?? [];
 
-    // Calculate reminder for each type
-    const reminders = reminderTypes.map(type => {
-      // Find last record for this type
-      const lastRecord = vehicleRecords
-        .filter(r => r.reminderTypeId === type.id)
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+  const filteredVehicles = useMemo(() => {
+    const getReminders = (vehicleId: string) => vehicleRemindersMap.get(vehicleId.toString()) ?? [];
 
-      if (!lastRecord) return null;
+    return vehicles
+      .filter(vehicle => {
+        const query = searchQuery.toLowerCase().trim();
+        const matchesSearch = !query ||
+          vehicle.nickname.toLowerCase().includes(query) ||
+          (vehicle.model?.toLowerCase() ?? '').includes(query) ||
+          vehicle.year?.toString().includes(query);
 
-      return calculateNextMaintenance(lastRecord, vehicle, type);
-    }).filter(Boolean); // Remove nulls
+        if (!matchesSearch) return false;
+        if (activeFilter === 'all') return true;
 
-    return reminders;
-  };
+        const reminders = getReminders(vehicle.id);
+        const hasOverdue = reminders.some(r => r && isMaintenanceDue(r) && getDaysUntilDue(r.nextChangeDate) < 0);
+        const hasUpcoming = reminders.some(r => r && isMaintenanceDue(r));
+
+        if (activeFilter === 'overdue') return hasOverdue;
+        if (activeFilter === 'upcoming') return hasUpcoming && !hasOverdue;
+        if (activeFilter === 'up-to-date') return !hasUpcoming;
+        return true;
+      })
+      .map(vehicle => {
+        const reminders = getReminders(vehicle.id);
+        const dueDays = reminders
+          .filter((r): r is NonNullable<typeof r> => r != null && isMaintenanceDue(r))
+          .map(r => getDaysUntilDue(r.nextChangeDate));
+        const urgencyScore = dueDays.length > 0 ? Math.min(...dueDays) : Infinity;
+        return { vehicle, urgencyScore };
+      })
+      .sort((a, b) => a.urgencyScore - b.urgencyScore)
+      .map(({ vehicle }) => vehicle);
+  }, [vehicles, vehicleRemindersMap, searchQuery, activeFilter]);
 
   const loading = vehiclesLoading || recordsLoading || typesLoading;
 
@@ -153,8 +190,49 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             </button>
           </div>
         ) : (
-          <div className="vehicles-grid">
-            {vehicles.map((vehicle) => {
+          <>
+            <div className="search-filter-section">
+              <div className="search-bar-wrapper">
+                <span className="search-icon">🔍</span>
+                <input
+                  type="text"
+                  className="search-bar"
+                  placeholder="Search by name, model, or year..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                />
+                {searchQuery && (
+                  <button className="search-clear" onClick={() => setSearchQuery('')}>✕</button>
+                )}
+              </div>
+              <div className="filter-chips">
+                {(['all', 'overdue', 'upcoming', 'up-to-date'] as const).map(filter => (
+                  <button
+                    key={filter}
+                    className={`filter-chip ${filter} ${activeFilter === filter ? 'active' : ''}`}
+                    onClick={() => setActiveFilter(filter)}
+                  >
+                    {filter === 'all' ? 'All' : filter === 'overdue' ? 'Overdue' : filter === 'upcoming' ? 'Upcoming' : 'Up-to-date'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredVehicles.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-icon">🔍</div>
+                <h2>No results found</h2>
+                <p>Try a different search or filter</p>
+                <button
+                  className="btn-primary"
+                  onClick={() => { setSearchQuery(''); setActiveFilter('all'); }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="vehicles-grid">
+                {filteredVehicles.map((vehicle) => {
               const reminders = getVehicleReminders(vehicle.id);
               // Check if any reminder is due (for card styling)
               const anyDue = reminders.some(r => r && isMaintenanceDue(r));
@@ -234,7 +312,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </div>
               );
             })}
-          </div>
+              </div>
+            )}
+          </>
         )}
       </main>
 
