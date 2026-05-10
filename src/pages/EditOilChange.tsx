@@ -1,6 +1,7 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent } from 'react';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { useVehicles } from '../hooks/useVehicles';
+import { idsMatch } from '../utils/id';
 import { OilChange } from '../types';
 import '../styles/Form.css';
 
@@ -26,18 +27,19 @@ export default function EditOilChange({ vehicleId, oilChangeId, onNavigate }: Ed
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const vehicle = vehicles.find(v => v.id === vehicleId);
+  const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
 
-  useEffect(() => {
-    const currentOilChange = oilChanges.find(oc => oc.id === oilChangeId);
+  // Sync state during render to avoid extra effects/renders
+  const [prevChangeId, setPrevChangeId] = useState<string | null>(null);
+  const currentOilChange = oilChanges.find(oc => idsMatch(oc.id, oilChangeId));
+
+  if (currentOilChange && (!prevChangeId || !idsMatch(currentOilChange.id, prevChangeId))) {
+    setPrevChangeId(currentOilChange.id.toString());
     setOilChange(currentOilChange);
-    if (currentOilChange) {
-      setDate(formatDateForInput(currentOilChange.date));
-      setOdometer(currentOilChange.odometer.toString());
-      setNotes(currentOilChange.notes || '');
-    }
-  }, [oilChanges, oilChangeId]);
-
+    setDate(formatDateForInput(currentOilChange.date));
+    setOdometer(currentOilChange.odometer.toString());
+    setNotes(currentOilChange.notes || '');
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

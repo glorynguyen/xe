@@ -6,52 +6,50 @@ import { useCurrency } from '../hooks/useCurrency';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import ReceiptCapModal from '../components/ReceiptCapModal';
+import { idsMatch } from '../utils/id';
 import { ReceiptPhotoRef, Page } from '../types';
 import '../styles/Form.css';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 
 interface AddMaintenanceRecordProps {
     vehicleId: string;
-    onNavigate: (page: Page, vehicleId?: string) => void;
+    reminderTypeId?: string;
+    fromPage?: Page;
+    onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
-export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaintenanceRecordProps) {
+export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propReminderTypeId, fromPage, onNavigate }: AddMaintenanceRecordProps) {
     const { addMaintenanceRecord, maintenanceRecords } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
     const { reminderTypes } = useReminderTypes();
     const { currency } = useCurrency();
     const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 
-    const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+    const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [odometer, setOdometer] = useState('');
     const [cost, setCost] = useState('');
     const [notes, setNotes] = useState('');
-    const [reminderTypeId, setReminderTypeId] = useState('');
+    const [reminderTypeId, setReminderTypeId] = useState(() => {
+        const stored = localStorage.getItem('selectedReminderTypeId');
+        if (propReminderTypeId) return propReminderTypeId.toString();
+        return stored || '';
+    });
     const [receiptPhotos, setReceiptPhotos] = useState<ReceiptPhotoRef[]>([]);
     const [capReason, setCapReason] = useState<'vehicle-cap' | 'total-cap' | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const vehicle = vehicles.find(v => v.id === vehicleId);
+    const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
 
     useEffect(() => {
-        const storedType = localStorage.getItem('selectedReminderTypeId');
-        if (storedType) {
-            setReminderTypeId(storedType);
-            // Clear it so it doesn't persist unexpectedly
-            localStorage.removeItem('selectedReminderTypeId');
-        } else if (reminderTypes.length > 0 && !reminderTypeId) {
-            // Default to first type (usually oil change)
-            setReminderTypeId(reminderTypes[0].id);
-        }
-    }, [reminderTypes, reminderTypeId]);
+        // Clear stored type after initialization
+        localStorage.removeItem('selectedReminderTypeId');
+    }, []);
 
-    // If reminderTypes loads later, ensure we have a default
-    useEffect(() => {
-        if (!reminderTypeId && reminderTypes.length > 0) {
-            setReminderTypeId(reminderTypes[0].id);
-        }
-    }, [reminderTypes, reminderTypeId]);
+    // Set default if empty and types are available
+    if (!reminderTypeId && reminderTypes.length > 0) {
+        setReminderTypeId(reminderTypes[0].id);
+    }
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -84,7 +82,11 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
                 notes: notes.trim() || undefined
             });
 
-            onNavigate('vehicle-detail', vehicleId);
+            if (fromPage === 'add-maintenance-record') {
+                onNavigate('dashboard');
+            } else {
+                onNavigate('vehicle-detail', vehicleId, undefined, reminderTypeId);
+            }
         } catch (err) {
             if (err instanceof ValidationError) {
                 setError(err.message);
@@ -121,11 +123,11 @@ export default function AddMaintenanceRecord({ vehicleId, onNavigate }: AddMaint
 
             <form onSubmit={handleSubmit} className="form-container">
                 <div className="form-group">
-                    <label htmlFor="reminderType">
+                    <label htmlFor="type">
                         Maintenance Type <span className="required">*</span>
                     </label>
                     <select
-                        id="reminderType"
+                        id="type"
                         value={reminderTypeId}
                         onChange={(e) => setReminderTypeId(e.target.value)}
                         required

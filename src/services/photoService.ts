@@ -1,5 +1,6 @@
 import { receiptPhotosTable } from './localDb';
 import { MaintenanceRecord, ReceiptPhotoRef, User } from '../types';
+import { idsMatch } from '../utils/id';
 
 // v1 soft-cap thresholds for free users.
 export const PHOTOS_PER_VEHICLE_CAP = 50;
@@ -131,7 +132,7 @@ export function checkPhotoCap(
     const photos = record.receiptPhotos ?? [];
     for (const p of photos) {
       totalBytes += p.size;
-      if (record.vehicleId.toString() === vehicleId.toString()) perVehicleCount += 1;
+      if (idsMatch(record.vehicleId, vehicleId)) perVehicleCount += 1;
     }
   }
 

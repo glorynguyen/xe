@@ -13,6 +13,13 @@ export function useMaintenanceRecords(vehicleId?: string, reminderTypeId?: strin
     const provider = useMemo(() => getMaintenanceRecordProvider(user, isOffline), [user, isOffline]);
     const repository = useMemo(() => new MaintenanceRecordRepository(provider), [provider]);
 
+    // Adjust loading state during render if dependencies change
+    const [prevDeps, setPrevDeps] = useState({ repository, vehicleId, reminderTypeId });
+    if (repository !== prevDeps.repository || vehicleId !== prevDeps.vehicleId || reminderTypeId !== prevDeps.reminderTypeId) {
+        setPrevDeps({ repository, vehicleId, reminderTypeId });
+        setLoading(true);
+    }
+
     useEffect(() => {
         const handleOnline = () => setIsOffline(false);
         const handleOffline = () => setIsOffline(true);

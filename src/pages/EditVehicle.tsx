@@ -1,11 +1,12 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
-import { Vehicle } from '../types';
+import { idsMatch } from '../utils/id';
+import { Vehicle, Page } from '../types';
 import '../styles/Form.css';
 
 interface EditVehicleProps {
   vehicleId: string;
-  onNavigate: (page: 'vehicle-detail', vehicleId: string) => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
@@ -17,15 +18,17 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const currentVehicle = vehicles.find(v => v.id === vehicleId);
+  // Sync state during render to avoid extra effects/renders
+  const [prevId, setPrevId] = useState<string | null>(null);
+  const currentVehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
+
+  if (currentVehicle && (!prevId || !idsMatch(currentVehicle.id, prevId))) {
+    setPrevId(currentVehicle.id.toString());
     setVehicle(currentVehicle);
-    if (currentVehicle) {
-      setNickname(currentVehicle.nickname);
-      setModel(currentVehicle.model || '');
-      setYear(currentVehicle.year?.toString() || '');
-    }
-  }, [vehicles, vehicleId]);
+    setNickname(currentVehicle.nickname);
+    setModel(currentVehicle.model || '');
+    setYear(currentVehicle.year?.toString() || '');
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

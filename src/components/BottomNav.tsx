@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-
-export type Page = 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export';
+import { Page } from '../types';
+import '../styles/BottomNav.css';
 
 interface BottomNavProps {
   currentPage: Page;
-  onNavigate: (page: Page) => void;
+  onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
   onFeedback: () => void;
   onSignOut: () => void;
 }
@@ -62,6 +62,7 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
               onClick={() => {
                 handleNavClick('notification-settings');
               }}
+              data-testid="nav-notifications-btn"
             >
               <span className="more-menu-icon">🔔</span>
               <span>Notifications</span>
@@ -134,6 +135,7 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
             className={`nav-item ${currentPage === 'data-export' ? 'active' : ''}`}
             onClick={() => handleNavClick('data-export')}
             aria-label="Export"
+            data-testid="nav-export-btn"
           >
             <span className="nav-icon">📊</span>
             <span className="nav-label">Export</span>

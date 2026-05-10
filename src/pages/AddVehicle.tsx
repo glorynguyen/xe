@@ -1,9 +1,10 @@
 import { useState, FormEvent } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
+import { Page } from '../types';
 import '../styles/Form.css';
 
 interface AddVehicleProps {
-  onNavigate: (page: 'dashboard') => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function AddVehicle({ onNavigate }: AddVehicleProps) {

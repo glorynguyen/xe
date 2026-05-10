@@ -116,6 +116,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         <button
           className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('manage-reminder-types'))}
+          data-testid="nav-reminders-btn"
         >
           <span className="menu-icon">📋</span>
           <span>Manage Reminder Types</span>
@@ -124,6 +125,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         <button
           className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
+          data-testid="nav-notifications-btn"
         >
           <span className="menu-icon">🔔</span>
           <span>Notifications</span>
@@ -132,6 +134,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         <button
           className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('data-export'))}
+          data-testid="nav-export-btn"
         >
           <span className="menu-icon">📥</span>
           <span>Export Data</span>

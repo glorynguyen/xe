@@ -3,6 +3,7 @@ import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '.
 import { calculateNextMaintenance, isMaintenanceDue, getDaysUntilDue } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
+import { idsMatch } from '../utils/id';
 import './DashboardStats.css';
 
 interface DashboardStatsProps {
@@ -44,12 +45,12 @@ export default function DashboardStats({
 
     vehicles.forEach(vehicle => {
       const vehicleRecords = maintenanceRecords.filter(
-        r => r.vehicleId.toString() === vehicle.id.toString()
+        r => idsMatch(r.vehicleId, vehicle.id)
       );
 
       reminderTypes.forEach(type => {
         const lastRecord = vehicleRecords
-          .filter(r => r.reminderTypeId === type.id)
+          .filter(r => idsMatch(r.reminderTypeId, type.id))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
         if (lastRecord) {

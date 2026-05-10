@@ -1,32 +1,25 @@
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import { vehiclesTable, oilChangesTable, maintenanceRecordsTable, LocalVehicle } from '../localDb';
 import { Vehicle } from '../../types';
+import { liveQuery } from 'dexie';
 
 export class IndexedDBVehicleProvider implements IVehicleProvider {
 
-  private async fetchAndNotify(onVehiclesUpdate: (vehicles: Vehicle[]) => void) {
-    try {
-      const localVehicles = await vehiclesTable.orderBy('createdAt').reverse().toArray();
-      const formattedVehicles = localVehicles.map(v => ({
-        ...v,
-        id: v.id!.toString(),
-      } as Vehicle));
-      onVehiclesUpdate(formattedVehicles);
-    } catch (error) {
-      console.error('Error loading local vehicles:', error);
-      onVehiclesUpdate([]);
-    }
-  }
-
   public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
-    // Initial fetch
-    this.fetchAndNotify(onVehiclesUpdate);
+    const subscription = liveQuery(() => vehiclesTable.orderBy('createdAt').reverse().toArray()).subscribe({
+      next: (localVehicles) => {
+        const formattedVehicles = localVehicles.map(v => ({
+          ...v,
+          id: v.id!.toString(),
+        } as Vehicle));
+        onVehiclesUpdate(formattedVehicles);
+      },
+      error: (error) => {
+        console.error('Error observing vehicles:', error);
+      }
+    });
 
-    // IndexedDB doesn't have a native real-time push mechanism like Firestore.
-    // Our add/update/delete methods will manually re-trigger a fetch.
-    // For a simple implementation, the unsubscribe function can be a no-op.
-    // For more advanced use cases, you could use Dexie.liveQuery.
-    return () => { /* Unsubscribe is not needed for this simple polling model */ };
+    return () => subscription.unsubscribe();
   }
 
   public async addVehicle(vehicleData: VehicleData): Promise<void> {

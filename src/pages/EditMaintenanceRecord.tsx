@@ -1,10 +1,11 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useMemo } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
-import { MaintenanceRecord, ReceiptPhotoRef, Page } from '../types';
+import { idsMatch } from '../utils/id';
+import { Page } from '../types';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import ReceiptCapModal from '../components/ReceiptCapModal';
 import '../styles/Form.css';
@@ -13,7 +14,7 @@ import { validateDate, validateOdometer, validateCost, ValidationError } from '.
 interface EditMaintenanceRecordProps {
     vehicleId: string;
     oilChangeId: string; // Keeping prop name for compatibility, but it's recordId
-    onNavigate: (page: Page, vehicleId?: string) => void;
+    onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 // Helper to format date for input[type=date]
@@ -28,31 +29,32 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
     const { currency } = useCurrency();
     const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 
-    const [record, setRecord] = useState<MaintenanceRecord | undefined>(undefined);
-    const [date, setDate] = useState('');
-    const [odometer, setOdometer] = useState('');
-    const [cost, setCost] = useState('');
-    const [notes, setNotes] = useState('');
-    const [reminderTypeId, setReminderTypeId] = useState('');
-    const [receiptPhotos, setReceiptPhotos] = useState<ReceiptPhotoRef[]>([]);
+    const currentRecord = useMemo(() => maintenanceRecords.find(r => idsMatch(r.id, recordId)), [maintenanceRecords, recordId]);
+
+    const [date, setDate] = useState(() => currentRecord ? formatDateForInput(currentRecord.date) : '');
+    const [odometer, setOdometer] = useState(() => currentRecord?.odometer.toString() || '');
+    const [cost, setCost] = useState(() => currentRecord?.cost?.toString() || '');
+    const [notes, setNotes] = useState(() => currentRecord?.notes || '');
+    const [reminderTypeId, setReminderTypeId] = useState(() => currentRecord?.reminderTypeId || '');
+    const [receiptPhotos, setReceiptPhotos] = useState(() => currentRecord?.receiptPhotos ?? []);
     const [capReason, setCapReason] = useState<'vehicle-cap' | 'total-cap' | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const vehicle = vehicles.find(v => v.id === vehicleId);
+    // Sync local state if currentRecord changes after mount (e.g. data loads)
+    const [prevRecordId, setPrevRecordId] = useState<string | null>(null);
+    if (currentRecord && (!prevRecordId || !idsMatch(currentRecord.id, prevRecordId))) {
+        setPrevRecordId(currentRecord.id.toString());
+        setDate(formatDateForInput(currentRecord.date));
+        setOdometer(currentRecord.odometer.toString());
+        setCost(currentRecord.cost?.toString() || '');
+        setNotes(currentRecord.notes || '');
+        setReminderTypeId(currentRecord.reminderTypeId);
+        setReceiptPhotos(currentRecord.receiptPhotos ?? []);
+    }
 
-    useEffect(() => {
-        const currentRecord = maintenanceRecords.find(r => r.id === recordId);
-        setRecord(currentRecord);
-        if (currentRecord) {
-            setDate(formatDateForInput(currentRecord.date));
-            setOdometer(currentRecord.odometer.toString());
-            setCost(currentRecord.cost?.toString() || '');
-            setNotes(currentRecord.notes || '');
-            setReminderTypeId(currentRecord.reminderTypeId);
-            setReceiptPhotos(currentRecord.receiptPhotos ?? []);
-        }
-    }, [maintenanceRecords, recordId]);
+    const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
+     
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -73,12 +75,12 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
                 reminderTypeId,
                 date: dateValue,
                 odometer: odometerValue,
-                ...(costValue !== undefined && { cost: costValue, currency: record?.currency || currency }),
+                ...(costValue !== undefined && { cost: costValue, currency: currentRecord?.currency || currency }),
                 receiptPhotos,
                 notes: notes.trim() || undefined
             });
 
-            onNavigate('vehicle-detail', vehicleId);
+            onNavigate('vehicle-detail', vehicleId, undefined, reminderTypeId);
         } catch (err) {
             if (err instanceof ValidationError) {
                 setError(err.message);
@@ -91,7 +93,7 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
         }
     };
 
-    if (!vehicle || !record) {
+    if (!vehicle || !currentRecord) {
         return (
             <div className="form-page">
                 <p>Loading data...</p>
@@ -115,11 +117,11 @@ export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId
 
             <form onSubmit={handleSubmit} className="form-container">
                 <div className="form-group">
-                    <label htmlFor="reminderType">
+                    <label htmlFor="type">
                         Maintenance Type <span className="required">*</span>
                     </label>
                     <select
-                        id="reminderType"
+                        id="type"
                         value={reminderTypeId}
                         onChange={(e) => setReminderTypeId(e.target.value)}
                         required

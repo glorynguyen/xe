@@ -4,11 +4,13 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateShort } from '../services/oil';
+import { idsMatch } from '../utils/id';
+import { Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
 
 interface DataExportProps {
-  onNavigate: (page: 'dashboard') => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 type ExportFormat = 'csv' | 'json' | 'pdf';
@@ -37,13 +39,14 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   // Initialize selected vehicles when loaded
   useEffect(() => {
     if (vehicles.length > 0 && selectedVehicleIds.length === 0) {
-      setSelectedVehicleIds(vehicles.map(v => v.id));
+      setSelectedVehicleIds(vehicles.map(v => v.id.toString()));
     }
   }, [vehicles, selectedVehicleIds.length]);
+   
 
   const getStats = (): ExportStats => {
     const filteredRecords = maintenanceRecords.filter(c =>
-      selectedVehicleIds.includes(c.vehicleId)
+      selectedVehicleIds.some(id => idsMatch(id, c.vehicleId))
     );
 
     const dates = filteredRecords.map(c => new Date(c.date).getTime());
@@ -63,21 +66,22 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Helper to get reminder type name
   const getReminderTypeName = (typeId: string) => {
-    const type = reminderTypes.find(t => t.id === typeId);
+    const type = reminderTypes.find(t => idsMatch(t.id, typeId));
     return type ? type.name : 'Maintenance';
   };
 
   // Toggle vehicle selection
   const toggleVehicle = (vehicleId: string) => {
+    const idStr = vehicleId.toString();
     setSelectedVehicleIds(prev =>
-      prev.includes(vehicleId)
-        ? prev.filter(id => id !== vehicleId)
-        : [...prev, vehicleId]
+      prev.includes(idStr)
+        ? prev.filter(id => id !== idStr)
+        : [...prev, idStr]
     );
   };
 
   const selectAllVehicles = () => {
-    setSelectedVehicleIds(vehicles.map(v => v.id));
+    setSelectedVehicleIds(vehicles.map(v => v.id.toString()));
   };
 
   const deselectAllVehicles = () => {
@@ -86,8 +90,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Export to CSV
   const exportToCSV = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.some(id => idsMatch(id, v.id)));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.some(id => idsMatch(id, c.vehicleId)));
 
     let csvContent = '';
 
@@ -114,7 +118,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       csvContent += `"Vehicle","Date","Odometer (km)","Type","Notes"\n`;
 
       filteredRecords.forEach(record => {
-        const vehicle = vehicles.find(v => v.id === record.vehicleId);
+        const vehicle = vehicles.find(v => idsMatch(v.id, record.vehicleId));
         const typeName = getReminderTypeName(record.reminderTypeId);
         csvContent += `"${vehicle?.nickname || 'Unknown'}","${formatDateShort(record.date)}","${record.odometer}","${typeName}","${record.notes?.replace(/"/g, '""') || ''}"\n`;
       });
@@ -125,8 +129,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Export to JSON
   const exportToJSON = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.some(id => idsMatch(id, v.id)));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.some(id => idsMatch(id, c.vehicleId)));
 
     const data = {
       exportMetadata: {
@@ -146,7 +150,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       maintenanceRecords: includeRecords ? filteredRecords.map(c => ({
         id: c.id,
         vehicleId: c.vehicleId,
-        vehicleName: vehicles.find(v => v.id === c.vehicleId)?.nickname,
+        vehicleName: vehicles.find(v => idsMatch(v.id, c.vehicleId))?.nickname,
         reminderTypeId: c.reminderTypeId,
         reminderTypeName: getReminderTypeName(c.reminderTypeId),
         date: c.date,
@@ -161,8 +165,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Export to PDF (HTML-based)
   const exportToPDF = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.includes(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.includes(c.vehicleId));
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.some(id => idsMatch(id, v.id)));
+    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleIds.some(id => idsMatch(id, c.vehicleId)));
 
     let htmlContent = `
       <!DOCTYPE html>
@@ -282,7 +286,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       `;
 
       filteredRecords.forEach(record => {
-        const vehicle = vehicles.find(v => v.id === record.vehicleId);
+        const vehicle = vehicles.find(v => idsMatch(v.id, record.vehicleId));
         const typeName = getReminderTypeName(record.reminderTypeId);
         htmlContent += `
           <tr>
@@ -608,7 +612,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
               <button
                 className="btn-text"
                 onClick={selectAllVehicles}
-                disabled={selectedVehicleIds.length === vehicles.length}
+                disabled={vehicles.length === 0}
               >
                 Select All
               </button>
@@ -629,8 +633,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           ) : (
             <div className="vehicle-selection-list">
               {vehicles.map(vehicle => {
-                const vehicleRecords = maintenanceRecords.filter(c => c.vehicleId === vehicle.id);
-                const isSelected = selectedVehicleIds.includes(vehicle.id);
+                const vehicleRecords = maintenanceRecords.filter(c => idsMatch(c.vehicleId, vehicle.id));
+                const isSelected = selectedVehicleIds.some(id => idsMatch(id, vehicle.id));
 
                 return (
                   <label

@@ -5,27 +5,40 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { formatDateShort, formatOdometerReading } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
+import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
   vehicleId: string;
-  onNavigate: (page: Page, vehicleId?: string, recordId?: string) => void;
+  onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
+  initialReminderTypeId?: string;
 }
 
-export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailProps) {
-  const { vehicles, deleteVehicle } = useVehicles();
-  const { maintenanceRecords, deleteMaintenanceRecord } = useMaintenanceRecords(vehicleId);
+export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTypeId }: VehicleDetailProps) {
+  const { vehicles, deleteVehicle, loading: vehiclesLoading } = useVehicles();
+  const { maintenanceRecords, deleteMaintenanceRecord, loading: recordsLoading } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes();
   const { currency } = useCurrency();
 
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
+    if (initialReminderTypeId) return initialReminderTypeId.toString();
     return localStorage.getItem('vehicleDetail_activeTab') || 'oil-change';
   });
+
+  // Sync prop to state using render-phase adjustment to avoid extra effects/renders
+  const [prevInitialId, setPrevInitialId] = useState(initialReminderTypeId);
+  if (initialReminderTypeId !== prevInitialId) {
+    setPrevInitialId(initialReminderTypeId);
+    if (initialReminderTypeId) {
+      setActiveTypeId(initialReminderTypeId.toString());
+    }
+  }
+
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
 
-  const vehicle = vehicles.find(v => v.id === vehicleId);
+  const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
 
   // Calculate total spend for this vehicle
   const totalSpend = useMemo(() => {
@@ -33,18 +46,28 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
   }, [maintenanceRecords]);
 
   const handleTabChange = (typeId: string) => {
-    setActiveTypeId(typeId);
-    localStorage.setItem('vehicleDetail_activeTab', typeId);
+    setActiveTypeId(typeId.toString());
+    localStorage.setItem('vehicleDetail_activeTab', typeId.toString());
   };
 
   // Filter records for the active type
   const activeRecords = useMemo(() => {
     return maintenanceRecords
-      .filter(r => r.reminderTypeId === activeTypeId)
+      .filter(r => idsMatch(r.reminderTypeId, activeTypeId))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [maintenanceRecords, activeTypeId]);
 
-  const activeType = reminderTypes.find(t => t.id === activeTypeId);
+  const activeType = reminderTypes.find(t => idsMatch(t.id, activeTypeId));
+
+  const loading = vehiclesLoading;
+
+  if (loading && !vehicle) {
+    return (
+      <div className="vehicle-detail">
+        <p>Loading vehicle data...</p>
+      </div>
+    );
+  }
 
   if (!vehicle) {
     return (
@@ -153,25 +176,25 @@ export default function VehicleDetail({ vehicleId, onNavigate }: VehicleDetailPr
             <button
               className="btn-primary"
               onClick={() => {
-                // We need to pass the activeTypeId to the add page
-                // For now, we'll store it in localStorage as a workaround
-                // or we can update the onNavigate signature later.
-                localStorage.setItem('selectedReminderTypeId', activeTypeId);
-                onNavigate('add-oil-change', vehicleId);
+                onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
               }}
             >
               + Add Record
             </button>
           </div>
 
-          {activeRecords.length === 0 ? (
+          {recordsLoading ? (
+            <div className="loading-state">
+              <div className="spinner"></div>
+              <p>Loading records...</p>
+            </div>
+          ) : activeRecords.length === 0 ? (
             <div className="empty-state">
               <p>No records for {activeType?.name}</p>
               <button
                 className="btn-primary"
                 onClick={() => {
-                  localStorage.setItem('selectedReminderTypeId', activeTypeId);
-                  onNavigate('add-oil-change', vehicleId);
+                  onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
                 }}
               >
                 Add First Record

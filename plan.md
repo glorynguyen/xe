@@ -77,7 +77,7 @@ Don't build this until v1 demand is proven. Subscription ops is multi-week work;
 Add a "+ Log service" action directly on each reminder row in the vehicle card.
 - **Why**: The most common action ("I just got my oil changed") currently takes 3+ taps. Reduce friction on the primary use case.
 - **Where**: `Dashboard.tsx` reminder-item, pre-fill add-oil-change form with reminder type.
-- [ ] Not started
+- [x] **Done** — Added `+ Log` button to Dashboard reminders. Standardized `onNavigate` to pass `reminderTypeId` across the app, enabling direct pre-filling of the Add Record form.
 
 ### 3. Sort by Urgency on Dashboard
 Auto-sort vehicles: overdue first → soonest due → most recent.

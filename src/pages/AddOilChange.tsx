@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { useOilChanges } from '../hooks/useOilChanges';
 import { useVehicles } from '../hooks/useVehicles';
+import { idsMatch } from '../utils/id';
 import '../styles/Form.css';
 import { validateDate, validateOdometer, ValidationError } from '../utils/validation';
 
@@ -18,7 +19,7 @@ export default function AddOilChange({ vehicleId, onNavigate }: AddOilChangeProp
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const vehicle = vehicles.find(v => v.id === vehicleId);
+  const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

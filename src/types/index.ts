@@ -1,3 +1,5 @@
+export type SerialId = string | number;
+
 export type Page =
   | 'landing'
   | 'dashboard'

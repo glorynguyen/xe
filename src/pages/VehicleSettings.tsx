@@ -1,40 +1,58 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { Vehicle } from '../types';
+import { idsMatch } from '../utils/id';
+import { Page } from '../types';
 import '../styles/Form.css';
 
 interface VehicleSettingsProps {
   vehicleId: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  onNavigate: (page: any, vehicleId: string) => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { vehicles, updateVehicle } = useVehicles();
   const { reminderTypes } = useReminderTypes();
-  const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
-  const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>({});
+    const currentVehicle = useMemo(() => vehicles.find(v => idsMatch(v.id, vehicleId)), [vehicles, vehicleId]);
+  const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>(() => {
+    if (!currentVehicle) return {};
+    const initialIntervals: Record<string, { km?: number; days?: number }> = {};
+    reminderTypes.forEach(type => {
+      const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
+      initialIntervals[type.id] = {
+        km: vehicleInterval?.km || type.defaultIntervalKm,
+        days: vehicleInterval?.days || type.defaultIntervalDays
+      };
+    });
+    return initialIntervals;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [averageWeeklyKm, setAverageWeeklyKm] = useState(vehicle?.averageWeeklyKm?.toString() || '');
+  const [averageWeeklyKm, setAverageWeeklyKm] = useState(() => currentVehicle?.averageWeeklyKm?.toString() || '');
 
-  useEffect(() => {
-    const currentVehicle = vehicles.find(v => v.id === vehicleId);
-    setVehicle(currentVehicle);
-    if (currentVehicle) {
-      // Initialize intervals from vehicle's reminderIntervals or defaults
-      const initialIntervals: Record<string, { km?: number; days?: number }> = {};
-      reminderTypes.forEach(type => {
-        const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
-        initialIntervals[type.id] = {
-          km: vehicleInterval?.km || type.defaultIntervalKm,
-          days: vehicleInterval?.days || type.defaultIntervalDays
-        };
-      });
-      setIntervals(initialIntervals);
-    }
-  }, [vehicles, vehicleId, reminderTypes]);
+  // Sync state during render to avoid extra effects/renders
+  const [prevSyncId, setPrevSyncId] = useState<string | null>(null);
+  const [prevTypesCount, setPrevTypesCount] = useState(0);
+
+  if (currentVehicle && (
+    !prevSyncId || 
+    !idsMatch(currentVehicle.id, prevSyncId) || 
+    reminderTypes.length !== prevTypesCount
+  )) {
+    setPrevSyncId(currentVehicle.id.toString());
+    setPrevTypesCount(reminderTypes.length);
+
+    const newIntervals: Record<string, { km?: number; days?: number }> = {};
+    reminderTypes.forEach(type => {
+      const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
+      newIntervals[type.id] = {
+        km: vehicleInterval?.km || type.defaultIntervalKm,
+        days: vehicleInterval?.days || type.defaultIntervalDays
+      };
+    });
+    setIntervals(newIntervals);
+    setAverageWeeklyKm(currentVehicle.averageWeeklyKm?.toString() || '');
+  }
 
   const handleIntervalChange = (typeId: string, field: 'km' | 'days', value: string) => {
     setIntervals(prev => ({
@@ -79,7 +97,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     }
   };
 
-  if (!vehicle) {
+  if (!currentVehicle) {
     return <div className="form-page">Loading vehicle data...</div>;
   }
 
@@ -90,7 +108,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
           ← Back
         </button>
         <h1>Maintenance Intervals</h1>
-        <p className="subtitle">for {vehicle.nickname}</p>
+        <p className="subtitle">for {currentVehicle.nickname}</p>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">

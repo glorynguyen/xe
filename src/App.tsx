@@ -24,13 +24,13 @@ import { ThemeProvider } from './contexts/ThemeProvider';
 import { CurrencyProvider } from './contexts/CurrencyProvider';
 import { Page } from './types';
 import './App.css';
-import { Page as PageNavType } from './components/BottomNav';
 
 function AppContent() {
   const { user, loading, signOut } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
+  const [selectedReminderTypeId, setSelectedReminderTypeId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -105,7 +105,7 @@ function AppContent() {
     };
 
     handleSignInSync();
-  }, [user]);
+  }, [user, syncing]);
 
   // Show loading while checking auth and data
   if (loading || checkingLocalData || syncing) {
@@ -117,10 +117,11 @@ function AppContent() {
     );
   }
 
-  const handleNavigate = (page: Page, vehicleId?: string, oilChangeId?: string) => {
+  const handleNavigate = (page: Page, vehicleId?: string | number, oilChangeId?: string | number, reminderTypeId?: string | number) => {
     setCurrentPage(page);
-    setSelectedVehicleId(vehicleId || null);
-    setSelectedOilChangeId(oilChangeId || null);
+    setSelectedVehicleId(vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null);
+    setSelectedOilChangeId(oilChangeId !== undefined && oilChangeId !== null ? oilChangeId.toString() : null);
+    setSelectedReminderTypeId(reminderTypeId !== undefined && reminderTypeId !== null ? reminderTypeId.toString() : null);
   };
 
   const handleSyncComplete = () => {
@@ -145,7 +146,7 @@ function AppContent() {
   };
 
   // Determine if we should show the bottom nav (not on landing page)
-  const showBottomNav = currentPage !== 'landing' && user !== null;
+  const showBottomNav = currentPage !== 'landing';
 
   return (
     <div className="app">
@@ -176,6 +177,7 @@ function AppContent() {
         <VehicleDetail
           vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
+          initialReminderTypeId={selectedReminderTypeId || undefined}
         />
       )}
       {currentPage === 'add-vehicle' && (
@@ -184,7 +186,9 @@ function AppContent() {
       {(currentPage === 'add-oil-change' || currentPage === 'add-maintenance-record') && selectedVehicleId && (
         <AddMaintenanceRecord
           vehicleId={selectedVehicleId}
+          reminderTypeId={selectedReminderTypeId || undefined}
           onNavigate={handleNavigate}
+          fromPage={currentPage}
         />
       )}
       {currentPage === 'edit-vehicle' && selectedVehicleId && (
@@ -226,7 +230,7 @@ function AppContent() {
       {/* Bottom Navigation - Show on all pages except landing when logged in */}
       {showBottomNav && (
         <BottomNav
-          currentPage={currentPage as PageNavType}
+          currentPage={currentPage}
           onNavigate={handleNavigate}
           onFeedback={() => setShowFeedbackModal(true)}
           onSignOut={handleSignOut}

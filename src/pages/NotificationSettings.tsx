@@ -3,26 +3,35 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { requestNotificationPermission } from '../services/firebase';
+import { Page } from '../types';
 
 interface NotificationSettingsProps {
-  onNavigate: (page: 'dashboard') => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
   const { user } = useAuth();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>(() => {
+    if ('Notification' in window) {
+      return Notification.permission;
+    }
+    return 'default';
+  });
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => {
+    if ('Notification' in window) {
+      return Notification.permission === 'granted';
+    }
+    return false;
+  });
 
   useEffect(() => {
-    // Check current notification permission status
-    if ('Notification' in window) {
-      setPermissionStatus(Notification.permission);
-      setNotificationsEnabled(Notification.permission === 'granted');
-    }
+    // Permission might change externally (though rare without refresh)
+    // but we've initialized it above. 
+    // This effect is now mostly empty but could be used to sync if needed.
   }, []);
 
   const handleToggleNotifications = async () => {

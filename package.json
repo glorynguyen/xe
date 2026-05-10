@@ -11,12 +11,9 @@
     "preview": "vite preview",
     "repomix": "repomix --config repomix.config.json",
     "emulator": "firebase emulators:start --only auth,firestore",
-    "cypress:open": "cypress open",
-    "cypress:open:emulator": "VITE_USE_EMULATOR=true cypress open",
-    "test:e2e": "echo 'Run: npm run emulator (Terminal 1), npm run dev (Terminal 2), npm run cypress:open:emulator (Terminal 3)'",
-    "test:auth": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/authenticated-features.cy.ts'",
-    "test:consistency": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/data-consistency.cy.ts'",
-    "test:precommit": "VITE_USE_EMULATOR=true cypress run --spec 'cypress/e2e/comprehensive-workflows.cy.ts'"
+    "test:pw": "playwright test",
+    "test:pw:ui": "playwright test --ui",
+    "test:pw:report": "playwright show-report"
   },
   "dependencies": {
     "dexie": "^4.2.1",
@@ -27,13 +24,13 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.59.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "@vitejs/plugin-react": "^5.1.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "cypress": "^15.6.0",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",

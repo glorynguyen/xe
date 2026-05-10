@@ -1,4 +1,4 @@
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, ReactNode } from 'react';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { useAuth } from './AuthContext';
@@ -14,14 +14,15 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     return saved || DEFAULT_CURRENCY;
   });
 
-  // Sync currency from user profile on login
-  useEffect(() => {
-    if (user?.currency && user.currency !== currency) {
+  // Sync currency from user profile on login during render
+  const [prevUserCurrency, setPrevUserCurrency] = useState<string | null>(null);
+  if (user?.currency && user.currency !== prevUserCurrency) {
+    setPrevUserCurrency(user.currency);
+    if (user.currency !== currency) {
       setCurrencyState(user.currency);
       localStorage.setItem('currency', user.currency);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.currency]);
+  }
 
   const setCurrency = async (newCurrency: string) => {
     const previousCurrency = currency;

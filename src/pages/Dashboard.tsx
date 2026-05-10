@@ -6,19 +6,35 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
-import BottomNav from '../components/BottomNav';
 import DashboardStats from '../components/DashboardStats';
+import { idsMatch } from '../utils/id';
+import { Page } from '../types';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
-  onNavigate: (page: 'dashboard' | 'vehicle-detail' | 'add-vehicle' | 'add-oil-change' | 'vehicle-settings' | 'notification-settings' | 'data-export' | 'manage-reminder-types', vehicleId?: string) => void;
+  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { user, signOut, signInWithGoogle } = useAuth();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
-  const { reminderTypes, loading: typesLoading } = useReminderTypes();
+  const { reminderTypes: allReminderTypes, loading: typesLoading } = useReminderTypes();
+  
+  const reminderTypes = useMemo(() => {
+    return [...allReminderTypes].sort((a, b) => {
+      // Keep oil-change at the very top
+      if (a.id === 'oil-change') return -1;
+      if (b.id === 'oil-change') return 1;
+      
+      // System types before custom types
+      if (!a.isCustom && b.isCustom) return -1;
+      if (a.isCustom && !b.isCustom) return 1;
+      
+      // Otherwise maintain order or sort by name
+      return a.name.localeCompare(b.name);
+    });
+  }, [allReminderTypes]);
   const [signingIn, setSigningIn] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,18 +61,25 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   };
 
   const vehicleRemindersMap = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof calculateNextMaintenance>[]>();
+    const map = new Map<string, (ReturnType<typeof calculateNextMaintenance> | { reminderTypeId: string; reminderTypeName: string; noHistory: true })[]>();
     vehicles.forEach(vehicle => {
       const vehicleRecords = maintenanceRecords.filter(
-        r => r.vehicleId.toString() === vehicle.id.toString()
+        r => idsMatch(r.vehicleId, vehicle.id)
       );
       const reminders = reminderTypes.map(type => {
         const lastRecord = vehicleRecords
-          .filter(r => r.reminderTypeId === type.id)
+          .filter(r => idsMatch(r.reminderTypeId, type.id))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
-        if (!lastRecord) return null;
+        
+        if (!lastRecord) {
+          return {
+            reminderTypeId: type.id,
+            reminderTypeName: type.name,
+            noHistory: true as const
+          };
+        }
         return calculateNextMaintenance(lastRecord, vehicle, type);
-      }).filter((r): r is NonNullable<typeof r> => r != null);
+      });
       map.set(vehicle.id.toString(), reminders);
     });
     return map;
@@ -80,8 +103,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         if (activeFilter === 'all') return true;
 
         const reminders = getReminders(vehicle.id);
-        const hasOverdue = reminders.some(r => r && isMaintenanceDue(r) && getDaysUntilDue(r.nextChangeDate) < 0);
-        const hasUpcoming = reminders.some(r => r && isMaintenanceDue(r));
+        const hasOverdue = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r) && getDaysUntilDue(r.nextChangeDate) < 0);
+        const hasUpcoming = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r));
 
         if (activeFilter === 'overdue') return hasOverdue;
         if (activeFilter === 'upcoming') return hasUpcoming && !hasOverdue;
@@ -91,7 +114,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       .map(vehicle => {
         const reminders = getReminders(vehicle.id);
         const dueDays = reminders
-          .filter((r): r is NonNullable<typeof r> => r != null && isMaintenanceDue(r))
+          .filter((r): r is Extract<typeof r, { nextChangeDate: Date }> => 'nextChangeDate' in r && isMaintenanceDue(r))
           .map(r => getDaysUntilDue(r.nextChangeDate));
         const urgencyScore = dueDays.length > 0 ? Math.min(...dueDays) : Infinity;
         return { vehicle, urgencyScore };
@@ -167,6 +190,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           <button
             className="btn-primary"
             onClick={() => onNavigate('add-vehicle')}
+            data-testid="add-vehicle-btn"
           >
             + Add Vehicle
           </button>
@@ -185,6 +209,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             <button
               className="btn-primary"
               onClick={() => onNavigate('add-vehicle')}
+              data-testid="add-vehicle-btn"
             >
               Add Vehicle
             </button>
@@ -264,50 +289,43 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   </div>
 
                   <div className="vehicle-reminders-list">
-                    {reminders.length > 0 ? (
-                      reminders.map((reminder) => {
-                        if (!reminder) return null;
-                        const isDue = isMaintenanceDue(reminder);
-                        const daysUntil = getDaysUntilDue(reminder.nextChangeDate);
-                        const reminderType = reminderTypes.find(t => t.id === reminder.reminderTypeId);
+                    {reminders.map((reminder) => {
+                      const reminderType = reminderTypes.find(t => idsMatch(t.id, reminder.reminderTypeId));
+                      const hasHistory = !('noHistory' in reminder);
+                      const maintenanceData = hasHistory ? (reminder as ReturnType<typeof calculateNextMaintenance>) : null;
+                      const isDue = maintenanceData ? isMaintenanceDue(maintenanceData) : false;
+                      const daysUntil = maintenanceData ? getDaysUntilDue(maintenanceData.nextChangeDate) : null;
 
-                        return (
-                          <div key={reminder.reminderTypeId} className={`reminder-item ${isDue ? 'due' : ''}`}>
-                            <div className="reminder-icon">{reminderType?.icon || '🔧'}</div>
-                            <div className="reminder-details">
-                              <span className="reminder-name">{reminder.reminderTypeName}</span>
-                              {isDue ? (
-                                <span className="reminder-status overdue">
-                                  {daysUntil < 0 ? `Overdue by ${Math.abs(daysUntil)} days` : 'Due soon'}
-                                </span>
-                              ) : (
-                                <span className="reminder-status">
-                                  Next: {formatDateShort(reminder.nextChangeDate)}
-                                </span>
-                              )}
-                              {reminder.estimatedDaysBasedOnDriving && (
-                                <p className="prediction">
-                                  Estimated: {reminder.estimatedDaysBasedOnDriving} days (based on driving)
-                                </p>
-                              )}
-                            </div>
+                      return (
+                        <div key={reminder.reminderTypeId} className={`reminder-item ${isDue ? 'due' : ''}`}>
+                          <div className="reminder-icon">{reminderType?.icon || '🔧'}</div>
+                          <div className="reminder-details">
+                            <span className="reminder-name">{reminder.reminderTypeName}</span>
+                            {!maintenanceData ? (
+                              <span className="reminder-status">No history</span>
+                            ) : isDue ? (
+                              <span className="reminder-status overdue">
+                                {daysUntil! < 0 ? `Overdue by ${Math.abs(daysUntil!)} days` : 'Due soon'}
+                              </span>
+                            ) : (
+                              <span className="reminder-status">
+                                Next: {formatDateShort(maintenanceData.nextChangeDate)}
+                              </span>
+                            )}
                           </div>
-                        );
-                      })
-                    ) : (
-                      <div className="no-history">
-                        <p>No maintenance history</p>
-                        <button
-                          className="btn-small"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigate('add-oil-change', vehicle.id);
-                          }}
-                        >
-                          Add First Record
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            className="quick-log-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate('add-maintenance-record', vehicle.id, undefined, reminder.reminderTypeId);
+                            }}
+                            title={`Log ${reminder.reminderTypeName}`}
+                          >
+                            + Log
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -317,13 +335,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </>
         )}
       </main>
-
-      <BottomNav
-        currentPage="dashboard"
-        onNavigate={onNavigate}
-        onFeedback={() => setShowFeedbackModal(true)}
-        onSignOut={handleSignOut}
-      />
 
       {showFeedbackModal && (
         <FeedbackModal onClose={() => setShowFeedbackModal(false)} />

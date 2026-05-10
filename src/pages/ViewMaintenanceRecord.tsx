@@ -6,13 +6,14 @@ import { useCurrency } from '../hooks/useCurrency';
 import { formatDateShort, formatOdometerReading } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
+import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/Form.css';
 
 interface ViewMaintenanceRecordProps {
     vehicleId: string;
     oilChangeId: string; // Keeping prop name for compatibility, but it's recordId
-    onNavigate: (page: Page, vehicleId?: string, recordId?: string) => void;
+    onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
 export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId, onNavigate }: ViewMaintenanceRecordProps) {
@@ -22,10 +23,10 @@ export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId
     const { currency } = useCurrency();
 
     const record = useMemo(() => {
-        return maintenanceRecords.find(r => r.id === recordId);
+        return maintenanceRecords.find(r => idsMatch(r.id, recordId));
     }, [maintenanceRecords, recordId]);
 
-    const vehicle = vehicles.find(v => v.id === vehicleId);
+    const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
 
     if (!vehicle || !record) {
         return (
@@ -36,7 +37,7 @@ export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId
         );
     }
 
-    const reminderType = reminderTypes.find(t => t.id === record.reminderTypeId);
+    const reminderType = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId));
 
     return (
         <div className="form-page">
