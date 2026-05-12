@@ -1,3 +1,4 @@
+import { expect, test, describe } from 'vitest';
 import { formatCurrency } from './formatting';
 
 describe('Formatting Utilities', () => {

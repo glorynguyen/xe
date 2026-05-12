@@ -9,30 +9,49 @@ import {
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
+const env = (import.meta as any).env || {
+  VITE_FIREBASE_API_KEY: 'mock-api-key',
+  VITE_FIREBASE_AUTH_DOMAIN: 'mock-auth-domain',
+  VITE_FIREBASE_PROJECT_ID: 'mock-project-id',
+  VITE_FIREBASE_STORAGE_BUCKET: 'mock-storage-bucket',
+  VITE_FIREBASE_SENDER_ID: 'mock-sender-id',
+  VITE_FIREBASE_APP_ID: 'mock-app-id'
+};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+const app = (import.meta.env.MODE === 'test')
+  ? {} as any
+  : initializeApp(firebaseConfig);
 
 // Initialize services
-export const auth = getAuth(app);
-export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({
-    tabManager: persistentMultipleTabManager()
-  })
-});
-export const storage = getStorage(app);
+export const auth = (import.meta.env.MODE === 'test')
+  ? {} as any
+  : getAuth(app);
+
+export const db = (import.meta.env.MODE === 'test')
+  ? {} as any
+  : initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    })
+  });
+
+export const storage = (import.meta.env.MODE === 'test')
+  ? {} as any
+  : getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Connect to Firebase Emulator if in Cypress or development mode
-const useEmulator = import.meta.env.VITE_USE_EMULATOR === 'true' ||
+const useEmulator = env.VITE_USE_EMULATOR === 'true' ||
   (typeof window !== 'undefined' && 'Cypress' in window);
 
 if (useEmulator) {
@@ -70,7 +89,9 @@ async function initializeMessaging() {
   }
 }
 
-initializeMessaging();
+if (import.meta.env.MODE !== 'test') {
+  initializeMessaging();
+}
 
 export async function isNotificationSupported(): Promise<boolean> {
   if (!('Notification' in window)) {
@@ -118,7 +139,7 @@ export async function requestNotificationPermission(): Promise<string | null> {
     }
 
     const token = await getToken(messaging, {
-      vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY
+      vapidKey: env.VITE_FIREBASE_VAPID_KEY
     });
 
     if (token) {

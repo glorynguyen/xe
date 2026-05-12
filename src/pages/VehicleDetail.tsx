@@ -230,12 +230,14 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
                     <button
                       className="btn-edit"
                       onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
+                      title="Edit Record"
                     >
                       ✏️
                     </button>
                     <button
                       className="btn-delete"
                       onClick={() => setDeletingRecordId(record.id)}
+                      title="Delete Record"
                     >
                       🗑️
                     </button>

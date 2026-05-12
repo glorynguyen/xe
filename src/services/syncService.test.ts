@@ -1,0 +1,270 @@
+import { vi, describe, test, expect, beforeEach } from 'vitest';
+
+vi.mock('./localDb', () => ({
+    vehiclesTable: {
+        toArray: vi.fn(),
+        clear: vi.fn(),
+        add: vi.fn()
+    },
+    maintenanceRecordsTable: {
+        toArray: vi.fn(),
+        clear: vi.fn(),
+        add: vi.fn()
+    }
+}));
+
+vi.mock('./firebase', () => ({
+    db: {}
+}));
+
+vi.mock('firebase/firestore', () => ({
+    collection: vi.fn(),
+    getDocs: vi.fn(),
+    query: vi.fn(),
+    where: vi.fn(),
+    doc: vi.fn(() => ({ id: 'mock-id' })),
+    setDoc: vi.fn(),
+    writeBatch: vi.fn(() => ({
+        set: vi.fn(),
+        commit: vi.fn()
+    }))
+}));
+
+import { SyncService, performUserSignInSync } from './syncService';
+import { vehiclesTable, maintenanceRecordsTable } from './localDb';
+import { getDocs, setDoc, writeBatch } from 'firebase/firestore';
+
+describe('SyncService', () => {
+    const userId = 'user123';
+    let syncService: SyncService;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        syncService = new SyncService(userId);
+        localStorage.clear();
+    });
+
+    describe('checkSyncStatus', () => {
+        test('should return correct status', async () => {
+            (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1 }]);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+            (getDocs as any).mockResolvedValue({ empty: true });
+
+            const status = await syncService.checkSyncStatus();
+
+            expect(status.hasLocalData).toBe(true);
+            expect(status.hasCloudData).toBe(false);
+            expect(status.migrationCompleted).toBe(false);
+        });
+
+        test('should return migration completed if flag set', async () => {
+            localStorage.setItem(`migration_completed_${userId}`, 'true');
+            localStorage.setItem(`last_sync_${userId}`, '123456');
+            (vehiclesTable.toArray as any).mockResolvedValue([]);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+            (getDocs as any).mockResolvedValue({ empty: false });
+
+            const status = await syncService.checkSyncStatus();
+            expect(status.migrationCompleted).toBe(true);
+            expect(status.lastSyncTimestamp).toBe(123456);
+            expect(status.hasCloudData).toBe(true);
+        });
+    });
+
+    describe('performInitialMigration', () => {
+        test('should migrate local data to cloud', async () => {
+            const localVehicles = [{ id: 1, nickname: 'Car 1', createdAt: new Date() }];
+            const localRecords = [{ vehicleId: 1, reminderTypeId: 'oil-change', odometer: 1000, date: new Date(), createdAt: new Date() }];
+            
+            (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
+
+            const batchCommitMock = vi.fn();
+            const batchSetMock = vi.fn();
+            (writeBatch as any).mockReturnValue({
+                set: batchSetMock,
+                commit: batchCommitMock
+            });
+
+            const result = await syncService.performInitialMigration();
+
+            expect(result.success).toBe(true);
+            expect(result.vehiclesMigrated).toBe(1);
+            expect(result.recordsMigrated).toBe(1);
+            expect(setDoc).toHaveBeenCalled();
+            expect(batchCommitMock).toHaveBeenCalled();
+            expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+        });
+
+        test('should handle vehicle migration failure and continue', async () => {
+            (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, nickname: 'Fail' }]);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+            const localSetDoc = vi.fn().mockRejectedValue(new Error('Firestore Fail'));
+            (setDoc as any).mockImplementation(localSetDoc);
+
+            const result = await syncService.performInitialMigration();
+            expect(result.success).toBe(false);
+            expect(result.errors).toContain('Failed to migrate vehicle: Fail');
+            (setDoc as any).mockImplementation(vi.fn()); // reset
+        });
+
+        test('should handle record migration failure', async () => {
+            (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, nickname: 'Car' }]);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ vehicleId: 2 }]); // ID mismatch
+            
+            const result = await syncService.performInitialMigration();
+            expect(result.errors).toContain('Failed to migrate record: vehicle ID not found');
+        });
+
+        test('should handle maintenance record migration error', async () => {
+            const localVehicles = [{ id: 1, nickname: 'Car' }];
+            const localRecords = [{ vehicleId: 1, reminderTypeId: 'oil-change' }];
+            (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
+
+            const batchSetMock = vi.fn().mockImplementation(() => {
+                throw new Error('Batch Set Fail');
+            });
+            (writeBatch as any).mockReturnValue({
+                set: batchSetMock,
+                commit: vi.fn()
+            });
+
+            const result = await syncService.performInitialMigration();
+            expect(result.errors).toContain('Failed to migrate maintenance record');
+        });
+
+        test('should handle overall catch block', async () => {
+            (vehiclesTable.toArray as any).mockRejectedValue(new Error('DB Error'));
+            const result = await syncService.performInitialMigration();
+            expect(result.success).toBe(false);
+            expect(result.errors[0]).toContain('Migration failed: DB Error');
+        });
+    });
+
+    test('clearLocalData should call clear on both tables', async () => {
+        await syncService.clearLocalData();
+        expect(vehiclesTable.clear).toHaveBeenCalled();
+        expect(maintenanceRecordsTable.clear).toHaveBeenCalled();
+    });
+
+    describe('downloadCloudDataToLocal', () => {
+        test('should download cloud data and map IDs', async () => {
+            const mockVehiclesSnapshot = {
+                docs: [{ id: 'cv1', data: () => ({ nickname: 'Cloud Car', createdAt: { toDate: () => new Date() } }) }]
+            };
+            const mockRecordsSnapshot = {
+                docs: [{ id: 'cr1', data: () => ({ vehicleId: 'cv1', odometer: 5000, date: { toDate: () => new Date() } }) }]
+            };
+
+            (getDocs as any)
+                .mockResolvedValueOnce(mockVehiclesSnapshot)
+                .mockResolvedValueOnce(mockRecordsSnapshot);
+
+            await syncService.downloadCloudDataToLocal();
+
+            expect(vehiclesTable.clear).toHaveBeenCalled();
+            expect(vehiclesTable.add).toHaveBeenCalledWith(expect.objectContaining({ nickname: 'Cloud Car' }));
+            expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(expect.objectContaining({ odometer: 5000 }));
+        });
+
+        test('should handle download error', async () => {
+            (getDocs as any).mockRejectedValue(new Error('Cloud Fail'));
+            await expect(syncService.downloadCloudDataToLocal()).rejects.toThrow('Cloud Fail');
+        });
+    });
+
+    describe('handleDataConflict', () => {
+        test('should handle keep-local', async () => {
+            const spy = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({} as any);
+            await syncService.handleDataConflict('keep-local');
+            expect(spy).toHaveBeenCalled();
+        });
+
+        test('should handle keep-cloud', async () => {
+            const spy = vi.spyOn(syncService, 'downloadCloudDataToLocal').mockResolvedValue();
+            await syncService.handleDataConflict('keep-cloud');
+            expect(spy).toHaveBeenCalled();
+        });
+
+        test('should handle merge', async () => {
+            (vehiclesTable.toArray as any).mockResolvedValue([]);
+            (getDocs as any).mockResolvedValue({ docs: [] });
+            await syncService.handleDataConflict('merge');
+            // Merge logic is complex, checking it doesn't crash for now
+        });
+    });
+
+    describe('Smart Merge', () => {
+        test('should merge existing vehicles by nickname', async () => {
+            const localVehicles = [{ nickname: 'Car', updatedAt: new Date(2000, 1, 2) }];
+            const cloudVehicles = {
+                docs: [{ id: 'cv1', data: () => ({ nickname: 'Car', updatedAt: { toDate: () => new Date(2000, 1, 1) } }) }]
+            };
+
+            (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
+            (getDocs as any).mockResolvedValue(cloudVehicles);
+
+            await syncService.handleDataConflict('merge');
+            expect(setDoc).toHaveBeenCalled(); // Should update cloud with local
+        });
+
+        test('should create new cloud vehicles for unique local ones', async () => {
+            const localVehicles = [{ nickname: 'Unique', updatedAt: new Date() }];
+            const cloudVehicles = { docs: [] };
+
+            (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
+            (getDocs as any).mockResolvedValue(cloudVehicles);
+
+            await syncService.handleDataConflict('merge');
+            expect(setDoc).toHaveBeenCalled();
+        });
+    });
+});
+
+describe('performUserSignInSync', () => {
+    const mockUser = { uid: 'u1' } as any;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+    });
+
+    test('should return needsUserInput: false if migration completed', async () => {
+        localStorage.setItem(`migration_completed_${mockUser.uid}`, 'true');
+        (vehiclesTable.toArray as any).mockResolvedValue([]);
+        (getDocs as any).mockResolvedValue({ empty: true });
+
+        const result = await performUserSignInSync(mockUser);
+        expect(result.needsUserInput).toBe(false);
+    });
+
+    test('should download if no local data but has cloud data', async () => {
+        (vehiclesTable.toArray as any).mockResolvedValue([]);
+        (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+        (getDocs as any).mockResolvedValue({ empty: false, docs: [] });
+
+        const result = await performUserSignInSync(mockUser);
+        expect(result.needsUserInput).toBe(false);
+        expect(vehiclesTable.clear).toHaveBeenCalled();
+    });
+
+    test('should migrate if local data but no cloud data', async () => {
+        (vehiclesTable.toArray as any).mockResolvedValue([{ nickname: 'Car' }]);
+        (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+        (getDocs as any).mockResolvedValue({ empty: true });
+
+        const result = await performUserSignInSync(mockUser);
+        expect(result.needsUserInput).toBe(false);
+        expect(result.migrationResult).toBeDefined();
+    });
+
+    test('should return needsUserInput: true if both exist', async () => {
+        (vehiclesTable.toArray as any).mockResolvedValue([{ nickname: 'Car' }]);
+        (getDocs as any).mockResolvedValue({ empty: false });
+
+        const result = await performUserSignInSync(mockUser);
+        expect(result.needsUserInput).toBe(true);
+    });
+});
+

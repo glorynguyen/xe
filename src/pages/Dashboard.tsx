@@ -8,7 +8,7 @@ import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import { idsMatch } from '../utils/id';
-import { Page } from '../types';
+import { Page, MaintenanceReminder } from '../types';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -260,7 +260,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 {filteredVehicles.map((vehicle) => {
               const reminders = getVehicleReminders(vehicle.id);
               // Check if any reminder is due (for card styling)
-              const anyDue = reminders.some(r => r && isMaintenanceDue(r));
+              const anyDue = (reminders as MaintenanceReminder[]).some(r => r && isMaintenanceDue(r));
 
               return (
                 <div

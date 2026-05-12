@@ -36,12 +36,15 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
+  const [isInitialized, setIsInitialized] = useState(false);
+
   // Initialize selected vehicles when loaded
   useEffect(() => {
-    if (vehicles.length > 0 && selectedVehicleIds.length === 0) {
+    if (vehicles.length > 0 && !isInitialized) {
       setSelectedVehicleIds(vehicles.map(v => v.id.toString()));
+      setIsInitialized(true);
     }
-  }, [vehicles, selectedVehicleIds.length]);
+  }, [vehicles, isInitialized]);
    
 
   const getStats = (): ExportStats => {

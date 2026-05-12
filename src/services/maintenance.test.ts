@@ -1,6 +1,6 @@
-import { calculateNextMaintenance, isMaintenanceDue } from './maintenance';
+import { calculateNextMaintenance, isMaintenanceDue, formatOdometerReading, formatDateShort, getDaysUntilDue } from './maintenance';
 import { MaintenanceRecord, Vehicle, ReminderType } from '../types';
-import { jest } from '@jest/globals';
+import { vi as jest, describe, test, expect, beforeAll, afterAll } from 'vitest';
 
 describe('Maintenance Service', () => {
     const mockVehicle: Vehicle = {
@@ -99,5 +99,53 @@ describe('Maintenance Service', () => {
         // Next odometer = 10000 + 5000 = 15000
         // kmRemaining = 15000 - 12000 = 3000
         expect(reminder.kmRemaining).toBe(3000);
+    });
+
+    test('should calculate estimated days based on driving', () => {
+        const vehicleWithDrivingData: Vehicle = {
+            ...mockVehicle,
+            averageWeeklyKm: 700 // 100km per day
+        };
+
+        const lastRecord: MaintenanceRecord = {
+            id: 'r4',
+            vehicleId: 'v1',
+            userId: 'u1',
+            reminderTypeId: 'oil-change',
+            date: new Date('2024-05-20'),
+            odometer: 10000,
+            createdAt: new Date(),
+        };
+
+        const reminder = calculateNextMaintenance(lastRecord, vehicleWithDrivingData, mockReminderType, 12000);
+
+        // kmRemaining = 3000
+        // dailyKm = 700 / 7 = 100
+        // estimatedDays = 3000 / 100 = 30
+        expect(reminder.estimatedDaysBasedOnDriving).toBe(30);
+    });
+
+    describe('Helper Functions', () => {
+        test('formatOdometerReading should format km correctly', () => {
+            expect(formatOdometerReading(12345)).toBe('12,345 km');
+        });
+
+        test('formatDateShort should format date correctly', () => {
+            const date = new Date('2024-01-15T12:00:00Z');
+            // Mocking locale might be needed if env varies, but en-US is default in our helper
+            expect(formatDateShort(date)).toContain('Jan 15, 2024');
+        });
+
+        test('getDaysUntilDue should return positive days for future date', () => {
+            jest.setSystemTime(new Date('2024-05-20'));
+            const future = new Date('2024-05-25');
+            expect(getDaysUntilDue(future)).toBe(5);
+        });
+
+        test('getDaysUntilDue should return negative days for past date', () => {
+            jest.setSystemTime(new Date('2024-05-20'));
+            const past = new Date('2024-05-15');
+            expect(getDaysUntilDue(past)).toBe(-5);
+        });
     });
 });

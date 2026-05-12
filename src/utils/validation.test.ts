@@ -5,7 +5,7 @@ import {
     validateVehicleNickname,
     ValidationError
 } from './validation';
-import { jest } from '@jest/globals';
+import { vi as jest, describe, test, expect, beforeAll, afterAll } from 'vitest';
 
 describe('Validation Utilities', () => {
     describe('validateOdometer', () => {
