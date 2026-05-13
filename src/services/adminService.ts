@@ -1,4 +1,4 @@
-import { collection, getDocs, query, orderBy, Timestamp } from 'firebase/firestore';
+import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { User } from '../types';
 

@@ -159,17 +159,17 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <thead>
               <tr>
                 <th>User</th>
-                <th>Role</th>
-                <th className="sortable-header" onClick={() => handleSort('vehicleCount')}>
+                <th className="text-center">Role</th>
+                <th className="sortable-header text-center" onClick={() => handleSort('vehicleCount')}>
                   Vehicles {renderSortIcon('vehicleCount')}
                 </th>
-                <th className="sortable-header" onClick={() => handleSort('maintenanceRecordCount')}>
+                <th className="sortable-header text-center" onClick={() => handleSort('maintenanceRecordCount')}>
                   Records {renderSortIcon('maintenanceRecordCount')}
                 </th>
-                <th className="sortable-header" onClick={() => handleSort('lastActiveAt')}>
+                <th className="sortable-header text-center" onClick={() => handleSort('lastActiveAt')}>
                   Last Active {renderSortIcon('lastActiveAt')}
                 </th>
-                <th className="sortable-header" onClick={() => handleSort('createdAt')}>
+                <th className="sortable-header text-center" onClick={() => handleSort('createdAt')}>
                   Joined {renderSortIcon('createdAt')}
                 </th>
               </tr>
@@ -184,27 +184,27 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                       <span className="user-email">{u.email}</span>
                     </div>
                   </td>
-                  <td>
+                  <td className="text-center">
                     <span className={`role-badge ${u.role}`}>
                       {u.role || 'user'}
                     </span>
                   </td>
-                  <td>
+                  <td className="text-center">
                     <span className="vehicle-count-badge">
                       {u.vehicleCount || 0}
                     </span>
                   </td>
-                  <td>
+                  <td className="text-center">
                     <span className="vehicle-count-badge">
                       {u.maintenanceRecordCount || 0}
                     </span>
                   </td>
-                  <td>
+                  <td className="text-center">
                     {u.lastActiveAt 
                       ? formatToYYYYMMDD(u.lastActiveAt) 
                       : 'Never'}
                   </td>
-                  <td>
+                  <td className="text-center">
                     {u.createdAt 
                       ? formatToYYYYMMDD(u.createdAt) 
                       : '-'}
