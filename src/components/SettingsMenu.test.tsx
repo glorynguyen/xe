@@ -80,6 +80,48 @@ describe('SettingsMenu', () => {
         expect(mockSetCurrency).toHaveBeenCalled();
     });
 
+    test('calls onNavigate when Dashboard is clicked', () => {
+        render(
+            <SettingsMenu 
+                onNavigate={mockOnNavigate} 
+                onFeedback={mockOnFeedback} 
+                onSignOut={mockOnSignOut} 
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-dashboard-btn'));
+        
+        expect(mockOnNavigate).toHaveBeenCalledWith('admin-dashboard');
+    });
+
+    test('shows Admin Dashboard only for admin users', () => {
+        // First test as admin
+        (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+        const { unmount } = render(
+            <SettingsMenu 
+                onNavigate={mockOnNavigate} 
+                onFeedback={mockOnFeedback} 
+                onSignOut={mockOnSignOut} 
+            />
+        );
+        fireEvent.click(screen.getByTestId('settings-button'));
+        expect(screen.getByText('Admin Dashboard')).toBeInTheDocument();
+        unmount();
+
+        // Then test as non-admin
+        (useAuth as any).mockReturnValue({ user: { role: 'user' } });
+        render(
+            <SettingsMenu 
+                onNavigate={mockOnNavigate} 
+                onFeedback={mockOnFeedback} 
+                onSignOut={mockOnSignOut} 
+            />
+        );
+        fireEvent.click(screen.getByTestId('settings-button'));
+        expect(screen.queryByText('Admin Dashboard')).not.toBeInTheDocument();
+    });
+
     test('calls onNavigate when menu items are clicked', () => {
         render(
             <SettingsMenu 

@@ -118,6 +118,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('admin-dashboard'))}
+          data-testid="nav-dashboard-btn"
+        >
+          <span className="menu-icon">📊</span>
+          <span>Dashboard</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('manage-reminder-types'))}
           data-testid="nav-reminders-btn"
         >
