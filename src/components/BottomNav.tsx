@@ -60,6 +60,16 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
             <button
               className="more-menu-item"
               onClick={() => {
+                handleNavClick('admin-dashboard');
+              }}
+            >
+              <span className="more-menu-icon">🛡️</span>
+              <span>Admin Dashboard</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
                 handleNavClick('notification-settings');
               }}
               data-testid="nav-notifications-btn"

@@ -125,6 +125,23 @@ describe('BottomNav', () => {
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
     });
 
+    test('navigates to admin-dashboard from more menu', () => {
+        render(
+            <BottomNav 
+                currentPage="dashboard" 
+                onNavigate={mockNavigate} 
+                onFeedback={mockFeedback} 
+                onSignOut={mockSignOut} 
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByText('Admin Dashboard'));
+        
+        expect(mockNavigate).toHaveBeenCalledWith('admin-dashboard');
+        expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    });
+
     test('navigates from more menu items', () => {
         render(
             <BottomNav 
