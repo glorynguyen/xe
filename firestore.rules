@@ -16,33 +16,51 @@ service cloud.firestore {
       return isAuthenticated() && request.resource.data.userId == request.auth.uid;
     }
 
+    // Check if user is an admin
+    function isAdmin() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
+    }
+
     // ========== USERS COLLECTION ==========
+    match /users {
+      // Allow admin to list all users
+      allow list: if isAdmin();
+    }
+
     match /users/{userId} {
+      // Allow individual users to read/write their own data
       allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      // Allow admin to read any individual user document
+      allow read: if isAdmin();
     }
 
     // ========== VEHICLES COLLECTION ==========
     match /vehicles/{vehicleId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
     }
 
     // ========== OIL CHANGES COLLECTION (Legacy - backward compatibility) ==========
     match /oilChanges/{changeId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
     }
 
     // ========== MAINTENANCE RECORDS COLLECTION ==========
     match /maintenanceRecords/{recordId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
     }
 
     // ========== REMINDER TYPES COLLECTION ==========
     match /reminderTypes/{typeId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
     }
 
     // ========== FEEDBACK COLLECTION ==========

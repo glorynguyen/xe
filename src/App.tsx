@@ -13,6 +13,7 @@ import NotificationSettings from './pages/NotificationSettings';
 import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
+import AdminDashboard from './pages/AdminDashboard';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
@@ -225,6 +226,9 @@ function AppContent() {
       )}
       {currentPage === 'manage-reminder-types' && (
         <ManageReminderTypes onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'admin-dashboard' && (
+        <AdminDashboard onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

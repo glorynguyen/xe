@@ -1,16 +1,19 @@
 import { useState, useRef, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { useCurrency } from '../hooks/useCurrency';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import { Page } from '../types';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {
-  onNavigate: (page: 'notification-settings' | 'data-export' | 'dashboard' | 'manage-reminder-types') => void;
+  onNavigate: (page: Page) => void;
   onFeedback: () => void;
   onSignOut: () => void;
 }
 
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
+  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const { theme, setTheme } = useTheme();
   const { currency, setCurrency } = useCurrency();
@@ -139,6 +142,16 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           <span className="menu-icon">📥</span>
           <span>Export Data</span>
         </button>
+
+        {user?.role === 'admin' && (
+          <button
+            className="menu-item admin-item"
+            onClick={() => handleMenuClick(() => onNavigate('admin-dashboard'))}
+          >
+            <span className="menu-icon">🛡️</span>
+            <span>Admin Dashboard</span>
+          </button>
+        )}
 
         <button
           className="menu-item"

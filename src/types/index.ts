@@ -13,7 +13,8 @@ export type Page =
   | 'vehicle-settings'
   | 'notification-settings'
   | 'data-export'
-  | 'manage-reminder-types';
+  | 'manage-reminder-types'
+  | 'admin-dashboard';
 
 export interface Vehicle {
   id: string;
@@ -107,6 +108,11 @@ export interface User {
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
   currency?: string; // ISO 4217 currency code, default 'USD'
+  role?: 'admin' | 'user';
+  createdAt?: Date;
+  lastActiveAt?: Date;
+  vehicleCount?: number;
+  maintenanceRecordCount?: number;
 }
 
 export interface NotificationSettings {

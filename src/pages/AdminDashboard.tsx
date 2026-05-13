@@ -1,0 +1,247 @@
+import { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { adminService } from '../services/adminService';
+import { User, Page } from '../types';
+import '../styles/AdminDashboard.css';
+
+interface AdminDashboardProps {
+  onNavigate: (page: Page) => void;
+}
+
+export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
+  const { user } = useAuth();
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortField, setSortField] = useState<'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount'>('lastActiveAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const itemsPerPage = 10;
+
+  useEffect(() => {
+    async function loadData() {
+      if (user?.role !== 'admin') {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const allUsers = await adminService.getAllUsers();
+        setUsers(allUsers);
+      } catch (err) {
+        console.error('Error loading admin data:', err);
+        setError('Failed to load user data. You may not have permission.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadData();
+  }, [user]);
+
+  const metrics = useMemo(() => adminService.getGrowthMetrics(users), [users]);
+
+  const handleSort = (field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount') => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('desc');
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const filtered = users.filter(u => {
+      const searchLower = searchQuery.toLowerCase();
+      return (
+        (u.displayName || '').toLowerCase().includes(searchLower) ||
+        (u.email || '').toLowerCase().includes(searchLower)
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      let valA: number;
+      let valB: number;
+
+      if (sortField === 'vehicleCount' || sortField === 'maintenanceRecordCount') {
+        valA = a[sortField] || 0;
+        valB = b[sortField] || 0;
+      } else {
+        valA = a[sortField]?.getTime() || 0;
+        valB = b[sortField]?.getTime() || 0;
+      }
+
+      return sortOrder === 'asc' ? valA - valB : valB - valA;
+    });
+  }, [users, searchQuery, sortField, sortOrder]);
+
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredUsers.slice(start, start + itemsPerPage);
+  }, [filteredUsers, currentPage]);
+
+  // Reset to first page when search changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
+  if (loading) {
+    return <div className="admin-container loading">Loading...</div>;
+  }
+
+  if (user?.role !== 'admin') {
+    return (
+      <div className="admin-container error-state">
+        <h2>Access Denied</h2>
+        <p>You do not have permission to view this page.</p>
+        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  const formatToYYYYMMDD = (date: Date) => {
+    const d = new Date(date);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const renderSortIcon = (field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount') => {
+    if (sortField !== field) return <span className="sort-icon"></span>;
+    return <span className="sort-icon">{sortOrder === 'asc' ? '↑' : '↓'}</span>;
+  };
+
+  return (
+    <div className="admin-container">
+      <header className="admin-header">
+        <button className="back-button" onClick={() => onNavigate('dashboard')}>
+          ← Back
+        </button>
+        <h1>User Management</h1>
+      </header>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <section className="admin-metrics">
+        <div className="metric-card">
+          <span className="metric-label">Total Users</span>
+          <span className="metric-value">{metrics.totalUsers}</span>
+        </div>
+        <div className="metric-card highlight">
+          <span className="metric-label">Active Users (30d)</span>
+          <span className="metric-value">{metrics.activeUsers30d}</span>
+        </div>
+      </section>
+
+      <section className="admin-user-list">
+        <div className="admin-list-header">
+          <h2>User List</h2>
+          <div className="search-box">
+            <span className="search-icon">🔍</span>
+            <input
+              type="text"
+              placeholder="Search by name or email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="admin-search-input"
+            />
+          </div>
+        </div>
+
+        <div className="table-container">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Role</th>
+                <th className="sortable-header" onClick={() => handleSort('vehicleCount')}>
+                  Vehicles {renderSortIcon('vehicleCount')}
+                </th>
+                <th className="sortable-header" onClick={() => handleSort('maintenanceRecordCount')}>
+                  Records {renderSortIcon('maintenanceRecordCount')}
+                </th>
+                <th className="sortable-header" onClick={() => handleSort('lastActiveAt')}>
+                  Last Active {renderSortIcon('lastActiveAt')}
+                </th>
+                <th className="sortable-header" onClick={() => handleSort('createdAt')}>
+                  Joined {renderSortIcon('createdAt')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedUsers.map(u => (
+                <tr key={u.uid}>
+                  <td className="user-cell">
+                    <img src={u.photoURL || '/default-avatar.png'} alt="" className="user-avatar" />
+                    <div className="user-info">
+                      <span className="user-name">{u.displayName || 'Anonymous'}</span>
+                      <span className="user-email">{u.email}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span className={`role-badge ${u.role}`}>
+                      {u.role || 'user'}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="vehicle-count-badge">
+                      {u.vehicleCount || 0}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="vehicle-count-badge">
+                      {u.maintenanceRecordCount || 0}
+                    </span>
+                  </td>
+                  <td>
+                    {u.lastActiveAt 
+                      ? formatToYYYYMMDD(u.lastActiveAt) 
+                      : 'Never'}
+                  </td>
+                  <td>
+                    {u.createdAt 
+                      ? formatToYYYYMMDD(u.createdAt) 
+                      : '-'}
+                  </td>
+                </tr>
+              ))}
+              {paginatedUsers.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty-state">No users found.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {totalPages > 1 && (
+          <div className="pagination">
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(prev => prev - 1)}
+              className="pagination-button"
+            >
+              Previous
+            </button>
+            <span className="pagination-info">
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage(prev => prev + 1)}
+              className="pagination-button"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

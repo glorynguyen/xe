@@ -5,7 +5,7 @@ import {
     onAuthStateChanged,
     User as FirebaseUser
 } from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp, Timestamp, FieldValue } from 'firebase/firestore';
 import { auth, googleProvider, db, requestNotificationPermission } from '../services/firebase';
 import { User } from '../types';
 
@@ -37,6 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 // eslint-disable-next-line react-hooks/immutability
                 const userData = await getUserData(firebaseUser);
                 setUser(userData);
+
+                // Update lastActiveAt whenever user logs in or session is restored
+                await setDoc(doc(db, 'users', firebaseUser.uid), {
+                    lastActiveAt: serverTimestamp()
+                }, { merge: true });
             } else {
                 setUser(null);
             }
@@ -50,13 +55,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
         const userData = userDoc.data();
 
+        console.log("userData?.role", userData?.role)
+
         return {
             uid: firebaseUser.uid,
             email: firebaseUser.email,
             displayName: firebaseUser.displayName,
             photoURL: firebaseUser.photoURL,
             fcmToken: userData?.fcmToken || null,
-            currency: userData?.currency || undefined
+            currency: userData?.currency || undefined,
+            role: userData?.role || 'user',
+            createdAt: userData?.createdAt instanceof Timestamp ? userData.createdAt.toDate() : undefined,
+            lastActiveAt: userData?.lastActiveAt instanceof Timestamp ? userData.lastActiveAt.toDate() : undefined
         };
     };
 
@@ -66,14 +76,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const fcmToken = await requestNotificationPermission();
 
             // Save user data to Firestore
-            await setDoc(doc(db, 'users', result.user.uid), {
+            const userRef = doc(db, 'users', result.user.uid);
+            const userDoc = await getDoc(userRef);
+
+            const userData: Record<string, string | null | FieldValue> = {
                 email: result.user.email,
                 displayName: result.user.displayName,
                 photoURL: result.user.photoURL,
                 fcmToken: fcmToken,
-                createdAt: new Date(),
-                updatedAt: new Date()
-            }, { merge: true });
+                lastActiveAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            };
+
+            // Set createdAt only if it's a new user
+            if (!userDoc.exists()) {
+                userData.createdAt = serverTimestamp();
+                userData.role = 'user';
+            }
+
+            await setDoc(userRef, userData, { merge: true });
         } catch (error) {
             console.error('Error signing in:', error);
             throw error;
