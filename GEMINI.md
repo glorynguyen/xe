@@ -4,23 +4,30 @@
 Maintenance Tracker (also known as Oil Change Reminder) is a high-performance Progressive Web App (PWA) designed for vehicle maintenance tracking. It features an offline-first architecture, cloud synchronization, and push notifications.
 
 - **Primary Technologies:** React 19, TypeScript, Vite 7.
+- **Experimental Features:** React Compiler (via `babel-plugin-react-compiler`).
 - **Data Persistence:** Dexie (IndexedDB) for local storage, Firebase Firestore for cloud sync.
 - **Authentication:** Firebase Auth (Google Sign-In).
 - **Notifications:** Firebase Cloud Messaging (FCM).
-- **Styling:** Vanilla CSS with CSS Modules.
+- **Styling:** Vanilla CSS.
+- **State Management:** React Context (Auth, Theme, Currency).
 
 ## Architecture & Patterns
 
 ### Repository & Provider Pattern
 The project uses a decoupled data access layer to handle multiple data sources (Local vs. Cloud):
-- **Providers:** Implement low-level data operations for specific platforms (e.g., `IndexedDBMaintenanceRecordProvider`, `FirestoreMaintenanceRecordProvider`).
-- **Repositories:** Coordinate providers and encapsulate business logic.
-- **Hooks:** React hooks (e.g., `useMaintenanceRecords`) use repositories to expose data to components.
+- **Providers:** Platform-specific implementations (e.g., `IndexedDBMaintenanceRecordProvider`, `FirestoreMaintenanceRecordProvider`).
+- **Repositories:** Coordinate providers and encapsulate business logic (e.g., `MaintenanceRecordRepository`).
+- **Hooks:** React hooks (e.g., `useMaintenanceRecords`) consume repositories to provide data to components.
+
+### Data Models
+- **MaintenanceRecord:** The primary entity for tracking services. Replaces the legacy `OilChange` model. Supports costs, currencies, and multiple reminder types.
+- **ReminderType:** Defines service categories (e.g., "Oil Change", "Tire Rotation") with default intervals.
+- **ReceiptPhotoRef:** Metadata for photos stored in IndexedDB (as WebP blobs) and Firebase Storage.
 
 ### Offline-First & Sync Logic
-- **IndexedDB:** The primary source of truth for the UI. All changes are first applied locally.
-- **Sync Service:** `src/services/syncService.ts` handles merging local data with Firestore when the user is online and authenticated.
-- **Connectivity Awareness:** Hooks monitor `navigator.onLine` to switch between local and cloud providers dynamically.
+- **IndexedDB:** The primary source of truth. All changes are first applied locally.
+- **Sync Service:** `src/services/syncService.ts` handles migration and ongoing synchronization between IndexedDB and Firestore.
+- **Migration:** Automated migration of local data to Firestore upon first sign-in.
 
 ## Building and Running
 
@@ -30,6 +37,7 @@ The project uses a decoupled data access layer to handle multiple data sources (
 - `npm run preview`: Previews the production build locally.
 - `npm run emulator`: Starts Firebase Auth and Firestore emulators.
 - `npm run lint`: Runs ESLint for code quality checks.
+- `npm run repomix`: Generates a repository context file for LLM consumption.
 
 ### Environment Setup
 Requires a `.env` file with Firebase configuration:
@@ -46,33 +54,35 @@ VITE_FIREBASE_VAPID_KEY=...
 ## Testing
 
 ### Strategy
-The project relies on Cypress for end-to-end (E2E) testing. Tests are designed to run against the Firebase emulator.
+The project uses Playwright for end-to-end (E2E) testing and Vitest for unit/integration testing.
 
 ### Commands
-- `npm run test:precommit`: Runs comprehensive workflow tests.
-- `npm run test:auth`: Validates authentication flows.
-- `npm run test:consistency`: Ensures data remains consistent between local and cloud.
-- `npm run cypress:open:emulator`: Opens the Cypress UI with emulator settings enabled.
+- `npm run test:unit`: Runs Vitest unit tests.
+- `npm run test:pw`: Runs Playwright E2E tests.
+- `npm run test:pw:ui`: Opens Playwright's UI for interactive debugging.
+- `npm run test:unit:coverage`: Generates code coverage reports via Vitest.
 
 ## Development Conventions
 
 ### Coding Standards
-- **Component Structure:** Functional components using React 19 hooks and patterns.
+- **Component Structure:** Functional components with React 19 patterns.
 - **Type Safety:** Strict TypeScript usage for all services, hooks, and components.
-- **Styling:** Use Vanilla CSS. Prefer CSS Modules or component-specific `.css` files.
-- **Data Access:** Always use the Repository/Provider pattern. Do not access Firestore or IndexedDB directly from components.
+- **Data Access:** Always use the Repository/Provider pattern. Avoid direct Firestore/IndexedDB calls in components.
+- **Error Handling:** Use `src/utils/errorHandler.ts` for consistent error reporting.
 
 ### PWA Standards
-- **Service Worker:** Managed via `vite-plugin-pwa` with `autoUpdate` enabled.
-- **Manifest:** Defined in `vite.config.ts`.
-- **Icons:** Required in various sizes in `public/icons/`.
+- **Service Worker:** Managed via `vite-plugin-pwa` with `autoUpdate`.
+- **Caching:** Runtime caching for Google Fonts and static assets defined in `vite.config.ts`.
+- **Manifest:** Configured in `vite.config.ts`.
 
 ### Directory Structure
-- `src/components/`: Reusable UI elements.
-- `src/contexts/`: Global state management.
+- `src/components/`: Reusable UI elements (e.g., `ReceiptPhotoUploader`).
+- `src/contexts/`: Global state (Auth, Theme, Currency).
 - `src/hooks/`: Data access and utility hooks.
-- `src/pages/`: Main application views.
-- `src/services/`: Business logic, providers, and sync services.
+- `src/pages/`: Application views (including `AdminDashboard`).
+- `src/services/`: Business logic and sync services.
+  - `src/services/providers/`: Data providers and repositories.
 - `src/styles/`: Component and global styles.
-- `src/types/`: Centralized TypeScript interfaces.
-- `src/utils/`: Shared helper functions.
+- `src/types/`: Centralized TypeScript interfaces (`index.ts`).
+- `src/utils/`: Shared helpers (migration, validation, formatting, error handling).
+- `tests/`: Playwright E2E specs and fixtures.

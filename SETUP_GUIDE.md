@@ -214,6 +214,7 @@ The app uses these collections:
   displayName: string,
   photoURL: string,
   fcmToken: string,
+  currency: string,
   createdAt: timestamp,
   updatedAt: timestamp
 }
@@ -226,20 +227,38 @@ The app uses these collections:
   nickname: string,
   model?: string,
   year?: number,
+  oilChangeIntervalKm?: number,
+  oilChangeIntervalDays?: number,
+  reminderIntervals: map,
   createdAt: timestamp,
   updatedAt: timestamp
 }
 ```
 
-### oilChanges
+### maintenanceRecords
 ```javascript
 {
   userId: string,
   vehicleId: string,
+  reminderTypeId: string,
   date: timestamp,
   odometer: number,
+  cost?: number,
+  currency?: string,
   notes?: string,
+  receiptPhotos?: array,
   createdAt: timestamp
+}
+```
+
+### reminderTypes
+```javascript
+{
+  name: string,
+  icon?: string,
+  isCustom: boolean,
+  defaultIntervalKm?: number,
+  defaultIntervalDays?: number
 }
 ```
 

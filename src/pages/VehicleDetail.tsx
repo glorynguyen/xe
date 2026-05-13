@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { formatDateShort, formatOdometerReading } from '../services/maintenance';
+import { formatDateShort, formatOdometerReading, calculateAverageWeeklyKm, calculateNextMaintenance, isMaintenanceDue } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
@@ -45,6 +45,11 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
     return maintenanceRecords.reduce((sum, record) => sum + (record.cost || 0), 0);
   }, [maintenanceRecords]);
 
+  // Calculate average weekly mileage
+  const averageWeeklyKm = useMemo(() => {
+    return vehicle?.averageWeeklyKm || calculateAverageWeeklyKm(maintenanceRecords);
+  }, [vehicle, maintenanceRecords]);
+
   const handleTabChange = (typeId: string) => {
     setActiveTypeId(typeId.toString());
     localStorage.setItem('vehicleDetail_activeTab', typeId.toString());
@@ -58,6 +63,25 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
   }, [maintenanceRecords, activeTypeId]);
 
   const activeType = reminderTypes.find(t => idsMatch(t.id, activeTypeId));
+
+  // Calculate next maintenance for the active type
+  const activeReminder = useMemo(() => {
+    if (!vehicle || !activeType || activeRecords.length === 0) return null;
+    
+    // Use effective vehicle with calculated average mileage
+    const effectiveVehicle = {
+      ...vehicle,
+      averageWeeklyKm
+    };
+    
+    // Get the latest record for this type (records are already sorted)
+    const lastRecord = activeRecords[0];
+    
+    // Get the very latest odometer reading from ANY record to compare
+    const latestOdometer = maintenanceRecords.reduce((max, r) => Math.max(max, r.odometer), 0);
+    
+    return calculateNextMaintenance(lastRecord, effectiveVehicle, activeType, latestOdometer);
+  }, [vehicle, activeType, activeRecords, maintenanceRecords, averageWeeklyKm]);
 
   const loading = vehiclesLoading;
 
@@ -140,6 +164,10 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
             <label>Year:</label>
             <span>{vehicle.year || 'N/A'}</span>
           </div>
+          <div className="info-item">
+            <label>Avg. Weekly Mileage:</label>
+            <span>{averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}</span>
+          </div>
           <div className="info-item total-spend">
             <label>Total Spend:</label>
             <span className="spend-value">{formatCurrency(totalSpend, currency)}</span>
@@ -182,6 +210,35 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
               + Add Record
             </button>
           </div>
+
+          {activeReminder && (
+            <div className={`prediction-summary ${isMaintenanceDue(activeReminder) ? 'due' : ''}`}>
+              <div className="prediction-header">
+                <h3>Next Service Prediction</h3>
+                {isMaintenanceDue(activeReminder) && <span className="due-badge">Due Now</span>}
+              </div>
+              <div className="prediction-grid">
+                <div className="prediction-item">
+                  <label>Scheduled Date:</label>
+                  <span>{formatDateShort(activeReminder.nextChangeDate)}</span>
+                </div>
+                <div className="prediction-item">
+                  <label>Scheduled Odometer:</label>
+                  <span>{formatOdometerReading(activeReminder.nextChangeOdometer)}</span>
+                </div>
+                {activeReminder.estimatedNextMaintenanceDate && (
+                  <div className="prediction-item highlighted">
+                    <label>Suggested (Based on Driving):</label>
+                    <span className="suggested-date">{formatDateShort(activeReminder.estimatedNextMaintenanceDate)}</span>
+                  </div>
+                )}
+                <div className="prediction-item">
+                  <label>Distance Remaining:</label>
+                  <span>{formatOdometerReading(activeReminder.kmRemaining)}</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {recordsLoading ? (
             <div className="loading-state">

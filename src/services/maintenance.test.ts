@@ -1,4 +1,4 @@
-import { calculateNextMaintenance, isMaintenanceDue, formatOdometerReading, formatDateShort, getDaysUntilDue } from './maintenance';
+import { calculateNextMaintenance, isMaintenanceDue, formatOdometerReading, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm } from './maintenance';
 import { MaintenanceRecord, Vehicle, ReminderType } from '../types';
 import { vi as jest, describe, test, expect, beforeAll, afterAll } from 'vitest';
 
@@ -123,6 +123,43 @@ describe('Maintenance Service', () => {
         // dailyKm = 700 / 7 = 100
         // estimatedDays = 3000 / 100 = 30
         expect(reminder.estimatedDaysBasedOnDriving).toBe(30);
+        
+        // Today is 2024-05-20, + 30 days = 2024-06-19
+        expect(reminder.estimatedNextMaintenanceDate?.toISOString().split('T')[0]).toBe('2024-06-19');
+    });
+
+    describe('calculateAverageWeeklyKm', () => {
+        test('should return undefined for less than 2 records', () => {
+            expect(calculateAverageWeeklyKm([])).toBeUndefined();
+            expect(calculateAverageWeeklyKm([{ date: new Date(), odometer: 100 } as any])).toBeUndefined();
+        });
+
+        test('should calculate correct average for multiple records', () => {
+            const records: MaintenanceRecord[] = [
+                { date: new Date('2024-05-01'), odometer: 10000 } as any,
+                { date: new Date('2024-05-08'), odometer: 10700 } as any, // 700km in 7 days
+                { date: new Date('2024-05-15'), odometer: 11400 } as any, // 700km in 7 days
+            ];
+            
+            expect(calculateAverageWeeklyKm(records)).toBe(700);
+        });
+
+        test('should handle irregular intervals', () => {
+            const records: MaintenanceRecord[] = [
+                { date: new Date('2024-05-01'), odometer: 10000 } as any,
+                { date: new Date('2024-05-11'), odometer: 11000 } as any, // 1000km in 10 days = 100km/day = 700km/week
+            ];
+            
+            expect(calculateAverageWeeklyKm(records)).toBe(700);
+        });
+
+        test('should return undefined if days diff is 0', () => {
+            const records: MaintenanceRecord[] = [
+                { date: new Date('2024-05-01'), odometer: 10000 } as any,
+                { date: new Date('2024-05-01'), odometer: 10100 } as any,
+            ];
+            expect(calculateAverageWeeklyKm(records)).toBeUndefined();
+        });
     });
 
     describe('Helper Functions', () => {

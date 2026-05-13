@@ -189,6 +189,87 @@
   font-size: 1.25rem;
 }
 
+.prediction-summary {
+  background-color: var(--bg-color);
+  border: 2px solid var(--primary-color);
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 4px 12px var(--card-shadow);
+}
+
+.prediction-summary.due {
+  border-color: var(--danger-color);
+  background-color: var(--warning-bg);
+}
+
+.prediction-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.prediction-header h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--text-primary);
+}
+
+.due-badge {
+  background-color: var(--danger-color);
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.prediction-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.25rem;
+}
+
+.prediction-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.prediction-item label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.prediction-item span {
+  font-size: 1rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.prediction-item.highlighted {
+  background-color: var(--bg-secondary);
+  padding: 0.75rem;
+  border-radius: 8px;
+  border-left: 4px solid var(--primary-color);
+}
+
+.suggested-date {
+  color: var(--primary-color) !important;
+  font-weight: 700 !important;
+}
+
+@media (max-width: 600px) {
+  .prediction-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .records-list {
   display: flex;
   flex-direction: column;

@@ -351,7 +351,6 @@
 .user-info {
   display: flex;
   align-items: center;
-  gap: 1rem;
 }
 
 .user-avatar {
@@ -652,6 +651,18 @@
   gap: 0.125rem;
   min-width: 0;
   flex: 1;
+}
+
+.reminder-dates {
+  display: flex;
+  flex-direction: column;
+}
+
+.reminder-prediction {
+  font-size: 0.75rem;
+  color: var(--primary-color);
+  font-style: italic;
+  opacity: 0.8;
 }
 
 .quick-log-btn {

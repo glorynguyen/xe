@@ -98,6 +98,7 @@ export interface MaintenanceReminder {
   daysRemaining: number;
   kmRemaining: number;
   estimatedDaysBasedOnDriving?: number;
+  estimatedNextMaintenanceDate?: Date;
 }
 
 export interface User {

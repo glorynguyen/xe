@@ -30,9 +30,14 @@ export function calculateNextMaintenance(
 
     const kmRemaining = Math.max(0, nextOdometer - currentOdometer);
     let estimatedDaysBasedOnDriving: number | undefined;
+    let estimatedNextMaintenanceDate: Date | undefined;
+
     if (vehicle.averageWeeklyKm && vehicle.averageWeeklyKm > 0) {
         const dailyKm = vehicle.averageWeeklyKm / 7;
         estimatedDaysBasedOnDriving = Math.max(0, Math.ceil(kmRemaining / dailyKm));
+        
+        estimatedNextMaintenanceDate = new Date();
+        estimatedNextMaintenanceDate.setDate(estimatedNextMaintenanceDate.getDate() + estimatedDaysBasedOnDriving);
     }
 
     return {
@@ -44,7 +49,33 @@ export function calculateNextMaintenance(
         daysRemaining,
         kmRemaining,
         estimatedDaysBasedOnDriving,
+        estimatedNextMaintenanceDate,
     };
+}
+
+/**
+ * Calculates average weekly km based on maintenance history.
+ * Requires at least two records with different dates and odometer readings.
+ */
+export function calculateAverageWeeklyKm(records: MaintenanceRecord[]): number | undefined {
+    if (records.length < 2) return undefined;
+
+    // Sort by date ascending
+    const sorted = [...records].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+
+    const msDiff = new Date(last.date).getTime() - new Date(first.date).getTime();
+    const daysDiff = msDiff / (1000 * 60 * 60 * 24);
+    
+    if (daysDiff <= 0) return undefined;
+
+    const kmDiff = last.odometer - first.odometer;
+    if (kmDiff <= 0) return undefined;
+
+    const dailyKm = kmDiff / daysDiff;
+    return Math.round(dailyKm * 7);
 }
 
 export function isMaintenanceDue(

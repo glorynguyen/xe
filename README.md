@@ -87,8 +87,8 @@ A comprehensive vehicle maintenance tracking application built with React, Fireb
 | **Notifications** | Firebase Cloud Messaging (FCM) |
 | **Architecture** | Repository & Provider Pattern |
 | **PWA** | vite-plugin-pwa |
-| **Styling** | Vanilla CSS with CSS Modules |
-| **Testing** | Cypress (E2E) |
+| **Styling** | Vanilla CSS |
+| **Testing** | Playwright (E2E), Vitest (Unit) |
 
 ## 📦 Architecture
 
@@ -127,6 +127,7 @@ The application follows a decoupled **Repository and Provider pattern** to handl
    VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
    VITE_FIREBASE_APP_ID=your_app_id
    VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
+   VITE_FIREBASE_VAPID_KEY=your_vapid_key
    ```
 
 4. **Run development server**
@@ -142,27 +143,24 @@ The application follows a decoupled **Repository and Provider pattern** to handl
 # Start emulator (Terminal 1)
 npm run emulator
 
-# Start dev server (Terminal 2)
-npm run dev
+# Run unit tests
+npm run test:unit
 
-# Run all Cypress tests (Terminal 3)
-npm run test:precommit
+# Run Playwright E2E tests
+npm run test:pw
 ```
 
 ### Individual Test Suites
 ```bash
-# Authentication tests
-npm run test:auth
+# Open Playwright UI
+npm run test:pw:ui
 
-# Data consistency tests
-npm run test:consistency
-
-# Open Cypress UI
-npm run cypress:open:emulator
+# Run coverage report
+npm run test:unit:coverage
 ```
 
 ### Pre-commit Hook
-Husky automatically runs all Cypress tests before each commit to ensure code quality.
+Husky automatically runs linting and basic checks before each commit.
 
 ## 🏗️ Build & Deploy
 
@@ -193,22 +191,21 @@ xe/
 │   ├── manifest.json          # PWA manifest
 │   └── icons/                 # App icons
 ├── src/
-│   ├── components/            # Reusable UI components (Modals, Nav, etc.)
+│   ├── components/            # Reusable UI components
 │   ├── contexts/              # React Contexts (Auth, State)
 │   ├── hooks/                 # Custom React hooks for data access
 │   ├── pages/                 # Application views and routing
 │   ├── services/              # Core business logic
 │   │   ├── providers/         # Implementation of data providers (Firestore/IndexedDB)
 │   │   ├── syncService.ts     # Cloud-local synchronization logic
-│   │   └── maintenance.ts     # Service calculation logic
-│   ├── styles/                # CSS modules and global styles
+│   ├── styles/                # CSS and global styles
 │   ├── types/                 # TypeScript interfaces and types
-│   ├── utils/                 # Helpers (validation, migration, cleaning)
+│   ├── utils/                 # Helpers (validation, migration, cleaning, error handling)
 │   ├── App.tsx                # Main app component & routing
 │   └── main.tsx               # Application entry point
-├── cypress/
-│   ├── e2e/                   # E2E test specs (includes automated screenshots)
-│   └── support/               # Cypress support files
+├── tests/
+│   ├── comprehensive-workflows.spec.ts  # Playwright E2E specs
+│   └── utils/                           # Test helpers
 ├── .husky/                    # Git hooks
 └── package.json
 ```

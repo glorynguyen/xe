@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue } from '../services/maintenance';
+import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
@@ -66,6 +66,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       const vehicleRecords = maintenanceRecords.filter(
         r => idsMatch(r.vehicleId, vehicle.id)
       );
+
+      // Calculate average weekly km from history if not manually set
+      const calculatedWeeklyKm = calculateAverageWeeklyKm(vehicleRecords);
+      const effectiveVehicle = {
+        ...vehicle,
+        averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm
+      };
+
       const reminders = reminderTypes.map(type => {
         const lastRecord = vehicleRecords
           .filter(r => idsMatch(r.reminderTypeId, type.id))
@@ -78,7 +86,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             noHistory: true as const
           };
         }
-        return calculateNextMaintenance(lastRecord, vehicle, type);
+        return calculateNextMaintenance(lastRecord, effectiveVehicle, type);
       });
       map.set(vehicle.id.toString(), reminders);
     });
@@ -308,9 +316,16 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                 {daysUntil! < 0 ? `Overdue by ${Math.abs(daysUntil!)} days` : 'Due soon'}
                               </span>
                             ) : (
-                              <span className="reminder-status">
-                                Next: {formatDateShort(maintenanceData.nextChangeDate)}
-                              </span>
+                              <div className="reminder-dates">
+                                <span className="reminder-status">
+                                  Next: {formatDateShort(maintenanceData.nextChangeDate)}
+                                </span>
+                                {maintenanceData.estimatedNextMaintenanceDate && (
+                                  <span className="reminder-prediction">
+                                    Predicted: {formatDateShort(maintenanceData.estimatedNextMaintenanceDate)}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                           <button
