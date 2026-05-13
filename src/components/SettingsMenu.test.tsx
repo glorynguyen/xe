@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import SettingsMenu from './SettingsMenu';
 import { useTheme } from '../hooks/useTheme';
 import { useCurrency } from '../hooks/useCurrency';
+import { useAuth } from '../contexts/AuthContext';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../hooks/useTheme', () => ({
@@ -10,6 +11,10 @@ vi.mock('../hooks/useTheme', () => ({
 
 vi.mock('../hooks/useCurrency', () => ({
     useCurrency: vi.fn(),
+}));
+
+vi.mock('../contexts/AuthContext', () => ({
+    useAuth: vi.fn(),
 }));
 
 describe('SettingsMenu', () => {
@@ -23,6 +28,7 @@ describe('SettingsMenu', () => {
         vi.clearAllMocks();
         (useTheme as any).mockReturnValue({ theme: 'light', setTheme: mockSetTheme });
         (useCurrency as any).mockReturnValue({ currency: 'USD', setCurrency: mockSetCurrency });
+        (useAuth as any).mockReturnValue({ user: { role: 'user' } });
     });
 
     test('toggles menu open/close', () => {
@@ -40,8 +46,6 @@ describe('SettingsMenu', () => {
         expect(screen.getByText('Light Mode')).toBeInTheDocument();
         
         fireEvent.click(button);
-        // The menu might still be in the DOM but hidden by CSS, 
-        // but let's check for the 'is-open' class on the container if we can.
         // eslint-disable-next-line testing-library/no-node-access
         expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
     });
