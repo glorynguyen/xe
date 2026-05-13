@@ -67,7 +67,7 @@ function AppContent() {
 
   // Handle sync when user signs in
   useEffect(() => {
-    if (!user || syncing) return;
+    if (!user) return;
 
     const handleSignInSync = async () => {
       setSyncing(true);
@@ -105,7 +105,7 @@ function AppContent() {
     };
 
     handleSignInSync();
-  }, [user, syncing]);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Show loading while checking auth and data
   if (loading || checkingLocalData || syncing) {
