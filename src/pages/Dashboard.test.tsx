@@ -70,6 +70,11 @@ describe('Dashboard Page', () => {
         (maintenanceService.calculateAverageWeeklyKm as any).mockReturnValue(100);
         (maintenanceService.isMaintenanceDue as any).mockReturnValue(false);
         (maintenanceService.getDaysUntilDue as any).mockReturnValue(10);
+        (maintenanceService.calculateNextMaintenance as any).mockReturnValue({
+            reminderTypeId: 'oil-change',
+            reminderTypeName: 'Oil Change',
+            nextChangeDate: new Date()
+        });
     });
 
     test('renders correctly for guests', () => {
@@ -232,6 +237,36 @@ describe('Dashboard Page', () => {
         expect(searchInput).toHaveValue('');
     });
 
+    test('sorts maintenance records by date in vehicleRemindersMap', () => {
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        const mockRecords = [
+            { vehicleId: 'v1', reminderTypeId: 'oil-change', date: '2023-01-01' },
+            { vehicleId: 'v1', reminderTypeId: 'oil-change', date: '2023-02-01' }
+        ];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: mockRecords, loading: false });
+
+        render(<Dashboard onNavigate={mockNavigate} />);
+        
+        // This triggers the sort on line 80
+        expect(maintenanceService.calculateNextMaintenance).toHaveBeenCalledWith(
+            expect.objectContaining({ date: '2023-02-01' }), // Should pick the latest record
+            expect.anything(),
+            expect.anything()
+        );
+    });
+
+    test('navigates to add vehicle from top button', () => {
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        render(<Dashboard onNavigate={mockNavigate} />);
+        
+        // Find the button in dashboard-actions
+        const addBtn = screen.getByTestId('add-vehicle-btn');
+        fireEvent.click(addBtn);
+        expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
+    });
+
     test('navigates to vehicle detail and settings', () => {
         const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
         (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
@@ -384,7 +419,7 @@ describe('Dashboard Page', () => {
             loading: false
         });
 
-        (maintenanceService.calculateNextMaintenance as any).mockImplementation((record, vehicle) => {
+        (maintenanceService.calculateNextMaintenance as any).mockImplementation((_record: any, vehicle: any) => {
             let nextDate;
             if (vehicle.id === 'v1') nextDate = new Date('2023-01-01');
             else if (vehicle.id === 'v2') nextDate = new Date('2025-01-01');
@@ -397,7 +432,7 @@ describe('Dashboard Page', () => {
             };
         });
 
-        (maintenanceService.isMaintenanceDue as any).mockImplementation((reminder) => {
+        (maintenanceService.isMaintenanceDue as any).mockImplementation((reminder: any) => {
             return reminder.nextChangeDate.getFullYear() < 2026;
         });
 
