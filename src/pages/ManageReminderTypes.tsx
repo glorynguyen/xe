@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useVehicles } from '../hooks/useVehicles';
 import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
 
@@ -9,6 +10,7 @@ interface ManageReminderTypesProps {
 
 export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesProps) {
     const { reminderTypes, loading, createCustomType, updateReminderType, deleteReminderType } = useReminderTypes();
+    const { vehicles, loading: vehiclesLoading } = useVehicles();
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingType, setEditingType] = useState<ReminderType | null>(null);
     const [deletingType, setDeletingType] = useState<ReminderType | null>(null);
@@ -18,12 +20,14 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     const [icon, setIcon] = useState('🔧');
     const [kmInterval, setKmInterval] = useState('');
     const [daysInterval, setDaysInterval] = useState('');
+    const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
 
     const resetForm = () => {
         setName('');
         setIcon('🔧');
         setKmInterval('');
         setDaysInterval('');
+        setSelectedVehicleId('');
     };
 
     const handleAdd = async () => {
@@ -31,7 +35,8 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
         
         await createCustomType(name, icon, {
             km: kmInterval ? parseInt(kmInterval) : undefined,
-            days: daysInterval ? parseInt(daysInterval) : undefined
+            days: daysInterval ? parseInt(daysInterval) : undefined,
+            vehicleId: selectedVehicleId || undefined
         });
         
         setShowAddModal(false);
@@ -44,6 +49,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
         await updateReminderType(editingType.id, {
             name,
             icon,
+            vehicleId: selectedVehicleId || undefined,
             defaultIntervalKm: kmInterval ? parseInt(kmInterval) : undefined,
             defaultIntervalDays: daysInterval ? parseInt(daysInterval) : undefined
         });
@@ -64,9 +70,10 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
         setIcon(type.icon || '🔧');
         setKmInterval(type.defaultIntervalKm?.toString() || '');
         setDaysInterval(type.defaultIntervalDays?.toString() || '');
+        setSelectedVehicleId(type.vehicleId || '');
     };
 
-    if (loading) return <div className="manage-reminder-types"><p>Loading...</p></div>;
+    if (loading || vehiclesLoading) return <div className="manage-reminder-types"><p>Loading...</p></div>;
 
     return (
         <div className="manage-reminder-types">
@@ -92,6 +99,11 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                             <div className="type-name">
                                 {type.name}
                                 {!type.isCustom && <span className="badge">System</span>}
+                                {type.vehicleId && (
+                                    <span className="badge vehicle">
+                                        {vehicles.find(v => v.id === type.vehicleId)?.nickname || 'Vehicle'}
+                                    </span>
+                                )}
                             </div>
                             <div className="type-intervals">
                                 {type.defaultIntervalKm ? `${type.defaultIntervalKm.toLocaleString()} km` : 'No km interval'}
@@ -143,6 +155,22 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                                 onChange={e => setIcon(e.target.value)} 
                                 placeholder="🔧"
                             />
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="vehicle">Specific Vehicle (Optional)</label>
+                            <select 
+                                id="vehicle"
+                                value={selectedVehicleId} 
+                                onChange={e => setSelectedVehicleId(e.target.value)}
+                                className="form-select"
+                            >
+                                <option value="">All Vehicles (Global)</option>
+                                {vehicles.map(v => (
+                                    <option key={v.id} value={v.id}>{v.nickname}</option>
+                                ))}
+                            </select>
+                            <small>If selected, this type will only appear for this vehicle.</small>
                         </div>
 
                         <div className="form-grid">

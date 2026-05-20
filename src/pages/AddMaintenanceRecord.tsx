@@ -21,7 +21,7 @@ interface AddMaintenanceRecordProps {
 export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propReminderTypeId, fromPage, onNavigate }: AddMaintenanceRecordProps) {
     const { addMaintenanceRecord, maintenanceRecords } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
-    const { reminderTypes } = useReminderTypes();
+    const { reminderTypes } = useReminderTypes(vehicleId);
     const { currency } = useCurrency();
     const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 

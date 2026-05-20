@@ -33,6 +33,15 @@ db.version(4).stores({
   receiptPhotos: 'id, size, createdAt',
 });
 
+// Version 5: Add vehicleId to reminderTypes for per-vehicle custom types
+db.version(5).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -84,6 +93,7 @@ export interface LocalReminderType {
   name: string;
   icon?: string;
   isCustom: boolean;
+  vehicleId?: number | string;
   defaultIntervalKm?: number;
   defaultIntervalDays?: number;
 }

@@ -52,6 +52,7 @@ export interface ReminderType {
   name: string;           // e.g., "Oil Change", "Tire Replacement", "Brake Pads"
   icon?: string;          // emoji or icon identifier
   isCustom: boolean;      // true for user-created types
+  vehicleId?: string;     // New: null for global types, or specific vehicleId
   defaultIntervalKm?: number;
   defaultIntervalDays?: number;
 }

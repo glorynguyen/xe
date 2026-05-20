@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { hapticLight } from '../utils/haptics';
 import { Page } from '../types';
 import '../styles/BottomNav.css';
 
@@ -19,6 +20,7 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
   const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
 
   const handleNavClick = (page: Page) => {
+    hapticLight();
     onNavigate(page);
     setShowMoreMenu(false);
   };

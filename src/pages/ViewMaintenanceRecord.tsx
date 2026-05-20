@@ -19,7 +19,7 @@ interface ViewMaintenanceRecordProps {
 export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId, onNavigate }: ViewMaintenanceRecordProps) {
     const { maintenanceRecords } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
-    const { reminderTypes } = useReminderTypes();
+    const { reminderTypes } = useReminderTypes(vehicleId);
     const { currency } = useCurrency();
 
     const record = useMemo(() => {

@@ -14,7 +14,7 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
         this.userId = userId;
     }
 
-    public getReminderTypes(onUpdate: (data: ReminderType[]) => void): () => void {
+    public getReminderTypes(onUpdate: (data: ReminderType[]) => void, vehicleId?: string): () => void {
         const q = query(
             collection(db, 'reminderTypes'),
             where('userId', '==', this.userId)
@@ -28,34 +28,46 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
                     name: data.name,
                     icon: data.icon,
                     isCustom: true, // All types in this collection are custom
+                    vehicleId: data.vehicleId,
                     defaultIntervalKm: data.defaultIntervalKm,
                     defaultIntervalDays: data.defaultIntervalDays
                 } as ReminderType;
             });
-            onUpdate(types);
+
+            if (vehicleId) {
+                onUpdate(types.filter(t => !t.vehicleId || t.vehicleId === vehicleId));
+            } else {
+                onUpdate(types);
+            }
         });
 
         return unsubscribe;
     }
 
-    public async getAll(): Promise<ReminderType[]> {
+    public async getAll(vehicleId?: string): Promise<ReminderType[]> {
         const q = query(
             collection(db, 'reminderTypes'),
             where('userId', '==', this.userId)
         );
 
         const snapshot = await getDocs(q);
-        return snapshot.docs.map((doc) => {
+        const types = snapshot.docs.map((doc) => {
             const data = doc.data();
             return {
                 id: doc.id,
                 name: data.name,
                 icon: data.icon,
                 isCustom: true,
+                vehicleId: data.vehicleId,
                 defaultIntervalKm: data.defaultIntervalKm,
                 defaultIntervalDays: data.defaultIntervalDays
             } as ReminderType;
         });
+
+        if (vehicleId) {
+            return types.filter(t => !t.vehicleId || t.vehicleId === vehicleId);
+        }
+        return types;
     }
 
     public async getById(id: string): Promise<ReminderType | null> {
@@ -74,6 +86,7 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
             name: data.name,
             icon: data.icon,
             isCustom: true,
+            vehicleId: data.vehicleId,
             defaultIntervalKm: data.defaultIntervalKm,
             defaultIntervalDays: data.defaultIntervalDays
         } as ReminderType;

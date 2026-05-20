@@ -3,7 +3,7 @@ import { ReminderType } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { getReminderTypeProvider, ReminderTypeRepository } from '../services/providers/ReminderTypeRepository';
 
-export function useReminderTypes() {
+export function useReminderTypes(vehicleId?: string) {
     const [reminderTypes, setReminderTypes] = useState<ReminderType[]>([]);
     const [loading, setLoading] = useState(true);
     const { user } = useAuth();
@@ -27,13 +27,13 @@ export function useReminderTypes() {
         const unsubscribe = repository.subscribe((types) => {
             setReminderTypes(types);
             setLoading(false);
-        });
+        }, vehicleId);
 
         return () => unsubscribe();
-    }, [repository]);
+    }, [repository, vehicleId]);
 
-    const createCustomType = async (name: string, icon: string, defaultIntervals?: { km?: number; days?: number }) => {
-        return repository.createCustomType(name, icon, defaultIntervals);
+    const createCustomType = async (name: string, icon: string, options?: { km?: number; days?: number; vehicleId?: string }) => {
+        return repository.createCustomType(name, icon, options);
     };
 
     const updateReminderType = async (id: string, updates: Partial<ReminderType>) => {

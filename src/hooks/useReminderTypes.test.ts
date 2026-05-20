@@ -26,8 +26,8 @@ vi.mock('../services/providers/ReminderTypeRepository', () => ({
 describe('useReminderTypes', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        (useAuth as any).mockReturnValue({ user: null });
-        (getReminderTypeProvider as any).mockReturnValue({});
+        vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
+        vi.mocked(getReminderTypeProvider).mockReturnValue({} as unknown as ReturnType<typeof getReminderTypeProvider>);
     });
 
     test('should fetch reminder types on mount', async () => {
@@ -37,11 +37,19 @@ describe('useReminderTypes', () => {
         expect(result.current.reminderTypes).toEqual([{ id: 'oil-change', name: 'Oil Change' }]);
     });
 
-    test('should call repository for createCustomType', async () => {
-        const { result } = renderHook(() => useReminderTypes());
-        const mockRepo = (ReminderTypeRepository as any).mock.results[0].value;
+    test('should fetch reminder types with vehicleId', async () => {
+        renderHook(() => useReminderTypes('v1'));
+        const mockRepo = vi.mocked(ReminderTypeRepository).mock.results[0].value as unknown as { subscribe: ReturnType<typeof vi.fn> };
         
-        await result.current.createCustomType('Spark Plugs', '🔌');
-        expect(mockRepo.createCustomType).toHaveBeenCalledWith('Spark Plugs', '🔌', undefined);
+        expect(mockRepo.subscribe).toHaveBeenCalledWith(expect.any(Function), 'v1');
+    });
+
+    test('should call repository for createCustomType with options', async () => {
+        const { result } = renderHook(() => useReminderTypes());
+        const mockRepo = vi.mocked(ReminderTypeRepository).mock.results[0].value as unknown as { createCustomType: ReturnType<typeof vi.fn> };
+        
+        const options = { km: 10000, days: 365, vehicleId: 'v1' };
+        await result.current.createCustomType('Spark Plugs', '🔌', options);
+        expect(mockRepo.createCustomType).toHaveBeenCalledWith('Spark Plugs', '🔌', options);
     });
 });

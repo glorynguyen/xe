@@ -12,7 +12,7 @@ interface VehicleSettingsProps {
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { vehicles, updateVehicle } = useVehicles();
-  const { reminderTypes } = useReminderTypes();
+  const { reminderTypes } = useReminderTypes(vehicleId);
     const currentVehicle = useMemo(() => vehicles.find(v => idsMatch(v.id, vehicleId)), [vehicles, vehicleId]);
   const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>(() => {
     if (!currentVehicle) return {};

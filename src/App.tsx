@@ -17,6 +17,8 @@ import AdminDashboard from './pages/AdminDashboard';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
+import OfflineIndicator from './components/OfflineIndicator';
+import SplashScreen from './components/SplashScreen';
 import { vehiclesTable } from './services/localDb';
 import { performUserSignInSync } from './services/syncService';
 import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
@@ -106,7 +108,7 @@ function AppContent() {
     };
 
     handleSignInSync();
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // Show loading while checking auth and data
   if (loading || checkingLocalData || syncing) {
@@ -151,6 +153,7 @@ function AppContent() {
 
   return (
     <div className="app">
+      <OfflineIndicator />
       <InstallPrompt />
 
       {/* Show sync modal when needed */}
@@ -249,6 +252,7 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <CurrencyProvider>
+        <SplashScreen />
         <Toaster
           position="top-center"
           toastOptions={{

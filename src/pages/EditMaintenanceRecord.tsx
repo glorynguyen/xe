@@ -25,7 +25,7 @@ const formatDateForInput = (date: Date) => {
 export default function EditMaintenanceRecord({ vehicleId, oilChangeId: recordId, onNavigate }: EditMaintenanceRecordProps) {
     const { maintenanceRecords, updateMaintenanceRecord } = useMaintenanceRecords(vehicleId);
     const { vehicles } = useVehicles();
-    const { reminderTypes } = useReminderTypes();
+    const { reminderTypes } = useReminderTypes(vehicleId);
     const { currency } = useCurrency();
     const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
 

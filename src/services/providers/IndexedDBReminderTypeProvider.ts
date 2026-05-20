@@ -4,10 +4,13 @@ import { IReminderTypeProvider, ReminderTypeData } from './types';
 import { liveQuery } from 'dexie';
 
 export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
-    getReminderTypes(onUpdate: (data: ReminderType[]) => void): () => void {
+    getReminderTypes(onUpdate: (data: ReminderType[]) => void, vehicleId?: string): () => void {
         const subscription = liveQuery(() => reminderTypesTable.toArray()).subscribe({
             next: (localTypes) => {
-                const types = localTypes.map(this.mapToReminderType);
+                let types = localTypes.map(this.mapToReminderType);
+                if (vehicleId) {
+                    types = types.filter(t => !t.vehicleId || t.vehicleId.toString() === vehicleId.toString());
+                }
                 onUpdate(types);
             },
             error: (error) => {
@@ -18,9 +21,13 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
         return () => subscription.unsubscribe();
     }
 
-    async getAll(): Promise<ReminderType[]> {
+    async getAll(vehicleId?: string): Promise<ReminderType[]> {
         const localTypes = await reminderTypesTable.toArray();
-        return localTypes.map(this.mapToReminderType);
+        const types = localTypes.map(this.mapToReminderType);
+        if (vehicleId) {
+            return types.filter(t => !t.vehicleId || t.vehicleId.toString() === vehicleId.toString());
+        }
+        return types;
     }
 
     async getById(id: string): Promise<ReminderType | null> {
@@ -72,6 +79,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
             name: local.name,
             icon: local.icon,
             isCustom: local.isCustom,
+            vehicleId: local.vehicleId?.toString(),
             defaultIntervalKm: local.defaultIntervalKm,
             defaultIntervalDays: local.defaultIntervalDays
         };

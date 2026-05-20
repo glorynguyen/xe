@@ -18,7 +18,7 @@ interface VehicleDetailProps {
 export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTypeId }: VehicleDetailProps) {
   const { vehicles, deleteVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, deleteMaintenanceRecord, loading: recordsLoading } = useMaintenanceRecords(vehicleId);
-  const { reminderTypes } = useReminderTypes();
+  const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
 
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
