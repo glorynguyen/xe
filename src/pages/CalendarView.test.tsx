@@ -5,6 +5,7 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { Vehicle, MaintenanceRecord, ReminderType } from '../types';
+import toast from 'react-hot-toast';
 
 vi.mock('../hooks/useVehicles', () => ({
     useVehicles: vi.fn(),
@@ -18,8 +19,25 @@ vi.mock('../hooks/useReminderTypes', () => ({
     useReminderTypes: vi.fn(),
 }));
 
+vi.mock('react-hot-toast', () => ({
+    default: {
+        success: vi.fn(),
+        error: vi.fn(),
+    }
+}));
+
 describe('CalendarView Page', () => {
     const mockNavigate = vi.fn();
+    const mockAddVehicle = vi.fn(async () => undefined);
+    const mockUpdateVehicle = vi.fn(async () => undefined);
+    const mockDeleteVehicle = vi.fn(async () => undefined);
+    const mockAddMaintenanceRecord = vi.fn(async () => undefined);
+    const mockUpdateMaintenanceRecord = vi.fn(async () => undefined);
+    const mockDeleteMaintenanceRecord = vi.fn(async () => undefined);
+    const mockGetLastMaintenanceRecord = vi.fn(async () => null);
+    const mockCreateCustomType = vi.fn(async () => 'oil-change');
+    const mockUpdateReminderType = vi.fn(async () => undefined);
+    const mockDeleteReminderType = vi.fn(async () => undefined);
     
     // We will freeze date to 2026-05-20 for testing consistency
     const systemDate = new Date('2026-05-20T12:00:00Z');
@@ -53,18 +71,52 @@ describe('CalendarView Page', () => {
         { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false }
     ];
 
+    const getVehiclesHookValue = (vehicles: Vehicle[] = mockVehicles, loading = false): ReturnType<typeof useVehicles> => ({
+        vehicles,
+        loading,
+        addVehicle: mockAddVehicle,
+        updateVehicle: mockUpdateVehicle,
+        deleteVehicle: mockDeleteVehicle,
+    });
+
+    const getMaintenanceRecordsHookValue = (
+        maintenanceRecords: MaintenanceRecord[] = mockRecords,
+        loading = false
+    ): ReturnType<typeof useMaintenanceRecords> => ({
+        maintenanceRecords,
+        loading,
+        addMaintenanceRecord: mockAddMaintenanceRecord,
+        updateMaintenanceRecord: mockUpdateMaintenanceRecord,
+        deleteMaintenanceRecord: mockDeleteMaintenanceRecord,
+        getLastMaintenanceRecord: mockGetLastMaintenanceRecord,
+    });
+
+    const getReminderTypesHookValue = (
+        reminderTypes: ReminderType[] = mockReminderTypes,
+        loading = false
+    ): ReturnType<typeof useReminderTypes> => ({
+        reminderTypes,
+        loading,
+        createCustomType: mockCreateCustomType,
+        updateReminderType: mockUpdateReminderType,
+        deleteReminderType: mockDeleteReminderType,
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
         vi.useFakeTimers();
         vi.setSystemTime(systemDate);
 
-        vi.mocked(useVehicles).mockReturnValue({ vehicles: mockVehicles, loading: false } as any);
-        vi.mocked(useMaintenanceRecords).mockReturnValue({ maintenanceRecords: mockRecords, loading: false } as any);
-        vi.mocked(useReminderTypes).mockReturnValue({ reminderTypes: mockReminderTypes, loading: false } as any);
+        vi.mocked(useVehicles).mockReturnValue(getVehiclesHookValue());
+        vi.mocked(useMaintenanceRecords).mockReturnValue(getMaintenanceRecordsHookValue());
+        vi.mocked(useReminderTypes).mockReturnValue(getReminderTypesHookValue());
+
+        globalThis.URL.createObjectURL = vi.fn(() => 'mock-url');
+        globalThis.URL.revokeObjectURL = vi.fn();
     });
 
     test('renders loading state', () => {
-        vi.mocked(useVehicles).mockReturnValue({ vehicles: [], loading: true } as any);
+        vi.mocked(useVehicles).mockReturnValue(getVehiclesHookValue([], true));
         render(<CalendarView onNavigate={mockNavigate} />);
         expect(screen.getByText('Loading maintenance schedule...')).toBeInTheDocument();
     });
@@ -161,5 +213,19 @@ describe('CalendarView Page', () => {
         const detailBtn = screen.getByText('View Detail');
         fireEvent.click(detailBtn);
         expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', 'v1');
+    });
+
+    test('exports schedule as an ICS calendar file', async () => {
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+        render(<CalendarView onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Export Calendar' }));
+
+        expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+        expect(clickSpy).toHaveBeenCalled();
+        expect(toast.success).toHaveBeenCalledWith('Maintenance calendar exported');
+
+        clickSpy.mockRestore();
     });
 });

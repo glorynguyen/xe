@@ -2,22 +2,14 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { calculateNextMaintenance, getDaysUntilDue, calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
-import { idsMatch } from '../utils/id';
-import { Page, Vehicle, ReminderType } from '../types';
+import { getScheduledMaintenanceReminders, ScheduledMaintenanceReminder } from '../services/maintenanceSchedule';
+import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
+import { Page } from '../types';
+import toast from 'react-hot-toast';
 import '../styles/Calendar.css';
 
 interface CalendarViewProps {
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
-}
-
-interface CalendarReminder {
-  vehicle: Vehicle;
-  reminderType: ReminderType;
-  dueDate: Date;
-  daysRemaining: number;
-  isOverdue: boolean;
-  isUpcoming: boolean;
 }
 
 export default function CalendarView({ onNavigate }: CalendarViewProps) {
@@ -32,49 +24,9 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   const currentMonth = currentDate.getMonth(); // 0-indexed
 
   // Calculate all upcoming/overdue reminders across all vehicles
-  const allReminders = useMemo<CalendarReminder[]>(() => {
+  const allReminders = useMemo(() => {
     if (vehiclesLoading || recordsLoading || typesLoading) return [];
-
-    const remindersList: CalendarReminder[] = [];
-
-    vehicles.forEach(vehicle => {
-      const vehicleRecords = maintenanceRecords.filter(r => idsMatch(r.vehicleId, vehicle.id));
-      const calculatedWeeklyKm = calculateAverageWeeklyKm(vehicleRecords);
-      const effectiveVehicle = {
-        ...vehicle,
-        averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm
-      };
-
-      const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
-
-      reminderTypes.forEach(type => {
-        const typeRecords = vehicleRecords
-          .filter(r => idsMatch(r.reminderTypeId, type.id))
-          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-        const lastRecord = typeRecords[0];
-
-        if (lastRecord) {
-          const reminder = calculateNextMaintenance(lastRecord, effectiveVehicle, type, estimatedOdometer);
-          const dueDate = reminder.estimatedNextMaintenanceDate || reminder.nextChangeDate;
-          
-          if (!dueDate) return;
-          
-          const daysRemaining = getDaysUntilDue(dueDate);
-
-          remindersList.push({
-            vehicle,
-            reminderType: type,
-            dueDate,
-            daysRemaining,
-            isOverdue: daysRemaining < 0,
-            isUpcoming: daysRemaining >= 0 && daysRemaining <= 14
-          });
-        }
-      });
-    });
-
-    return remindersList;
+    return getScheduledMaintenanceReminders(vehicles, maintenanceRecords, reminderTypes);
   }, [vehicles, maintenanceRecords, reminderTypes, vehiclesLoading, recordsLoading, typesLoading]);
 
   // Generate calendar days for currentMonth
@@ -129,7 +81,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
 
   // Map reminders to date strings
   const remindersByDate = useMemo(() => {
-    const map: { [dateKey: string]: CalendarReminder[] } = {};
+    const map: { [dateKey: string]: ScheduledMaintenanceReminder[] } = {};
     allReminders.forEach(reminder => {
       const dateKey = `${reminder.dueDate.getFullYear()}-${String(reminder.dueDate.getMonth() + 1).padStart(2, '0')}-${String(reminder.dueDate.getDate()).padStart(2, '0')}`;
       if (!map[dateKey]) map[dateKey] = [];
@@ -152,6 +104,33 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   const handleToday = () => {
     setCurrentDate(new Date());
     setSelectedDateStr(null);
+  };
+
+  const handleExportCalendar = () => {
+    if (allReminders.length === 0) {
+      toast.error('No scheduled maintenance reminders to export');
+      return;
+    }
+
+    try {
+      const icsContent = generateMaintenanceCalendarIcs(allReminders);
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().split('T')[0];
+
+      link.href = url;
+      link.download = `maintenance-schedule-${timestamp}.ics`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success('Maintenance calendar exported');
+    } catch (error) {
+      console.error('Calendar export error:', error);
+      toast.error('Failed to export calendar');
+    }
   };
 
   // Get selected day info
@@ -185,6 +164,13 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
           ← Back
         </button>
         <h1>Maintenance Schedule</h1>
+        <button
+          className="calendar-export-btn"
+          onClick={handleExportCalendar}
+          disabled={isLoading || allReminders.length === 0}
+        >
+          Export Calendar
+        </button>
       </header>
 
       <div className="calendar-controls">
