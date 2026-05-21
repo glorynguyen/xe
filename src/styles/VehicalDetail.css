@@ -26,6 +26,7 @@
 
 .edit-btn,
 .delete-btn,
+.print-btn,
 .settings-btn {
   background: none;
   border: none;
@@ -37,7 +38,8 @@
   color: var(--text-primary);
 }
 
-.edit-btn:hover {
+.edit-btn:hover,
+.print-btn:hover {
   transform: scale(1.1);
   opacity: 1;
 }
@@ -343,5 +345,163 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0.75rem;
+  }
+}
+
+/* Inline Odometer Edit Styles */
+.odo-inline-display {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.odo-inline-edit-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.25rem;
+  font-size: 0.875rem;
+  opacity: 0.7;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.odo-inline-edit-btn:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.odo-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.odo-inline-input {
+  width: 100px;
+  background-color: var(--bg-color);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.odo-inline-input:focus {
+  border-color: var(--primary-color);
+}
+
+.odo-inline-save-btn,
+.odo-inline-cancel-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.875rem;
+  font-weight: bold;
+}
+
+.odo-inline-save-btn {
+  color: var(--primary-color);
+}
+
+.odo-inline-cancel-btn {
+  color: var(--danger-color);
+}
+
+/* Print styles */
+.print-only-section {
+  display: none;
+}
+
+@media print {
+  /* Hide all interactive/screen elements */
+  nav,
+  header,
+  .back-btn,
+  .vehicle-actions,
+  .vehicle-info-card,
+  .maintenance-section,
+  .bottom-nav,
+  .modal-overlay,
+  button {
+    display: none !important;
+  }
+
+  /* Make print container full width & visible */
+  .vehicle-detail {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #000 !important;
+  }
+
+  .print-only-section {
+    display: block !important;
+  }
+
+  .print-header {
+    text-align: center;
+    margin-bottom: 2rem;
+    border-bottom: 2px solid #333;
+    padding-bottom: 1rem;
+  }
+
+  .print-header h1 {
+    font-size: 24px;
+    margin: 0 0 0.5rem 0;
+  }
+
+  .print-header h2 {
+    font-size: 20px;
+    margin: 0 0 0.5rem 0;
+    color: #555;
+  }
+
+  .print-header p {
+    margin: 0;
+    font-size: 14px;
+    color: #666;
+  }
+
+  .print-details-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 2rem;
+  }
+
+  .print-details-table td {
+    padding: 0.5rem;
+    font-size: 14px;
+    border: 1px solid #ddd;
+    text-align: center;
+  }
+
+  .print-records-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-records-table th,
+  .print-records-table td {
+    border: 1px solid #ddd;
+    padding: 8px 12px;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .print-records-table th {
+    background-color: #f2f2f2 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-weight: bold;
+  }
+
+  .print-records-table tr:nth-child(even) {
+    background-color: #fafafa !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

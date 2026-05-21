@@ -107,3 +107,31 @@ export function getDaysUntilDue(dueDate: Date): number {
     const due = new Date(dueDate);
     return Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
+
+export function estimateCurrentOdometer(vehicle: Vehicle, records: MaintenanceRecord[]): number {
+    const maxOdometerFromRecords = records.reduce((max, r) => Math.max(max, r.odometer), 0);
+    
+    if (vehicle.currentOdometer === undefined || vehicle.currentOdometer === null) {
+        return maxOdometerFromRecords;
+    }
+
+    if (!vehicle.currentOdometerUpdatedAt) {
+        return Math.max(vehicle.currentOdometer, maxOdometerFromRecords);
+    }
+
+    const lastUpdated = new Date(vehicle.currentOdometerUpdatedAt);
+    const today = new Date();
+    const msDiff = today.getTime() - lastUpdated.getTime();
+    
+    if (msDiff <= 0) {
+        return Math.max(vehicle.currentOdometer, maxOdometerFromRecords);
+    }
+
+    const weeksDiff = msDiff / (1000 * 60 * 60 * 24 * 7);
+    const weeklyKm = vehicle.averageWeeklyKm || calculateAverageWeeklyKm(records) || 0;
+    
+    const estimatedDistance = Math.round(weeksDiff * weeklyKm);
+    const estimatedOdometer = vehicle.currentOdometer + estimatedDistance;
+
+    return Math.max(estimatedOdometer, maxOdometerFromRecords);
+}

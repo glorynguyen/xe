@@ -22,6 +22,21 @@ vi.mock('../hooks/useCurrency', () => ({
     useCurrency: vi.fn(),
 }));
 
+vi.mock('react-hot-toast', () => ({
+    default: {
+        success: vi.fn(),
+        error: vi.fn(),
+    }
+}));
+
+vi.mock('../services/maintenance', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../services/maintenance')>();
+    return {
+        ...actual,
+        estimateCurrentOdometer: vi.fn(() => 15000),
+    };
+});
+
 describe('VehicleDetail Page', () => {
     const mockNavigate = vi.fn();
     const mockDeleteVehicle = vi.fn();
@@ -38,6 +53,7 @@ describe('VehicleDetail Page', () => {
         localStorage.clear();
         (useVehicles as any).mockReturnValue({ 
             vehicles: [mockVehicle], 
+            updateVehicle: vi.fn(),
             deleteVehicle: mockDeleteVehicle,
             loading: false 
         });
@@ -52,9 +68,9 @@ describe('VehicleDetail Page', () => {
 
     test('renders correctly', () => {
         render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
-        expect(screen.getByText('Civic')).toBeInTheDocument();
-        expect(screen.getByText('Honda')).toBeInTheDocument();
-        expect(screen.getByText('2020')).toBeInTheDocument();
+        expect(screen.getAllByText('Civic')[0]).toBeInTheDocument();
+        expect(screen.getAllByText('Honda')[0]).toBeInTheDocument();
+        expect(screen.getAllByText('2020')[0]).toBeInTheDocument();
     });
 
     test('shows "Vehicle not found" if vehicle is missing', () => {
@@ -202,7 +218,7 @@ describe('VehicleDetail Page', () => {
         render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} initialReminderTypeId="oil-change" />);
         
         // Total spend should be 110
-        expect(screen.getByText('$110.00')).toBeInTheDocument();
+        expect(screen.getAllByText('$110.00')[0]).toBeInTheDocument();
         
         // Next service prediction should be visible
         expect(screen.getByText('Next Service Prediction')).toBeInTheDocument();
@@ -231,7 +247,7 @@ describe('VehicleDetail Page', () => {
         render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} initialReminderTypeId="oil-change" />);
         
         // Click on the record info
-        fireEvent.click(screen.getByText('Some notes'));
+        fireEvent.click(screen.getAllByText('Some notes')[0]);
         expect(mockNavigate).toHaveBeenCalledWith('view-maintenance-record', mockVehicleId, 'r1');
     });
 
@@ -244,7 +260,7 @@ describe('VehicleDetail Page', () => {
         });
 
         render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} initialReminderTypeId="oil-change" />);
-        expect(screen.getByText('Special notes')).toBeInTheDocument();
+        expect(screen.getAllByText('Special notes')[0]).toBeInTheDocument();
     });
 
     test('cancels delete vehicle modal', () => {
@@ -326,7 +342,7 @@ describe('VehicleDetail Page', () => {
         render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} initialReminderTypeId="oil-change" />);
         
         // 200 km in 1 week = 200 km/week
-        expect(screen.getByText('200 km')).toBeInTheDocument();
+        expect(screen.getAllByText('200 km')[0]).toBeInTheDocument();
     });
 
     test('navigates to dashboard via back button', () => {
@@ -388,5 +404,47 @@ describe('VehicleDetail Page', () => {
         
         fireEvent.click(screen.getByText('Back to Dashboard'));
         expect(mockNavigate).toHaveBeenCalledWith('dashboard');
+    });
+
+    test('allows inline updating the odometer from vehicle details', async () => {
+        const mockUpdateVehicle = vi.fn().mockResolvedValue(undefined);
+        (useVehicles as any).mockReturnValue({
+            vehicles: [mockVehicle],
+            updateVehicle: mockUpdateVehicle,
+            loading: false
+        });
+
+        render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+        // Odometer display should show the mocked 15,000 km
+        expect(screen.getAllByText('15,000 km')[0]).toBeInTheDocument();
+
+        // Click edit button
+        const editBtn = screen.getByLabelText('Update Odometer for Civic');
+        fireEvent.click(editBtn);
+
+        // Edit form should be open with input
+        const input = screen.getByLabelText('New odometer reading') as HTMLInputElement;
+        expect(input).toBeInTheDocument();
+        expect(input.value).toBe('15000');
+
+        // Change value
+        fireEvent.change(input, { target: { value: '16200' } });
+
+        // Submit form
+        const form = input.closest('form');
+        fireEvent.submit(form!);
+
+        // Wait for updateVehicle to be called
+        await waitFor(() => {
+            expect(mockUpdateVehicle).toHaveBeenCalledWith('v1', {
+                currentOdometer: 16200,
+                currentOdometerUpdatedAt: expect.any(Date)
+            });
+        });
+
+        // Toast success should be called
+        const toast = (await import('react-hot-toast')).default;
+        expect(toast.success).toHaveBeenCalledWith('Odometer updated!');
     });
 });

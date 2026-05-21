@@ -3,10 +3,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm } from '../services/maintenance';
+import { calculateNextMaintenance, isMaintenanceDue, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
+import OdometerEditor from '../components/OdometerEditor';
 import { idsMatch } from '../utils/id';
 import { Page, MaintenanceReminder } from '../types';
 import '../styles/Dashboard.css';
@@ -17,7 +18,7 @@ interface DashboardProps {
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { user, signOut, signInWithGoogle } = useAuth();
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { vehicles, updateVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes: allReminderTypes, loading: typesLoading } = useReminderTypes();
   
@@ -61,7 +62,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   };
 
   const vehicleRemindersMap = useMemo(() => {
-    const map = new Map<string, (ReturnType<typeof calculateNextMaintenance> | { reminderTypeId: string; reminderTypeName: string; noHistory: true })[]>();
+    const map = new Map<string, {
+      reminders: (ReturnType<typeof calculateNextMaintenance> | { reminderTypeId: string; reminderTypeName: string; noHistory: true })[];
+      estimatedOdometer: number;
+    }>();
     vehicles.forEach(vehicle => {
       const vehicleRecords = maintenanceRecords.filter(
         r => idsMatch(r.vehicleId, vehicle.id)
@@ -73,6 +77,8 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         ...vehicle,
         averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm
       };
+
+      const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
 
       const reminders = reminderTypes.map(type => {
         const lastRecord = vehicleRecords
@@ -86,18 +92,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             noHistory: true as const
           };
         }
-        return calculateNextMaintenance(lastRecord, effectiveVehicle, type);
+        return calculateNextMaintenance(lastRecord, effectiveVehicle, type, estimatedOdometer);
       });
-      map.set(vehicle.id.toString(), reminders);
+      map.set(vehicle.id.toString(), { reminders, estimatedOdometer });
     });
     return map;
   }, [vehicles, maintenanceRecords, reminderTypes]);
 
   const getVehicleReminders = (vehicleId: string) =>
-    vehicleRemindersMap.get(vehicleId.toString()) ?? [];
+    vehicleRemindersMap.get(vehicleId.toString())?.reminders ?? [];
+
+  const getVehicleEstimatedOdometer = (vehicleId: string) =>
+    vehicleRemindersMap.get(vehicleId.toString())?.estimatedOdometer ?? 0;
 
   const filteredVehicles = useMemo(() => {
-    const getReminders = (vehicleId: string) => vehicleRemindersMap.get(vehicleId.toString()) ?? [];
+    const getReminders = (vehicleId: string) => vehicleRemindersMap.get(vehicleId.toString())?.reminders ?? [];
 
     return vehicles
       .filter(vehicle => {
@@ -294,6 +303,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                         ⚙️
                       </button>
                     </div>
+                  </div>
+
+                  <div className="card-odometer-section" onClick={(e) => e.stopPropagation()}>
+                    <OdometerEditor
+                      vehicleId={vehicle.id}
+                      vehicleName={vehicle.nickname}
+                      odometer={getVehicleEstimatedOdometer(vehicle.id)}
+                      onUpdate={updateVehicle}
+                      variant="quick"
+                      showLabel
+                    />
                   </div>
 
                   <div className="vehicle-reminders-list">

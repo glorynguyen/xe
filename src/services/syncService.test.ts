@@ -19,6 +19,16 @@ vi.mock('./localDb', () => ({
         delete: vi.fn(),
         update: vi.fn(),
         where: vi.fn()
+    },
+    inspectionChecklistStatesTable: {
+        toArray: vi.fn(),
+        clear: vi.fn(),
+        put: vi.fn()
+    },
+    inspectionLogsTable: {
+        toArray: vi.fn(),
+        clear: vi.fn(),
+        put: vi.fn()
     }
 }));
 
@@ -33,6 +43,9 @@ vi.mock('firebase/firestore', () => ({
     where: vi.fn(),
     doc: vi.fn(() => ({ id: 'mock-id' })),
     setDoc: vi.fn(),
+    Timestamp: {
+        fromDate: vi.fn((date) => date)
+    },
     writeBatch: vi.fn(() => ({
         set: vi.fn(),
         commit: vi.fn()
@@ -40,7 +53,13 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import { SyncService, performUserSignInSync } from './syncService';
-import { vehiclesTable, maintenanceRecordsTable, reminderTypesTable } from './localDb';
+import {
+    vehiclesTable,
+    maintenanceRecordsTable,
+    reminderTypesTable,
+    inspectionChecklistStatesTable,
+    inspectionLogsTable,
+} from './localDb';
 import { getDocs, setDoc, writeBatch } from 'firebase/firestore';
 
 describe('SyncService', () => {
@@ -59,6 +78,9 @@ describe('SyncService', () => {
             })
         });
         (reminderTypesTable.toArray as any).mockResolvedValue([]);
+        (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+        (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+        (setDoc as any).mockResolvedValue(undefined);
     });
 
     describe('checkSyncStatus', () => {
@@ -66,6 +88,8 @@ describe('SyncService', () => {
             (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1 }]);
             (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
             (reminderTypesTable.toArray as any).mockResolvedValue([]);
+            (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+            (inspectionLogsTable.toArray as any).mockResolvedValue([]);
             (getDocs as any).mockResolvedValue({ empty: true });
 
             const status = await syncService.checkSyncStatus();
@@ -81,6 +105,8 @@ describe('SyncService', () => {
             (vehiclesTable.toArray as any).mockResolvedValue([]);
             (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
             (reminderTypesTable.toArray as any).mockResolvedValue([]);
+            (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+            (inspectionLogsTable.toArray as any).mockResolvedValue([]);
             (getDocs as any).mockResolvedValue({ empty: false });
 
             const status = await syncService.checkSyncStatus();
@@ -117,6 +143,43 @@ describe('SyncService', () => {
             expect(setDoc).toHaveBeenCalled();
             expect(batchCommitMock).toHaveBeenCalled();
             expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+        });
+
+        test('should migrate inspection data with string local vehicle IDs', async () => {
+            const inspectionDate = new Date('2026-05-01T12:00:00Z');
+            (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, nickname: 'Car 1', createdAt: new Date() }]);
+            (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+            (reminderTypesTable.toArray as any).mockResolvedValue([]);
+            (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([
+                { vehicleId: '1', checkedItems: { 'oil-level': true }, updatedAt: inspectionDate }
+            ]);
+            (inspectionLogsTable.toArray as any).mockResolvedValue([
+                { id: 'log-1', vehicleId: '1', vehicleName: 'Car 1', date: inspectionDate, itemCount: 1, totalItems: 14 }
+            ]);
+            (getDocs as any).mockResolvedValue({ docs: [] });
+
+            await syncService.performInitialMigration();
+
+            expect(setDoc).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    userId,
+                    vehicleId: 'mock-id',
+                    checkedItems: { 'oil-level': true },
+                    updatedAt: inspectionDate
+                })
+            );
+            expect(setDoc).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    userId,
+                    vehicleId: 'mock-id',
+                    vehicleName: 'Car 1',
+                    date: inspectionDate,
+                    itemCount: 1,
+                    totalItems: 14
+                })
+            );
         });
 
         test('should handle vehicle migration failure and continue', async () => {
@@ -173,6 +236,8 @@ describe('SyncService', () => {
         await syncService.clearLocalData();
         expect(vehiclesTable.clear).toHaveBeenCalled();
         expect(maintenanceRecordsTable.clear).toHaveBeenCalled();
+        expect(inspectionChecklistStatesTable.clear).toHaveBeenCalled();
+        expect(inspectionLogsTable.clear).toHaveBeenCalled();
         expect(reminderTypesTable.delete).toHaveBeenCalledWith('custom-1');
     });
 
@@ -191,7 +256,9 @@ describe('SyncService', () => {
             (getDocs as any)
                 .mockResolvedValueOnce(mockVehiclesSnapshot)
                 .mockResolvedValueOnce(mockRecordsSnapshot)
-                .mockResolvedValueOnce(mockTypesSnapshot);
+                .mockResolvedValueOnce(mockTypesSnapshot)
+                .mockResolvedValueOnce({ docs: [] })
+                .mockResolvedValueOnce({ docs: [] });
 
             await syncService.downloadCloudDataToLocal();
 
@@ -261,6 +328,12 @@ describe('performUserSignInSync', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        (vehiclesTable.toArray as any).mockResolvedValue([]);
+        (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+        (reminderTypesTable.toArray as any).mockResolvedValue([]);
+        (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+        (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+        (setDoc as any).mockResolvedValue(undefined);
     });
 
     test('should return needsUserInput: false if migration completed', async () => {
@@ -300,4 +373,3 @@ describe('performUserSignInSync', () => {
         expect(result.needsUserInput).toBe(true);
     });
 });
-

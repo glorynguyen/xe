@@ -1,4 +1,4 @@
-import { Vehicle, OilChange, ReminderType, MaintenanceRecord } from '../../types';
+import { Vehicle, OilChange, ReminderType, MaintenanceRecord, InspectionChecklistState, InspectionLog } from '../../types';
 
 // Omit properties that are auto-generated or context-specific
 export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
@@ -10,6 +10,7 @@ export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'cre
 export type ReminderTypeData = Omit<ReminderType, 'id'>;
 export type MaintenanceRecordData = Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>;
 export type MaintenanceRecordUpdateData = Partial<Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>>;
+export type InspectionLogData = Omit<InspectionLog, 'userId'>;
 
 
 /**
@@ -82,4 +83,16 @@ export interface IReminderTypeProvider {
   create(type: ReminderTypeData): Promise<string>;
   update(id: string, updates: Partial<ReminderTypeData>): Promise<void>;
   delete(id: string): Promise<void>;
+}
+
+/**
+ * Defines the contract for persisted inspection checklist progress and logs.
+ */
+export interface IInspectionProvider {
+  getChecklistState(vehicleId: string, onUpdate: (state: InspectionChecklistState | null) => void): () => void;
+  saveChecklistState(vehicleId: string, checkedItems: Record<string, boolean>): Promise<void>;
+  clearChecklistState(vehicleId: string): Promise<void>;
+  getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void;
+  addInspectionLog(log: InspectionLogData): Promise<void>;
+  deleteInspectionLog(logId: string): Promise<void>;
 }

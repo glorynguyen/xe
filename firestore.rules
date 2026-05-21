@@ -56,6 +56,20 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
 
+    // ========== INSPECTION CHECKLIST STATE ==========
+    match /inspectionChecklistStates/{stateId} {
+      allow create: if isOwnerNew();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
+    }
+
+    // ========== INSPECTION LOGS COLLECTION ==========
+    match /inspectionLogs/{logId} {
+      allow create: if isOwnerNew();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
+    }
+
     // ========== REMINDER TYPES COLLECTION ==========
     match /reminderTypes/{typeId} {
       allow create: if isOwnerNew();
@@ -70,4 +84,3 @@ service cloud.firestore {
     }
   }
 }
-

@@ -72,6 +72,28 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
             <button
               className="more-menu-item"
               onClick={() => {
+                handleNavClick('calendar');
+              }}
+              data-testid="nav-calendar-btn"
+            >
+              <span className="more-menu-icon">📅</span>
+              <span>Schedule Calendar</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('inspection-checklist');
+              }}
+              data-testid="nav-checklist-btn"
+            >
+              <span className="more-menu-icon">📋</span>
+              <span>Pre-Trip Inspection</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
                 handleNavClick('notification-settings');
               }}
               data-testid="nav-notifications-btn"
@@ -144,13 +166,13 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
           </button>
 
           <button
-            className={`nav-item ${currentPage === 'data-export' ? 'active' : ''}`}
-            onClick={() => handleNavClick('data-export')}
-            aria-label="Export"
-            data-testid="nav-export-btn"
+            className={`nav-item ${currentPage === 'cost-analytics' ? 'active' : ''}`}
+            onClick={() => handleNavClick('cost-analytics')}
+            aria-label="Analytics"
+            data-testid="nav-analytics-btn"
           >
             <span className="nav-icon">📊</span>
-            <span className="nav-label">Export</span>
+            <span className="nav-label">Analytics</span>
           </button>
 
           <button

@@ -1,4 +1,4 @@
-import { calculateNextMaintenance, isMaintenanceDue, formatOdometerReading, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm } from './maintenance';
+import { calculateNextMaintenance, isMaintenanceDue, formatOdometerReading, formatDateShort, getDaysUntilDue, calculateAverageWeeklyKm, estimateCurrentOdometer } from './maintenance';
 import { MaintenanceRecord, Vehicle, ReminderType } from '../types';
 import { vi as jest, describe, test, expect, beforeAll, afterAll } from 'vitest';
 
@@ -183,6 +183,63 @@ describe('Maintenance Service', () => {
             jest.setSystemTime(new Date('2024-05-20'));
             const past = new Date('2024-05-15');
             expect(getDaysUntilDue(past)).toBe(-5);
+        });
+    });
+
+    describe('estimateCurrentOdometer', () => {
+        test('should return max record odometer if currentOdometer not defined', () => {
+            const vehicle = { ...mockVehicle };
+            const records = [
+                { odometer: 15000 } as MaintenanceRecord,
+                { odometer: 20000 } as MaintenanceRecord
+            ];
+            expect(estimateCurrentOdometer(vehicle, records)).toBe(20000);
+        });
+
+        test('should return currentOdometer if set but updated in the future or no update date', () => {
+            const vehicle = { ...mockVehicle, currentOdometer: 25000 };
+            expect(estimateCurrentOdometer(vehicle, [])).toBe(25000);
+        });
+
+        test('should extrapolate based on averageWeeklyKm and date difference', () => {
+            jest.setSystemTime(new Date('2024-05-20')); // Today is May 20
+            const updateDate = new Date('2024-05-06'); // 2 weeks ago
+            const vehicle: Vehicle = {
+                ...mockVehicle,
+                currentOdometer: 25000,
+                currentOdometerUpdatedAt: updateDate,
+                averageWeeklyKm: 300
+            };
+            // 2 weeks * 300 km/week = 600 km addition
+            expect(estimateCurrentOdometer(vehicle, [])).toBe(25600);
+        });
+
+        test('should use calculateAverageWeeklyKm if averageWeeklyKm is not set', () => {
+            jest.setSystemTime(new Date('2024-05-20')); // Today
+            const updateDate = new Date('2024-05-06'); // 2 weeks ago
+            const vehicle: Vehicle = {
+                ...mockVehicle,
+                currentOdometer: 25000,
+                currentOdometerUpdatedAt: updateDate
+            };
+            const records = [
+                { date: new Date('2024-04-01'), odometer: 10000 } as MaintenanceRecord,
+                { date: new Date('2024-04-15'), odometer: 10400 } as MaintenanceRecord // 400km in 2 weeks = 200km/week
+            ];
+            // 2 weeks * 200 km/week = 400 km addition
+            expect(estimateCurrentOdometer(vehicle, records)).toBe(25400);
+        });
+
+        test('should never return less than max odometer in records', () => {
+            const vehicle = {
+                ...mockVehicle,
+                currentOdometer: 15000,
+                currentOdometerUpdatedAt: new Date('2024-05-20')
+            };
+            const records = [
+                { odometer: 18000 } as MaintenanceRecord
+            ];
+            expect(estimateCurrentOdometer(vehicle, records)).toBe(18000);
         });
     });
 });

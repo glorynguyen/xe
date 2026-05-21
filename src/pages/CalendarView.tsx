@@ -1,0 +1,342 @@
+import { useState, useMemo } from 'react';
+import { useVehicles } from '../hooks/useVehicles';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useReminderTypes } from '../hooks/useReminderTypes';
+import { calculateNextMaintenance, getDaysUntilDue, calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
+import { idsMatch } from '../utils/id';
+import { Page, Vehicle, ReminderType } from '../types';
+import '../styles/Calendar.css';
+
+interface CalendarViewProps {
+  onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
+}
+
+interface CalendarReminder {
+  vehicle: Vehicle;
+  reminderType: ReminderType;
+  dueDate: Date;
+  daysRemaining: number;
+  isOverdue: boolean;
+  isUpcoming: boolean;
+}
+
+export default function CalendarView({ onNavigate }: CalendarViewProps) {
+  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
+  const { reminderTypes, loading: typesLoading } = useReminderTypes();
+
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
+
+  const currentYear = currentDate.getFullYear();
+  const currentMonth = currentDate.getMonth(); // 0-indexed
+
+  // Calculate all upcoming/overdue reminders across all vehicles
+  const allReminders = useMemo<CalendarReminder[]>(() => {
+    if (vehiclesLoading || recordsLoading || typesLoading) return [];
+
+    const remindersList: CalendarReminder[] = [];
+
+    vehicles.forEach(vehicle => {
+      const vehicleRecords = maintenanceRecords.filter(r => idsMatch(r.vehicleId, vehicle.id));
+      const calculatedWeeklyKm = calculateAverageWeeklyKm(vehicleRecords);
+      const effectiveVehicle = {
+        ...vehicle,
+        averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm
+      };
+
+      const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
+
+      reminderTypes.forEach(type => {
+        const typeRecords = vehicleRecords
+          .filter(r => idsMatch(r.reminderTypeId, type.id))
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        const lastRecord = typeRecords[0];
+
+        if (lastRecord) {
+          const reminder = calculateNextMaintenance(lastRecord, effectiveVehicle, type, estimatedOdometer);
+          const dueDate = reminder.estimatedNextMaintenanceDate || reminder.nextChangeDate;
+          
+          if (!dueDate) return;
+          
+          const daysRemaining = getDaysUntilDue(dueDate);
+
+          remindersList.push({
+            vehicle,
+            reminderType: type,
+            dueDate,
+            daysRemaining,
+            isOverdue: daysRemaining < 0,
+            isUpcoming: daysRemaining >= 0 && daysRemaining <= 14
+          });
+        }
+      });
+    });
+
+    return remindersList;
+  }, [vehicles, maintenanceRecords, reminderTypes, vehiclesLoading, recordsLoading, typesLoading]);
+
+  // Generate calendar days for currentMonth
+  const calendarCells = useMemo(() => {
+    const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+    const cells = [];
+
+    // Prev month padding days
+    const prevMonthDays = new Date(currentYear, currentMonth, 0).getDate();
+    for (let i = firstDayIndex - 1; i >= 0; i--) {
+      const day = prevMonthDays - i;
+      const month = currentMonth === 0 ? 11 : currentMonth - 1;
+      const year = currentMonth === 0 ? currentYear - 1 : currentYear;
+      cells.push({
+        day,
+        month,
+        year,
+        isPadding: true,
+        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      });
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({
+        day: d,
+        month: currentMonth,
+        year: currentYear,
+        isPadding: false,
+        dateKey: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+      });
+    }
+
+    // Next month padding days to fill grid of 7 columns
+    const totalSlots = cells.length;
+    const remainingSlots = (7 - (totalSlots % 7)) % 7;
+    for (let d = 1; d <= remainingSlots; d++) {
+      const month = currentMonth === 11 ? 0 : currentMonth + 1;
+      const year = currentMonth === 11 ? currentYear + 1 : currentYear;
+      cells.push({
+        day: d,
+        month,
+        year,
+        isPadding: true,
+        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+      });
+    }
+
+    return cells;
+  }, [currentYear, currentMonth]);
+
+  // Map reminders to date strings
+  const remindersByDate = useMemo(() => {
+    const map: { [dateKey: string]: CalendarReminder[] } = {};
+    allReminders.forEach(reminder => {
+      const dateKey = `${reminder.dueDate.getFullYear()}-${String(reminder.dueDate.getMonth() + 1).padStart(2, '0')}-${String(reminder.dueDate.getDate()).padStart(2, '0')}`;
+      if (!map[dateKey]) map[dateKey] = [];
+      map[dateKey].push(reminder);
+    });
+    return map;
+  }, [allReminders]);
+
+  // Navigate calendar months
+  const handlePrevMonth = () => {
+    setCurrentDate(new Date(currentYear, currentMonth - 1, 1));
+    setSelectedDateStr(null);
+  };
+
+  const handleNextMonth = () => {
+    setCurrentDate(new Date(currentYear, currentMonth + 1, 1));
+    setSelectedDateStr(null);
+  };
+
+  const handleToday = () => {
+    setCurrentDate(new Date());
+    setSelectedDateStr(null);
+  };
+
+  // Get selected day info
+  const selectedDayReminders = useMemo(() => {
+    if (!selectedDateStr) return [];
+    return remindersByDate[selectedDateStr] || [];
+  }, [selectedDateStr, remindersByDate]);
+
+  // Get current month overall reminders
+  const currentMonthReminders = useMemo(() => {
+    return allReminders.filter(reminder => {
+      const reminderMonth = reminder.dueDate.getMonth();
+      const reminderYear = reminder.dueDate.getFullYear();
+      return reminderMonth === currentMonth && reminderYear === currentYear;
+    }).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+  }, [allReminders, currentMonth, currentYear]);
+
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const isLoading = vehiclesLoading || recordsLoading || typesLoading;
+
+  return (
+    <div className="calendar-view-container">
+      <header className="calendar-header">
+        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to Dashboard">
+          ← Back
+        </button>
+        <h1>Maintenance Schedule</h1>
+      </header>
+
+      <div className="calendar-controls">
+        <button className="month-nav-btn" onClick={handlePrevMonth} aria-label="Previous Month">
+          ◀
+        </button>
+        <h2>{monthNames[currentMonth]} {currentYear}</h2>
+        <button className="month-nav-btn" onClick={handleNextMonth} aria-label="Next Month">
+          ▶
+        </button>
+        <button className="today-btn" onClick={handleToday}>
+          Today
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="calendar-loading">
+          <div className="spinner"></div>
+          <p>Loading maintenance schedule...</p>
+        </div>
+      ) : (
+        <>
+          {/* Calendar Grid */}
+          <div className="calendar-card">
+            <div className="weekday-header">
+              {weekdayNames.map(name => (
+                <div key={name} className="weekday-name">{name}</div>
+              ))}
+            </div>
+
+            <div className="calendar-grid">
+              {calendarCells.map(cell => {
+                const dayReminders = remindersByDate[cell.dateKey] || [];
+                const isSelected = selectedDateStr === cell.dateKey;
+                const today = new Date();
+                const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                const isToday = cell.dateKey === todayKey;
+
+                return (
+                  <div
+                    key={cell.dateKey}
+                    className={`calendar-cell ${cell.isPadding ? 'padding-day' : ''} ${isSelected ? 'selected-day' : ''} ${isToday ? 'today-day' : ''}`}
+                    onClick={() => setSelectedDateStr(isSelected ? null : cell.dateKey)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedDateStr(isSelected ? null : cell.dateKey);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Day ${cell.day}, ${dayReminders.length} reminders`}
+                  >
+                    <span className="day-number">{cell.day}</span>
+                    <div className="day-badges-container">
+                      {dayReminders.map((reminder, idx) => {
+                        let statusClass = 'status-future';
+                        if (reminder.isOverdue) statusClass = 'status-overdue';
+                        else if (reminder.isUpcoming) statusClass = 'status-upcoming';
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`day-badge ${statusClass}`}
+                            title={`${reminder.vehicle.nickname}: ${reminder.reminderType.name}`}
+                          >
+                            <span className="badge-icon">{reminder.reminderType.icon}</span>
+                            <span className="badge-text">{reminder.vehicle.nickname}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Details Panel */}
+          <div className="schedule-details-panel">
+            <h3>
+              {selectedDateStr ? (
+                (() => {
+                  const [year, month, day] = selectedDateStr.split('-').map(Number);
+                  const displayDate = new Date(year, month - 1, day);
+                  return <>Reminders for {displayDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</>;
+                })()
+              ) : (
+                <>Due in {monthNames[currentMonth]} {currentYear}</>
+              )}
+            </h3>
+
+            <div className="schedule-list">
+              {(selectedDateStr ? selectedDayReminders : currentMonthReminders).length === 0 ? (
+                <div className="empty-schedule">
+                  <p>No maintenance items scheduled for this {selectedDateStr ? 'day' : 'month'}.</p>
+                </div>
+              ) : (
+                (selectedDateStr ? selectedDayReminders : currentMonthReminders).map((reminder, index) => {
+                  let statusLabel = '';
+                  let statusClass = 'future';
+
+                  if (reminder.isOverdue) {
+                    statusLabel = `Overdue by ${Math.abs(reminder.daysRemaining)} days`;
+                    statusClass = 'overdue';
+                  } else if (reminder.daysRemaining === 0) {
+                    statusLabel = 'Due Today';
+                    statusClass = 'due-now';
+                  } else {
+                    statusLabel = `Due in ${reminder.daysRemaining} days`;
+                    statusClass = reminder.isUpcoming ? 'upcoming' : 'future';
+                  }
+
+                  return (
+                    <div key={index} className="schedule-item-card" data-testid="schedule-item">
+                      <div className="schedule-item-icon">{reminder.reminderType.icon}</div>
+                      <div className="schedule-item-info">
+                        <h4>{reminder.reminderType.name}</h4>
+                        <span className="vehicle-name-label">Vehicle: <strong>{reminder.vehicle.nickname}</strong></span>
+                        <div className="schedule-meta">
+                          <span className="due-date-label">Date: {reminder.dueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                          <span className={`status-badge ${statusClass}`}>{statusLabel}</span>
+                        </div>
+                      </div>
+                      <div className="schedule-actions">
+                        <button
+                          className="btn-primary-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigate('add-maintenance-record', reminder.vehicle.id, undefined, reminder.reminderType.id);
+                          }}
+                        >
+                          + Record
+                        </button>
+                        <button
+                          className="btn-secondary-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigate('vehicle-detail', reminder.vehicle.id);
+                          }}
+                        >
+                          View Detail
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

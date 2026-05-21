@@ -1,6 +1,25 @@
 {
   "indexes": [
     {
+      "collectionGroup": "inspectionLogs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "DESCENDING"
+        }
+      ],
+      "density": "SPARSE_ALL"
+    },
+    {
       "collectionGroup": "maintenanceRecords",
       "queryScope": "COLLECTION",
       "fields": [

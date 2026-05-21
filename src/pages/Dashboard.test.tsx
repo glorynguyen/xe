@@ -31,6 +31,13 @@ vi.mock('../hooks/useCurrency', () => ({
     useCurrency: () => ({ currency: 'USD', setCurrency: vi.fn() })
 }));
 
+vi.mock('react-hot-toast', () => ({
+    default: {
+        success: vi.fn(),
+        error: vi.fn(),
+    }
+}));
+
 vi.mock('../components/FeedbackModal', () => ({
     default: ({ onClose }: { onClose: () => void }) => <div data-testid="feedback-modal"><button onClick={onClose}>Close</button></div>
 }));
@@ -44,6 +51,8 @@ vi.mock('../services/maintenance', async (importOriginal) => {
         isMaintenanceDue: vi.fn(),
         getDaysUntilDue: vi.fn(),
         calculateAverageWeeklyKm: vi.fn(),
+        estimateCurrentOdometer: vi.fn(),
+        formatOdometerReading: vi.fn(),
     };
 });
 
@@ -70,6 +79,8 @@ describe('Dashboard Page', () => {
         (maintenanceService.calculateAverageWeeklyKm as any).mockReturnValue(100);
         (maintenanceService.isMaintenanceDue as any).mockReturnValue(false);
         (maintenanceService.getDaysUntilDue as any).mockReturnValue(10);
+        (maintenanceService.estimateCurrentOdometer as any).mockReturnValue(12000);
+        (maintenanceService.formatOdometerReading as any).mockImplementation((val: number) => `${val.toLocaleString()} km`);
         (maintenanceService.calculateNextMaintenance as any).mockReturnValue({
             reminderTypeId: 'oil-change',
             reminderTypeName: 'Oil Change',
@@ -453,5 +464,50 @@ describe('Dashboard Page', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Up-to-date' }));
         expect(screen.getByText('Ok Car')).toBeInTheDocument();
+    });
+
+    test('allows quick-updating the odometer from vehicle card', async () => {
+        const mockUpdateVehicle = vi.fn().mockResolvedValue(undefined);
+        const mockVehicles = [
+            { id: 'v1', userId: 'u1', nickname: 'Test Civic', createdAt: new Date(), updatedAt: new Date() }
+        ];
+        (useVehicles as any).mockReturnValue({
+            vehicles: mockVehicles,
+            loading: false,
+            updateVehicle: mockUpdateVehicle
+        });
+
+        render(<Dashboard onNavigate={mockNavigate} />);
+
+        // Odometer display should show mocked 12,000 km
+        expect(screen.getByText('12,000 km')).toBeInTheDocument();
+
+        // Click edit button
+        const editBtn = screen.getByLabelText('Update Odometer for Test Civic');
+        fireEvent.click(editBtn);
+
+        // Edit form should be open with input
+        const input = screen.getByLabelText('New odometer reading') as HTMLInputElement;
+        expect(input).toBeInTheDocument();
+        expect(input.value).toBe('12000');
+
+        // Change value
+        fireEvent.change(input, { target: { value: '13500' } });
+
+        // Submit form
+        const form = input.closest('form');
+        fireEvent.submit(form!);
+
+        // Wait for updateVehicle to be called
+        await waitFor(() => {
+            expect(mockUpdateVehicle).toHaveBeenCalledWith('v1', {
+                currentOdometer: 13500,
+                currentOdometerUpdatedAt: expect.any(Date)
+            });
+        });
+
+        // Toast success should be called
+        const toast = (await import('react-hot-toast')).default;
+        expect(toast.success).toHaveBeenCalledWith('Odometer updated!');
     });
 });

@@ -14,6 +14,9 @@ import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
+import CostAnalytics from './pages/CostAnalytics';
+import CalendarView from './pages/CalendarView';
+import InspectionChecklist from './pages/InspectionChecklist';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
@@ -232,6 +235,15 @@ function AppContent() {
       )}
       {currentPage === 'admin-dashboard' && (
         <AdminDashboard onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'cost-analytics' && (
+        <CostAnalytics onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'calendar' && (
+        <CalendarView onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'inspection-checklist' && (
+        <InspectionChecklist onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

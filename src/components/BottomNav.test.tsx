@@ -30,7 +30,7 @@ describe('BottomNav', () => {
 
         expect(screen.getByTestId('dashboard-btn')).toBeInTheDocument();
         expect(screen.getByTestId('add-vehicle-btn')).toBeInTheDocument();
-        expect(screen.getByTestId('nav-export-btn')).toBeInTheDocument();
+        expect(screen.getByTestId('nav-analytics-btn')).toBeInTheDocument();
         expect(screen.getByTestId('settings-button')).toBeInTheDocument();
     });
 
@@ -156,6 +156,40 @@ describe('BottomNav', () => {
         fireEvent.click(screen.getByTestId('nav-notifications-btn'));
         
         expect(mockNavigate).toHaveBeenCalledWith('notification-settings');
+        expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    });
+
+    test('navigates to calendar from more menu', () => {
+        render(
+            <BottomNav 
+                currentPage="dashboard" 
+                onNavigate={mockNavigate} 
+                onFeedback={mockFeedback} 
+                onSignOut={mockSignOut} 
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-calendar-btn'));
+        
+        expect(mockNavigate).toHaveBeenCalledWith('calendar');
+        expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    });
+
+    test('navigates to checklist from more menu', () => {
+        render(
+            <BottomNav 
+                currentPage="dashboard" 
+                onNavigate={mockNavigate} 
+                onFeedback={mockFeedback} 
+                onSignOut={mockSignOut} 
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-checklist-btn'));
+        
+        expect(mockNavigate).toHaveBeenCalledWith('inspection-checklist');
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
     });
 });

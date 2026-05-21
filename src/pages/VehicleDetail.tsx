@@ -2,10 +2,11 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { formatDateShort, formatOdometerReading, calculateAverageWeeklyKm, calculateNextMaintenance, isMaintenanceDue } from '../services/maintenance';
+import { formatDateShort, formatOdometerReading, calculateAverageWeeklyKm, calculateNextMaintenance, isMaintenanceDue, estimateCurrentOdometer } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
+import OdometerEditor from '../components/OdometerEditor';
 import { Page } from '../types';
 import '../styles/VehicalDetail.css';
 
@@ -16,7 +17,7 @@ interface VehicleDetailProps {
 }
 
 export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTypeId }: VehicleDetailProps) {
-  const { vehicles, deleteVehicle, loading: vehiclesLoading } = useVehicles();
+  const { vehicles, updateVehicle, deleteVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, deleteMaintenanceRecord, loading: recordsLoading } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
@@ -50,6 +51,16 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
     return vehicle?.averageWeeklyKm || calculateAverageWeeklyKm(maintenanceRecords);
   }, [vehicle, maintenanceRecords]);
 
+  // Calculate estimated odometer
+  const estimatedOdometer = useMemo(() => {
+    if (!vehicle) return 0;
+    const effectiveVehicle = {
+      ...vehicle,
+      averageWeeklyKm
+    };
+    return estimateCurrentOdometer(effectiveVehicle, maintenanceRecords);
+  }, [vehicle, averageWeeklyKm, maintenanceRecords]);
+
   const handleTabChange = (typeId: string) => {
     setActiveTypeId(typeId.toString());
     localStorage.setItem('vehicleDetail_activeTab', typeId.toString());
@@ -77,11 +88,12 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
     // Get the latest record for this type (records are already sorted)
     const lastRecord = activeRecords[0];
     
-    // Get the very latest odometer reading from ANY record to compare
-    const latestOdometer = maintenanceRecords.reduce((max, r) => Math.max(max, r.odometer), 0);
-    
-    return calculateNextMaintenance(lastRecord, effectiveVehicle, activeType, latestOdometer);
-  }, [vehicle, activeType, activeRecords, maintenanceRecords, averageWeeklyKm]);
+    return calculateNextMaintenance(lastRecord, effectiveVehicle, activeType, estimatedOdometer);
+  }, [vehicle, activeType, activeRecords, estimatedOdometer, averageWeeklyKm]);
+
+  const allRecordsSorted = useMemo(() => {
+    return [...maintenanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [maintenanceRecords]);
 
   const loading = vehiclesLoading;
 
@@ -145,6 +157,13 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
             🗑️
           </button>
           <button
+            className="print-btn"
+            onClick={() => window.print()}
+            title="Print/Export History"
+          >
+            🖨️
+          </button>
+          <button
             className="settings-btn"
             onClick={() => onNavigate('vehicle-settings', vehicleId)}
             title="Vehicle Settings"
@@ -167,6 +186,16 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           <div className="info-item">
             <label>Avg. Weekly Mileage:</label>
             <span>{averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}</span>
+          </div>
+          <div className="info-item">
+            <label>Estimated Odometer:</label>
+            <OdometerEditor
+              vehicleId={vehicle.id}
+              vehicleName={vehicle.nickname}
+              odometer={estimatedOdometer}
+              onUpdate={updateVehicle}
+              variant="inline"
+            />
           </div>
           <div className="info-item total-spend">
             <label>Total Spend:</label>
@@ -354,6 +383,58 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           </div>
         </div>
       )}
+
+      {/* Print Only Section */}
+      <div className="print-only-section">
+        <div className="print-header">
+          <h1>Vehicle Maintenance Report</h1>
+          <h2>{vehicle.nickname}</h2>
+          {vehicle.model && <p><strong>Model:</strong> {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}</p>}
+        </div>
+        
+        <table className="print-details-table">
+          <tbody>
+            <tr>
+              <td><strong>Estimated Odometer:</strong> {formatOdometerReading(estimatedOdometer)}</td>
+              <td><strong>Avg. Weekly Mileage:</strong> {averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}</td>
+              <td><strong>Total Spend:</strong> {formatCurrency(totalSpend, currency)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Service History List</h3>
+        <table className="print-records-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Service Category</th>
+              <th>Odometer</th>
+              <th>Cost</th>
+              <th>Notes / Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+            {allRecordsSorted.length === 0 ? (
+              <tr>
+                <td colSpan={5} style={{ textAlign: 'center' }}>No maintenance records found.</td>
+              </tr>
+            ) : (
+              allRecordsSorted.map(record => {
+                const category = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId))?.name || 'Unknown';
+                return (
+                  <tr key={record.id}>
+                    <td>{formatDateShort(record.date)}</td>
+                    <td><strong>{category}</strong></td>
+                    <td>{formatOdometerReading(record.odometer)}</td>
+                    <td>{record.cost ? formatCurrency(record.cost, record.currency || currency) : '-'}</td>
+                    <td>{record.notes || '-'}</td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -42,6 +42,18 @@ db.version(5).stores({
   receiptPhotos: 'id, size, createdAt',
 });
 
+// Version 6: Persist inspection checklist progress and inspection logs in the
+// local database fallback instead of localStorage.
+db.version(6).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, updatedAt',
+  inspectionLogs: 'id, vehicleId, date',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -98,10 +110,27 @@ export interface LocalReminderType {
   defaultIntervalDays?: number;
 }
 
+export interface LocalInspectionChecklistState {
+  vehicleId: string;
+  checkedItems: Record<string, boolean>;
+  updatedAt: Date;
+}
+
+export interface LocalInspectionLog {
+  id: string;
+  vehicleId: string;
+  vehicleName: string;
+  date: Date;
+  itemCount: number;
+  totalItems: number;
+}
+
 export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
 export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
 export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
+export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>('inspectionChecklistStates');
+export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
 
 export default db;

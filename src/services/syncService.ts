@@ -2,8 +2,14 @@
 // Complete sync architecture for merging IndexedDB with Firebase
 
 import { User } from '../types';
-import { vehiclesTable, maintenanceRecordsTable, reminderTypesTable } from './localDb';
-import { collection, getDocs, writeBatch, doc, setDoc, query, where } from 'firebase/firestore';
+import {
+  vehiclesTable,
+  maintenanceRecordsTable,
+  reminderTypesTable,
+  inspectionChecklistStatesTable,
+  inspectionLogsTable,
+} from './localDb';
+import { collection, getDocs, writeBatch, doc, setDoc, query, where, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 
@@ -31,6 +37,8 @@ export class SyncService {
     const localVehicles = await vehiclesTable.toArray();
     const localRecords = await maintenanceRecordsTable.toArray();
     const localTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+    const localInspectionStates = await inspectionChecklistStatesTable.toArray();
+    const localInspectionLogs = await inspectionLogsTable.toArray();
     
     const cloudVehicles = await getDocs(
       query(collection(db, 'vehicles'), where('userId', '==', this.userId))
@@ -41,6 +49,12 @@ export class SyncService {
     const cloudTypes = await getDocs(
       query(collection(db, 'reminderTypes'), where('userId', '==', this.userId))
     );
+    const cloudInspectionStates = await getDocs(
+      query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId))
+    );
+    const cloudInspectionLogs = await getDocs(
+      query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId))
+    );
 
     const migrationKey = `migration_completed_${this.userId}`;
     const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
@@ -49,8 +63,8 @@ export class SyncService {
     return {
       lastSyncTimestamp: lastSync,
       migrationCompleted,
-      hasLocalData: localVehicles.length > 0 || localRecords.length > 0 || localTypes.length > 0,
-      hasCloudData: !cloudVehicles.empty || !cloudRecords.empty || !cloudTypes.empty
+      hasLocalData: localVehicles.length > 0 || localRecords.length > 0 || localTypes.length > 0 || localInspectionStates.length > 0 || localInspectionLogs.length > 0,
+      hasCloudData: !cloudVehicles.empty || !cloudRecords.empty || !cloudTypes.empty || !cloudInspectionStates.empty || !cloudInspectionLogs.empty
     };
   }
 
@@ -74,6 +88,8 @@ export class SyncService {
       const localVehicles = await vehiclesTable.toArray();
       const localRecords = await maintenanceRecordsTable.toArray();
       const localTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+      const localInspectionStates = await inspectionChecklistStatesTable.toArray();
+      const localInspectionLogs = await inspectionLogsTable.toArray();
 
       console.log(`Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types`);
 
@@ -206,6 +222,34 @@ export class SyncService {
         await batch.commit();
       }
 
+      for (const state of localInspectionStates) {
+        const localVehicleId = parseInt(state.vehicleId, 10);
+        const newVehicleId = vehicleIdMap.get(state.vehicleId) || vehicleIdMap.get(localVehicleId);
+        if (!newVehicleId) continue;
+
+        await setDoc(doc(db, 'inspectionChecklistStates', `${this.userId}_${newVehicleId}`), cleanData({
+          userId: this.userId,
+          vehicleId: newVehicleId,
+          checkedItems: state.checkedItems,
+          updatedAt: Timestamp.fromDate(state.updatedAt)
+        }));
+      }
+
+      for (const log of localInspectionLogs) {
+        const localVehicleId = parseInt(log.vehicleId, 10);
+        const newVehicleId = vehicleIdMap.get(log.vehicleId) || vehicleIdMap.get(localVehicleId);
+        if (!newVehicleId) continue;
+
+        await setDoc(doc(db, 'inspectionLogs', log.id), cleanData({
+          userId: this.userId,
+          vehicleId: newVehicleId,
+          vehicleName: log.vehicleName,
+          date: Timestamp.fromDate(log.date),
+          itemCount: log.itemCount,
+          totalItems: log.totalItems
+        }));
+      }
+
       // Mark migration as complete
       localStorage.setItem(`migration_completed_${this.userId}`, 'true');
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
@@ -238,6 +282,8 @@ export class SyncService {
   async clearLocalData(): Promise<void> {
     await vehiclesTable.clear();
     await maintenanceRecordsTable.clear();
+    await inspectionChecklistStatesTable.clear();
+    await inspectionLogsTable.clear();
     const customTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
     for (const type of customTypes) {
         if (type.id) await reminderTypesTable.delete(type.id);
@@ -254,6 +300,8 @@ export class SyncService {
       const vehiclesSnapshot = await getDocs(query(collection(db, 'vehicles'), where('userId', '==', this.userId)));
       const recordsSnapshot = await getDocs(query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)));
       const typesSnapshot = await getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)));
+      const inspectionStatesSnapshot = await getDocs(query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)));
+      const inspectionLogsSnapshot = await getDocs(query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)));
 
       // Clear local first
       await this.clearLocalData();
@@ -311,6 +359,33 @@ export class SyncService {
           notes: data.notes,
           receiptPhotos: data.receiptPhotos || [],
           createdAt: data.createdAt?.toDate() || new Date()
+        });
+      }
+
+      for (const docSnap of inspectionStatesSnapshot.docs) {
+        const data = docSnap.data();
+        const localVehicleId = vehicleIdMap.get(data.vehicleId);
+        if (!localVehicleId) continue;
+
+        await inspectionChecklistStatesTable.put({
+          vehicleId: localVehicleId.toString(),
+          checkedItems: data.checkedItems || {},
+          updatedAt: data.updatedAt?.toDate() || new Date()
+        });
+      }
+
+      for (const docSnap of inspectionLogsSnapshot.docs) {
+        const data = docSnap.data();
+        const localVehicleId = vehicleIdMap.get(data.vehicleId);
+        if (!localVehicleId) continue;
+
+        await inspectionLogsTable.put({
+          id: docSnap.id,
+          vehicleId: localVehicleId.toString(),
+          vehicleName: data.vehicleName,
+          date: data.date?.toDate() || new Date(),
+          itemCount: data.itemCount,
+          totalItems: data.totalItems
         });
       }
 

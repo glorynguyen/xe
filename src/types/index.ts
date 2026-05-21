@@ -14,7 +14,10 @@ export type Page =
   | 'notification-settings'
   | 'data-export'
   | 'manage-reminder-types'
-  | 'admin-dashboard';
+  | 'admin-dashboard'
+  | 'cost-analytics'
+  | 'calendar'
+  | 'inspection-checklist';
 
 export interface Vehicle {
   id: string;
@@ -25,6 +28,8 @@ export interface Vehicle {
   oilChangeIntervalKm?: number;
   oilChangeIntervalDays?: number;
   averageWeeklyKm?: number;
+  currentOdometer?: number;
+  currentOdometerUpdatedAt?: string | Date;
   // New: Custom intervals per reminder type
   reminderIntervals?: {
     [reminderTypeId: string]: {
@@ -79,6 +84,24 @@ export interface MaintenanceRecord {
   notes?: string;
   receiptPhotos?: ReceiptPhotoRef[];
   createdAt: Date;
+}
+
+export interface InspectionChecklistState {
+  id: string;
+  userId: string;
+  vehicleId: string;
+  checkedItems: Record<string, boolean>;
+  updatedAt: Date;
+}
+
+export interface InspectionLog {
+  id: string;
+  userId: string;
+  vehicleId: string;
+  vehicleName: string;
+  date: Date;
+  itemCount: number;
+  totalItems: number;
 }
 
 export interface OilChangeReminder {
