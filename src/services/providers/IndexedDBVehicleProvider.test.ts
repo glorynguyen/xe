@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockVehiclesTable = vi.hoisted(() => ({
@@ -22,9 +22,12 @@ const mockMaintenanceRecordsTable = vi.hoisted(() => ({
 }));
 
 vi.mock('dexie', () => ({
-    liveQuery: vi.fn(() => ({
+    liveQuery: vi.fn((producer: () => unknown) => {
+        producer();
+        return {
         subscribe: mockSubscribe,
-    })),
+        };
+    }),
 }));
 
 vi.mock('../localDb', () => ({
@@ -37,11 +40,17 @@ import { IndexedDBVehicleProvider } from './IndexedDBVehicleProvider';
 
 describe('IndexedDBVehicleProvider', () => {
     let provider: IndexedDBVehicleProvider;
+    let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         vi.clearAllMocks();
         mockSubscribe.mockReturnValue({ unsubscribe: vi.fn() });
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         provider = new IndexedDBVehicleProvider();
+    });
+
+    afterEach(() => {
+        consoleErrorSpy.mockRestore();
     });
 
     describe('getVehicles', () => {
@@ -62,6 +71,41 @@ describe('IndexedDBVehicleProvider', () => {
             unsubscribe();
 
             expect(mockUnsub).toHaveBeenCalled();
+        });
+
+        test('maps live query vehicles with string IDs', () => {
+            const onUpdate = vi.fn();
+            provider.getVehicles(onUpdate);
+
+            const subscriptionHandlers = mockSubscribe.mock.calls[0][0];
+            subscriptionHandlers.next([
+                {
+                    id: 5,
+                    nickname: 'Civic',
+                    model: 'Honda',
+                    year: 2020,
+                    createdAt: new Date('2024-01-01'),
+                    updatedAt: new Date('2024-01-02'),
+                },
+            ]);
+
+            expect(onUpdate).toHaveBeenCalledWith([
+                expect.objectContaining({
+                    id: '5',
+                    nickname: 'Civic',
+                    model: 'Honda',
+                    year: 2020,
+                }),
+            ]);
+        });
+
+        test('logs live query errors', () => {
+            provider.getVehicles(vi.fn());
+
+            const subscriptionHandlers = mockSubscribe.mock.calls[0][0];
+            subscriptionHandlers.error(new Error('Vehicle live query failed'));
+
+            expect(consoleErrorSpy).toHaveBeenCalledWith('Error observing vehicles:', expect.any(Error));
         });
     });
 
@@ -105,6 +149,7 @@ describe('IndexedDBVehicleProvider', () => {
     describe('deleteVehicle', () => {
         test('does nothing for invalid vehicle ID', async () => {
             await provider.deleteVehicle('invalid');
+            expect(consoleErrorSpy).toHaveBeenCalledWith('Invalid vehicleId for delete operation:', 'invalid');
             expect(mockVehiclesTable.delete).not.toHaveBeenCalled();
         });
 
@@ -120,7 +165,9 @@ describe('IndexedDBVehicleProvider', () => {
             await provider.deleteVehicle('5');
 
             expect(mockOilChangesTable.where).toHaveBeenCalledWith('vehicleId');
+            expect(mockOilChangesTable.equals).toHaveBeenCalledWith(5);
             expect(mockMaintenanceRecordsTable.where).toHaveBeenCalledWith('vehicleId');
+            expect(mockMaintenanceRecordsTable.equals).toHaveBeenCalledWith(5);
             expect(mockVehiclesTable.delete).toHaveBeenCalledWith(5);
         });
     });

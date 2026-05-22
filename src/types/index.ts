@@ -17,7 +17,9 @@ export type Page =
   | 'admin-dashboard'
   | 'cost-analytics'
   | 'calendar'
-  | 'inspection-checklist';
+  | 'inspection-checklist'
+  | 'maintenance-templates'
+  | 'warranty-center';
 
 export interface Vehicle {
   id: string;
@@ -81,6 +83,11 @@ export interface MaintenanceRecord {
   odometer: number;
   cost?: number;           // New: Optional service cost
   currency?: string;       // New: Currency code (e.g., "USD")
+  serviceProviderName?: string;
+  serviceProviderPhone?: string;
+  serviceProviderAddress?: string;
+  warrantyUntilDate?: Date;
+  warrantyUntilOdometer?: number;
   notes?: string;
   receiptPhotos?: ReceiptPhotoRef[];
   createdAt: Date;

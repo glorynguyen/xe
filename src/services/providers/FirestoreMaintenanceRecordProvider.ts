@@ -43,6 +43,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
                     ...data,
                     id: doc.id,
                     date: data.date?.toDate() || new Date(),
+                    warrantyUntilDate: data.warrantyUntilDate?.toDate(),
                     createdAt: data.createdAt?.toDate() || new Date(),
                     receiptPhotos: data.receiptPhotos ?? [],
                 } as MaintenanceRecord;
@@ -101,6 +102,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
             ...data,
             id: doc.id,
             date: data.date?.toDate() || new Date(),
+            warrantyUntilDate: data.warrantyUntilDate?.toDate(),
             createdAt: data.createdAt?.toDate() || new Date(),
             receiptPhotos: data.receiptPhotos ?? [],
         } as MaintenanceRecord;

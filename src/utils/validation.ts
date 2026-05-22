@@ -33,6 +33,24 @@ export function validateDate(dateString: string): Date {
   return date;
 }
 
+export function validateOptionalDate(dateString: string): Date | undefined {
+  if (!dateString || dateString.trim() === '') return undefined;
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) {
+    throw new ValidationError('Please enter a valid warranty date');
+  }
+  return date;
+}
+
+export function validateOptionalOdometer(value: string, fieldName = 'odometer reading'): number | undefined {
+  if (!value || value.trim() === '') return undefined;
+  const num = parseInt(value, 10);
+  if (isNaN(num) || num <= 0 || num > 10000000) {
+    throw new ValidationError(`Please enter a valid ${fieldName} (1-10,000,000 km)`);
+  }
+  return num;
+}
+
 export function validateVehicleNickname(nickname: string): string {
   const trimmed = nickname.trim();
   if (!trimmed || trimmed.length < 1 || trimmed.length > 50) {

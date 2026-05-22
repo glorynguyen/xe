@@ -8,6 +8,7 @@ import { formatCurrency } from '../utils/formatting';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
+import { getWarrantyStatus } from '../utils/warranty';
 import '../styles/Form.css';
 
 interface ViewMaintenanceRecordProps {
@@ -38,6 +39,8 @@ export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId
     }
 
     const reminderType = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId));
+    const referenceOdometer = vehicle.currentOdometer || record.odometer;
+    const warrantyStatus = getWarrantyStatus(record, referenceOdometer);
 
     return (
         <div className="form-page">
@@ -80,6 +83,53 @@ export default function ViewMaintenanceRecord({ vehicleId, oilChangeId: recordId
                         <div style={{ fontSize: '1.125rem' }}>
                             {formatCurrency(record.cost, record.currency || currency)}
                         </div>
+                    </div>
+                )}
+
+                {(record.serviceProviderName || record.serviceProviderPhone || record.serviceProviderAddress) && (
+                    <div className="form-section view-section">
+                        <h2>Service Provider</h2>
+                        {record.serviceProviderName && (
+                            <div className="view-field">
+                                <label>Workshop or Provider</label>
+                                <div>{record.serviceProviderName}</div>
+                            </div>
+                        )}
+                        {record.serviceProviderPhone && (
+                            <div className="view-field">
+                                <label>Provider Phone</label>
+                                <div>{record.serviceProviderPhone}</div>
+                            </div>
+                        )}
+                        {record.serviceProviderAddress && (
+                            <div className="view-field">
+                                <label>Provider Address</label>
+                                <div>{record.serviceProviderAddress}</div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {warrantyStatus !== 'none' && (
+                    <div className="form-section view-section">
+                        <div className="section-title-row">
+                            <h2>Warranty</h2>
+                            <span className={`warranty-badge ${warrantyStatus}`}>
+                                {warrantyStatus === 'active' ? 'Warranty Active' : 'Warranty Expired'}
+                            </span>
+                        </div>
+                        {record.warrantyUntilDate && (
+                            <div className="view-field">
+                                <label>Warranty Until Date</label>
+                                <div>{formatDateShort(record.warrantyUntilDate)}</div>
+                            </div>
+                        )}
+                        {record.warrantyUntilOdometer && (
+                            <div className="view-field">
+                                <label>Warranty Until Odometer</label>
+                                <div>{formatOdometerReading(record.warrantyUntilOdometer)}</div>
+                            </div>
+                        )}
                     </div>
                 )}
 

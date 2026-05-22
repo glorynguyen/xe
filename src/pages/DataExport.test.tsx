@@ -147,6 +147,55 @@ describe('DataExport Page', () => {
         });
     });
 
+    test('exports scheduled maintenance reminders to calendar ICS', async () => {
+        const createObjectURL = vi.fn((_blob: Blob) => 'mock-calendar-url');
+        globalThis.URL.createObjectURL = createObjectURL;
+
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText(/Calendar/i));
+        fireEvent.click(screen.getByRole('button', { name: /Export ICS/i }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as ICS'));
+        });
+
+        const exportedBlob = createObjectURL.mock.calls[0][0] as Blob;
+        expect(exportedBlob.type).toBe('text/calendar;charset=utf-8;');
+        await expect(exportedBlob.text()).resolves.toContain('BEGIN:VCALENDAR');
+        await expect(exportedBlob.text()).resolves.toContain('Civic: Oil Change');
+    });
+
+    test('shows a clear error when calendar export has no scheduled reminders', async () => {
+        (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [], addMaintenanceRecord: mockAddMaintenanceRecord });
+        const createObjectURL = vi.fn(() => 'mock-url');
+        globalThis.URL.createObjectURL = createObjectURL;
+
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText(/Calendar/i));
+        fireEvent.click(screen.getByRole('button', { name: /Export ICS/i }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledWith('No scheduled maintenance reminders to export');
+        });
+        expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    test('calendar export stays available even when data type checkboxes are unchecked', () => {
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText('Vehicles'));
+        fireEvent.click(screen.getByLabelText('Maintenance History'));
+        expect(screen.getByRole('button', { name: /Export CSV/i })).toBeDisabled();
+
+        fireEvent.click(screen.getByLabelText(/Calendar/i));
+
+        expect(screen.getByLabelText('Vehicles')).toBeDisabled();
+        expect(screen.getByLabelText('Maintenance History')).toBeDisabled();
+        expect(screen.getByRole('button', { name: /Export ICS/i })).toBeEnabled();
+    });
+
     test('handles successful JSON import (vehicles and records)', async () => {
         render(<DataExport onNavigate={mockNavigate} />);
         
@@ -255,6 +304,7 @@ describe('DataExport Page', () => {
         const csvRadio = screen.getByLabelText(/CSV/i);
         const jsonRadio = screen.getByLabelText(/JSON/i);
         const pdfRadio = screen.getByLabelText(/PDF/i);
+        const calendarRadio = screen.getByLabelText(/Calendar/i);
         
         fireEvent.click(jsonRadio);
         expect(jsonRadio).toBeChecked();
@@ -264,6 +314,9 @@ describe('DataExport Page', () => {
         
         fireEvent.click(csvRadio);
         expect(csvRadio).toBeChecked();
+
+        fireEvent.click(calendarRadio);
+        expect(calendarRadio).toBeChecked();
     });
 
     test('data type checkboxes', () => {

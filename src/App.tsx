@@ -17,6 +17,8 @@ import AdminDashboard from './pages/AdminDashboard';
 import CostAnalytics from './pages/CostAnalytics';
 import CalendarView from './pages/CalendarView';
 import InspectionChecklist from './pages/InspectionChecklist';
+import MaintenanceTemplates from './pages/MaintenanceTemplates';
+import WarrantyCenter from './pages/WarrantyCenter';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
@@ -244,6 +246,15 @@ function AppContent() {
       )}
       {currentPage === 'inspection-checklist' && (
         <InspectionChecklist onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'maintenance-templates' && (
+        <MaintenanceTemplates
+          onNavigate={handleNavigate}
+          initialVehicleId={selectedVehicleId || undefined}
+        />
+      )}
+      {currentPage === 'warranty-center' && (
+        <WarrantyCenter onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

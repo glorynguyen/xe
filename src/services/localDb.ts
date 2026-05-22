@@ -88,6 +88,11 @@ export interface LocalMaintenanceRecord {
   odometer: number;
   cost?: number;
   currency?: string;
+  serviceProviderName?: string;
+  serviceProviderPhone?: string;
+  serviceProviderAddress?: string;
+  warrantyUntilDate?: Date;
+  warrantyUntilOdometer?: number;
   notes?: string;
   receiptPhotos?: { id: string; size: number; uploadedAt?: Date }[];
   createdAt: Date;

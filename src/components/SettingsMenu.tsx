@@ -136,6 +136,24 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('calendar'))}
+          data-testid="nav-calendar-btn"
+        >
+          <span className="menu-icon">📅</span>
+          <span>Schedule Calendar</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('warranty-center'))}
+          data-testid="nav-warranty-btn"
+        >
+          <span className="menu-icon">🧾</span>
+          <span>Warranty Center</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
           data-testid="nav-notifications-btn"
         >

@@ -37,6 +37,11 @@ describe('ViewMaintenanceRecord Page', () => {
         date: new Date('2026-05-01'), 
         odometer: 10000,
         cost: 50,
+        serviceProviderName: 'Honda Service Center',
+        serviceProviderPhone: '+84 90 123 4567',
+        serviceProviderAddress: '123 Nguyen Trai',
+        warrantyUntilDate: new Date('2099-05-01'),
+        warrantyUntilOdometer: 25000,
         notes: 'Test note'
     };
     const mockReminderTypes = [
@@ -56,6 +61,11 @@ describe('ViewMaintenanceRecord Page', () => {
         expect(screen.getByRole('heading', { name: 'Record Details' })).toBeInTheDocument();
         expect(screen.getByText('10,000 km')).toBeInTheDocument();
         expect(screen.getByText('$50.00')).toBeInTheDocument();
+        expect(screen.getByText('Honda Service Center')).toBeInTheDocument();
+        expect(screen.getByText('+84 90 123 4567')).toBeInTheDocument();
+        expect(screen.getByText('123 Nguyen Trai')).toBeInTheDocument();
+        expect(screen.getByText('Warranty Active')).toBeInTheDocument();
+        expect(screen.getByText('25,000 km')).toBeInTheDocument();
         expect(screen.getByText('Test note')).toBeInTheDocument();
     });
 

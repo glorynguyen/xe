@@ -12,12 +12,11 @@ test.describe('Comprehensive User Workflows', () => {
       window.localStorage.setItem('installPromptDismissed', 'permanent');
     });
 
-    // Go to a neutral page to clear DB without triggering app logic
-    await page.goto('about:blank');
-    // We need to be on the origin to clear its IndexedDB
-    await page.goto('/');
+    // Use a static same-origin page so the app does not open Dexie before we
+    // delete IndexedDB. Loading `/` first can leave deleteDatabase blocked.
+    await page.goto('/robots.txt');
     await clearIndexedDB(page, dbName);
-    await page.goto('/'); // Reload by re-navigating to ensure clean state
+    await page.goto('/');
     await ensureOnDashboard(page);
   });
 
@@ -111,7 +110,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.getByRole('button', { name: 'Save Record' }).click();
 
       // Should be back on dashboard
-      await expect(page.locator('h1')).toContainText('Maintenance Tracker');
+      await expect(page.getByRole('heading', { name: /Maintenance Tracker/ })).toBeVisible();
 
       // Verify it updated (navigate to detail to check)
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
@@ -135,7 +134,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.reload();
 
       // Check data still exists
-      await expect(page.locator('h1')).toContainText('Maintenance Tracker');
+      await ensureOnDashboard(page);
       await expect(page.locator('.vehicle-card')).toContainText(vehicleName);
       await expect(page.locator('.vehicle-card')).toContainText('Honda Civic');
     });
@@ -286,7 +285,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
       // Should be back on vehicle detail
-      await expect(page.locator('h1')).toContainText(vehicleName);
+      await expect(page.getByRole('heading', { name: vehicleName })).toBeVisible();
 
       // Data should not have been saved
       await expect(page.locator('body')).not.toContainText('12,345');
@@ -314,7 +313,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.getByRole('button', { name: 'Save Settings' }).click();
 
       // Verify we're back on vehicle detail
-      await expect(page.locator('h1')).toContainText(vehicleName);
+      await expect(page.getByRole('heading', { name: vehicleName })).toBeVisible();
     });
 
     test('should enforce reasonable limits on custom intervals', async ({ page }) => {
@@ -372,7 +371,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill('Updated Name');
       await page.getByRole('button', { name: 'Save Changes' }).click();
 
-      await expect(page.locator('h1')).toContainText('Updated Name');
+      await expect(page.getByRole('heading', { name: 'Updated Name' })).toBeVisible();
     });
 
     test('should edit maintenance record', async ({ page }) => {
@@ -404,7 +403,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill('Should Not Save');
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-      await expect(page.locator('h1')).toContainText('Test Vehicle');
+      await expect(page.getByRole('heading', { name: 'Test Vehicle' })).toBeVisible();
       await expect(page.locator('body')).not.toContainText('Should Not Save');
     });
   });
@@ -698,7 +697,7 @@ test.describe('Comprehensive User Workflows', () => {
         await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
       }
       await page.getByTestId('nav-notifications-btn').filter({ visible: true }).first().click();
-      await expect(page.locator('h1')).toContainText('Notification Settings');
+      await expect(page.getByRole('heading', { name: 'Notification Settings' })).toBeVisible();
     });
 
     test('should toggle notification preferences', async ({ page, context }) => {

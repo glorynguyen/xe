@@ -38,6 +38,11 @@ describe('EditMaintenanceRecord Page', () => {
         date: new Date('2026-05-01'), 
         odometer: 10000,
         cost: 50,
+        serviceProviderName: 'Original Garage',
+        serviceProviderPhone: '0901234567',
+        serviceProviderAddress: 'Old address',
+        warrantyUntilDate: new Date('2027-05-01'),
+        warrantyUntilOdometer: 20000,
         notes: 'Initial note'
     };
     const mockReminderTypes = [
@@ -63,6 +68,11 @@ describe('EditMaintenanceRecord Page', () => {
         expect(screen.getByRole('heading', { name: 'Edit Maintenance Record' })).toBeInTheDocument();
         expect(screen.getByLabelText(/Odometer Reading/)).toHaveValue(10000);
         expect(screen.getByLabelText(/Service Cost/)).toHaveValue(50);
+        expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Original Garage');
+        expect(screen.getByLabelText(/Provider Phone/)).toHaveValue('0901234567');
+        expect(screen.getByLabelText(/Provider Address/)).toHaveValue('Old address');
+        expect(screen.getByLabelText(/Warranty Until Date/)).toHaveValue('2027-05-01');
+        expect(screen.getByLabelText(/Warranty Until Odometer/)).toHaveValue(20000);
         expect(screen.getByLabelText(/Notes/)).toHaveValue('Initial note');
     });
 
@@ -72,10 +82,14 @@ describe('EditMaintenanceRecord Page', () => {
         render(<EditMaintenanceRecord vehicleId={mockVehicleId} oilChangeId={mockRecordId} onNavigate={mockNavigate} />);
         
         fireEvent.change(screen.getByLabelText(/Odometer Reading/), { target: { value: '11000' } });
+        fireEvent.change(screen.getByLabelText(/Workshop or Provider/), { target: { value: 'New Garage' } });
+        fireEvent.change(screen.getByLabelText(/Warranty Until Odometer/), { target: { value: '22000' } });
         fireEvent.submit(screen.getByRole('button', { name: 'Save Changes' }));
 
         await waitFor(() => expect(mockUpdateRecord).toHaveBeenCalledWith(mockRecordId, expect.objectContaining({
             odometer: 11000,
+            serviceProviderName: 'New Garage',
+            warrantyUntilOdometer: 22000,
         })));
         expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId, undefined, 'oil-change');
     });

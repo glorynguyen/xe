@@ -10,23 +10,29 @@
   display: flex;
   align-items: center;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .detail-header h1 {
   color: var(--text-primary);
   font-size: 2rem;
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .vehicle-actions {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .edit-btn,
 .delete-btn,
 .print-btn,
+.template-btn,
 .settings-btn {
   background: none;
   border: none;
@@ -39,7 +45,8 @@
 }
 
 .edit-btn:hover,
-.print-btn:hover {
+.print-btn:hover,
+.template-btn:hover {
   transform: scale(1.1);
   opacity: 1;
 }
@@ -118,6 +125,42 @@
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--primary-color);
+}
+
+.record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.warranty-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.warranty-badge.active {
+  color: var(--success-text);
+  background-color: var(--success-bg);
+}
+
+.warranty-badge.expired {
+  color: var(--warning-text);
+  background-color: var(--warning-bg);
+}
+
+.warranty-badge.compact {
+  min-height: 24px;
+  padding: 0.2rem 0.55rem;
 }
 
 .mileage-display span {

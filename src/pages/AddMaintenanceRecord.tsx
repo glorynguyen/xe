@@ -9,7 +9,7 @@ import ReceiptCapModal from '../components/ReceiptCapModal';
 import { idsMatch } from '../utils/id';
 import { ReceiptPhotoRef, Page } from '../types';
 import '../styles/Form.css';
-import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
+import { validateDate, validateOdometer, validateCost, validateOptionalDate, validateOptionalOdometer, ValidationError } from '../utils/validation';
 
 interface AddMaintenanceRecordProps {
     vehicleId: string;
@@ -28,6 +28,11 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
     const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [odometer, setOdometer] = useState('');
     const [cost, setCost] = useState('');
+    const [serviceProviderName, setServiceProviderName] = useState('');
+    const [serviceProviderPhone, setServiceProviderPhone] = useState('');
+    const [serviceProviderAddress, setServiceProviderAddress] = useState('');
+    const [warrantyUntilDate, setWarrantyUntilDate] = useState('');
+    const [warrantyUntilOdometer, setWarrantyUntilOdometer] = useState('');
     const [notes, setNotes] = useState('');
     const [reminderTypeId, setReminderTypeId] = useState(() => {
         const stored = localStorage.getItem('selectedReminderTypeId');
@@ -58,6 +63,8 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
             const odometerValue = validateOdometer(odometer);
             const dateValue = validateDate(date);
             const costValue = validateCost(cost);
+            const warrantyDateValue = validateOptionalDate(warrantyUntilDate);
+            const warrantyOdometerValue = validateOptionalOdometer(warrantyUntilOdometer, 'warranty odometer');
 
             // Check for decreasing odometer
             const maxOdometer = maintenanceRecords.reduce((max, record) => Math.max(max, record.odometer), 0);
@@ -78,6 +85,11 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
                 date: dateValue,
                 odometer: odometerValue,
                 ...(costValue !== undefined && { cost: costValue, currency }),
+                serviceProviderName: serviceProviderName.trim() || undefined,
+                serviceProviderPhone: serviceProviderPhone.trim() || undefined,
+                serviceProviderAddress: serviceProviderAddress.trim() || undefined,
+                warrantyUntilDate: warrantyDateValue,
+                warrantyUntilOdometer: warrantyOdometerValue,
                 ...(receiptPhotos.length > 0 && { receiptPhotos }),
                 notes: notes.trim() || undefined
             });
@@ -188,6 +200,73 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
                         />
                     </div>
                     <small id="cost-help">Enter the total cost of this service</small>
+                </div>
+
+                <div className="form-section">
+                    <h2>Service Provider</h2>
+                    <div className="form-group">
+                        <label htmlFor="service-provider-name">Workshop or Provider (optional)</label>
+                        <input
+                            type="text"
+                            id="service-provider-name"
+                            value={serviceProviderName}
+                            onChange={(e) => setServiceProviderName(e.target.value)}
+                            placeholder="e.g., Honda Service Center"
+                            maxLength={80}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="service-provider-phone">Provider Phone (optional)</label>
+                        <input
+                            type="tel"
+                            id="service-provider-phone"
+                            value={serviceProviderPhone}
+                            onChange={(e) => setServiceProviderPhone(e.target.value)}
+                            placeholder="e.g., +84 90 123 4567"
+                            maxLength={40}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="service-provider-address">Provider Address (optional)</label>
+                        <textarea
+                            id="service-provider-address"
+                            value={serviceProviderAddress}
+                            onChange={(e) => setServiceProviderAddress(e.target.value)}
+                            placeholder="e.g., 123 Nguyen Trai, District 1"
+                            rows={2}
+                            maxLength={200}
+                        />
+                    </div>
+                </div>
+
+                <div className="form-section">
+                    <h2>Warranty</h2>
+                    <div className="form-grid">
+                        <div className="form-group">
+                            <label htmlFor="warranty-date">Warranty Until Date (optional)</label>
+                            <input
+                                type="date"
+                                id="warranty-date"
+                                value={warrantyUntilDate}
+                                onChange={(e) => setWarrantyUntilDate(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="warranty-odometer">Warranty Until Odometer (optional)</label>
+                            <input
+                                type="number"
+                                id="warranty-odometer"
+                                value={warrantyUntilOdometer}
+                                onChange={(e) => setWarrantyUntilOdometer(e.target.value)}
+                                placeholder="e.g., 30000"
+                                min="0"
+                                step="1"
+                            />
+                        </div>
+                    </div>
                 </div>
 
                 <div className="form-group">

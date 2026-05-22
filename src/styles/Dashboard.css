@@ -10,12 +10,18 @@
   .dashboard,
   .vehicle-detail,
   .form-page,
-  .data-export-page {
-    padding-bottom: calc(70px + env(safe-area-inset-bottom)) !important;
+  .data-export-page,
+  .calendar-view-container {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .dashboard {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--primary-color) 9%, var(--bg-color)) 0, var(--bg-color) 240px);
   }
 
   .dashboard-content {
-    padding-bottom: 1rem;
+    padding-bottom: 1.5rem;
   }
 
   /* Hide desktop settings menu on mobile */
@@ -30,6 +36,7 @@
 
   .dashboard-header h1 {
     font-size: 1.25rem;
+    line-height: 1.15;
   }
 
   /* Adjust user info for mobile */
@@ -106,27 +113,6 @@
     padding-bottom: calc(70px + env(safe-area-inset-bottom));
   }
 
-  /* More menu mobile styles */
-  .more-menu {
-    display: block;
-    position: fixed;
-    bottom: calc(70px + env(safe-area-inset-bottom));
-    left: 0;
-    right: 0;
-    background-color: var(--bg-secondary);
-    border-top-left-radius: 16px;
-    border-top-right-radius: 16px;
-    box-shadow: 0 -4px 20px var(--card-shadow);
-    z-index: 1000;
-    animation: slideUp 0.3s ease-out;
-    max-height: 60vh;
-    overflow-y: auto;
-  }
-
-  .more-menu-backdrop {
-    display: block;
-  }
-
   /* Dashboard actions adjustment */
   .dashboard-actions {
     margin-bottom: 1.5rem;
@@ -167,7 +153,7 @@
 
   @media (max-width: 768px) {
     .more-menu {
-      bottom: calc(70px + env(safe-area-inset-bottom));
+      bottom: calc(5.75rem + env(safe-area-inset-bottom));
     }
   }
 }
@@ -291,6 +277,11 @@
 
 /* Responsive */
 @media (max-width: 768px) {
+  .sync-banner {
+    margin-bottom: 1.25rem;
+    border-radius: 10px;
+  }
+
   .banner-content {
     flex-direction: column;
     text-align: center;
@@ -721,30 +712,112 @@
 @media (max-width: 768px) {
   .filter-chip {
     min-height: 44px;
-    padding: 0.5rem 1rem;
-    font-size: 0.9375rem;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.9rem;
+    border-radius: 10px;
   }
 
   .dashboard-header {
-    padding: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 0.85rem 1rem;
+    background-color: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    backdrop-filter: blur(18px) saturate(1.1);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
   }
 
   .header-content {
-    flex-direction: column;
-    gap: 1rem;
-    align-items: flex-start;
+    flex-direction: row;
+    gap: 0.75rem;
+    align-items: center;
   }
 
   .dashboard-header h1 {
-    font-size: 1.5rem;
+    font-size: 1.3rem;
+    max-width: 58vw;
   }
 
   .dashboard-content {
-    padding: 1rem;
+    padding: 1rem 0.9rem;
+  }
+
+  .dashboard-actions {
+    display: grid;
+  }
+
+  .dashboard-actions .btn-primary {
+    min-height: 50px;
+    border-radius: 10px;
+    box-shadow: 0 10px 22px color-mix(in srgb, var(--primary-color) 22%, transparent);
+  }
+
+  .search-filter-section {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 0.75rem;
+    box-shadow: 0 8px 24px var(--card-shadow);
+  }
+
+  .search-bar {
+    min-height: 46px;
+    border-radius: 10px;
+    font-size: 1rem;
+  }
+
+  .filter-chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .vehicles-grid {
     grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .vehicle-card {
+    border-radius: 10px;
+    padding: 1rem;
+    box-shadow: 0 10px 26px var(--card-shadow);
+  }
+
+  .vehicle-card:hover {
+    transform: none;
+  }
+
+  .vehicle-card.due {
+    background:
+      linear-gradient(135deg, color-mix(in srgb, var(--danger-color) 9%, transparent), transparent 38%),
+      var(--card-bg);
+  }
+
+  .vehicle-header h3 {
+    font-size: 1.15rem;
+  }
+
+  .card-odometer-section {
+    margin: 0.85rem 0;
+    padding: 0.7rem;
+    border-radius: 10px;
+  }
+
+  .reminder-item {
+    align-items: flex-start;
+    padding: 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--border-color) 68%, transparent);
+    border-radius: 10px;
+  }
+
+  .quick-log-btn {
+    min-width: 58px;
+    border-radius: 10px;
+  }
+
+  .empty-state {
+    border-radius: 10px;
+    padding: 3rem 1.25rem;
   }
 }
 

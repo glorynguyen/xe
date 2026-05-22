@@ -18,6 +18,37 @@ export const test = base.extend<MyFixtures>({
   },
 });
 
+async function waitForSplashToStopBlocking(page: any) {
+  await base.expect(async () => {
+    const isBlocking = await page.locator('.splash-screen').evaluateAll((elements: Element[]) => {
+      return elements.some((element) => {
+        const style = window.getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+
+        return (
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          style.pointerEvents !== 'none' &&
+          Number(style.opacity || '1') > 0 &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      });
+    });
+
+    base.expect(isBlocking).toBe(false);
+  }).toPass({ timeout: 30000, intervals: [100, 250, 500, 1000] });
+}
+
+async function waitForAppEntryPoint(dashboardHeader: any, tryWithoutBtn: any) {
+  await base.expect(async () => {
+    const dashboardVisible = await dashboardHeader.isVisible().catch(() => false);
+    const landingVisible = await tryWithoutBtn.isVisible().catch(() => false);
+
+    base.expect(dashboardVisible || landingVisible).toBe(true);
+  }).toPass({ timeout: 30000, intervals: [250, 500, 1000] });
+}
+
 export async function ensureOnDashboard(page: any) {
   const url = page.url();
   if (url === 'about:blank' || !url.includes('127.0.0.1')) {
@@ -27,21 +58,18 @@ export async function ensureOnDashboard(page: any) {
   // Wait for the app to load
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 
-  // Wait for all loading indicators to be gone
-  const loadingSelector = '.loading-state, .loading-container, .spinner, [class*="loading"]';
-  
-  // We wait for the count of visible loading indicators to be 0
-  await base.expect(async () => {
-    const count = await page.locator(loadingSelector).filter({ visible: true }).count();
-    base.expect(count).toBe(0);
-  }).toPass({ timeout: 30000, intervals: [500, 1000] });
+  const dashboardHeader = page.locator('.dashboard .dashboard-header h1, header.dashboard-header h1').first();
+  const tryWithoutBtn = page.getByTestId('try-without-account-btn');
+
+  await waitForAppEntryPoint(dashboardHeader, tryWithoutBtn);
+  await waitForSplashToStopBlocking(page);
 
   // Handle landing page if it appears (only if we're not signed in)
-  const tryWithoutBtn = page.getByTestId('try-without-account-btn');
   if (await tryWithoutBtn.isVisible()) {
-    await tryWithoutBtn.click();
-    // After clicking, wait for loading again
-    await base.expect(page.locator(loadingSelector).filter({ visible: true }).first()).not.toBeVisible({ timeout: 15000 });
+    await base.expect(tryWithoutBtn).toBeEnabled({ timeout: 15000 });
+    await tryWithoutBtn.click({ timeout: 15000 });
+    await base.expect(dashboardHeader).toBeVisible({ timeout: 30000 });
+    await waitForSplashToStopBlocking(page);
   }
 
   // Handle install prompt if it appears
@@ -51,7 +79,6 @@ export async function ensureOnDashboard(page: any) {
   }
 
   // Verify we are on dashboard
-  const dashboardHeader = page.locator('header.dashboard-header h1, .dashboard-header h1, h1:has-text("Maintenance Tracker")').first();
   await base.expect(dashboardHeader).toBeVisible({ timeout: 15000 });
   await base.expect(dashboardHeader).toContainText('Maintenance Tracker');
 }

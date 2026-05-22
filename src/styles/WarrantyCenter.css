@@ -1,0 +1,239 @@
+.warranty-center-page {
+  min-height: 100vh;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  padding-bottom: calc(85px + env(safe-area-inset-bottom));
+}
+
+.warranty-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 1px 3px var(--card-shadow);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.warranty-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.warranty-header p {
+  color: var(--text-secondary);
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+}
+
+.warranty-content {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.warranty-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.warranty-stat {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem;
+  box-shadow: 0 2px 8px var(--card-shadow);
+}
+
+.warranty-stat span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.warranty-stat strong {
+  font-size: 1.75rem;
+}
+
+.warranty-stat.expiring strong {
+  color: var(--warning-text);
+}
+
+.warranty-stat.active strong {
+  color: var(--success-text);
+}
+
+.warranty-stat.expired strong {
+  color: var(--danger-color);
+}
+
+.warranty-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.warranty-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+}
+
+.warranty-filter.active {
+  border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 12%, var(--card-bg));
+  color: var(--primary-color);
+}
+
+.warranty-filter span {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--bg-color);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.warranty-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.warranty-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.75fr);
+  gap: 1rem;
+  align-items: center;
+  text-align: left;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 1rem;
+  box-shadow: 0 2px 8px var(--card-shadow);
+}
+
+.warranty-row:hover {
+  border-color: var(--primary-color);
+}
+
+.warranty-row.expiring {
+  border-left-color: var(--warning-text);
+}
+
+.warranty-row.active {
+  border-left-color: var(--success-text);
+}
+
+.warranty-row.expired {
+  border-left-color: var(--danger-color);
+}
+
+.warranty-row-main h2 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.warranty-row-main p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.warranty-row-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.warranty-row-details label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  margin-bottom: 0.2rem;
+}
+
+.warranty-row-details span {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.warranty-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.warranty-badge.active {
+  color: var(--success-text);
+  background: var(--success-bg);
+}
+
+.warranty-badge.expired {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+}
+
+.warranty-state {
+  max-width: 560px;
+  min-height: calc(70vh - 80px);
+  margin: 0 auto;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.warranty-state.compact {
+  min-height: 180px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.warranty-state h2 {
+  margin: 0 0 0.5rem;
+}
+
+.warranty-state p {
+  color: var(--text-secondary);
+  margin-bottom: 1rem;
+}
+
+.warranty-empty-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 760px) {
+  .warranty-summary,
+  .warranty-row,
+  .warranty-row-details {
+    grid-template-columns: 1fr;
+  }
+
+  .warranty-header {
+    align-items: flex-start;
+  }
+}

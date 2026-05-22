@@ -61,13 +61,23 @@ describe('AddMaintenanceRecord Page', () => {
         
         fireEvent.change(screen.getByLabelText(/Odometer Reading/), { target: { value: '15000' } });
         fireEvent.change(screen.getByLabelText(/Service Cost/), { target: { value: '50.00' } });
+        fireEvent.change(screen.getByLabelText(/Workshop or Provider/), { target: { value: 'Honda Service Center' } });
+        fireEvent.change(screen.getByLabelText(/Provider Phone/), { target: { value: '+84 90 123 4567' } });
+        fireEvent.change(screen.getByLabelText(/Provider Address/), { target: { value: '123 Nguyen Trai' } });
+        fireEvent.change(screen.getByLabelText(/Warranty Until Date/), { target: { value: '2027-05-01' } });
+        fireEvent.change(screen.getByLabelText(/Warranty Until Odometer/), { target: { value: '25000' } });
         
         fireEvent.submit(screen.getByRole('button', { name: 'Save Record' }));
 
         await waitFor(() => expect(mockAddRecord).toHaveBeenCalledWith(expect.objectContaining({
             vehicleId: mockVehicleId,
             odometer: 15000,
-            cost: 50
+            cost: 50,
+            serviceProviderName: 'Honda Service Center',
+            serviceProviderPhone: '+84 90 123 4567',
+            serviceProviderAddress: '123 Nguyen Trai',
+            warrantyUntilDate: new Date('2027-05-01'),
+            warrantyUntilOdometer: 25000,
         })));
         expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId, undefined, 'oil-change');
     });

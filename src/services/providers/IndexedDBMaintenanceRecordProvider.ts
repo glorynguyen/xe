@@ -49,6 +49,11 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             odometer: data.odometer,
             cost: data.cost,
             currency: data.currency,
+            serviceProviderName: data.serviceProviderName,
+            serviceProviderPhone: data.serviceProviderPhone,
+            serviceProviderAddress: data.serviceProviderAddress,
+            warrantyUntilDate: data.warrantyUntilDate,
+            warrantyUntilOdometer: data.warrantyUntilOdometer,
             notes: data.notes,
             receiptPhotos: data.receiptPhotos,
             createdAt: new Date()
@@ -107,6 +112,11 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             odometer: local.odometer,
             cost: local.cost,
             currency: local.currency,
+            serviceProviderName: local.serviceProviderName,
+            serviceProviderPhone: local.serviceProviderPhone,
+            serviceProviderAddress: local.serviceProviderAddress,
+            warrantyUntilDate: local.warrantyUntilDate,
+            warrantyUntilOdometer: local.warrantyUntilOdometer,
             notes: local.notes,
             receiptPhotos: local.receiptPhotos,
             createdAt: local.createdAt

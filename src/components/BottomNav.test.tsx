@@ -59,12 +59,15 @@ describe('BottomNav', () => {
         );
 
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+        expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'false');
         
         fireEvent.click(screen.getByTestId('settings-button'));
         expect(screen.getByText('More Options')).toBeInTheDocument();
+        expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'true');
 
         fireEvent.click(screen.getByLabelText('Close menu'));
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+        expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'false');
     });
 
     test('calls onFeedback from more menu', () => {
@@ -174,6 +177,45 @@ describe('BottomNav', () => {
         
         expect(mockNavigate).toHaveBeenCalledWith('calendar');
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    });
+
+    test('marks more tab active for calendar and other more-menu pages', () => {
+        const { rerender } = render(
+            <BottomNav
+                currentPage="calendar"
+                onNavigate={mockNavigate}
+                onFeedback={mockFeedback}
+                onSignOut={mockSignOut}
+            />
+        );
+
+        expect(screen.getByTestId('settings-button')).toHaveClass('active');
+        expect(screen.getByTestId('dashboard-btn')).not.toHaveClass('active');
+
+        rerender(
+            <BottomNav
+                currentPage="inspection-checklist"
+                onNavigate={mockNavigate}
+                onFeedback={mockFeedback}
+                onSignOut={mockSignOut}
+            />
+        );
+
+        expect(screen.getByTestId('settings-button')).toHaveClass('active');
+    });
+
+    test('keeps analytics tab active only on analytics page', () => {
+        render(
+            <BottomNav
+                currentPage="cost-analytics"
+                onNavigate={mockNavigate}
+                onFeedback={mockFeedback}
+                onSignOut={mockSignOut}
+            />
+        );
+
+        expect(screen.getByTestId('nav-analytics-btn')).toHaveClass('active');
+        expect(screen.getByTestId('settings-button')).not.toHaveClass('active');
     });
 
     test('navigates to checklist from more menu', () => {

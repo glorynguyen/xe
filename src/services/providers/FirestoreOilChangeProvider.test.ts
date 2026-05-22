@@ -101,6 +101,29 @@ describe('FirestoreOilChangeProvider', () => {
                 }),
             ]);
         });
+
+        test('uses fallback dates when snapshot timestamps are missing', () => {
+            mockOnSnapshot.mockImplementation((_q, callback) => {
+                callback({
+                    docs: [{
+                        id: 'oc-fallback',
+                        data: () => ({
+                            vehicleId: 'v1',
+                            userId: 'user123',
+                            odometer: 51000,
+                        }),
+                    }],
+                });
+                return vi.fn();
+            });
+
+            const onUpdate = vi.fn();
+            provider.getOilChanges(onUpdate);
+
+            const mappedRecord = onUpdate.mock.calls[0][0][0];
+            expect(mappedRecord.date).toBeInstanceOf(Date);
+            expect(mappedRecord.createdAt).toBeInstanceOf(Date);
+        });
     });
 
     describe('addOilChange', () => {
@@ -145,6 +168,70 @@ describe('FirestoreOilChangeProvider', () => {
         test('deletes oil change document', async () => {
             await provider.deleteOilChange('oc1');
             expect(mockDeleteDoc).toHaveBeenCalled();
+        });
+    });
+
+    describe('getLastOilChange', () => {
+        test('returns null when no oil changes are found', async () => {
+            mockGetDocs.mockResolvedValueOnce({ empty: true, docs: [] });
+
+            const result = await provider.getLastOilChange('v1');
+
+            expect(result).toBeNull();
+            expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user123');
+            expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 'v1');
+            expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
+            expect(mockLimit).toHaveBeenCalledWith(1);
+        });
+
+        test('returns mapped last oil change when found', async () => {
+            const date = new Date('2024-04-01');
+            const createdAt = new Date('2024-04-02');
+            mockGetDocs.mockResolvedValueOnce({
+                empty: false,
+                docs: [{
+                    id: 'oc-last',
+                    data: () => ({
+                        vehicleId: 'v1',
+                        userId: 'user123',
+                        odometer: 72000,
+                        notes: 'Latest oil change',
+                        date: { toDate: () => date },
+                        createdAt: { toDate: () => createdAt },
+                    }),
+                }],
+            });
+
+            const result = await provider.getLastOilChange('v1');
+
+            expect(result).toEqual(expect.objectContaining({
+                id: 'oc-last',
+                vehicleId: 'v1',
+                userId: 'user123',
+                odometer: 72000,
+                notes: 'Latest oil change',
+                date,
+                createdAt,
+            }));
+        });
+
+        test('uses fallback dates when Firestore timestamps are missing', async () => {
+            mockGetDocs.mockResolvedValueOnce({
+                empty: false,
+                docs: [{
+                    id: 'oc-fallback',
+                    data: () => ({
+                        vehicleId: 'v1',
+                        userId: 'user123',
+                        odometer: 73000,
+                    }),
+                }],
+            });
+
+            const result = await provider.getLastOilChange('v1');
+
+            expect(result?.date).toBeInstanceOf(Date);
+            expect(result?.createdAt).toBeInstanceOf(Date);
         });
     });
 });

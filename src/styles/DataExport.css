@@ -83,6 +83,18 @@
   font-size: 1.25rem;
 }
 
+.export-section-muted {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--primary-color) 5%, transparent), transparent 42%),
+    var(--card-bg);
+}
+
+.section-desc {
+  color: var(--text-secondary);
+  margin: -0.5rem 0 1rem;
+  line-height: 1.5;
+}
+
 .section-header-with-actions {
   display: flex;
   justify-content: space-between;
@@ -236,6 +248,16 @@
   cursor: pointer;
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+.checkbox-option input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.checkbox-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .checkbox-content {

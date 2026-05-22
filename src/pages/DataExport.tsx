@@ -4,6 +4,8 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateShort } from '../services/oil';
+import { getScheduledMaintenanceReminders } from '../services/maintenanceSchedule';
+import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
@@ -13,7 +15,7 @@ interface DataExportProps {
   onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
 
-type ExportFormat = 'csv' | 'json' | 'pdf';
+type ExportFormat = 'csv' | 'json' | 'pdf' | 'ics';
 
 interface ExportStats {
   totalVehicles: number;
@@ -317,13 +319,24 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     return htmlContent;
   };
 
+  const exportToCalendar = () => {
+    const filteredVehicles = vehicles.filter(v => selectedVehicleIds.some(id => idsMatch(id, v.id)));
+    const reminders = getScheduledMaintenanceReminders(filteredVehicles, maintenanceRecords, reminderTypes);
+
+    if (reminders.length === 0) {
+      return null;
+    }
+
+    return generateMaintenanceCalendarIcs(reminders);
+  };
+
   const handleExport = async () => {
     if (selectedVehicleIds.length === 0) {
       toast.error('Please select at least one vehicle');
       return;
     }
 
-    if (!includeVehicles && !includeRecords) {
+    if (selectedFormat !== 'ics' && !includeVehicles && !includeRecords) {
       toast.error('Please select at least one data type to export');
       return;
     }
@@ -351,6 +364,17 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           mimeType = 'text/html;charset=utf-8;';
           extension = 'html';
           break;
+        case 'ics': {
+          const calendarContent = exportToCalendar();
+          if (!calendarContent) {
+            toast.error('No scheduled maintenance reminders to export');
+            return;
+          }
+          content = calendarContent;
+          mimeType = 'text/calendar;charset=utf-8;';
+          extension = 'ics';
+          break;
+        }
       }
 
       const blob = new Blob([content], { type: mimeType });
@@ -576,18 +600,41 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 </div>
               </div>
             </label>
+
+            <label className={`format-option ${selectedFormat === 'ics' ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="format"
+                value="ics"
+                checked={selectedFormat === 'ics'}
+                onChange={() => setSelectedFormat('ics')}
+              />
+              <div className="format-content">
+                <span className="format-icon">📅</span>
+                <div className="format-details">
+                  <strong>Calendar</strong>
+                  <small>Import due dates into your calendar app</small>
+                </div>
+              </div>
+            </label>
           </div>
         </div>
 
         {/* Data Type Selection */}
-        <div className="export-section">
+        <div className={`export-section ${selectedFormat === 'ics' ? 'export-section-muted' : ''}`}>
           <h4>Include:</h4>
+          {selectedFormat === 'ics' && (
+            <p className="section-desc">
+              Calendar exports include scheduled maintenance reminders for the selected vehicles.
+            </p>
+          )}
           <div className="data-type-options">
             <label className="checkbox-option">
               <input
                 type="checkbox"
                 checked={includeVehicles}
                 onChange={(e) => setIncludeVehicles(e.target.checked)}
+                disabled={selectedFormat === 'ics'}
               />
               <div className="checkbox-content">
                 <strong>Vehicles</strong>
@@ -599,6 +646,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 type="checkbox"
                 checked={includeRecords}
                 onChange={(e) => setIncludeRecords(e.target.checked)}
+                disabled={selectedFormat === 'ics'}
               />
               <div className="checkbox-content">
                 <strong>Maintenance History</strong>
@@ -677,7 +725,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <button
             className="btn-primary"
             onClick={handleExport}
-            disabled={exporting || selectedVehicleIds.length === 0 || (!includeVehicles && !includeRecords)}
+            disabled={exporting || selectedVehicleIds.length === 0 || (selectedFormat !== 'ics' && !includeVehicles && !includeRecords)}
           >
             {exporting ? 'Exporting...' : `Export ${selectedFormat.toUpperCase()}`}
           </button>

@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockReminderTypesTable = vi.hoisted(() => ({
@@ -10,9 +10,12 @@ const mockReminderTypesTable = vi.hoisted(() => ({
 }));
 
 vi.mock('dexie', () => ({
-    liveQuery: vi.fn(() => ({
+    liveQuery: vi.fn((producer: () => unknown) => {
+        producer();
+        return {
         subscribe: mockSubscribe,
-    })),
+        };
+    }),
 }));
 
 vi.mock('../localDb', () => ({
@@ -23,11 +26,17 @@ import { IndexedDBReminderTypeProvider } from './IndexedDBReminderTypeProvider';
 
 describe('IndexedDBReminderTypeProvider', () => {
     let provider: IndexedDBReminderTypeProvider;
+    let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         vi.clearAllMocks();
         mockSubscribe.mockReturnValue({ unsubscribe: vi.fn() });
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         provider = new IndexedDBReminderTypeProvider();
+    });
+
+    afterEach(() => {
+        consoleErrorSpy.mockRestore();
     });
 
     describe('getReminderTypes', () => {
@@ -45,6 +54,59 @@ describe('IndexedDBReminderTypeProvider', () => {
             unsub();
 
             expect(mockUnsub).toHaveBeenCalled();
+        });
+
+        test('maps live query results and filters by vehicleId', () => {
+            const onUpdate = vi.fn();
+            provider.getReminderTypes(onUpdate, '5');
+
+            const subscriptionHandlers = mockSubscribe.mock.calls[0][0];
+            subscriptionHandlers.next([
+                { id: 'global', name: 'Global', icon: '🌐', isCustom: false },
+                { id: 'vehicle-match', name: 'Vehicle Match', icon: '🔧', isCustom: true, vehicleId: 5 },
+                { id: 'vehicle-other', name: 'Vehicle Other', icon: '⚙️', isCustom: true, vehicleId: 9 },
+            ]);
+
+            expect(onUpdate).toHaveBeenCalledWith([
+                expect.objectContaining({ id: 'global', vehicleId: undefined }),
+                expect.objectContaining({ id: 'vehicle-match', vehicleId: '5' }),
+            ]);
+        });
+
+        test('maps live query results without vehicle filter', () => {
+            const onUpdate = vi.fn();
+            provider.getReminderTypes(onUpdate);
+
+            const subscriptionHandlers = mockSubscribe.mock.calls[0][0];
+            subscriptionHandlers.next([
+                {
+                    id: 'oil-change',
+                    name: 'Oil Change',
+                    icon: '🛢️',
+                    isCustom: false,
+                    defaultIntervalKm: 5000,
+                    defaultIntervalDays: 180,
+                },
+            ]);
+
+            expect(onUpdate).toHaveBeenCalledWith([
+                expect.objectContaining({
+                    id: 'oil-change',
+                    name: 'Oil Change',
+                    icon: '🛢️',
+                    defaultIntervalKm: 5000,
+                    defaultIntervalDays: 180,
+                }),
+            ]);
+        });
+
+        test('logs live query errors', () => {
+            provider.getReminderTypes(vi.fn());
+
+            const subscriptionHandlers = mockSubscribe.mock.calls[0][0];
+            subscriptionHandlers.error(new Error('Live query failed'));
+
+            expect(consoleErrorSpy).toHaveBeenCalledWith('Error observing reminder types:', expect.any(Error));
         });
     });
 

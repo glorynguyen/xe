@@ -74,6 +74,11 @@ describe('IndexedDBMaintenanceRecordProvider', () => {
                 odometer: 50000,
                 cost: 45.99,
                 currency: 'USD',
+                serviceProviderName: 'Honda Service Center',
+                serviceProviderPhone: '+84 90 123 4567',
+                serviceProviderAddress: '123 Nguyen Trai',
+                warrantyUntilDate: new Date('2027-01-01'),
+                warrantyUntilOdometer: 60000,
                 notes: 'Regular service',
             });
 
@@ -83,6 +88,11 @@ describe('IndexedDBMaintenanceRecordProvider', () => {
                 odometer: 50000,
                 cost: 45.99,
                 currency: 'USD',
+                serviceProviderName: 'Honda Service Center',
+                serviceProviderPhone: '+84 90 123 4567',
+                serviceProviderAddress: '123 Nguyen Trai',
+                warrantyUntilDate: new Date('2027-01-01'),
+                warrantyUntilOdometer: 60000,
                 notes: 'Regular service',
                 createdAt: expect.any(Date),
             }));

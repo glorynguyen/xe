@@ -8,6 +8,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
 import OdometerEditor from '../components/OdometerEditor';
 import { Page } from '../types';
+import { getWarrantyStatus } from '../utils/warranty';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
@@ -164,6 +165,13 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
             🖨️
           </button>
           <button
+            className="template-btn"
+            onClick={() => onNavigate('maintenance-templates', vehicleId)}
+            title="Use Maintenance Template"
+          >
+            🧰
+          </button>
+          <button
             className="settings-btn"
             onClick={() => onNavigate('vehicle-settings', vehicleId)}
             title="Vehicle Settings"
@@ -289,46 +297,63 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           ) : (
             <div className="records-list">
               {activeRecords.map((record) => (
-                <div key={record.id} className="record-item">
-                  <div 
-                    className="record-info" 
-                    onClick={() => onNavigate('view-maintenance-record', vehicleId, record.id)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <div className="record-date">
-                      <strong>{formatDateShort(record.date)}</strong>
-                    </div>
-                    <div className="record-odometer">
-                      {formatOdometerReading(record.odometer)}
-                    </div>
-                    {record.cost !== undefined && (
-                      <div className="record-cost">
-                        {formatCurrency(record.cost, record.currency || currency)}
+                (() => {
+                  const warrantyStatus = getWarrantyStatus(record, estimatedOdometer);
+                  return (
+                    <div key={record.id} className="record-item">
+                      <div 
+                        className="record-info" 
+                        onClick={() => onNavigate('view-maintenance-record', vehicleId, record.id)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <div className="record-date">
+                          <strong>{formatDateShort(record.date)}</strong>
+                        </div>
+                        <div className="record-odometer">
+                          {formatOdometerReading(record.odometer)}
+                        </div>
+                        {record.cost !== undefined && (
+                          <div className="record-cost">
+                            {formatCurrency(record.cost, record.currency || currency)}
+                          </div>
+                        )}
+                        {(record.serviceProviderName || warrantyStatus !== 'none') && (
+                          <div className="record-meta">
+                            {record.serviceProviderName && (
+                              <span>{record.serviceProviderName}</span>
+                            )}
+                            {warrantyStatus !== 'none' && (
+                              <span className={`warranty-badge compact ${warrantyStatus}`}>
+                                {warrantyStatus === 'active' ? 'Warranty Active' : 'Warranty Expired'}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {record.notes && (
+                          <div className="record-notes">
+                            <em>{record.notes}</em>
+                          </div>
+                        )}
                       </div>
-                    )}
-                    {record.notes && (
-                      <div className="record-notes">
-                        <em>{record.notes}</em>
+                      <div className="record-actions">
+                        <button
+                          className="btn-edit"
+                          onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
+                          title="Edit Record"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          className="btn-delete"
+                          onClick={() => setDeletingRecordId(record.id)}
+                          title="Delete Record"
+                        >
+                          🗑️
+                        </button>
                       </div>
-                    )}
-                  </div>
-                  <div className="record-actions">
-                    <button
-                      className="btn-edit"
-                      onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
-                      title="Edit Record"
-                    >
-                      ✏️
-                    </button>
-                    <button
-                      className="btn-delete"
-                      onClick={() => setDeletingRecordId(record.id)}
-                      title="Delete Record"
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                </div>
+                    </div>
+                  );
+                })()
               ))}
             </div>
           )}
@@ -385,7 +410,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
       )}
 
       {/* Print Only Section */}
-      <div className="print-only-section">
+      <div className="print-only-section" aria-hidden="true">
         <div className="print-header">
           <h1>Vehicle Maintenance Report</h1>
           <h2>{vehicle.nickname}</h2>

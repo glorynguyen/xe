@@ -144,12 +144,34 @@ describe('SettingsMenu', () => {
         
         fireEvent.click(screen.getByTestId('nav-reminders-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('manage-reminder-types');
+
+        fireEvent.click(screen.getByTestId('nav-calendar-btn'));
+        expect(mockOnNavigate).toHaveBeenCalledWith('calendar');
         
         fireEvent.click(screen.getByTestId('nav-notifications-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('notification-settings');
 
         fireEvent.click(screen.getByTestId('nav-export-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('data-export');
+    });
+
+    test('shows calendar in desktop navigation and closes after click', () => {
+        render(
+            <SettingsMenu
+                onNavigate={mockOnNavigate}
+                onFeedback={mockOnFeedback}
+                onSignOut={mockOnSignOut}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        expect(screen.getByText('Schedule Calendar')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('nav-calendar-btn'));
+
+        expect(mockOnNavigate).toHaveBeenCalledWith('calendar');
+        // eslint-disable-next-line testing-library/no-node-access
+        expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
     });
 
     test('shows Admin Dashboard and handles click for admin users', () => {
