@@ -63,6 +63,7 @@ describe('Dashboard Page', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.localStorage.clear();
         (useAuth as any).mockReturnValue({ 
             user: null, 
             signInWithGoogle: mockSignIn, 
@@ -233,19 +234,241 @@ describe('Dashboard Page', () => {
         expect(screen.getByText('Civic')).toBeInTheDocument();
     });
 
-    test('filtered results empty state and clear button', () => {
+    test('restores saved dashboard filters from localStorage', () => {
+        window.localStorage.setItem('xe.dashboardFilters', JSON.stringify({
+            searchQuery: 'civic',
+            activeFilter: 'overdue',
+            selectedReminderTypeId: 'tire-replacement',
+            sortBy: 'year-desc',
+        }));
         const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
         (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
+
+        render(<Dashboard onNavigate={mockNavigate} />);
+
+        expect(screen.getByPlaceholderText(/Search by name/)).toHaveValue('civic');
+        expect(screen.getByRole('button', { name: 'Overdue' })).toHaveClass('active');
+        expect(screen.getByLabelText('Service type')).toHaveValue('tire-replacement');
+        expect(screen.getByLabelText('Sort by')).toHaveValue('year-desc');
+    });
+
+    test('keeps saved service type while reminder types are loading', async () => {
+        window.localStorage.setItem('xe.dashboardFilters', JSON.stringify({
+            searchQuery: 'civic',
+            activeFilter: 'all',
+            selectedReminderTypeId: 'tire-replacement',
+        }));
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [],
+            loading: true,
+        });
+
+        const { rerender } = render(<Dashboard onNavigate={mockNavigate} />);
+
+        await waitFor(() => {
+            expect(JSON.parse(window.localStorage.getItem('xe.dashboardFilters') || '{}').selectedReminderTypeId)
+                .toBe('tire-replacement');
+        });
+
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
+        rerender(<Dashboard onNavigate={mockNavigate} />);
+
+        expect(screen.getByLabelText('Service type')).toHaveValue('tire-replacement');
+    });
+
+    test('persists dashboard filter changes to localStorage', async () => {
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
+
+        render(<Dashboard onNavigate={mockNavigate} />);
+
+        fireEvent.change(screen.getByPlaceholderText(/Search by name/), {
+            target: { value: 'Civic' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Overdue' }));
+        fireEvent.change(screen.getByLabelText('Service type'), {
+            target: { value: 'tire-replacement' },
+        });
+
+        await waitFor(() => {
+            expect(JSON.parse(window.localStorage.getItem('xe.dashboardFilters') || '{}')).toEqual({
+                searchQuery: 'Civic',
+                activeFilter: 'overdue',
+                selectedReminderTypeId: 'tire-replacement',
+                sortBy: 'urgency',
+            });
+        });
+    });
+
+    test('sorts vehicles using the selected dashboard sort option', () => {
+        const mockVehicles = [
+            { id: 'v1', nickname: 'Zed', year: 2024 },
+            { id: 'v2', nickname: 'Alpha', year: 2010 },
+            { id: 'v3', nickname: 'Middle', year: 2018 },
+        ];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (maintenanceService.estimateCurrentOdometer as any).mockImplementation((vehicle: { id: string }) => {
+            if (vehicle.id === 'v2') return 90000;
+            if (vehicle.id === 'v3') return 45000;
+            return 12000;
+        });
+
+        const { container } = render(<Dashboard onNavigate={mockNavigate} />);
+        const vehicleNames = () =>
+            Array.from(container.querySelectorAll('.vehicle-card h3')).map(el => el.textContent);
+
+        expect(vehicleNames()).toEqual(['Zed', 'Alpha', 'Middle']);
+
+        fireEvent.change(screen.getByLabelText('Sort by'), {
+            target: { value: 'name-asc' },
+        });
+        expect(vehicleNames()).toEqual(['Alpha', 'Middle', 'Zed']);
+
+        fireEvent.change(screen.getByLabelText('Sort by'), {
+            target: { value: 'year-desc' },
+        });
+        expect(vehicleNames()).toEqual(['Zed', 'Middle', 'Alpha']);
+
+        fireEvent.change(screen.getByLabelText('Sort by'), {
+            target: { value: 'odometer-desc' },
+        });
+        expect(vehicleNames()).toEqual(['Alpha', 'Middle', 'Zed']);
+    });
+
+    test('filters visible reminders by maintenance type', () => {
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
+
+        const { container } = render(<Dashboard onNavigate={mockNavigate} />);
+        const getReminderNames = () =>
+            Array.from(container.querySelectorAll('.reminder-name')).map(el => el.textContent);
+
+        expect(getReminderNames()).toEqual(['Oil Change', 'Tire Replacement']);
+
+        fireEvent.change(screen.getByLabelText('Service type'), {
+            target: { value: 'tire-replacement' },
+        });
+
+        expect(getReminderNames()).toEqual(['Tire Replacement']);
+    });
+
+    test('scopes status filters to the selected maintenance type', () => {
+        const mockVehicles = [
+            { id: 'v1', nickname: 'Oil Car' },
+            { id: 'v2', nickname: 'Tire Car' },
+        ];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
+        (useMaintenanceRecords as any).mockReturnValue({
+            maintenanceRecords: [
+                { vehicleId: 'v1', reminderTypeId: 'oil-change', date: '2023-01-01' },
+                { vehicleId: 'v1', reminderTypeId: 'tire-replacement', date: '2023-01-01' },
+                { vehicleId: 'v2', reminderTypeId: 'oil-change', date: '2023-01-01' },
+                { vehicleId: 'v2', reminderTypeId: 'tire-replacement', date: '2023-01-01' },
+            ],
+            loading: false,
+        });
+        (maintenanceService.calculateNextMaintenance as any).mockImplementation((_record: any, vehicle: any, type: any) => {
+            const isOverdue =
+                (vehicle.id === 'v1' && type.id === 'oil-change') ||
+                (vehicle.id === 'v2' && type.id === 'tire-replacement');
+
+            return {
+                vehicleId: vehicle.id,
+                reminderTypeId: type.id,
+                reminderTypeName: type.name,
+                nextChangeDate: new Date(isOverdue ? '2023-01-01' : '2027-01-01'),
+                daysRemaining: isOverdue ? -10 : 365,
+            };
+        });
+        (maintenanceService.isMaintenanceDue as any).mockImplementation((reminder: any) => reminder.daysRemaining <= 14);
+        (maintenanceService.getDaysUntilDue as any).mockImplementation((date: Date) => (
+            date.getFullYear() === 2023 ? -10 : 365
+        ));
+
+        render(<Dashboard onNavigate={mockNavigate} />);
+
+        fireEvent.change(screen.getByLabelText('Service type'), {
+            target: { value: 'tire-replacement' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Overdue' }));
+
+        expect(screen.getByText('Tire Car')).toBeInTheDocument();
+        expect(screen.queryByText('Oil Car')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Service type'), {
+            target: { value: 'oil-change' },
+        });
+
+        expect(screen.getByText('Oil Car')).toBeInTheDocument();
+        expect(screen.queryByText('Tire Car')).not.toBeInTheDocument();
+    });
+
+    test('filtered results empty state and clear button resets all dashboard filters', () => {
+        const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
+        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
+        (useReminderTypes as any).mockReturnValue({
+            reminderTypes: [
+                { id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false },
+                { id: 'tire-replacement', name: 'Tire Replacement', icon: '🛞', isCustom: false },
+            ],
+            loading: false,
+        });
 
         render(<Dashboard onNavigate={mockNavigate} />);
         const searchInput = screen.getByPlaceholderText(/Search by name/);
         fireEvent.change(searchInput, { target: { value: 'Nonexistent' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Overdue' }));
+        fireEvent.change(screen.getByLabelText('Service type'), {
+            target: { value: 'tire-replacement' },
+        });
+        fireEvent.change(screen.getByLabelText('Sort by'), {
+            target: { value: 'name-asc' },
+        });
 
         expect(screen.getByText('No results found')).toBeInTheDocument();
         fireEvent.click(screen.getByText('Clear filters'));
         
         expect(screen.getByText('Civic')).toBeInTheDocument();
         expect(searchInput).toHaveValue('');
+        expect(screen.getByRole('button', { name: 'All' })).toHaveClass('active');
+        expect(screen.getByLabelText('Service type')).toHaveValue('all');
+        expect(screen.getByLabelText('Sort by')).toHaveValue('urgency');
     });
 
     test('sorts maintenance records by date in vehicleRemindersMap', () => {

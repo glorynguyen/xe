@@ -6,6 +6,7 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useAuth } from '../contexts/AuthContext';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import toast from 'react-hot-toast';
+import { MaintenanceRecord, ReminderType, Vehicle } from '../types';
 
 vi.mock('../hooks/useVehicles', () => ({
     useVehicles: vi.fn(),
@@ -35,40 +36,107 @@ describe('DataExport Page', () => {
     const mockAddVehicle = vi.fn();
     const mockAddMaintenanceRecord = vi.fn();
     
-    const mockVehicles = [
-        { id: 'v1', nickname: 'Civic', model: 'Honda', year: 2020, createdAt: new Date('2023-01-01'), oilChangeIntervalKm: 5000, oilChangeIntervalDays: 180 },
-        { id: 'v2', nickname: 'F-150', model: 'Ford', year: 2022, createdAt: new Date('2023-02-01') }
+    const mockVehicles: Vehicle[] = [
+        {
+            id: 'v1',
+            userId: 'u1',
+            nickname: 'Civic',
+            model: 'Honda',
+            year: 2020,
+            createdAt: new Date('2023-01-01'),
+            updatedAt: new Date('2023-01-01'),
+            oilChangeIntervalKm: 5000,
+            oilChangeIntervalDays: 180,
+            averageWeeklyKm: 350,
+            currentOdometer: 22000,
+            currentOdometerUpdatedAt: new Date('2023-07-01'),
+            reminderIntervals: { type1: { km: 6000, days: 210 } }
+        },
+        { id: 'v2', userId: 'u1', nickname: 'F-150', model: 'Ford', year: 2022, createdAt: new Date('2023-02-01'), updatedAt: new Date('2023-02-01') }
     ];
     
-    const mockRecords = [
-        { id: 'r1', vehicleId: 'v1', reminderTypeId: 'type1', date: new Date('2023-05-01'), odometer: 10000, notes: 'Oil "change"', createdAt: new Date('2023-05-01') },
-        { id: 'r2', vehicleId: 'v2', reminderTypeId: 'type2', date: new Date('2023-06-01'), odometer: 15000, notes: 'Tire rotation', createdAt: new Date('2023-06-01') }
+    const mockRecords: MaintenanceRecord[] = [
+        {
+            id: 'r1',
+            vehicleId: 'v1',
+            userId: 'u1',
+            reminderTypeId: 'type1',
+            date: new Date('2023-05-01'),
+            odometer: 10000,
+            cost: 75.5,
+            currency: 'USD',
+            serviceProviderName: 'Joe "Fast" Shop',
+            serviceProviderPhone: '+1 555 0100',
+            serviceProviderAddress: '123 Main St',
+            warrantyUntilDate: new Date('2024-05-01'),
+            warrantyUntilOdometer: 15000,
+            receiptPhotos: [{ id: 'photo-1', size: 12345, uploadedAt: new Date('2023-05-01') }],
+            notes: 'Oil "change"',
+            createdAt: new Date('2023-05-01')
+        },
+        { id: 'r2', vehicleId: 'v2', userId: 'u1', reminderTypeId: 'type2', date: new Date('2023-06-01'), odometer: 15000, notes: 'Tire rotation', createdAt: new Date('2023-06-01') }
     ];
 
-    const mockReminderTypes = [
-        { id: 'type1', name: 'Oil Change' },
-        { id: 'type2', name: 'Tire Rotation' }
+    const mockReminderTypes: ReminderType[] = [
+        { id: 'type1', name: 'Oil Change', isCustom: false },
+        { id: 'type2', name: 'Tire Rotation', isCustom: false }
     ];
 
     beforeEach(() => {
         vi.clearAllMocks();
-        (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, addVehicle: mockAddVehicle });
-        (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: mockRecords, addMaintenanceRecord: mockAddMaintenanceRecord });
-        (useReminderTypes as any).mockReturnValue({ reminderTypes: mockReminderTypes });
-        (useAuth as any).mockReturnValue({ user: { email: 'test@example.com' } });
+        vi.mocked(useVehicles).mockReturnValue({
+            vehicles: mockVehicles,
+            loading: false,
+            addVehicle: mockAddVehicle,
+            updateVehicle: vi.fn(),
+            deleteVehicle: vi.fn(),
+        });
+        vi.mocked(useMaintenanceRecords).mockReturnValue({
+            maintenanceRecords: mockRecords,
+            loading: false,
+            addMaintenanceRecord: mockAddMaintenanceRecord,
+            updateMaintenanceRecord: vi.fn(),
+            deleteMaintenanceRecord: vi.fn(),
+            getLastMaintenanceRecord: vi.fn(),
+        });
+        vi.mocked(useReminderTypes).mockReturnValue({
+            reminderTypes: mockReminderTypes,
+            loading: false,
+            createCustomType: vi.fn(),
+            updateReminderType: vi.fn(),
+            deleteReminderType: vi.fn(),
+        });
+        vi.mocked(useAuth).mockReturnValue({
+            user: { uid: 'u1', email: 'test@example.com', displayName: null, photoURL: null },
+            loading: false,
+            signInWithGoogle: vi.fn(),
+            signOut: vi.fn(),
+        });
         
         globalThis.URL.createObjectURL = vi.fn(() => 'mock-url');
         globalThis.URL.revokeObjectURL = vi.fn();
     });
 
     const setupFileReaderMock = (result: string) => {
-        const mockFileReader = {
-            readAsText: vi.fn(function(this: any) {
-                this.onload({ target: { result } });
-            }),
-            onload: null as any
+        type MockFileReader = {
+            onload: ((event: { target: { result: string } }) => void) | null;
+            readAsText: ReturnType<typeof vi.fn>;
         };
-        vi.stubGlobal('FileReader', vi.fn(function() { return mockFileReader; }));
+        const mockFileReader: MockFileReader = {
+            readAsText: vi.fn(() => {
+                mockFileReader.onload?.({ target: { result } });
+            }),
+            onload: null
+        };
+        vi.stubGlobal('FileReader', vi.fn(function FileReader() {
+            return mockFileReader;
+        }));
+    };
+
+    const getLastExportedText = async () => {
+        const createObjectURL = globalThis.URL.createObjectURL as unknown as ReturnType<typeof vi.fn<(blob: Blob) => string>>;
+        const exportedBlob = createObjectURL.mock.calls.at(-1)?.[0] as Blob;
+        return exportedBlob.text();
     };
 
     test('renders correctly and calculates stats', () => {
@@ -127,6 +195,23 @@ describe('DataExport Page', () => {
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
     });
 
+    test('CSV export includes full maintenance metadata', async () => {
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText(/CSV/i));
+        fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as CSV'));
+        });
+
+        const csv = await getLastExportedText();
+        expect(csv).toContain('"Current Odometer (km)"');
+        expect(csv).toContain('"Cost","Currency","Service Provider","Provider Phone","Provider Address","Warranty Until Date","Warranty Until Odometer","Receipt Photos","Notes"');
+        expect(csv).toContain('"Civic","Honda","2020","22000"');
+        expect(csv).toContain('"75.5","USD","Joe ""Fast"" Shop","+1 555 0100","123 Main St","May 1, 2024","15000","1","Oil ""change"""');
+    });
+
     test('exports to JSON', async () => {
         render(<DataExport onNavigate={mockNavigate} />);
         fireEvent.click(screen.getByLabelText(/JSON/i));
@@ -134,6 +219,37 @@ describe('DataExport Page', () => {
         
         await waitFor(() => {
             expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as JSON'));
+        });
+    });
+
+    test('JSON export preserves vehicle settings and maintenance record metadata', async () => {
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText(/JSON/i));
+        fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as JSON'));
+        });
+
+        const json = JSON.parse(await getLastExportedText());
+        expect(json.vehicles[0]).toMatchObject({
+            id: 'v1',
+            averageWeeklyKm: 350,
+            currentOdometer: 22000,
+            currentOdometerUpdatedAt: '2023-07-01T00:00:00.000Z',
+            reminderIntervals: { type1: { km: 6000, days: 210 } }
+        });
+        expect(json.maintenanceRecords[0]).toMatchObject({
+            id: 'r1',
+            cost: 75.5,
+            currency: 'USD',
+            serviceProviderName: 'Joe "Fast" Shop',
+            serviceProviderPhone: '+1 555 0100',
+            serviceProviderAddress: '123 Main St',
+            warrantyUntilDate: '2024-05-01T00:00:00.000Z',
+            warrantyUntilOdometer: 15000,
+            receiptPhotos: [{ id: 'photo-1', size: 12345, uploadedAt: '2023-05-01T00:00:00.000Z' }]
         });
     });
 
@@ -145,6 +261,25 @@ describe('DataExport Page', () => {
         await waitFor(() => {
             expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as HTML'));
         });
+    });
+
+    test('PDF HTML export includes rich maintenance columns', async () => {
+        render(<DataExport onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByLabelText(/PDF/i));
+        fireEvent.click(screen.getByRole('button', { name: /Export PDF/i }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('successfully as HTML'));
+        });
+
+        const html = await getLastExportedText();
+        expect(html).toContain('<th>Cost</th>');
+        expect(html).toContain('<th>Provider</th>');
+        expect(html).toContain('<th>Warranty</th>');
+        expect(html).toContain('75.5 USD');
+        expect(html).toContain('Joe "Fast" Shop');
+        expect(html).toContain('May 1, 2024 / 15,000 km');
     });
 
     test('exports scheduled maintenance reminders to calendar ICS', async () => {
@@ -167,7 +302,14 @@ describe('DataExport Page', () => {
     });
 
     test('shows a clear error when calendar export has no scheduled reminders', async () => {
-        (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [], addMaintenanceRecord: mockAddMaintenanceRecord });
+        vi.mocked(useMaintenanceRecords).mockReturnValue({
+            maintenanceRecords: [],
+            loading: false,
+            addMaintenanceRecord: mockAddMaintenanceRecord,
+            updateMaintenanceRecord: vi.fn(),
+            deleteMaintenanceRecord: vi.fn(),
+            getLastMaintenanceRecord: vi.fn(),
+        });
         const createObjectURL = vi.fn(() => 'mock-url');
         globalThis.URL.createObjectURL = createObjectURL;
 
@@ -200,8 +342,28 @@ describe('DataExport Page', () => {
         render(<DataExport onNavigate={mockNavigate} />);
         
         const importData = {
-            vehicles: [{ nickname: 'Imported Car' }],
-            maintenanceRecords: [{ vehicleName: 'Civic', notes: 'New Record' }]
+            vehicles: [{
+                nickname: 'Imported Car',
+                averageWeeklyKm: 280,
+                currentOdometer: 9000,
+                currentOdometerUpdatedAt: '2023-07-10T00:00:00.000Z',
+                reminderIntervals: { type1: { km: 7000 } }
+            }],
+            maintenanceRecords: [{
+                vehicleName: 'Civic',
+                reminderTypeId: 'type1',
+                date: '2023-07-12T00:00:00.000Z',
+                odometer: 18000,
+                cost: 88,
+                currency: 'USD',
+                serviceProviderName: 'Imported Shop',
+                serviceProviderPhone: '555',
+                serviceProviderAddress: '456 Side St',
+                warrantyUntilDate: '2024-07-12T00:00:00.000Z',
+                warrantyUntilOdometer: 23000,
+                receiptPhotos: [{ id: 'photo-imported', size: 456 }],
+                notes: 'New Record'
+            }]
         };
         setupFileReaderMock(JSON.stringify(importData));
 
@@ -212,8 +374,28 @@ describe('DataExport Page', () => {
         fireEvent.click(importBtn);
 
         await waitFor(() => {
-            expect(mockAddVehicle).toHaveBeenCalled();
-            expect(mockAddMaintenanceRecord).toHaveBeenCalled();
+            expect(mockAddVehicle).toHaveBeenCalledWith(expect.objectContaining({
+                nickname: 'Imported Car',
+                averageWeeklyKm: 280,
+                currentOdometer: 9000,
+                currentOdometerUpdatedAt: new Date('2023-07-10T00:00:00.000Z'),
+                reminderIntervals: { type1: { km: 7000 } }
+            }));
+            expect(mockAddMaintenanceRecord).toHaveBeenCalledWith(expect.objectContaining({
+                vehicleId: 'v1',
+                reminderTypeId: 'type1',
+                date: new Date('2023-07-12T00:00:00.000Z'),
+                odometer: 18000,
+                cost: 88,
+                currency: 'USD',
+                serviceProviderName: 'Imported Shop',
+                serviceProviderPhone: '555',
+                serviceProviderAddress: '456 Side St',
+                warrantyUntilDate: new Date('2024-07-12T00:00:00.000Z'),
+                warrantyUntilOdometer: 23000,
+                receiptPhotos: [{ id: 'photo-imported', size: 456 }],
+                notes: 'New Record'
+            }));
             expect(toast.success).toHaveBeenCalledWith('Data imported successfully');
         });
     });
@@ -252,8 +434,19 @@ describe('DataExport Page', () => {
     });
 
     test('handles empty state and guest user', () => {
-        (useVehicles as any).mockReturnValue({ vehicles: [], addVehicle: mockAddVehicle });
-        (useAuth as any).mockReturnValue({ user: null });
+        vi.mocked(useVehicles).mockReturnValue({
+            vehicles: [],
+            loading: false,
+            addVehicle: mockAddVehicle,
+            updateVehicle: vi.fn(),
+            deleteVehicle: vi.fn(),
+        });
+        vi.mocked(useAuth).mockReturnValue({
+            user: null,
+            loading: false,
+            signInWithGoogle: vi.fn(),
+            signOut: vi.fn(),
+        });
         render(<DataExport onNavigate={mockNavigate} />);
         expect(screen.getByText('No vehicles to export.')).toBeInTheDocument();
         expect(screen.getByText('No data')).toBeInTheDocument();

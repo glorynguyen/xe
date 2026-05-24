@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
@@ -9,12 +9,56 @@ import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
 import { idsMatch } from '../utils/id';
+import { DashboardSortOption, isDashboardSortOption, sortDashboardVehicles } from '../utils/dashboardSort';
 import { Page, MaintenanceReminder } from '../types';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
   onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
 }
+
+type DashboardStatusFilter = 'all' | 'overdue' | 'upcoming' | 'up-to-date';
+
+type ReminderPreview = MaintenanceReminder | {
+  reminderTypeId: string;
+  reminderTypeName: string;
+  noHistory: true;
+};
+
+const DASHBOARD_FILTERS_STORAGE_KEY = 'xe.dashboardFilters';
+const DASHBOARD_STATUS_FILTERS: DashboardStatusFilter[] = ['all', 'overdue', 'upcoming', 'up-to-date'];
+
+interface StoredDashboardFilters {
+  searchQuery?: string;
+  activeFilter?: DashboardStatusFilter;
+  selectedReminderTypeId?: string;
+  sortBy?: DashboardSortOption;
+}
+
+const isDashboardStatusFilter = (value: unknown): value is DashboardStatusFilter =>
+  typeof value === 'string' && DASHBOARD_STATUS_FILTERS.includes(value as DashboardStatusFilter);
+
+const loadStoredDashboardFilters = (): StoredDashboardFilters => {
+  if (typeof window === 'undefined') return {};
+
+  try {
+    const rawFilters = window.localStorage.getItem(DASHBOARD_FILTERS_STORAGE_KEY);
+    if (!rawFilters) return {};
+
+    const parsed = JSON.parse(rawFilters) as Record<string, unknown>;
+
+    return {
+      searchQuery: typeof parsed.searchQuery === 'string' ? parsed.searchQuery : undefined,
+      activeFilter: isDashboardStatusFilter(parsed.activeFilter) ? parsed.activeFilter : undefined,
+      selectedReminderTypeId: typeof parsed.selectedReminderTypeId === 'string'
+        ? parsed.selectedReminderTypeId
+        : undefined,
+      sortBy: isDashboardSortOption(parsed.sortBy) ? parsed.sortBy : undefined,
+    };
+  } catch {
+    return {};
+  }
+};
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { user, signOut, signInWithGoogle } = useAuth();
@@ -36,10 +80,41 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       return a.name.localeCompare(b.name);
     });
   }, [allReminderTypes]);
+  const [storedFilters] = useState(loadStoredDashboardFilters);
   const [signingIn, setSigningIn] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState<'all' | 'overdue' | 'upcoming' | 'up-to-date'>('all');
+  const [searchQuery, setSearchQuery] = useState(storedFilters.searchQuery ?? '');
+  const [activeFilter, setActiveFilter] = useState<DashboardStatusFilter>(storedFilters.activeFilter ?? 'all');
+  const [selectedReminderTypeId, setSelectedReminderTypeId] = useState(storedFilters.selectedReminderTypeId ?? 'all');
+  const [sortBy, setSortBy] = useState<DashboardSortOption>(storedFilters.sortBy ?? 'urgency');
+
+  const effectiveSelectedReminderTypeId = useMemo(() => {
+    if (typesLoading || selectedReminderTypeId === 'all') {
+      return selectedReminderTypeId;
+    }
+
+    return reminderTypes.some(type => idsMatch(type.id, selectedReminderTypeId))
+      ? selectedReminderTypeId
+      : 'all';
+  }, [reminderTypes, selectedReminderTypeId, typesLoading]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    window.localStorage.setItem(DASHBOARD_FILTERS_STORAGE_KEY, JSON.stringify({
+      searchQuery,
+      activeFilter,
+      selectedReminderTypeId: effectiveSelectedReminderTypeId,
+      sortBy,
+    }));
+  }, [searchQuery, activeFilter, effectiveSelectedReminderTypeId, sortBy]);
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setActiveFilter('all');
+    setSelectedReminderTypeId('all');
+    setSortBy('urgency');
+  };
 
   const handleSignOut = async () => {
     try {
@@ -63,7 +138,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
   const vehicleRemindersMap = useMemo(() => {
     const map = new Map<string, {
-      reminders: (ReturnType<typeof calculateNextMaintenance> | { reminderTypeId: string; reminderTypeName: string; noHistory: true })[];
+      reminders: ReminderPreview[];
       estimatedOdometer: number;
     }>();
     vehicles.forEach(vehicle => {
@@ -102,13 +177,31 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const getVehicleReminders = (vehicleId: string) =>
     vehicleRemindersMap.get(vehicleId.toString())?.reminders ?? [];
 
+  const getVisibleVehicleReminders = (vehicleId: string) => {
+    const reminders = getVehicleReminders(vehicleId);
+
+    if (effectiveSelectedReminderTypeId === 'all') {
+      return reminders;
+    }
+
+    return reminders.filter(reminder => idsMatch(reminder.reminderTypeId, effectiveSelectedReminderTypeId));
+  };
+
   const getVehicleEstimatedOdometer = (vehicleId: string) =>
     vehicleRemindersMap.get(vehicleId.toString())?.estimatedOdometer ?? 0;
 
   const filteredVehicles = useMemo(() => {
-    const getReminders = (vehicleId: string) => vehicleRemindersMap.get(vehicleId.toString())?.reminders ?? [];
+    const getScopedReminders = (vehicleId: string) => {
+      const reminders = vehicleRemindersMap.get(vehicleId.toString())?.reminders ?? [];
 
-    return vehicles
+      if (effectiveSelectedReminderTypeId === 'all') {
+        return reminders;
+      }
+
+      return reminders.filter(reminder => idsMatch(reminder.reminderTypeId, effectiveSelectedReminderTypeId));
+    };
+
+    const entries = vehicles
       .filter(vehicle => {
         const query = searchQuery.toLowerCase().trim();
         const matchesSearch = !query ||
@@ -119,7 +212,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         if (!matchesSearch) return false;
         if (activeFilter === 'all') return true;
 
-        const reminders = getReminders(vehicle.id);
+        const reminders = getScopedReminders(vehicle.id);
         const hasOverdue = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r) && getDaysUntilDue(r.nextChangeDate) < 0);
         const hasUpcoming = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r));
 
@@ -129,16 +222,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         return true;
       })
       .map(vehicle => {
-        const reminders = getReminders(vehicle.id);
+        const reminders = getScopedReminders(vehicle.id);
         const dueDays = reminders
           .filter((r): r is Extract<typeof r, { nextChangeDate: Date }> => 'nextChangeDate' in r && isMaintenanceDue(r))
           .map(r => getDaysUntilDue(r.nextChangeDate));
         const urgencyScore = dueDays.length > 0 ? Math.min(...dueDays) : Infinity;
-        return { vehicle, urgencyScore };
-      })
-      .sort((a, b) => a.urgencyScore - b.urgencyScore)
+        return {
+          vehicle,
+          urgencyScore,
+          estimatedOdometer: vehicleRemindersMap.get(vehicle.id.toString())?.estimatedOdometer ?? 0,
+        };
+      });
+
+    return sortDashboardVehicles(entries, sortBy)
       .map(({ vehicle }) => vehicle);
-  }, [vehicles, vehicleRemindersMap, searchQuery, activeFilter]);
+  }, [vehicles, vehicleRemindersMap, searchQuery, activeFilter, effectiveSelectedReminderTypeId, sortBy]);
 
   const loading = vehiclesLoading || recordsLoading || typesLoading;
 
@@ -244,11 +342,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   onChange={e => setSearchQuery(e.target.value)}
                 />
                 {searchQuery && (
-                  <button className="search-clear" onClick={() => setSearchQuery('')}>✕</button>
+                  <button
+                    className="search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                  >
+                    ✕
+                  </button>
                 )}
               </div>
               <div className="filter-chips">
-                {(['all', 'overdue', 'upcoming', 'up-to-date'] as const).map(filter => (
+                {DASHBOARD_STATUS_FILTERS.map(filter => (
                   <button
                     key={filter}
                     className={`filter-chip ${filter} ${activeFilter === filter ? 'active' : ''}`}
@@ -257,6 +361,36 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     {filter === 'all' ? 'All' : filter === 'overdue' ? 'Overdue' : filter === 'upcoming' ? 'Upcoming' : 'Up-to-date'}
                   </button>
                 ))}
+              </div>
+              <div className="service-type-filter">
+                <label htmlFor="reminder-type-filter">Service type</label>
+                <select
+                  id="reminder-type-filter"
+                  value={effectiveSelectedReminderTypeId}
+                  onChange={(e) => setSelectedReminderTypeId(e.target.value)}
+                  className="service-type-select"
+                >
+                  <option value="all">All maintenance types</option>
+                  {reminderTypes.map(type => (
+                    <option key={type.id} value={type.id}>
+                      {type.icon ? `${type.icon} ` : ''}{type.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="dashboard-sort-filter">
+                <label htmlFor="dashboard-sort">Sort by</label>
+                <select
+                  id="dashboard-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as DashboardSortOption)}
+                  className="dashboard-sort-select"
+                >
+                  <option value="urgency">Most urgent</option>
+                  <option value="name-asc">Name A-Z</option>
+                  <option value="year-desc">Newest year</option>
+                  <option value="odometer-desc">Highest odometer</option>
+                </select>
               </div>
             </div>
 
@@ -267,7 +401,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <p>Try a different search or filter</p>
                 <button
                   className="btn-primary"
-                  onClick={() => { setSearchQuery(''); setActiveFilter('all'); }}
+                  onClick={handleClearFilters}
                 >
                   Clear filters
                 </button>
@@ -275,7 +409,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : (
               <div className="vehicles-grid">
                 {filteredVehicles.map((vehicle) => {
-              const reminders = getVehicleReminders(vehicle.id);
+              const reminders = getVisibleVehicleReminders(vehicle.id);
               // Check if any reminder is due (for card styling)
               const anyDue = (reminders as MaintenanceReminder[]).some(r => r && isMaintenanceDue(r));
 

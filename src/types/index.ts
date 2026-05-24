@@ -19,7 +19,8 @@ export type Page =
   | 'calendar'
   | 'inspection-checklist'
   | 'maintenance-templates'
-  | 'warranty-center';
+  | 'warranty-center'
+  | 'service-providers';
 
 export interface Vehicle {
   id: string;

@@ -4,6 +4,7 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
+import { SERVICE_PROVIDER_DRAFT_STORAGE_KEY } from '../utils/serviceProviders';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../hooks/useMaintenanceRecords', () => ({
@@ -37,6 +38,7 @@ describe('AddMaintenanceRecord Page', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.sessionStorage.clear();
         (useMaintenanceRecords as any).mockReturnValue({ 
             addMaintenanceRecord: mockAddRecord,
             maintenanceRecords: [] 
@@ -80,6 +82,116 @@ describe('AddMaintenanceRecord Page', () => {
             warrantyUntilOdometer: 25000,
         })));
         expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId, undefined, 'oil-change');
+    });
+
+    test('quick-fills reusable details from the latest matching service', () => {
+        (useMaintenanceRecords as any).mockReturnValue({
+            addMaintenanceRecord: mockAddRecord,
+            maintenanceRecords: [
+                {
+                    id: 'older',
+                    vehicleId: mockVehicleId,
+                    reminderTypeId: 'oil-change',
+                    date: new Date('2024-01-01'),
+                    odometer: 10000,
+                    cost: 45,
+                    serviceProviderName: 'Old Shop',
+                    serviceProviderPhone: '111',
+                    serviceProviderAddress: 'Old Street',
+                    createdAt: new Date('2024-01-01'),
+                },
+                {
+                    id: 'latest',
+                    vehicleId: mockVehicleId,
+                    reminderTypeId: 'oil-change',
+                    date: new Date('2024-06-01'),
+                    odometer: 15000,
+                    cost: 55.5,
+                    serviceProviderName: 'Honda Service Center',
+                    serviceProviderPhone: '+84 90 123 4567',
+                    serviceProviderAddress: '123 Nguyen Trai',
+                    createdAt: new Date('2024-06-01'),
+                },
+                {
+                    id: 'other-type',
+                    vehicleId: mockVehicleId,
+                    reminderTypeId: 'tire-rotation',
+                    date: new Date('2024-12-01'),
+                    odometer: 17000,
+                    cost: 30,
+                    serviceProviderName: 'Tire Shop',
+                    createdAt: new Date('2024-12-01'),
+                },
+            ],
+        });
+
+        render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Use previous details' }));
+
+        expect(screen.getByLabelText(/Service Cost/)).toHaveValue(55.5);
+        expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Honda Service Center');
+        expect(screen.getByLabelText(/Provider Phone/)).toHaveValue('+84 90 123 4567');
+        expect(screen.getByLabelText(/Provider Address/)).toHaveValue('123 Nguyen Trai');
+        expect(screen.getByLabelText(/Odometer Reading/)).toHaveValue(null);
+    });
+
+    test('fills service provider details from known providers', () => {
+        const allRecords = [
+            {
+                id: 'provider-1',
+                vehicleId: 'v2',
+                reminderTypeId: 'oil-change',
+                date: new Date('2024-08-01'),
+                odometer: 22000,
+                serviceProviderName: 'Honda Service Center',
+                serviceProviderPhone: '+84 90 123 4567',
+                serviceProviderAddress: '123 Nguyen Trai',
+                createdAt: new Date('2024-08-01'),
+            },
+            {
+                id: 'provider-2',
+                vehicleId: 'v3',
+                reminderTypeId: 'tire-rotation',
+                date: new Date('2024-07-01'),
+                odometer: 18000,
+                serviceProviderName: 'Tire Shop',
+                serviceProviderPhone: '222',
+                serviceProviderAddress: '456 Le Loi',
+                createdAt: new Date('2024-07-01'),
+            },
+        ];
+
+        (useMaintenanceRecords as any).mockImplementation((requestedVehicleId?: string) => ({
+            addMaintenanceRecord: mockAddRecord,
+            maintenanceRecords: requestedVehicleId ? [] : allRecords,
+        }));
+
+        render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+        fireEvent.change(screen.getByLabelText('Known Providers'), {
+            target: { value: 'honda service center' },
+        });
+
+        expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Honda Service Center');
+        expect(screen.getByLabelText(/Provider Phone/)).toHaveValue('+84 90 123 4567');
+        expect(screen.getByLabelText(/Provider Address/)).toHaveValue('123 Nguyen Trai');
+        expect(screen.getByLabelText(/Odometer Reading/)).toHaveValue(null);
+    });
+
+    test('prefills service provider details from provider page draft and consumes it once', () => {
+        window.sessionStorage.setItem(SERVICE_PROVIDER_DRAFT_STORAGE_KEY, JSON.stringify({
+            name: 'Honda Service Center',
+            phone: '+84 90 123 4567',
+            address: '123 Nguyen Trai',
+        }));
+
+        render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+        expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Honda Service Center');
+        expect(screen.getByLabelText(/Provider Phone/)).toHaveValue('+84 90 123 4567');
+        expect(screen.getByLabelText(/Provider Address/)).toHaveValue('123 Nguyen Trai');
+        expect(window.sessionStorage.getItem(SERVICE_PROVIDER_DRAFT_STORAGE_KEY)).toBeNull();
     });
 
     test('prevents decreasing odometer', async () => {

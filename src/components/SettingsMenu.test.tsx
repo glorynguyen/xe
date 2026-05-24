@@ -147,10 +147,16 @@ describe('SettingsMenu', () => {
 
         fireEvent.click(screen.getByTestId('nav-calendar-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('calendar');
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-providers-btn'));
+        expect(mockOnNavigate).toHaveBeenCalledWith('service-providers');
         
+        fireEvent.click(screen.getByTestId('settings-button'));
         fireEvent.click(screen.getByTestId('nav-notifications-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('notification-settings');
 
+        fireEvent.click(screen.getByTestId('settings-button'));
         fireEvent.click(screen.getByTestId('nav-export-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('data-export');
     });

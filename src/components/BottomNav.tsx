@@ -27,6 +27,7 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
     'manage-reminder-types',
     'maintenance-templates',
     'warranty-center',
+    'service-providers',
   ].includes(currentPage);
 
   const handleNavClick = (page: Page) => {
@@ -112,6 +113,17 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
             >
               <span className="more-menu-icon">🧾</span>
               <span>Warranty Center</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('service-providers');
+              }}
+              data-testid="nav-providers-btn"
+            >
+              <span className="more-menu-icon">🏪</span>
+              <span>Service Providers</span>
             </button>
 
             <button

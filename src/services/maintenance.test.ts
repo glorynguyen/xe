@@ -129,35 +129,97 @@ describe('Maintenance Service', () => {
     });
 
     describe('calculateAverageWeeklyKm', () => {
-        test('should return undefined for less than 2 records', () => {
-            expect(calculateAverageWeeklyKm([])).toBeUndefined();
-            expect(calculateAverageWeeklyKm([{ date: new Date(), odometer: 100 } as any])).toBeUndefined();
+        const mileageRecord = (date: Date, odometer: number): MaintenanceRecord => ({
+            id: `${Number.isFinite(date.getTime()) ? date.toISOString() : 'invalid-date'}-${odometer}`,
+            vehicleId: 'v1',
+            userId: 'u1',
+            reminderTypeId: 'oil-change',
+            date,
+            odometer,
+            createdAt: date,
         });
 
-        test('should calculate correct average for multiple records', () => {
+        test('should return undefined for less than 2 records', () => {
+            expect(calculateAverageWeeklyKm([])).toBeUndefined();
+            expect(calculateAverageWeeklyKm([mileageRecord(new Date(), 100)])).toBeUndefined();
+        });
+
+        test('should calculate mileage trend from all history points instead of just endpoints', () => {
             const records: MaintenanceRecord[] = [
-                { date: new Date('2024-05-01'), odometer: 10000 } as any,
-                { date: new Date('2024-05-08'), odometer: 10700 } as any, // 700km in 7 days
-                { date: new Date('2024-05-15'), odometer: 11400 } as any, // 700km in 7 days
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-02'), 11000),
+                mileageRecord(new Date('2024-05-21'), 12000),
+            ];
+
+            expect(calculateAverageWeeklyKm(records)).toBe(551);
+        });
+
+        test('should handle irregular intervals', () => {
+            const records: MaintenanceRecord[] = [
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-11'), 11000), // 1000km in 10 days = 100km/day = 700km/week
             ];
             
             expect(calculateAverageWeeklyKm(records)).toBe(700);
         });
 
-        test('should handle irregular intervals', () => {
+        test('should de-duplicate same-day records so bundled service logs do not overweight a day', () => {
             const records: MaintenanceRecord[] = [
-                { date: new Date('2024-05-01'), odometer: 10000 } as any,
-                { date: new Date('2024-05-11'), odometer: 11000 } as any, // 1000km in 10 days = 100km/day = 700km/week
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-08'), 10700),
             ];
-            
+
+            expect(calculateAverageWeeklyKm(records)).toBe(700);
+        });
+
+        test('should use the highest same-day odometer reading when multiple records exist', () => {
+            const records: MaintenanceRecord[] = [
+                mileageRecord(new Date('2024-05-01T08:00:00Z'), 10000),
+                mileageRecord(new Date('2024-05-01T12:00:00Z'), 10100),
+                mileageRecord(new Date('2024-05-08T08:00:00Z'), 10800),
+            ];
+
+            expect(calculateAverageWeeklyKm(records)).toBe(700);
+        });
+
+        test('should ignore invalid imported readings and calculate from the remaining valid points', () => {
+            const records: MaintenanceRecord[] = [
+                mileageRecord(new Date('invalid'), 50000),
+                mileageRecord(new Date('2024-05-01'), Number.NaN),
+                mileageRecord(new Date('2024-05-02'), -10),
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-15'), 11000),
+            ];
+
+            expect(calculateAverageWeeklyKm(records)).toBe(500);
+        });
+
+        test('should ignore decreasing odometer readings when deriving a trend', () => {
+            const records: MaintenanceRecord[] = [
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-08'), 9000),
+                mileageRecord(new Date('2024-05-15'), 11400),
+            ];
+
             expect(calculateAverageWeeklyKm(records)).toBe(700);
         });
 
         test('should return undefined if days diff is 0', () => {
             const records: MaintenanceRecord[] = [
-                { date: new Date('2024-05-01'), odometer: 10000 } as any,
-                { date: new Date('2024-05-01'), odometer: 10100 } as any,
+                mileageRecord(new Date('2024-05-01'), 10000),
+                mileageRecord(new Date('2024-05-01'), 10100),
             ];
+            expect(calculateAverageWeeklyKm(records)).toBeUndefined();
+        });
+
+        test('should return undefined when the only trend is decreasing', () => {
+            const records: MaintenanceRecord[] = [
+                mileageRecord(new Date('2024-05-01'), 20000),
+                mileageRecord(new Date('2024-05-08'), 19000),
+            ];
+
             expect(calculateAverageWeeklyKm(records)).toBeUndefined();
         });
     });

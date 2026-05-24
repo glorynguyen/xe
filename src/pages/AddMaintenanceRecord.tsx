@@ -1,4 +1,4 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useEffect, useMemo } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
@@ -7,7 +7,8 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import ReceiptCapModal from '../components/ReceiptCapModal';
 import { idsMatch } from '../utils/id';
-import { ReceiptPhotoRef, Page } from '../types';
+import { consumeServiceProviderDraft } from '../utils/serviceProviders';
+import { MaintenanceRecord, ReceiptPhotoRef, Page } from '../types';
 import '../styles/Form.css';
 import { validateDate, validateOdometer, validateCost, validateOptionalDate, validateOptionalOdometer, ValidationError } from '../utils/validation';
 
@@ -20,6 +21,7 @@ interface AddMaintenanceRecordProps {
 
 export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propReminderTypeId, fromPage, onNavigate }: AddMaintenanceRecordProps) {
     const { addMaintenanceRecord, maintenanceRecords } = useMaintenanceRecords(vehicleId);
+    const { maintenanceRecords: allMaintenanceRecords } = useMaintenanceRecords();
     const { vehicles } = useVehicles();
     const { reminderTypes } = useReminderTypes(vehicleId);
     const { currency } = useCurrency();
@@ -28,9 +30,10 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
     const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [odometer, setOdometer] = useState('');
     const [cost, setCost] = useState('');
-    const [serviceProviderName, setServiceProviderName] = useState('');
-    const [serviceProviderPhone, setServiceProviderPhone] = useState('');
-    const [serviceProviderAddress, setServiceProviderAddress] = useState('');
+    const [initialProviderDraft] = useState(() => consumeServiceProviderDraft());
+    const [serviceProviderName, setServiceProviderName] = useState(initialProviderDraft?.name ?? '');
+    const [serviceProviderPhone, setServiceProviderPhone] = useState(initialProviderDraft?.phone ?? '');
+    const [serviceProviderAddress, setServiceProviderAddress] = useState(initialProviderDraft?.address ?? '');
     const [warrantyUntilDate, setWarrantyUntilDate] = useState('');
     const [warrantyUntilOdometer, setWarrantyUntilOdometer] = useState('');
     const [notes, setNotes] = useState('');
@@ -41,10 +44,103 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
     });
     const [receiptPhotos, setReceiptPhotos] = useState<ReceiptPhotoRef[]>([]);
     const [capReason, setCapReason] = useState<'vehicle-cap' | 'total-cap' | null>(null);
+    const [selectedProviderKey, setSelectedProviderKey] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
+
+    const providerSuggestions = useMemo(() => {
+        const recordsNewestFirst = [...allMaintenanceRecords]
+            .filter(record => record.serviceProviderName?.trim())
+            .sort((a, b) => {
+                const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+                if (dateDiff !== 0) return dateDiff;
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            });
+
+        const providers = new Map<string, {
+            key: string;
+            name: string;
+            phone?: string;
+            address?: string;
+        }>();
+
+        recordsNewestFirst.forEach(record => {
+            const name = record.serviceProviderName?.trim();
+            if (!name) return;
+
+            const key = name.toLowerCase();
+            const existing = providers.get(key);
+            if (!existing) {
+                providers.set(key, {
+                    key,
+                    name,
+                    phone: record.serviceProviderPhone,
+                    address: record.serviceProviderAddress,
+                });
+                return;
+            }
+
+            if (!existing.phone && record.serviceProviderPhone) {
+                existing.phone = record.serviceProviderPhone;
+            }
+            if (!existing.address && record.serviceProviderAddress) {
+                existing.address = record.serviceProviderAddress;
+            }
+        });
+
+        return Array.from(providers.values()).slice(0, 8);
+    }, [allMaintenanceRecords]);
+
+    const previousServiceDetails = useMemo(() => {
+        if (!reminderTypeId) return null;
+
+        const hasReusableDetails = (record: MaintenanceRecord) =>
+            record.cost !== undefined ||
+            Boolean(record.serviceProviderName) ||
+            Boolean(record.serviceProviderPhone) ||
+            Boolean(record.serviceProviderAddress);
+
+        return [...maintenanceRecords]
+            .filter(record =>
+                idsMatch(record.vehicleId, vehicleId) &&
+                idsMatch(record.reminderTypeId, reminderTypeId) &&
+                hasReusableDetails(record)
+            )
+            .sort((a, b) => {
+                const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+                if (dateDiff !== 0) return dateDiff;
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            })[0] ?? null;
+    }, [maintenanceRecords, reminderTypeId, vehicleId]);
+
+    const handleUsePreviousDetails = () => {
+        if (!previousServiceDetails) return;
+
+        if (previousServiceDetails.cost !== undefined) {
+            setCost(previousServiceDetails.cost.toString());
+        }
+        if (previousServiceDetails.serviceProviderName) {
+            setServiceProviderName(previousServiceDetails.serviceProviderName);
+        }
+        if (previousServiceDetails.serviceProviderPhone) {
+            setServiceProviderPhone(previousServiceDetails.serviceProviderPhone);
+        }
+        if (previousServiceDetails.serviceProviderAddress) {
+            setServiceProviderAddress(previousServiceDetails.serviceProviderAddress);
+        }
+    };
+
+    const handleProviderSuggestionChange = (providerKey: string) => {
+        setSelectedProviderKey(providerKey);
+        const provider = providerSuggestions.find(item => item.key === providerKey);
+        if (!provider) return;
+
+        setServiceProviderName(provider.name);
+        setServiceProviderPhone(provider.phone || '');
+        setServiceProviderAddress(provider.address || '');
+    };
 
     useEffect(() => {
         // Clear stored type after initialization
@@ -202,15 +298,55 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
                     <small id="cost-help">Enter the total cost of this service</small>
                 </div>
 
+                {previousServiceDetails && (
+                    <div className="quick-fill-panel">
+                        <div className="quick-fill-copy">
+                            <strong>Previous details available</strong>
+                            <span>
+                                {previousServiceDetails.serviceProviderName || 'Last matching service'}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn-secondary quick-fill-btn"
+                            onClick={handleUsePreviousDetails}
+                        >
+                            Use previous details
+                        </button>
+                    </div>
+                )}
+
                 <div className="form-section">
                     <h2>Service Provider</h2>
+                    {providerSuggestions.length > 0 && (
+                        <div className="form-group provider-suggestion-group">
+                            <label htmlFor="known-provider">Known Providers</label>
+                            <select
+                                id="known-provider"
+                                value={selectedProviderKey}
+                                onChange={(e) => handleProviderSuggestionChange(e.target.value)}
+                            >
+                                <option value="">Select a previous provider...</option>
+                                {providerSuggestions.map(provider => (
+                                    <option key={provider.key} value={provider.key}>
+                                        {provider.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <small>Choose a previous workshop to fill contact details.</small>
+                        </div>
+                    )}
+
                     <div className="form-group">
                         <label htmlFor="service-provider-name">Workshop or Provider (optional)</label>
                         <input
                             type="text"
                             id="service-provider-name"
                             value={serviceProviderName}
-                            onChange={(e) => setServiceProviderName(e.target.value)}
+                            onChange={(e) => {
+                                setServiceProviderName(e.target.value);
+                                setSelectedProviderKey('');
+                            }}
                             placeholder="e.g., Honda Service Center"
                             maxLength={80}
                         />
@@ -222,7 +358,10 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
                             type="tel"
                             id="service-provider-phone"
                             value={serviceProviderPhone}
-                            onChange={(e) => setServiceProviderPhone(e.target.value)}
+                            onChange={(e) => {
+                                setServiceProviderPhone(e.target.value);
+                                setSelectedProviderKey('');
+                            }}
                             placeholder="e.g., +84 90 123 4567"
                             maxLength={40}
                         />
@@ -233,7 +372,10 @@ export default function AddMaintenanceRecord({ vehicleId, reminderTypeId: propRe
                         <textarea
                             id="service-provider-address"
                             value={serviceProviderAddress}
-                            onChange={(e) => setServiceProviderAddress(e.target.value)}
+                            onChange={(e) => {
+                                setServiceProviderAddress(e.target.value);
+                                setSelectedProviderKey('');
+                            }}
                             placeholder="e.g., 123 Nguyen Trai, District 1"
                             rows={2}
                             maxLength={200}

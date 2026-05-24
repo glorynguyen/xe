@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
@@ -19,12 +19,17 @@ import CalendarView from './pages/CalendarView';
 import InspectionChecklist from './pages/InspectionChecklist';
 import MaintenanceTemplates from './pages/MaintenanceTemplates';
 import WarrantyCenter from './pages/WarrantyCenter';
+import ServiceProviders from './pages/ServiceProviders';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
 import OfflineIndicator from './components/OfflineIndicator';
 import SplashScreen from './components/SplashScreen';
 import { vehiclesTable } from './services/localDb';
+import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
+import { useReminderTypes } from './hooks/useReminderTypes';
+import { useVehicles } from './hooks/useVehicles';
+import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
 import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
 import { Toaster } from 'react-hot-toast';
@@ -35,6 +40,9 @@ import './App.css';
 
 function AppContent() {
   const { user, loading, signOut } = useAuth();
+  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
+  const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
@@ -115,6 +123,23 @@ function AppContent() {
     handleSignInSync();
   }, [user]);
 
+  const handleNavigate = useCallback((page: Page, vehicleId?: string | number, oilChangeId?: string | number, reminderTypeId?: string | number) => {
+    setCurrentPage(page);
+    setSelectedVehicleId(vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null);
+    setSelectedOilChangeId(oilChangeId !== undefined && oilChangeId !== null ? oilChangeId.toString() : null);
+    setSelectedReminderTypeId(reminderTypeId !== undefined && reminderTypeId !== null ? reminderTypeId.toString() : null);
+  }, []);
+
+  useWebMcpTools({
+    currentPage,
+    vehicles,
+    maintenanceRecords,
+    reminderTypes,
+    loading: vehiclesLoading || maintenanceRecordsLoading || reminderTypesLoading,
+    signedIn: Boolean(user),
+    onNavigate: handleNavigate,
+  });
+
   // Show loading while checking auth and data
   if (loading || checkingLocalData || syncing) {
     return (
@@ -124,13 +149,6 @@ function AppContent() {
       </div>
     );
   }
-
-  const handleNavigate = (page: Page, vehicleId?: string | number, oilChangeId?: string | number, reminderTypeId?: string | number) => {
-    setCurrentPage(page);
-    setSelectedVehicleId(vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null);
-    setSelectedOilChangeId(oilChangeId !== undefined && oilChangeId !== null ? oilChangeId.toString() : null);
-    setSelectedReminderTypeId(reminderTypeId !== undefined && reminderTypeId !== null ? reminderTypeId.toString() : null);
-  };
 
   const handleSyncComplete = () => {
     setShowSyncModal(false);
@@ -255,6 +273,9 @@ function AppContent() {
       )}
       {currentPage === 'warranty-center' && (
         <WarrantyCenter onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'service-providers' && (
+        <ServiceProviders onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

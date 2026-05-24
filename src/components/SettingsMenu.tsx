@@ -154,6 +154,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('service-providers'))}
+          data-testid="nav-providers-btn"
+        >
+          <span className="menu-icon">🏪</span>
+          <span>Service Providers</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
           data-testid="nav-notifications-btn"
         >

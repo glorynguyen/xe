@@ -54,27 +54,68 @@ export function calculateNextMaintenance(
 }
 
 /**
- * Calculates average weekly km based on maintenance history.
- * Requires at least two records with different dates and odometer readings.
+ * Calculates average weekly km from the slope of date/odometer history.
+ * Requires at least two valid records on different dates.
  */
 export function calculateAverageWeeklyKm(records: MaintenanceRecord[]): number | undefined {
-    if (records.length < 2) return undefined;
+    const pointsByDay = new Map<string, { time: number; odometer: number }>();
 
-    // Sort by date ascending
-    const sorted = [...records].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    
-    const first = sorted[0];
-    const last = sorted[sorted.length - 1];
+    records.forEach(record => {
+        const date = new Date(record.date);
+        const time = date.getTime();
 
-    const msDiff = new Date(last.date).getTime() - new Date(first.date).getTime();
-    const daysDiff = msDiff / (1000 * 60 * 60 * 24);
-    
-    if (daysDiff <= 0) return undefined;
+        if (!Number.isFinite(time) || !Number.isFinite(record.odometer) || record.odometer < 0) {
+            return;
+        }
 
-    const kmDiff = last.odometer - first.odometer;
-    if (kmDiff <= 0) return undefined;
+        const dayKey = date.toISOString().slice(0, 10);
+        const dayTime = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+        const existing = pointsByDay.get(dayKey);
 
-    const dailyKm = kmDiff / daysDiff;
+        if (!existing || record.odometer > existing.odometer) {
+            pointsByDay.set(dayKey, { time: dayTime, odometer: record.odometer });
+        }
+    });
+
+    const sortedPoints = Array.from(pointsByDay.values()).sort((a, b) => a.time - b.time);
+    if (sortedPoints.length < 2) return undefined;
+
+    const nonDecreasingPoints = sortedPoints.reduce<typeof sortedPoints>((validPoints, point) => {
+        const previous = validPoints[validPoints.length - 1];
+        if (!previous || point.odometer >= previous.odometer) {
+            validPoints.push(point);
+        }
+        return validPoints;
+    }, []);
+
+    if (nonDecreasingPoints.length < 2) return undefined;
+
+    const firstTime = nonDecreasingPoints[0].time;
+    const regressionPoints = nonDecreasingPoints.map(point => ({
+        days: (point.time - firstTime) / (1000 * 60 * 60 * 24),
+        odometer: point.odometer,
+    }));
+
+    const meanDays = regressionPoints.reduce((sum, point) => sum + point.days, 0) / regressionPoints.length;
+    const meanOdometer = regressionPoints.reduce((sum, point) => sum + point.odometer, 0) / regressionPoints.length;
+
+    const { numerator, denominator } = regressionPoints.reduce(
+        (acc, point) => {
+            const daysOffset = point.days - meanDays;
+            const odometerOffset = point.odometer - meanOdometer;
+            return {
+                numerator: acc.numerator + daysOffset * odometerOffset,
+                denominator: acc.denominator + daysOffset * daysOffset,
+            };
+        },
+        { numerator: 0, denominator: 0 }
+    );
+
+    if (denominator <= 0) return undefined;
+
+    const dailyKm = numerator / denominator;
+    if (dailyKm <= 0) return undefined;
+
     return Math.round(dailyKm * 7);
 }
 

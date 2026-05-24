@@ -116,6 +116,172 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
       await expect(page.locator('body')).toContainText('20,000 km');
     });
+
+    test('should prefill provider details when logging from service providers', async ({ page }) => {
+      const providerCar = 'Provider Workflow Car';
+      const openServiceProviders = async () => {
+        const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
+        if (await desktopSettings.isVisible().catch(() => false)) {
+          await desktopSettings.click();
+        } else {
+          await page.getByRole('button', { name: 'More' }).click();
+        }
+
+        await page.getByRole('button', { name: /Service Providers/ }).click();
+      };
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(providerCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await page.locator('.vehicle-card').filter({ hasText: providerCar }).click();
+      await page.getByRole('button', { name: '+ Add Record' }).click();
+      await page.locator('input#odometer').fill('10000');
+      await page.locator('input#cost').fill('80');
+      await page.locator('input#service-provider-name').fill('Honda Service Center');
+      await page.locator('input#service-provider-phone').fill('+84 90 123 4567');
+      await page.locator('textarea#service-provider-address').fill('123 Nguyen Trai');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+
+      await page.locator('.detail-header .back-btn').click();
+      await openServiceProviders();
+      await expect(page.getByRole('heading', { name: 'Service Providers' })).toBeVisible();
+      await page.getByRole('button', { name: 'Log Service' }).click();
+
+      await expect(page.getByRole('heading', { name: 'Add Maintenance Record' })).toBeVisible();
+      await expect(page.locator('input#service-provider-name')).toHaveValue('Honda Service Center');
+      await expect(page.locator('input#service-provider-phone')).toHaveValue('+84 90 123 4567');
+      await expect(page.locator('textarea#service-provider-address')).toHaveValue('123 Nguyen Trai');
+
+      await page.locator('input#odometer').fill('15000');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+      await expect(page.getByRole('heading', { name: /Maintenance Tracker/ })).toBeVisible();
+
+      await openServiceProviders();
+      await expect(page.getByRole('button', { name: /Honda Service Center, 2 visits/i })).toBeVisible();
+    });
+  });
+
+  test.describe('Dashboard Maintenance Type Filter', () => {
+    test('should filter visible reminders and scope overdue status by maintenance type', async ({ page }) => {
+      const oilCar = 'Oil Filter Car';
+      const tireCar = 'Tire Filter Car';
+      const pastOilDate = new Date();
+      pastOilDate.setDate(pastOilDate.getDate() - 220);
+      const pastTireDate = new Date();
+      pastTireDate.setDate(pastTireDate.getDate() - 420);
+
+      // Create a vehicle with an overdue oil-change record.
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(oilCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+      await page.locator('.vehicle-card').filter({ hasText: oilCar }).click();
+      await page.getByRole('button', { name: '+ Add Record' }).click();
+      await page.locator('input#date').fill(pastOilDate.toISOString().split('T')[0]);
+      await page.locator('input#odometer').fill('10000');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+      await page.locator('.detail-header .back-btn').click();
+
+      // Create another vehicle, then use the new filter to quick-log a tire record.
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(tireCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await page.locator('#reminder-type-filter').selectOption('tire-replacement');
+      const tireCard = page.locator('.vehicle-card').filter({ hasText: tireCar });
+      await expect(tireCard.locator('.reminder-name')).toHaveText(['Tire Replacement']);
+      await tireCard.getByRole('button', { name: '+ Log' }).click();
+      await expect(page.locator('select#type')).toHaveValue('tire-replacement');
+      await page.locator('input#date').fill(pastTireDate.toISOString().split('T')[0]);
+      await page.locator('input#odometer').fill('20000');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+
+      // The overdue chip should evaluate only the selected maintenance type.
+      await page.locator('#reminder-type-filter').selectOption('tire-replacement');
+      await page.getByRole('button', { name: 'Overdue' }).click();
+      await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toBeVisible();
+      await expect(page.locator('.vehicle-card').filter({ hasText: oilCar })).toHaveCount(0);
+
+      await page.locator('#reminder-type-filter').selectOption('oil-change');
+      await expect(page.locator('.vehicle-card').filter({ hasText: oilCar })).toBeVisible();
+      await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toHaveCount(0);
+    });
+
+    test('should remember dashboard filters after reload and clear them together', async ({ page }) => {
+      const oilCar = 'Oil Persist Car';
+      const tireCar = 'Tire Persist Car';
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(oilCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(tireCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await page.locator('.search-bar').fill('Tire');
+      await page.locator('#reminder-type-filter').selectOption('tire-replacement');
+      await page.getByRole('button', { name: 'Up-to-date' }).click();
+
+      await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toBeVisible();
+      await expect(page.locator('.vehicle-card').filter({ hasText: oilCar })).toHaveCount(0);
+
+      await page.reload();
+      await ensureOnDashboard(page);
+
+      await expect(page.locator('.search-bar')).toHaveValue('Tire');
+      await expect(page.locator('#reminder-type-filter')).toHaveValue('tire-replacement');
+      await expect(page.getByRole('button', { name: 'Up-to-date' })).toHaveClass(/active/);
+      await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toBeVisible();
+      await expect(page.locator('.vehicle-card').filter({ hasText: oilCar })).toHaveCount(0);
+
+      await page.locator('.search-bar').fill('no matching vehicle');
+      await expect(page.getByText('No results found')).toBeVisible();
+      await page.getByRole('button', { name: 'Clear filters' }).click();
+
+      await expect(page.locator('.search-bar')).toHaveValue('');
+      await expect(page.locator('#reminder-type-filter')).toHaveValue('all');
+      await expect(page.getByRole('button', { name: 'All' })).toHaveClass(/active/);
+      await expect(page.locator('.vehicle-card').filter({ hasText: oilCar })).toBeVisible();
+      await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toBeVisible();
+    });
+
+    test('should sort dashboard vehicles and persist the sort preference', async ({ page }) => {
+      const newestCar = 'Zed Sort Car';
+      const oldestCar = 'Alpha Sort Car';
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(newestCar);
+      await page.locator('input#year').fill('2024');
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(oldestCar);
+      await page.locator('input#year').fill('2010');
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await expect(page.locator('.vehicle-card h3')).toHaveText([oldestCar, newestCar]);
+
+      await page.locator('#dashboard-sort').selectOption('name-asc');
+      await expect(page.locator('.vehicle-card h3')).toHaveText([oldestCar, newestCar]);
+
+      await page.locator('#dashboard-sort').selectOption('year-desc');
+      await expect(page.locator('.vehicle-card h3')).toHaveText([newestCar, oldestCar]);
+
+      const oldestCard = page.locator('.vehicle-card').filter({ hasText: oldestCar });
+      await oldestCard.getByLabel(`Update Odometer for ${oldestCar}`).click();
+      await oldestCard.getByLabel('New odometer reading').fill('50000');
+      await oldestCard.locator('.odo-quick-save-btn').click();
+
+      await page.locator('#dashboard-sort').selectOption('odometer-desc');
+      await expect(page.locator('.vehicle-card h3')).toHaveText([oldestCar, newestCar]);
+
+      await page.reload();
+      await ensureOnDashboard(page);
+
+      await expect(page.locator('#dashboard-sort')).toHaveValue('odometer-desc');
+      await expect(page.locator('.vehicle-card h3')).toHaveText([oldestCar, newestCar]);
+    });
   });
 
   test.describe('Data Persistence', () => {
@@ -655,6 +821,65 @@ test.describe('Comprehensive User Workflows', () => {
 
       await page.getByRole('button', { name: 'Import' }).last().click();
       await expect(page.locator('body')).toContainText('Invalid JSON format');
+    });
+  });
+
+  test.describe('Service Providers', () => {
+    test('should aggregate provider details from maintenance records', async ({ page }) => {
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill('Provider Test Car');
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+      await page.locator('.vehicle-card').filter({ hasText: 'Provider Test Car' }).click();
+
+      await page.getByRole('button', { name: '+ Add Record' }).click();
+      await page.locator('input#date').fill('2024-01-10');
+      await page.locator('input#odometer').fill('10000');
+      await page.locator('input#cost').fill('40');
+      await page.locator('input#service-provider-name').fill('honda service center');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+
+      await page.getByRole('button', { name: '+ Add Record' }).click();
+      await page.locator('input#date').fill('2024-03-15');
+      await page.locator('input#odometer').fill('15000');
+      await page.locator('input#cost').fill('80');
+      await page.locator('input#service-provider-name').fill('Honda Service Center');
+      await page.locator('input#service-provider-phone').fill('555-0101');
+      await page.locator('textarea#service-provider-address').fill('123 Main St');
+      await page.locator('textarea#notes').fill('Synthetic oil');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+      await page.locator('.detail-header .back-btn').click();
+
+      const providersBtn = page.getByTestId('nav-providers-btn').filter({ visible: true }).first();
+      if (await providersBtn.count() === 0) {
+        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      }
+      await page.getByTestId('nav-providers-btn').filter({ visible: true }).first().click();
+
+      await expect(page.getByRole('heading', { name: 'Service Providers' })).toBeVisible();
+      const summary = page.getByLabel('Provider summary');
+      await expect(summary).toContainText('Providers');
+      await expect(summary).toContainText('1');
+      await expect(summary).toContainText('Visits');
+      await expect(summary).toContainText('2');
+      await expect(summary).toContainText('$120.00');
+
+      const providerRow = page.getByRole('button', { name: /Honda Service Center, 2 visits/i });
+      await expect(providerRow).toBeVisible();
+      await expect(page.getByLabel('Honda Service Center details')).toContainText('555-0101');
+      await expect(page.getByLabel('Honda Service Center details')).toContainText('123 Main St');
+      await expect(page.getByLabel('Honda Service Center details')).toContainText('Provider Test Car');
+      await expect(page.getByLabel('Honda Service Center details')).toContainText('Synthetic oil');
+
+      await page.getByLabel('Search service providers').fill('main st');
+      await expect(providerRow).toBeVisible();
+      await page.getByLabel('Search service providers').fill('no match');
+      await expect(page.locator('.providers-state.compact')).toContainText('No providers match your search.');
+      await page.getByRole('button', { name: 'Clear Search' }).click();
+
+      await page.getByRole('button', { name: /Open Mar 15, 2024 record, Synthetic oil/i }).click();
+      await expect(page.getByRole('heading', { name: 'Maintenance Record' })).toBeVisible();
+      await expect(page.locator('body')).toContainText('Honda Service Center');
+      await expect(page.locator('body')).toContainText('15,000 km');
     });
   });
 
