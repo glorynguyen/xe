@@ -10,6 +10,7 @@ import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
 import { idsMatch } from '../utils/id';
 import { DashboardSortOption, isDashboardSortOption, sortDashboardVehicles } from '../utils/dashboardSort';
+import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { Page, MaintenanceReminder } from '../types';
 import '../styles/Dashboard.css';
 
@@ -87,6 +88,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const [activeFilter, setActiveFilter] = useState<DashboardStatusFilter>(storedFilters.activeFilter ?? 'all');
   const [selectedReminderTypeId, setSelectedReminderTypeId] = useState(storedFilters.selectedReminderTypeId ?? 'all');
   const [sortBy, setSortBy] = useState<DashboardSortOption>(storedFilters.sortBy ?? 'urgency');
+  const [notificationPreferences] = useState(loadNotificationPreferences);
 
   const effectiveSelectedReminderTypeId = useMemo(() => {
     if (typesLoading || selectedReminderTypeId === 'all') {
@@ -213,8 +215,15 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         if (activeFilter === 'all') return true;
 
         const reminders = getScopedReminders(vehicle.id);
-        const hasOverdue = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r) && getDaysUntilDue(r.nextChangeDate) < 0);
-        const hasUpcoming = reminders.some(r => 'nextChangeDate' in r && isMaintenanceDue(r));
+        const hasOverdue = reminders.some(r =>
+          'nextChangeDate' in r &&
+          isMaintenanceDue(r, 0, notificationPreferences.daysBeforeReminder, notificationPreferences.kmBeforeReminder) &&
+          getDaysUntilDue(r.nextChangeDate) < 0
+        );
+        const hasUpcoming = reminders.some(r =>
+          'nextChangeDate' in r &&
+          isMaintenanceDue(r, 0, notificationPreferences.daysBeforeReminder, notificationPreferences.kmBeforeReminder)
+        );
 
         if (activeFilter === 'overdue') return hasOverdue;
         if (activeFilter === 'upcoming') return hasUpcoming && !hasOverdue;
@@ -224,7 +233,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       .map(vehicle => {
         const reminders = getScopedReminders(vehicle.id);
         const dueDays = reminders
-          .filter((r): r is Extract<typeof r, { nextChangeDate: Date }> => 'nextChangeDate' in r && isMaintenanceDue(r))
+          .filter((r): r is Extract<typeof r, { nextChangeDate: Date }> =>
+            'nextChangeDate' in r &&
+            isMaintenanceDue(r, 0, notificationPreferences.daysBeforeReminder, notificationPreferences.kmBeforeReminder)
+          )
           .map(r => getDaysUntilDue(r.nextChangeDate));
         const urgencyScore = dueDays.length > 0 ? Math.min(...dueDays) : Infinity;
         return {
@@ -236,7 +248,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
     return sortDashboardVehicles(entries, sortBy)
       .map(({ vehicle }) => vehicle);
-  }, [vehicles, vehicleRemindersMap, searchQuery, activeFilter, effectiveSelectedReminderTypeId, sortBy]);
+  }, [vehicles, vehicleRemindersMap, searchQuery, activeFilter, effectiveSelectedReminderTypeId, sortBy, notificationPreferences]);
 
   const loading = vehiclesLoading || recordsLoading || typesLoading;
 
@@ -411,7 +423,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 {filteredVehicles.map((vehicle) => {
               const reminders = getVisibleVehicleReminders(vehicle.id);
               // Check if any reminder is due (for card styling)
-              const anyDue = (reminders as MaintenanceReminder[]).some(r => r && isMaintenanceDue(r));
+              const anyDue = (reminders as MaintenanceReminder[]).some(r =>
+                r && isMaintenanceDue(r, 0, notificationPreferences.daysBeforeReminder, notificationPreferences.kmBeforeReminder)
+              );
 
               return (
                 <div
@@ -455,7 +469,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       const reminderType = reminderTypes.find(t => idsMatch(t.id, reminder.reminderTypeId));
                       const hasHistory = !('noHistory' in reminder);
                       const maintenanceData = hasHistory ? (reminder as ReturnType<typeof calculateNextMaintenance>) : null;
-                      const isDue = maintenanceData ? isMaintenanceDue(maintenanceData) : false;
+                      const isDue = maintenanceData
+                        ? isMaintenanceDue(maintenanceData, 0, notificationPreferences.daysBeforeReminder, notificationPreferences.kmBeforeReminder)
+                        : false;
                       const daysUntil = maintenanceData ? getDaysUntilDue(maintenanceData.nextChangeDate) : null;
 
                       return (

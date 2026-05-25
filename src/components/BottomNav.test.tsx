@@ -162,6 +162,23 @@ describe('BottomNav', () => {
         expect(screen.queryByText('More Options')).not.toBeInTheDocument();
     });
 
+    test('navigates to parts inventory from more menu', () => {
+        render(
+            <BottomNav
+                currentPage="dashboard"
+                onNavigate={mockNavigate}
+                onFeedback={mockFeedback}
+                onSignOut={mockSignOut}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-parts-btn'));
+
+        expect(mockNavigate).toHaveBeenCalledWith('parts-inventory');
+        expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    });
+
     test('navigates to calendar from more menu', () => {
         render(
             <BottomNav 

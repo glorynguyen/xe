@@ -269,7 +269,7 @@ Edit `src/services/maintenance.ts` to customize:
 
 ### 🚧 In Progress (v1.1)
 - [ ] PDF export for maintenance history
-- [ ] Fuel consumption tracking
+- [x] Fuel consumption tracking
 
 ### 🔮 Future (v2.0)
 - [ ] Multi-language support

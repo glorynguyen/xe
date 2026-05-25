@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatCurrency } from '../utils/formatting';
 import { formatOdometerReading } from '../services/maintenance';
@@ -13,10 +14,21 @@ interface CostAnalyticsProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
 }
 
+interface ExpenseEntry {
+  id: string;
+  vehicleId: string;
+  date: Date;
+  odometer: number;
+  categoryId: string;
+  categoryName: string;
+  amount: number;
+}
+
 export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
+  const { fuelRecords, loading: fuelLoading } = useFuelRecords();
   const { currency } = useCurrency();
 
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('all');
@@ -31,28 +43,64 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
     return maintenanceRecords.filter(r => idsMatch(r.vehicleId, selectedVehicleId));
   }, [maintenanceRecords, selectedVehicleId]);
 
+  const filteredFuelRecords = useMemo(() => {
+    if (selectedVehicleId === 'all') {
+      return fuelRecords;
+    }
+    return fuelRecords.filter(r => idsMatch(r.vehicleId, selectedVehicleId));
+  }, [fuelRecords, selectedVehicleId]);
+
+  const expenseEntries = useMemo<ExpenseEntry[]>(() => {
+    const maintenanceExpenses = filteredRecords
+      .filter(r => r.cost !== undefined && r.cost !== null)
+      .map(record => {
+        const type = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId));
+        return {
+          id: `maintenance-${record.id}`,
+          vehicleId: record.vehicleId.toString(),
+          date: new Date(record.date),
+          odometer: record.odometer,
+          categoryId: record.reminderTypeId.toString(),
+          categoryName: type ? type.name : 'Other',
+          amount: record.cost || 0,
+        };
+      });
+
+    const fuelExpenses = filteredFuelRecords
+      .filter(r => r.totalCost !== undefined && r.totalCost !== null)
+      .map(record => ({
+        id: `fuel-${record.id}`,
+        vehicleId: record.vehicleId.toString(),
+        date: new Date(record.date),
+        odometer: record.odometer,
+        categoryId: 'fuel',
+        categoryName: 'Fuel',
+        amount: record.totalCost || 0,
+      }));
+
+    return [...maintenanceExpenses, ...fuelExpenses];
+  }, [filteredRecords, filteredFuelRecords, reminderTypes]);
+
   // Aggregate Stats
   const stats = useMemo(() => {
-    const recordsWithCost = filteredRecords.filter(r => r.cost !== undefined && r.cost !== null);
-    const totalSpend = recordsWithCost.reduce((sum, r) => sum + (r.cost || 0), 0);
-    const serviceCount = filteredRecords.length;
+    const totalSpend = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
+    const expenseCount = expenseEntries.length;
     
     let maxExpense = 0;
     let maxExpenseType = '';
-    recordsWithCost.forEach(r => {
-      if ((r.cost || 0) > maxExpense) {
-        maxExpense = r.cost || 0;
-        const type = reminderTypes.find(t => idsMatch(t.id, r.reminderTypeId));
-        maxExpenseType = type ? type.name : 'Other';
+    expenseEntries.forEach(entry => {
+      if (entry.amount > maxExpense) {
+        maxExpense = entry.amount;
+        maxExpenseType = entry.categoryName;
       }
     });
 
     // Cost per kilometer logic
     let costPerKm = 0;
     if (selectedVehicleId !== 'all') {
-      const vehicleRecords = filteredRecords.filter(r => r.odometer > 0);
-      if (vehicleRecords.length >= 2) {
-        const sorted = [...vehicleRecords].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      const vehicleExpenses = expenseEntries.filter(entry => entry.odometer > 0);
+      if (vehicleExpenses.length >= 2) {
+        const sorted = [...vehicleExpenses].sort((a, b) => a.date.getTime() - b.date.getTime());
         const odometerDelta = sorted[sorted.length - 1].odometer - sorted[0].odometer;
         if (odometerDelta > 0) {
           costPerKm = totalSpend / odometerDelta;
@@ -62,12 +110,12 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
 
     return {
       totalSpend,
-      serviceCount,
+      expenseCount,
       maxExpense,
       maxExpenseType,
       costPerKm
     };
-  }, [filteredRecords, reminderTypes, selectedVehicleId]);
+  }, [expenseEntries, selectedVehicleId]);
 
   // Spend by category for donut chart
   const categorySpend = useMemo(() => {
@@ -85,15 +133,10 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       '#f43f5e', // Rose
     ];
 
-    filteredRecords.forEach(r => {
-      if (r.cost === undefined || r.cost === null) return;
-      const typeId = r.reminderTypeId;
-      const type = reminderTypes.find(t => idsMatch(t.id, typeId));
-      const typeName = type ? type.name : 'Uncategorized';
-      
-      const existing = map.get(typeId) || { name: typeName, cost: 0, color: '' };
-      existing.cost += r.cost;
-      map.set(typeId, existing);
+    expenseEntries.forEach(entry => {
+      const existing = map.get(entry.categoryId) || { name: entry.categoryName, cost: 0, color: '' };
+      existing.cost += entry.amount;
+      map.set(entry.categoryId, existing);
     });
 
     const entries = Array.from(map.entries()).map(([id, item], idx) => ({
@@ -109,7 +152,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       ...item,
       percentage: totalCost > 0 ? (item.cost / totalCost) * 100 : 0
     }));
-  }, [filteredRecords, reminderTypes]);
+  }, [expenseEntries]);
 
   // Spend by Month for Bar Chart (Last 6 Months)
   const monthlySpendTrend = useMemo(() => {
@@ -125,13 +168,12 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       monthsData.push({ label: `${label} '${year}`, cost: 0, key });
     }
 
-    filteredRecords.forEach(r => {
-      if (r.cost === undefined || r.cost === null) return;
-      const rDate = new Date(r.date);
+    expenseEntries.forEach(entry => {
+      const rDate = entry.date;
       const rKey = `${rDate.getFullYear()}-${String(rDate.getMonth() + 1).padStart(2, '0')}`;
       const found = monthsData.find(m => m.key === rKey);
       if (found) {
-        found.cost += r.cost;
+        found.cost += entry.amount;
       }
     });
 
@@ -141,7 +183,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       ...m,
       heightPercentage: (m.cost / maxMonthlySpend) * 100
     }));
-  }, [filteredRecords]);
+  }, [expenseEntries]);
 
   // Donut Chart Segment Calculations
   const donutSegments = useMemo(() => {
@@ -165,7 +207,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
     return segments;
   }, [categorySpend]);
 
-  const isLoading = vehiclesLoading || recordsLoading || typesLoading;
+  const isLoading = vehiclesLoading || recordsLoading || typesLoading || fuelLoading;
 
   return (
     <div className="cost-analytics-page">
@@ -198,11 +240,11 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
           <div className="spinner"></div>
           <p>Analyzing spends...</p>
         </div>
-      ) : filteredRecords.length === 0 ? (
+      ) : expenseEntries.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon">📊</span>
           <h2>No expenses recorded</h2>
-          <p>Add a maintenance record with service costs to view visual spending analytics and breakdowns here.</p>
+          <p>Add maintenance costs or fuel fill-up costs to view visual spending analytics and breakdowns here.</p>
           <button 
             className="btn-primary"
             onClick={() => {
@@ -225,7 +267,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
               <div className="stat-value highlight-value">
                 {formatCurrency(stats.totalSpend, currency)}
               </div>
-              <p className="stat-sub">{stats.serviceCount} service entries total</p>
+              <p className="stat-sub">{stats.expenseCount} expense entries total</p>
             </div>
 
             {selectedVehicleId !== 'all' && stats.costPerKm > 0 && (
@@ -360,21 +402,17 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRecords
-                    .filter(r => r.cost !== undefined && r.cost !== null)
-                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                  {expenseEntries
+                    .sort((a, b) => b.date.getTime() - a.date.getTime())
                     .slice(0, 10)
-                    .map(record => {
-                      const type = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId));
-                      return (
-                        <tr key={record.id}>
-                          <td>{new Date(record.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                          <td className="font-semibold">{type ? type.name : 'Other'}</td>
-                          <td className="text-muted">{formatOdometerReading(record.odometer)}</td>
-                          <td className="text-right font-bold">{formatCurrency(record.cost || 0, currency)}</td>
+                    .map(entry => (
+                        <tr key={entry.id}>
+                          <td>{entry.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                          <td className="font-semibold">{entry.categoryName}</td>
+                          <td className="text-muted">{formatOdometerReading(entry.odometer)}</td>
+                          <td className="text-right font-bold">{formatCurrency(entry.amount, currency)}</td>
                         </tr>
-                      );
-                    })}
+                    ))}
                 </tbody>
               </table>
             </div>

@@ -4,6 +4,7 @@ import { db } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { requestNotificationPermission } from '../services/firebase';
 import { Page } from '../types';
+import { loadNotificationPreferences, saveNotificationPreferences } from '../utils/notificationPreferences';
 
 interface NotificationSettingsProps {
   onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
@@ -12,9 +13,11 @@ interface NotificationSettingsProps {
 export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [savingTiming, setSavingTiming] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [reminderPreferences, setReminderPreferences] = useState(loadNotificationPreferences);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>(() => {
     if ('Notification' in window) {
       return Notification.permission;
@@ -48,6 +51,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       if (notificationsEnabled) {
         // User wants to disable notifications
         setNotificationsEnabled(false);
+        setReminderPreferences(saveNotificationPreferences({
+          ...reminderPreferences,
+          enabled: false,
+        }));
 
         // Update user document to remove FCM token
         await updateDoc(doc(db, 'users', user.uid), {
@@ -69,6 +76,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           });
 
           setNotificationsEnabled(true);
+          setReminderPreferences(saveNotificationPreferences({
+            ...reminderPreferences,
+            enabled: true,
+          }));
           setPermissionStatus('granted');
           setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
         } else {
@@ -82,6 +93,43 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       setError('Failed to update notification settings. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReminderTimingChange = (field: 'daysBeforeReminder' | 'kmBeforeReminder', value: string) => {
+    const parsed = Number(value);
+    setReminderPreferences(prev => ({
+      ...prev,
+      [field]: Number.isFinite(parsed) ? parsed : 0,
+    }));
+  };
+
+  const handleSaveReminderTiming = async () => {
+    setSavingTiming(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      const savedPreferences = saveNotificationPreferences({
+        ...reminderPreferences,
+        enabled: notificationsEnabled,
+      });
+      setReminderPreferences(savedPreferences);
+
+      if (user) {
+        await updateDoc(doc(db, 'users', user.uid), {
+          daysBeforeReminder: savedPreferences.daysBeforeReminder,
+          kmBeforeReminder: savedPreferences.kmBeforeReminder,
+          notificationPreferences: savedPreferences,
+        });
+      }
+
+      setSuccessMessage('Reminder timing saved successfully.');
+    } catch (err) {
+      console.error('Error saving reminder timing:', err);
+      setError('Failed to save reminder timing. Please try again.');
+    } finally {
+      setSavingTiming(false);
     }
   };
 
@@ -213,6 +261,52 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               {successMessage}
             </div>
           )}
+        </div>
+
+        <div className="reminder-timing-section">
+          <div className="settings-info">
+            <h3>⏱️ Reminder Timing</h3>
+            <p>
+              Choose when maintenance should count as due soon across dashboard cards, summaries,
+              and notification planning.
+            </p>
+          </div>
+
+          <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor="days-before-reminder">Days before due date</label>
+              <input
+                id="days-before-reminder"
+                type="number"
+                min="0"
+                max="365"
+                value={reminderPreferences.daysBeforeReminder}
+                onChange={event => handleReminderTimingChange('daysBeforeReminder', event.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="km-before-reminder">Kilometers before due</label>
+              <input
+                id="km-before-reminder"
+                type="number"
+                min="0"
+                max="10000"
+                step="50"
+                value={reminderPreferences.kmBeforeReminder}
+                onChange={event => handleReminderTimingChange('kmBeforeReminder', event.target.value)}
+              />
+            </div>
+          </div>
+
+          <button
+            className="btn-primary"
+            onClick={handleSaveReminderTiming}
+            disabled={savingTiming}
+            style={{ width: '100%' }}
+          >
+            {savingTiming ? 'Saving...' : 'Save Reminder Timing'}
+          </button>
         </div>
 
         <div className="settings-info" style={{ marginTop: '2rem' }}>

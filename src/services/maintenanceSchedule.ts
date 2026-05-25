@@ -1,6 +1,7 @@
 import { MaintenanceRecord, ReminderType, Vehicle } from '../types';
 import { calculateAverageWeeklyKm, calculateNextMaintenance, estimateCurrentOdometer, getDaysUntilDue } from './maintenance';
 import { idsMatch } from '../utils/id';
+import { loadNotificationPreferences } from '../utils/notificationPreferences';
 
 export interface ScheduledMaintenanceReminder {
   vehicle: Vehicle;
@@ -19,6 +20,7 @@ export function getScheduledMaintenanceReminders(
   reminderTypes: ReminderType[]
 ): ScheduledMaintenanceReminder[] {
   const remindersList: ScheduledMaintenanceReminder[] = [];
+  const notificationPreferences = loadNotificationPreferences();
 
   vehicles.forEach(vehicle => {
     const vehicleRecords = maintenanceRecords.filter(r => idsMatch(r.vehicleId, vehicle.id));
@@ -48,7 +50,10 @@ export function getScheduledMaintenanceReminders(
         dueDate,
         daysRemaining,
         isOverdue: daysRemaining < 0,
-        isUpcoming: daysRemaining >= 0 && daysRemaining <= 14,
+        isUpcoming: daysRemaining >= 0 && (
+          daysRemaining <= notificationPreferences.daysBeforeReminder ||
+          reminder.kmRemaining <= notificationPreferences.kmBeforeReminder
+        ),
         nextOdometer: reminder.nextChangeOdometer,
         kmRemaining: reminder.kmRemaining
       });

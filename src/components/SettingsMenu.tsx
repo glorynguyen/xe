@@ -145,6 +145,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('cost-analytics'))}
+          data-testid="nav-analytics-btn"
+        >
+          <span className="menu-icon">📈</span>
+          <span>Cost Analytics</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('warranty-center'))}
           data-testid="nav-warranty-btn"
         >
@@ -159,6 +168,24 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
         >
           <span className="menu-icon">🏪</span>
           <span>Service Providers</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('fuel-tracker'))}
+          data-testid="nav-fuel-btn"
+        >
+          <span className="menu-icon">⛽</span>
+          <span>Fuel Tracker</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('parts-inventory'))}
+          data-testid="nav-parts-btn"
+        >
+          <span className="menu-icon">🧩</span>
+          <span>Parts Inventory</span>
         </button>
 
         <button

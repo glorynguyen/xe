@@ -54,6 +54,31 @@ db.version(6).stores({
   inspectionLogs: 'id, vehicleId, date',
 });
 
+// Version 7: Track fuel fill-ups locally for fuel economy and spend analysis.
+db.version(7).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, updatedAt',
+  inspectionLogs: 'id, vehicleId, date',
+  fuelRecords: 'id, vehicleId, date, odometer, createdAt',
+});
+
+// Version 8: Track spare parts and consumables inventory locally.
+db.version(8).stores({
+  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, updatedAt',
+  inspectionLogs: 'id, vehicleId, date',
+  fuelRecords: 'id, vehicleId, date, odometer, createdAt',
+  parts: 'id, vehicleId, name, partNumber, quantity, updatedAt',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -130,6 +155,34 @@ export interface LocalInspectionLog {
   totalItems: number;
 }
 
+export interface LocalFuelRecord {
+  id: string;
+  vehicleId: string;
+  userId?: string;
+  date: Date;
+  odometer: number;
+  liters: number;
+  totalCost?: number;
+  fullTank: boolean;
+  notes?: string;
+  createdAt: Date;
+}
+
+export interface LocalPart {
+  id: string;
+  userId?: string;
+  vehicleId?: string;
+  name: string;
+  partNumber?: string;
+  quantity: number;
+  minQuantity?: number;
+  purchaseDate?: Date;
+  cost?: number;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
@@ -137,5 +190,7 @@ export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
 export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
 export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>('inspectionChecklistStates');
 export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
+export const fuelRecordsTable = db.table<LocalFuelRecord>('fuelRecords');
+export const partsTable = db.table<LocalPart>('parts');
 
 export default db;

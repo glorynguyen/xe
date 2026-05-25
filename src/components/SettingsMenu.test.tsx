@@ -149,8 +149,16 @@ describe('SettingsMenu', () => {
         expect(mockOnNavigate).toHaveBeenCalledWith('calendar');
 
         fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-analytics-btn'));
+        expect(mockOnNavigate).toHaveBeenCalledWith('cost-analytics');
+
+        fireEvent.click(screen.getByTestId('settings-button'));
         fireEvent.click(screen.getByTestId('nav-providers-btn'));
         expect(mockOnNavigate).toHaveBeenCalledWith('service-providers');
+
+        fireEvent.click(screen.getByTestId('settings-button'));
+        fireEvent.click(screen.getByTestId('nav-parts-btn'));
+        expect(mockOnNavigate).toHaveBeenCalledWith('parts-inventory');
         
         fireEvent.click(screen.getByTestId('settings-button'));
         fireEvent.click(screen.getByTestId('nav-notifications-btn'));

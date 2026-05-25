@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '../types';
 import { calculateNextMaintenance, isMaintenanceDue, getDaysUntilDue } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
+import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
 import './DashboardStats.css';
@@ -28,6 +29,7 @@ export default function DashboardStats({
   loading = false
 }: DashboardStatsProps) {
   const { currency } = useCurrency();
+  const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
   const stats = useMemo<Stats>(() => {
     if (loading || !vehicles.length) {
       return {
@@ -58,7 +60,12 @@ export default function DashboardStats({
           if (reminder) {
             const daysUntil = getDaysUntilDue(reminder.nextChangeDate);
             
-            if (isMaintenanceDue(reminder)) {
+            if (isMaintenanceDue(
+              reminder,
+              0,
+              notificationPreferences.daysBeforeReminder,
+              notificationPreferences.kmBeforeReminder
+            )) {
               if (daysUntil < 0) {
                 overdueCount++;
               } else {
@@ -79,7 +86,7 @@ export default function DashboardStats({
       overdueCount,
       totalSpend
     };
-  }, [vehicles, maintenanceRecords, reminderTypes, loading]);
+  }, [vehicles, maintenanceRecords, reminderTypes, loading, notificationPreferences]);
 
   if (loading) {
     return (

@@ -28,6 +28,8 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
     'maintenance-templates',
     'warranty-center',
     'service-providers',
+    'fuel-tracker',
+    'parts-inventory',
   ].includes(currentPage);
 
   const handleNavClick = (page: Page) => {
@@ -124,6 +126,28 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
             >
               <span className="more-menu-icon">🏪</span>
               <span>Service Providers</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('fuel-tracker');
+              }}
+              data-testid="nav-fuel-btn"
+            >
+              <span className="more-menu-icon">⛽</span>
+              <span>Fuel Tracker</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('parts-inventory');
+              }}
+              data-testid="nav-parts-btn"
+            >
+              <span className="more-menu-icon">🧩</span>
+              <span>Parts Inventory</span>
             </button>
 
             <button

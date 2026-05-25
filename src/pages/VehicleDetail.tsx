@@ -6,6 +6,7 @@ import { formatDateShort, formatOdometerReading, calculateAverageWeeklyKm, calcu
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
+import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
 import { Page } from '../types';
 import { getWarrantyStatus } from '../utils/warranty';
@@ -22,6 +23,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
   const { maintenanceRecords, deleteMaintenanceRecord, loading: recordsLoading } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
+  const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
 
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
     if (initialReminderTypeId) return initialReminderTypeId.toString();
@@ -91,6 +93,15 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
     
     return calculateNextMaintenance(lastRecord, effectiveVehicle, activeType, estimatedOdometer);
   }, [vehicle, activeType, activeRecords, estimatedOdometer, averageWeeklyKm]);
+
+  const activeReminderIsDue = activeReminder
+    ? isMaintenanceDue(
+      activeReminder,
+      0,
+      notificationPreferences.daysBeforeReminder,
+      notificationPreferences.kmBeforeReminder
+    )
+    : false;
 
   const allRecordsSorted = useMemo(() => {
     return [...maintenanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -249,10 +260,10 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           </div>
 
           {activeReminder && (
-            <div className={`prediction-summary ${isMaintenanceDue(activeReminder) ? 'due' : ''}`}>
+            <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
               <div className="prediction-header">
                 <h3>Next Service Prediction</h3>
-                {isMaintenanceDue(activeReminder) && <span className="due-badge">Due Now</span>}
+                {activeReminderIsDue && <span className="due-badge">Due Now</span>}
               </div>
               <div className="prediction-grid">
                 <div className="prediction-item">

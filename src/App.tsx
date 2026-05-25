@@ -20,6 +20,8 @@ import InspectionChecklist from './pages/InspectionChecklist';
 import MaintenanceTemplates from './pages/MaintenanceTemplates';
 import WarrantyCenter from './pages/WarrantyCenter';
 import ServiceProviders from './pages/ServiceProviders';
+import FuelTracker from './pages/FuelTracker';
+import PartsInventory from './pages/PartsInventory';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
@@ -276,6 +278,12 @@ function AppContent() {
       )}
       {currentPage === 'service-providers' && (
         <ServiceProviders onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'fuel-tracker' && (
+        <FuelTracker onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'parts-inventory' && (
+        <PartsInventory onNavigate={handleNavigate} />
       )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}

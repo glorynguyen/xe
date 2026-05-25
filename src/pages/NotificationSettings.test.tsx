@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { requestNotificationPermission } from '../services/firebase';
 import { updateDoc } from 'firebase/firestore';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NOTIFICATION_PREFERENCES_STORAGE_KEY } from '../utils/notificationPreferences';
 
 vi.mock('../contexts/AuthContext', () => ({
     useAuth: vi.fn(),
@@ -26,6 +27,7 @@ describe('NotificationSettings Page', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.localStorage.clear();
         (useAuth as any).mockReturnValue({ user: mockUser });
         
         // Default mock for window.Notification
@@ -65,6 +67,9 @@ describe('NotificationSettings Page', () => {
             notificationsEnabled: true
         });
         expect(screen.getByText(/Notifications enabled!/)).toBeInTheDocument();
+        expect(JSON.parse(window.localStorage.getItem(NOTIFICATION_PREFERENCES_STORAGE_KEY) || '{}')).toMatchObject({
+            enabled: true,
+        });
     });
 
     test('handles disabling notifications', async () => {
@@ -83,6 +88,49 @@ describe('NotificationSettings Page', () => {
             notificationsEnabled: false
         }));
         expect(screen.getByText('Notifications disabled successfully.')).toBeInTheDocument();
+        expect(JSON.parse(window.localStorage.getItem(NOTIFICATION_PREFERENCES_STORAGE_KEY) || '{}')).toMatchObject({
+            enabled: false,
+        });
+    });
+
+    test('saves reminder timing preferences locally and remotely', async () => {
+        (updateDoc as any).mockResolvedValue({});
+
+        render(<NotificationSettings onNavigate={mockNavigate} />);
+
+        fireEvent.change(screen.getByLabelText('Days before due date'), { target: { value: '30' } });
+        fireEvent.change(screen.getByLabelText('Kilometers before due'), { target: { value: '750' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Reminder Timing' }));
+
+        await waitFor(() => expect(screen.getByText('Reminder timing saved successfully.')).toBeInTheDocument());
+        expect(JSON.parse(window.localStorage.getItem(NOTIFICATION_PREFERENCES_STORAGE_KEY) || '{}')).toEqual({
+            enabled: false,
+            daysBeforeReminder: 30,
+            kmBeforeReminder: 750,
+        });
+        expect(updateDoc).toHaveBeenCalledWith(undefined, {
+            daysBeforeReminder: 30,
+            kmBeforeReminder: 750,
+            notificationPreferences: {
+                enabled: false,
+                daysBeforeReminder: 30,
+                kmBeforeReminder: 750,
+            },
+        });
+    });
+
+    test('clamps reminder timing values before saving', async () => {
+        (useAuth as any).mockReturnValue({ user: null });
+
+        render(<NotificationSettings onNavigate={mockNavigate} />);
+
+        fireEvent.change(screen.getByLabelText('Days before due date'), { target: { value: '999' } });
+        fireEvent.change(screen.getByLabelText('Kilometers before due'), { target: { value: '-10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save Reminder Timing' }));
+
+        await waitFor(() => expect(screen.getByLabelText('Days before due date')).toHaveValue(365));
+        expect(screen.getByLabelText('Kilometers before due')).toHaveValue(0);
+        expect(updateDoc).not.toHaveBeenCalled();
     });
 
     test('handles enabling notifications failure (no token)', async () => {
@@ -201,4 +249,3 @@ describe('NotificationSettings Page', () => {
         expect(mockNavigate).toHaveBeenCalledWith('dashboard');
     });
 });
-

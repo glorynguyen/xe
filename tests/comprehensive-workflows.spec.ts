@@ -162,6 +162,126 @@ test.describe('Comprehensive User Workflows', () => {
     });
   });
 
+  test.describe('Fuel Tracker', () => {
+    test('should log fuel fill-ups, calculate efficiency, and persist after reload', async ({ page }) => {
+      const fuelCar = 'Fuel Workflow Car';
+      const openFuelTracker = async () => {
+        const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
+        if (await desktopSettings.isVisible().catch(() => false)) {
+          await desktopSettings.click();
+        } else {
+          await page.getByRole('button', { name: 'More' }).click();
+        }
+
+        await page.getByTestId('nav-fuel-btn').click();
+      };
+      const openCostAnalytics = async () => {
+        const visibleAnalyticsNav = page.getByTestId('nav-analytics-btn').filter({ visible: true }).first();
+        if (await visibleAnalyticsNav.isVisible().catch(() => false)) {
+          await visibleAnalyticsNav.click();
+          return;
+        }
+
+        await page.getByRole('button', { name: 'Back to dashboard' }).click();
+        await page.getByRole('button', { name: 'Settings Menu' }).click();
+        await page.locator('.settings-dropdown').getByTestId('nav-analytics-btn').click();
+      };
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(fuelCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await openFuelTracker();
+      await expect(page.getByRole('heading', { name: 'Fuel Tracker' })).toBeVisible();
+
+      await page.locator('input#fuel-date').fill('2024-01-01');
+      await page.locator('input#fuel-odometer').fill('10000');
+      await page.locator('input#fuel-liters').fill('30');
+      await page.locator('input#fuel-cost').fill('45');
+      await page.getByRole('button', { name: 'Save Fill-up' }).click();
+
+      await page.locator('input#fuel-date').fill('2024-01-15');
+      await page.locator('input#fuel-odometer').fill('10450');
+      await page.locator('input#fuel-liters').fill('30');
+      await page.locator('input#fuel-cost').fill('48');
+      await page.locator('textarea#fuel-notes').fill('Mostly highway');
+      await page.getByRole('button', { name: 'Save Fill-up' }).click();
+
+      await expect(page.locator('.fuel-summary')).toContainText('2');
+      await expect(page.locator('.fuel-summary')).toContainText('60.0 L');
+      await expect(page.locator('.fuel-summary')).toContainText('15.0 km/L');
+      await expect(page.locator('.fuel-summary')).toContainText('$93.00');
+      await expect(page.locator('.fuel-record-list')).toContainText('Mostly highway');
+
+      await page.reload();
+      await ensureOnDashboard(page);
+      await openFuelTracker();
+
+      await expect(page.getByRole('heading', { name: 'Fuel Tracker' })).toBeVisible();
+      await expect(page.locator('.fuel-summary')).toContainText('15.0 km/L');
+      await expect(page.locator('.fuel-record-list')).toContainText('Mostly highway');
+
+      await openCostAnalytics();
+      await expect(page.getByRole('heading', { name: 'Cost Analytics' })).toBeVisible();
+      await expect(page.locator('.spend-summary-card')).toContainText('$93.00');
+      await expect(page.locator('.donut-legend')).toContainText('Fuel');
+      await expect(page.locator('.expenses-table')).toContainText('Fuel');
+    });
+  });
+
+  test.describe('Parts Inventory', () => {
+    test('should add parts, flag low stock, and persist after reload', async ({ page }) => {
+      const partsCar = 'Parts Workflow Car';
+      const openPartsInventory = async () => {
+        const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
+        if (await desktopSettings.isVisible().catch(() => false)) {
+          await desktopSettings.click();
+        } else {
+          await page.getByRole('button', { name: 'More' }).click();
+        }
+
+        await page.getByTestId('nav-parts-btn').click();
+      };
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(partsCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+
+      await openPartsInventory();
+      await expect(page.getByRole('heading', { name: 'Parts Inventory' })).toBeVisible();
+
+      await page.locator('input#part-name').fill('Oil Filter');
+      await page.locator('select#part-vehicle').selectOption({ label: partsCar });
+      await page.locator('input#part-number').fill('OF-PW-1');
+      await page.locator('input#part-quantity').fill('2');
+      await page.locator('input#part-min-quantity').fill('1');
+      await page.locator('input#part-purchase-date').fill('2024-03-01');
+      await page.locator('input#part-cost').fill('12.50');
+      await page.locator('textarea#part-notes').fill('Keep one spare in the trunk');
+      await page.getByRole('button', { name: 'Save Part' }).click();
+
+      const inventory = page.locator('.parts-inventory');
+      await expect(inventory).toContainText('Oil Filter');
+      await expect(inventory).toContainText('OF-PW-1');
+      await expect(inventory).toContainText('Keep one spare in the trunk');
+      await expect(page.locator('.parts-summary')).toContainText('$25.00');
+
+      await page.getByRole('button', { name: 'Use One' }).click();
+      await expect(inventory).toContainText('Low stock');
+
+      await page.getByLabel('Filter parts by stock status').selectOption('low');
+      await expect(inventory).toContainText('Oil Filter');
+
+      await page.reload();
+      await ensureOnDashboard(page);
+      await openPartsInventory();
+
+      await expect(page.getByRole('heading', { name: 'Parts Inventory' })).toBeVisible();
+      await expect(page.locator('.parts-inventory')).toContainText('Oil Filter');
+      await expect(page.locator('.parts-inventory')).toContainText('Low stock');
+    });
+  });
+
   test.describe('Dashboard Maintenance Type Filter', () => {
     test('should filter visible reminders and scope overdue status by maintenance type', async ({ page }) => {
       const oilCar = 'Oil Filter Car';
@@ -466,6 +586,54 @@ test.describe('Comprehensive User Workflows', () => {
   });
 
   test.describe('Settings and Customization', () => {
+    test('should save reminder timing preferences and use them for due-soon status', async ({ page }) => {
+      const timingCar = 'Timing Workflow Car';
+      const openNotifications = async () => {
+        const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
+        if (await desktopSettings.isVisible().catch(() => false)) {
+          await desktopSettings.click();
+        } else {
+          await page.getByRole('button', { name: 'More' }).click();
+        }
+
+        await page.getByTestId('nav-notifications-btn').filter({ visible: true }).first().click();
+      };
+
+      await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
+      await page.locator('input#nickname').fill(timingCar);
+      await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
+      await page.locator('.vehicle-card').filter({ hasText: timingCar }).click();
+
+      const recordDate = new Date();
+      recordDate.setDate(recordDate.getDate() - 160);
+
+      await page.getByRole('button', { name: '+ Add Record' }).click();
+      await page.locator('input#date').fill(recordDate.toISOString().split('T')[0]);
+      await page.locator('input#odometer').fill('10000');
+      await page.getByRole('button', { name: 'Save Record' }).click();
+      await page.locator('.detail-header .back-btn').click();
+
+      await openNotifications();
+      await expect(page.getByRole('heading', { name: 'Notification Settings' })).toBeVisible();
+      await page.getByLabel('Days before due date').fill('30');
+      await page.getByLabel('Kilometers before due').fill('0');
+      await page.getByRole('button', { name: 'Save Reminder Timing' }).click();
+      await expect(page.getByText('Reminder timing saved successfully.')).toBeVisible();
+
+      await page.getByRole('button', { name: '← Back' }).click();
+      await page.getByRole('button', { name: 'Upcoming' }).click();
+
+      const timingCard = page.locator('.vehicle-card').filter({ hasText: timingCar });
+      await expect(timingCard).toBeVisible();
+      await expect(timingCard.locator('.reminder-status.overdue').filter({ hasText: 'Due soon' })).toBeVisible();
+
+      await page.reload();
+      await ensureOnDashboard(page);
+
+      await expect(page.getByRole('button', { name: 'Upcoming' })).toHaveClass(/active/);
+      await expect(page.locator('.vehicle-card').filter({ hasText: timingCar })).toBeVisible();
+    });
+
     test('should update vehicle intervals in settings', async ({ page }) => {
       await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
       await page.locator('input#nickname').fill(vehicleName);
@@ -877,7 +1045,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.getByRole('button', { name: 'Clear Search' }).click();
 
       await page.getByRole('button', { name: /Open Mar 15, 2024 record, Synthetic oil/i }).click();
-      await expect(page.getByRole('heading', { name: 'Maintenance Record' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Record Details' })).toBeVisible();
       await expect(page.locator('body')).toContainText('Honda Service Center');
       await expect(page.locator('body')).toContainText('15,000 km');
     });

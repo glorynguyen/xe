@@ -27,6 +27,8 @@ const NAVIGABLE_PAGES = [
   'maintenance-templates',
   'warranty-center',
   'service-providers',
+  'fuel-tracker',
+  'parts-inventory',
 ] as const satisfies Page[];
 
 const STATUS_VALUES: MaintenanceStatus[] = ['all', 'overdue', 'upcoming', 'up-to-date'];

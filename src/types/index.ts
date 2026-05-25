@@ -20,7 +20,9 @@ export type Page =
   | 'inspection-checklist'
   | 'maintenance-templates'
   | 'warranty-center'
-  | 'service-providers';
+  | 'service-providers'
+  | 'fuel-tracker'
+  | 'parts-inventory';
 
 export interface Vehicle {
   id: string;
@@ -92,6 +94,34 @@ export interface MaintenanceRecord {
   notes?: string;
   receiptPhotos?: ReceiptPhotoRef[];
   createdAt: Date;
+}
+
+export interface FuelRecord {
+  id: string;
+  vehicleId: string;
+  userId: string;
+  date: Date;
+  odometer: number;
+  liters: number;
+  totalCost?: number;
+  fullTank: boolean;
+  notes?: string;
+  createdAt: Date;
+}
+
+export interface Part {
+  id: string;
+  userId: string;
+  vehicleId?: string;
+  name: string;
+  partNumber?: string;
+  quantity: number;
+  minQuantity?: number;
+  purchaseDate?: Date;
+  cost?: number;
+  notes?: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface InspectionChecklistState {
