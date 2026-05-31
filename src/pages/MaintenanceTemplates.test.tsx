@@ -43,7 +43,16 @@ describe('MaintenanceTemplates Page', () => {
     vi.clearAllMocks();
 
     vi.mocked(useVehicles).mockReturnValue({
-      vehicles: [{ id: 'v1', userId: 'u1', nickname: 'Civic', model: 'Honda', createdAt: new Date(), updatedAt: new Date() }],
+      vehicles: [
+        {
+          id: 'v1',
+          userId: 'u1',
+          nickname: 'Civic',
+          model: 'Honda',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
       loading: false,
       addVehicle: vi.fn(),
       updateVehicle: vi.fn(),
@@ -85,27 +94,38 @@ describe('MaintenanceTemplates Page', () => {
 
     fireEvent.change(screen.getByLabelText(/Odometer/), { target: { value: '25000' } });
     fireEvent.change(screen.getByLabelText(/Total Cost/), { target: { value: '300' } });
-    fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: 'Full package completed' } });
+    fireEvent.change(screen.getByLabelText(/Notes/), {
+      target: { value: 'Full package completed' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Create 3 Records/ }));
 
     await waitFor(() => expect(mockAddRecord).toHaveBeenCalledTimes(3));
 
-    expect(mockAddRecord).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      vehicleId: 'v1',
-      reminderTypeId: 'oil-change',
-      odometer: 25000,
-      cost: 100,
-      currency: 'USD',
-      notes: 'Logged from Standard Service template: Full package completed',
-    }));
-    expect(mockAddRecord).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      reminderTypeId: 'tire-replacement',
-      cost: 100,
-    }));
-    expect(mockAddRecord).toHaveBeenNthCalledWith(3, expect.objectContaining({
-      reminderTypeId: 'brake-pads',
-      cost: 100,
-    }));
+    expect(mockAddRecord).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        vehicleId: 'v1',
+        reminderTypeId: 'oil-change',
+        odometer: 25000,
+        cost: 100,
+        currency: 'USD',
+        notes: 'Logged from Standard Service template: Full package completed',
+      }),
+    );
+    expect(mockAddRecord).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        reminderTypeId: 'tire-replacement',
+        cost: 100,
+      }),
+    );
+    expect(mockAddRecord).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        reminderTypeId: 'brake-pads',
+        cost: 100,
+      }),
+    );
     expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', 'v1', undefined, 'oil-change');
   });
 
@@ -119,12 +139,24 @@ describe('MaintenanceTemplates Page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Create 2 Records/ }));
 
     await waitFor(() => expect(mockAddRecord).toHaveBeenCalledTimes(2));
-    expect(mockAddRecord).not.toHaveBeenCalledWith(expect.objectContaining({ reminderTypeId: 'brake-pads' }));
+    expect(mockAddRecord).not.toHaveBeenCalledWith(
+      expect.objectContaining({ reminderTypeId: 'brake-pads' }),
+    );
   });
 
   test('prevents creating template records with a lower odometer than history', () => {
     vi.mocked(useMaintenanceRecords).mockReturnValue({
-      maintenanceRecords: [{ id: 'r1', userId: 'u1', vehicleId: 'v1', reminderTypeId: 'oil-change', date: new Date(), odometer: 30000, createdAt: new Date() }],
+      maintenanceRecords: [
+        {
+          id: 'r1',
+          userId: 'u1',
+          vehicleId: 'v1',
+          reminderTypeId: 'oil-change',
+          date: new Date(),
+          odometer: 30000,
+          createdAt: new Date(),
+        },
+      ],
       loading: false,
       addMaintenanceRecord: mockAddRecord,
       updateMaintenanceRecord: vi.fn(),
@@ -137,7 +169,9 @@ describe('MaintenanceTemplates Page', () => {
     fireEvent.change(screen.getByLabelText(/Odometer/), { target: { value: '25000' } });
     fireEvent.click(screen.getByRole('button', { name: /Create 3 Records/ }));
 
-    expect(screen.getByText(/Odometer reading cannot be lower than previous record/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Odometer reading cannot be lower than previous record/),
+    ).toBeInTheDocument();
     expect(mockAddRecord).not.toHaveBeenCalled();
   });
 });

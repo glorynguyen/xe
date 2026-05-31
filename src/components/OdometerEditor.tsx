@@ -64,8 +64,16 @@ export default function OdometerEditor({
           autoFocus
           aria-label="New odometer reading"
         />
-        <button type="submit" className={`odo-${variant}-save-btn`}>✓</button>
-        <button type="button" className={`odo-${variant}-cancel-btn`} onClick={() => setIsEditing(false)}>✕</button>
+        <button type="submit" className={`odo-${variant}-save-btn`}>
+          ✓
+        </button>
+        <button
+          type="button"
+          className={`odo-${variant}-cancel-btn`}
+          onClick={() => setIsEditing(false)}
+        >
+          ✕
+        </button>
       </form>
     );
   }
@@ -73,9 +81,7 @@ export default function OdometerEditor({
   return (
     <div className={`odo-${variant}-display`}>
       {showLabel && <span className="odo-label">Odometer: </span>}
-      <span className={showLabel ? 'odo-value' : undefined}>
-        {formatOdometerReading(odometer)}
-      </span>
+      <span className={showLabel ? 'odo-value' : undefined}>{formatOdometerReading(odometer)}</span>
       <button
         className={`odo-${variant}-edit-btn`}
         onClick={handleStartEditing}

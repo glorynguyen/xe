@@ -1,14 +1,19 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { adminService } from './adminService';
-import { collection, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
 
 vi.mock('./firebase', () => ({
-  db: {}
+  db: {},
 }));
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
   getDocs: vi.fn(),
+  getDoc: vi.fn(),
+  doc: vi.fn((...args: unknown[]) => ({ ref: args })),
+  deleteDoc: vi.fn().mockResolvedValue(undefined),
+  query: vi.fn(),
+  where: vi.fn(),
   Timestamp: class {
     seconds: number;
     nanoseconds: number;
@@ -25,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
     static now() {
       return this.fromDate(new Date());
     }
-  }
+  },
 }));
 
 describe('adminService', () => {
@@ -92,12 +97,12 @@ describe('adminService', () => {
       expect(collection).toHaveBeenCalledWith(expect.anything(), 'vehicles');
       expect(collection).toHaveBeenCalledWith(expect.anything(), 'maintenanceRecords');
 
-      const u1 = users.find(u => u.uid === 'user1');
+      const u1 = users.find((u) => u.uid === 'user1');
       expect(u1?.vehicleCount).toBe(2);
       expect(u1?.maintenanceRecordCount).toBe(1);
       expect(u1?.role).toBe('admin');
 
-      const u2 = users.find(u => u.uid === 'user2');
+      const u2 = users.find((u) => u.uid === 'user2');
       expect(u2?.vehicleCount).toBe(1);
       expect(u2?.maintenanceRecordCount).toBe(3);
       expect(u2?.role).toBe('user');
@@ -106,7 +111,7 @@ describe('adminService', () => {
     test('should sort users by lastActiveAt desc', async () => {
       const now = new Date();
       const yesterday = new Date(now.getTime() - 86400000);
-      
+
       const mockUsers = [
         {
           id: 'user-old',
@@ -166,6 +171,112 @@ describe('adminService', () => {
       const metrics = adminService.getGrowthMetrics([]);
       expect(metrics.totalUsers).toBe(0);
       expect(metrics.activeUsers30d).toBe(0);
+    });
+  });
+
+  describe('getUserDetail', () => {
+    test('combines user, vehicles, records, types, and devices', async () => {
+      const now = new Date();
+      (getDoc as any).mockResolvedValueOnce({
+        exists: () => true,
+        data: () => ({
+          email: 'u1@test.com',
+          displayName: 'User One',
+          role: 'user',
+          fcmToken: 'token-123',
+          currency: 'USD',
+          createdAt: new Timestamp(now.getTime() / 1000, 0),
+          lastActiveAt: new Timestamp(now.getTime() / 1000, 0),
+        }),
+      });
+
+      // Promise.all order: vehicles, maintenanceRecords, reminderTypes
+      (getDocs as any)
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              id: 'veh1',
+              data: () => ({
+                userId: 'u1',
+                nickname: 'Civic',
+                createdAt: new Timestamp(now.getTime() / 1000, 0),
+                updatedAt: new Timestamp(now.getTime() / 1000, 0),
+              }),
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              id: 'rec-old',
+              data: () => ({
+                userId: 'u1',
+                vehicleId: 'veh1',
+                reminderTypeId: 'oil-change',
+                odometer: 10000,
+                date: new Timestamp(new Date('2024-01-01').getTime() / 1000, 0),
+                createdAt: new Timestamp(now.getTime() / 1000, 0),
+              }),
+            },
+            {
+              id: 'rec-new',
+              data: () => ({
+                userId: 'u1',
+                vehicleId: 'veh1',
+                reminderTypeId: 'oil-change',
+                odometer: 15000,
+                date: new Timestamp(new Date('2024-06-01').getTime() / 1000, 0),
+                createdAt: new Timestamp(now.getTime() / 1000, 0),
+              }),
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              id: 'custom-type',
+              data: () => ({ name: 'Custom Service', icon: '🧰' }),
+            },
+          ],
+        });
+
+      const detail = await adminService.getUserDetail('u1');
+
+      expect(detail.user.uid).toBe('u1');
+      expect(detail.user.notificationsEnabled).toBe(true);
+      expect(detail.vehicles).toHaveLength(1);
+      expect(detail.vehicles[0].nickname).toBe('Civic');
+      // Sorted newest first
+      expect(detail.records[0].id).toBe('rec-new');
+      expect(detail.records[1].id).toBe('rec-old');
+      // Defaults + custom type present
+      expect(detail.reminderTypes.some((t) => t.id === 'oil-change')).toBe(true);
+      expect(detail.reminderTypes.some((t) => t.id === 'custom-type')).toBe(true);
+    });
+
+    test('throws when the user does not exist', async () => {
+      (getDoc as any).mockResolvedValueOnce({ exists: () => false });
+      await expect(adminService.getUserDetail('missing')).rejects.toThrow('User not found');
+    });
+  });
+
+  describe('deletes', () => {
+    test('deleteMaintenanceRecord deletes a single record', async () => {
+      await adminService.deleteMaintenanceRecord('rec1');
+      expect(doc).toHaveBeenCalledWith(expect.anything(), 'maintenanceRecords', 'rec1');
+      expect(deleteDoc).toHaveBeenCalledTimes(1);
+    });
+
+    test('deleteVehicle cascades to its maintenance records', async () => {
+      (getDocs as any).mockResolvedValueOnce({
+        docs: [{ ref: 'rec-ref-1' }, { ref: 'rec-ref-2' }],
+      });
+
+      await adminService.deleteVehicle('veh1');
+
+      // Two records + the vehicle itself
+      expect(deleteDoc).toHaveBeenCalledTimes(3);
+      expect(doc).toHaveBeenCalledWith(expect.anything(), 'vehicles', 'veh1');
     });
   });
 });

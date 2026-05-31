@@ -4,10 +4,18 @@ import { db } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { requestNotificationPermission } from '../services/firebase';
 import { Page } from '../types';
-import { loadNotificationPreferences, saveNotificationPreferences } from '../utils/notificationPreferences';
+import {
+  loadNotificationPreferences,
+  saveNotificationPreferences,
+} from '../utils/notificationPreferences';
 
 interface NotificationSettingsProps {
-  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
 }
 
 export default function NotificationSettings({ onNavigate }: NotificationSettingsProps) {
@@ -33,7 +41,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
   useEffect(() => {
     // Permission might change externally (though rare without refresh)
-    // but we've initialized it above. 
+    // but we've initialized it above.
     // This effect is now mostly empty but could be used to sync if needed.
   }, []);
 
@@ -51,15 +59,17 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       if (notificationsEnabled) {
         // User wants to disable notifications
         setNotificationsEnabled(false);
-        setReminderPreferences(saveNotificationPreferences({
-          ...reminderPreferences,
-          enabled: false,
-        }));
+        setReminderPreferences(
+          saveNotificationPreferences({
+            ...reminderPreferences,
+            enabled: false,
+          }),
+        );
 
         // Update user document to remove FCM token
         await updateDoc(doc(db, 'users', user.uid), {
           fcmToken: null,
-          notificationsEnabled: false
+          notificationsEnabled: false,
         });
 
         setSuccessMessage('Notifications disabled successfully.');
@@ -72,14 +82,16 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           // Permission granted, save token
           await updateDoc(doc(db, 'users', user.uid), {
             fcmToken: token,
-            notificationsEnabled: true
+            notificationsEnabled: true,
           });
 
           setNotificationsEnabled(true);
-          setReminderPreferences(saveNotificationPreferences({
-            ...reminderPreferences,
-            enabled: true,
-          }));
+          setReminderPreferences(
+            saveNotificationPreferences({
+              ...reminderPreferences,
+              enabled: true,
+            }),
+          );
           setPermissionStatus('granted');
           setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
         } else {
@@ -96,9 +108,12 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
     }
   };
 
-  const handleReminderTimingChange = (field: 'daysBeforeReminder' | 'kmBeforeReminder', value: string) => {
+  const handleReminderTimingChange = (
+    field: 'daysBeforeReminder' | 'kmBeforeReminder',
+    value: string,
+  ) => {
     const parsed = Number(value);
-    setReminderPreferences(prev => ({
+    setReminderPreferences((prev) => ({
       ...prev,
       [field]: Number.isFinite(parsed) ? parsed : 0,
     }));
@@ -151,15 +166,15 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
     try {
       // Create a test notification
       const notification = new Notification('🛢️ OilReminder Test', {
-        body: 'Success! Your notifications are working perfectly. You\'ll receive reminders when oil changes are due.',
+        body: "Success! Your notifications are working perfectly. You'll receive reminders when oil changes are due.",
         icon: '/icons/manifest-icon-192.maskable.png',
         badge: '/icons/manifest-icon-192.maskable.png',
         tag: 'test-notification',
         requireInteraction: false,
         data: {
           type: 'test',
-          timestamp: Date.now()
-        }
+          timestamp: Date.now(),
+        },
       });
 
       // Handle notification click
@@ -178,7 +193,6 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
         setSuccessMessage('✅ Test notification sent! Check your notification center.');
         setTestingNotification(false);
       }, 500);
-
     } catch (err) {
       console.error('Error sending test notification:', err);
       setError('Failed to send test notification. Please try again.');
@@ -190,11 +204,11 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
     if (permissionStatus === 'denied') {
       alert(
         'Notifications are blocked in your browser settings.\n\n' +
-        'To enable:\n' +
-        '1. Click the lock icon in the address bar\n' +
-        '2. Find "Notifications" permission\n' +
-        '3. Change it to "Allow"\n' +
-        '4. Refresh this page'
+          'To enable:\n' +
+          '1. Click the lock icon in the address bar\n' +
+          '2. Find "Notifications" permission\n' +
+          '3. Change it to "Allow"\n' +
+          '4. Refresh this page',
       );
     }
   };
@@ -212,8 +226,8 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
         <div className="settings-info">
           <h3>🔔 Push Notifications</h3>
           <p>
-            Get timely reminders when it's time to change your vehicle's oil.
-            Notifications work even when the app is closed.
+            Get timely reminders when it's time to change your vehicle's oil. Notifications work
+            even when the app is closed.
           </p>
         </div>
 
@@ -281,7 +295,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                 min="0"
                 max="365"
                 value={reminderPreferences.daysBeforeReminder}
-                onChange={event => handleReminderTimingChange('daysBeforeReminder', event.target.value)}
+                onChange={(event) =>
+                  handleReminderTimingChange('daysBeforeReminder', event.target.value)
+                }
               />
             </div>
 
@@ -294,7 +310,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                 max="10000"
                 step="50"
                 value={reminderPreferences.kmBeforeReminder}
-                onChange={event => handleReminderTimingChange('kmBeforeReminder', event.target.value)}
+                onChange={(event) =>
+                  handleReminderTimingChange('kmBeforeReminder', event.target.value)
+                }
               />
             </div>
           </div>
@@ -313,13 +331,16 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           <h3>📱 Platform Notes</h3>
           <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
             <li>
-              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable notifications
+              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable
+              notifications
             </li>
             <li>
-              <strong>Android Chrome:</strong> Notifications work immediately after permission is granted
+              <strong>Android Chrome:</strong> Notifications work immediately after permission is
+              granted
             </li>
             <li>
-              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system settings
+              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system
+              settings
             </li>
           </ul>
         </div>
@@ -350,17 +371,27 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                     <>🔔 Send Test Notification</>
                   )}
                 </button>
-                <p style={{ fontSize: '0.875rem', color: '#888', marginTop: '0.75rem', textAlign: 'center' }}>
+                <p
+                  style={{
+                    fontSize: '0.875rem',
+                    color: '#888',
+                    marginTop: '0.75rem',
+                    textAlign: 'center',
+                  }}
+                >
                   You should see a notification appear on your device
                 </p>
               </div>
             </div>
 
-            <div className="settings-info" style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}>
+            <div
+              className="settings-info"
+              style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}
+            >
               <strong>✅ Notifications Active</strong>
               <p style={{ marginTop: '0.5rem' }}>
-                You'll receive reminders when your vehicles are due for an oil change based on
-                the intervals you've set for each vehicle.
+                You'll receive reminders when your vehicles are due for an oil change based on the
+                intervals you've set for each vehicle.
               </p>
             </div>
           </>

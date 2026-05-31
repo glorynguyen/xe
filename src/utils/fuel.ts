@@ -30,12 +30,14 @@ export function buildFuelEntries(records: FuelRecord[]): FuelEntry[] {
     const previous = sorted[index - 1];
     const distanceSinceLast = previous ? record.odometer - previous.odometer : undefined;
     const validDistance = distanceSinceLast !== undefined && distanceSinceLast > 0;
-    const kmPerLiter = validDistance && record.fullTank && record.liters > 0
-      ? distanceSinceLast / record.liters
-      : undefined;
-    const costPerKm = validDistance && record.totalCost !== undefined
-      ? record.totalCost / distanceSinceLast
-      : undefined;
+    const kmPerLiter =
+      validDistance && record.fullTank && record.liters > 0
+        ? distanceSinceLast / record.liters
+        : undefined;
+    const costPerKm =
+      validDistance && record.totalCost !== undefined
+        ? record.totalCost / distanceSinceLast
+        : undefined;
 
     return {
       ...record,
@@ -48,8 +50,13 @@ export function buildFuelEntries(records: FuelRecord[]): FuelEntry[] {
 
 export function summarizeFuelRecords(records: FuelRecord[]): FuelSummary {
   const entries = buildFuelEntries(records);
-  const economyEntries = entries.filter(entry => entry.distanceSinceLast !== undefined && entry.kmPerLiter !== undefined);
-  const totalDistance = economyEntries.reduce((sum, entry) => sum + (entry.distanceSinceLast ?? 0), 0);
+  const economyEntries = entries.filter(
+    (entry) => entry.distanceSinceLast !== undefined && entry.kmPerLiter !== undefined,
+  );
+  const totalDistance = economyEntries.reduce(
+    (sum, entry) => sum + (entry.distanceSinceLast ?? 0),
+    0,
+  );
   const litersForEconomy = economyEntries.reduce((sum, entry) => sum + entry.liters, 0);
 
   return {
@@ -57,9 +64,8 @@ export function summarizeFuelRecords(records: FuelRecord[]): FuelSummary {
     totalLiters: records.reduce((sum, record) => sum + record.liters, 0),
     totalCost: records.reduce((sum, record) => sum + (record.totalCost ?? 0), 0),
     totalDistance,
-    averageKmPerLiter: totalDistance > 0 && litersForEconomy > 0
-      ? totalDistance / litersForEconomy
-      : undefined,
+    averageKmPerLiter:
+      totalDistance > 0 && litersForEconomy > 0 ? totalDistance / litersForEconomy : undefined,
     lastOdometer: entries.at(-1)?.odometer,
   };
 }

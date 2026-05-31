@@ -55,7 +55,9 @@
   font-weight: 600;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .vehicle-dropdown:focus {
@@ -64,7 +66,8 @@
 }
 
 /* States styling */
-.loading-state, .empty-state {
+.loading-state,
+.empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -111,7 +114,9 @@
   background-color: var(--card-bg);
   border-radius: 12px;
   padding: 1.25rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.05),
+    0 2px 4px -1px rgba(0, 0, 0, 0.03);
   border: 1px solid var(--border-color);
   transition: transform 0.2s;
 }
@@ -336,7 +341,9 @@
 .bar-fill {
   width: 100%;
   border-radius: 4px 4px 0 0;
-  transition: height 0.5s ease-out, background-color 0.2s;
+  transition:
+    height 0.5s ease-out,
+    background-color 0.2s;
   animation: barGrow 0.6s ease-out forwards;
 }
 
@@ -359,7 +366,7 @@
   white-space: nowrap;
   pointer-events: none;
   z-index: 5;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .bar-label {
@@ -442,7 +449,8 @@
   .stat-value {
     font-size: 1.5rem;
   }
-  .expenses-table th, .expenses-table td {
+  .expenses-table th,
+  .expenses-table td {
     padding: 0.5rem;
   }
 }

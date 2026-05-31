@@ -72,13 +72,13 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
   };
 
   const cycleCurrency = () => {
-    const currentIndex = SUPPORTED_CURRENCIES.findIndex(c => c.code === currency);
+    const currentIndex = SUPPORTED_CURRENCIES.findIndex((c) => c.code === currency);
     const nextIndex = (currentIndex + 1) % SUPPORTED_CURRENCIES.length;
     setCurrency(SUPPORTED_CURRENCIES[nextIndex].code);
   };
 
   const getCurrencyLabel = () => {
-    const found = SUPPORTED_CURRENCIES.find(c => c.code === currency);
+    const found = SUPPORTED_CURRENCIES.find((c) => c.code === currency);
     return found ? found.label : currency;
   };
 
@@ -97,10 +97,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
       <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
 
       <div className="settings-dropdown">
-        <button
-          className="menu-item"
-          onClick={toggleTheme}
-        >
+        <button className="menu-item" onClick={toggleTheme}>
           <span className="menu-icon">{getThemeIcon()}</span>
           <span>{getThemeLabel()}</span>
         </button>
@@ -110,7 +107,9 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           onClick={cycleCurrency}
           aria-label={`Change currency, currently ${getCurrencyLabel()}`}
         >
-          <span aria-hidden="true" className="menu-icon">💲</span>
+          <span aria-hidden="true" className="menu-icon">
+            💲
+          </span>
           <span>Currency: {getCurrencyLabel()}</span>
         </button>
 
@@ -216,20 +215,14 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           </button>
         )}
 
-        <button
-          className="menu-item"
-          onClick={() => handleMenuClick(onFeedback)}
-        >
+        <button className="menu-item" onClick={() => handleMenuClick(onFeedback)}>
           <span className="menu-icon">💬</span>
           <span>Send Feedback</span>
         </button>
 
         <div className="menu-divider"></div>
 
-        <button
-          className="menu-item danger"
-          onClick={() => handleMenuClick(onSignOut)}
-        >
+        <button className="menu-item danger" onClick={() => handleMenuClick(onSignOut)}>
           <span className="menu-icon">🚪</span>
           <span>Sign Out</span>
         </button>

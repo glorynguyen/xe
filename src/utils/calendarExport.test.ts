@@ -9,19 +9,19 @@ describe('Calendar Export Utilities', () => {
       userId: 'u1',
       nickname: 'Civic, Daily',
       createdAt: new Date('2026-01-01'),
-      updatedAt: new Date('2026-01-01')
+      updatedAt: new Date('2026-01-01'),
     },
     reminderType: {
       id: 'oil-change',
       name: 'Oil Change',
-      isCustom: false
+      isCustom: false,
     },
     dueDate: new Date('2026-06-09T12:00:00Z'),
     daysRemaining: 20,
     isOverdue: false,
     isUpcoming: false,
     nextOdometer: 15000,
-    kmRemaining: 5000
+    kmRemaining: 5000,
   };
 
   test('formats all-day dates for ICS', () => {

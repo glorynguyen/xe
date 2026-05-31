@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { InspectionLog } from '../types';
-import { getInspectionProvider, InspectionRepository } from '../services/providers/InspectionRepository';
+import {
+  getInspectionProvider,
+  InspectionRepository,
+} from '../services/providers/InspectionRepository';
 import { InspectionLogData } from '../services/providers/types';
 
 export function useInspectionData(vehicleId?: string) {

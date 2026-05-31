@@ -40,21 +40,21 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
     if (selectedVehicleId === 'all') {
       return maintenanceRecords;
     }
-    return maintenanceRecords.filter(r => idsMatch(r.vehicleId, selectedVehicleId));
+    return maintenanceRecords.filter((r) => idsMatch(r.vehicleId, selectedVehicleId));
   }, [maintenanceRecords, selectedVehicleId]);
 
   const filteredFuelRecords = useMemo(() => {
     if (selectedVehicleId === 'all') {
       return fuelRecords;
     }
-    return fuelRecords.filter(r => idsMatch(r.vehicleId, selectedVehicleId));
+    return fuelRecords.filter((r) => idsMatch(r.vehicleId, selectedVehicleId));
   }, [fuelRecords, selectedVehicleId]);
 
   const expenseEntries = useMemo<ExpenseEntry[]>(() => {
     const maintenanceExpenses = filteredRecords
-      .filter(r => r.cost !== undefined && r.cost !== null)
-      .map(record => {
-        const type = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId));
+      .filter((r) => r.cost !== undefined && r.cost !== null)
+      .map((record) => {
+        const type = reminderTypes.find((t) => idsMatch(t.id, record.reminderTypeId));
         return {
           id: `maintenance-${record.id}`,
           vehicleId: record.vehicleId.toString(),
@@ -67,8 +67,8 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       });
 
     const fuelExpenses = filteredFuelRecords
-      .filter(r => r.totalCost !== undefined && r.totalCost !== null)
-      .map(record => ({
+      .filter((r) => r.totalCost !== undefined && r.totalCost !== null)
+      .map((record) => ({
         id: `fuel-${record.id}`,
         vehicleId: record.vehicleId.toString(),
         date: new Date(record.date),
@@ -85,10 +85,10 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   const stats = useMemo(() => {
     const totalSpend = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
     const expenseCount = expenseEntries.length;
-    
+
     let maxExpense = 0;
     let maxExpenseType = '';
-    expenseEntries.forEach(entry => {
+    expenseEntries.forEach((entry) => {
       if (entry.amount > maxExpense) {
         maxExpense = entry.amount;
         maxExpenseType = entry.categoryName;
@@ -98,7 +98,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
     // Cost per kilometer logic
     let costPerKm = 0;
     if (selectedVehicleId !== 'all') {
-      const vehicleExpenses = expenseEntries.filter(entry => entry.odometer > 0);
+      const vehicleExpenses = expenseEntries.filter((entry) => entry.odometer > 0);
       if (vehicleExpenses.length >= 2) {
         const sorted = [...vehicleExpenses].sort((a, b) => a.date.getTime() - b.date.getTime());
         const odometerDelta = sorted[sorted.length - 1].odometer - sorted[0].odometer;
@@ -113,14 +113,14 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       expenseCount,
       maxExpense,
       maxExpenseType,
-      costPerKm
+      costPerKm,
     };
   }, [expenseEntries, selectedVehicleId]);
 
   // Spend by category for donut chart
   const categorySpend = useMemo(() => {
     const map = new Map<string, { name: string; cost: number; color: string }>();
-    
+
     // Primary aesthetic color palette for categories
     const colors = [
       '#6366f1', // Indigo
@@ -133,24 +133,30 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       '#f43f5e', // Rose
     ];
 
-    expenseEntries.forEach(entry => {
-      const existing = map.get(entry.categoryId) || { name: entry.categoryName, cost: 0, color: '' };
+    expenseEntries.forEach((entry) => {
+      const existing = map.get(entry.categoryId) || {
+        name: entry.categoryName,
+        cost: 0,
+        color: '',
+      };
       existing.cost += entry.amount;
       map.set(entry.categoryId, existing);
     });
 
-    const entries = Array.from(map.entries()).map(([id, item], idx) => ({
-      id,
-      name: item.name,
-      cost: item.cost,
-      color: colors[idx % colors.length]
-    })).sort((a, b) => b.cost - a.cost);
+    const entries = Array.from(map.entries())
+      .map(([id, item], idx) => ({
+        id,
+        name: item.name,
+        cost: item.cost,
+        color: colors[idx % colors.length],
+      }))
+      .sort((a, b) => b.cost - a.cost);
 
     const totalCost = entries.reduce((sum, item) => sum + item.cost, 0);
 
-    return entries.map(item => ({
+    return entries.map((item) => ({
       ...item,
-      percentage: totalCost > 0 ? (item.cost / totalCost) * 100 : 0
+      percentage: totalCost > 0 ? (item.cost / totalCost) * 100 : 0,
     }));
   }, [expenseEntries]);
 
@@ -158,7 +164,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   const monthlySpendTrend = useMemo(() => {
     const monthsData: { label: string; cost: number; key: string }[] = [];
     const today = new Date();
-    
+
     // Generate last 6 months keys
     for (let i = 5; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
@@ -168,20 +174,20 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       monthsData.push({ label: `${label} '${year}`, cost: 0, key });
     }
 
-    expenseEntries.forEach(entry => {
+    expenseEntries.forEach((entry) => {
       const rDate = entry.date;
       const rKey = `${rDate.getFullYear()}-${String(rDate.getMonth() + 1).padStart(2, '0')}`;
-      const found = monthsData.find(m => m.key === rKey);
+      const found = monthsData.find((m) => m.key === rKey);
       if (found) {
         found.cost += entry.amount;
       }
     });
 
-    const maxMonthlySpend = Math.max(...monthsData.map(m => m.cost), 1);
+    const maxMonthlySpend = Math.max(...monthsData.map((m) => m.cost), 1);
 
-    return monthsData.map(m => ({
+    return monthsData.map((m) => ({
       ...m,
-      heightPercentage: (m.cost / maxMonthlySpend) * 100
+      heightPercentage: (m.cost / maxMonthlySpend) * 100,
     }));
   }, [expenseEntries]);
 
@@ -201,7 +207,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       segments.push({
         ...item,
         dashArray,
-        dashOffset
+        dashOffset,
       });
     }
     return segments;
@@ -212,8 +218,8 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   return (
     <div className="cost-analytics-page">
       <header className="analytics-header">
-        <button 
-          className="back-btn" 
+        <button
+          className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label="Back to dashboard"
         >
@@ -228,8 +234,10 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
             aria-label="Select Vehicle"
           >
             <option value="all">All Vehicles</option>
-            {vehicles.map(v => (
-              <option key={v.id} value={v.id}>{v.nickname}</option>
+            {vehicles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.nickname}
+              </option>
             ))}
           </select>
         </div>
@@ -244,8 +252,11 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
         <div className="empty-state">
           <span className="empty-icon">📊</span>
           <h2>No expenses recorded</h2>
-          <p>Add maintenance costs or fuel fill-up costs to view visual spending analytics and breakdowns here.</p>
-          <button 
+          <p>
+            Add maintenance costs or fuel fill-up costs to view visual spending analytics and
+            breakdowns here.
+          </p>
+          <button
             className="btn-primary"
             onClick={() => {
               if (vehicles.length > 0) {
@@ -274,7 +285,8 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
               <div className="stat-card">
                 <h3>Cost per Kilometer</h3>
                 <div className="stat-value">
-                  {formatCurrency(stats.costPerKm, currency)}<span className="unit-label">/km</span>
+                  {formatCurrency(stats.costPerKm, currency)}
+                  <span className="unit-label">/km</span>
                 </div>
                 <p className="stat-sub">Based on logged odometer history</p>
               </div>
@@ -300,7 +312,14 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                 <div className="donut-chart-container">
                   <div className="svg-container">
                     <svg viewBox="0 0 42 42" className="donut-svg">
-                      <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="var(--border-color)" strokeWidth="3"></circle>
+                      <circle
+                        cx="21"
+                        cy="21"
+                        r="15.91549430918954"
+                        fill="transparent"
+                        stroke="var(--border-color)"
+                        strokeWidth="3"
+                      ></circle>
                       {donutSegments.map((segment) => (
                         <circle
                           key={segment.id}
@@ -318,7 +337,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                           style={{
                             transformOrigin: 'center',
                             transition: 'stroke-width 0.2s',
-                            strokeWidth: hoveredCategory === segment.id ? '5' : '4'
+                            strokeWidth: hoveredCategory === segment.id ? '5' : '4',
                           }}
                         />
                       ))}
@@ -331,15 +350,20 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
 
                   <div className="donut-legend">
                     {categorySpend.map((segment) => (
-                      <div 
-                        key={segment.id} 
+                      <div
+                        key={segment.id}
                         className={`legend-item ${hoveredCategory === segment.id ? 'hovered' : ''}`}
                         onMouseEnter={() => setHoveredCategory(segment.id)}
                         onMouseLeave={() => setHoveredCategory(null)}
                       >
-                        <span className="color-dot" style={{ backgroundColor: segment.color }}></span>
+                        <span
+                          className="color-dot"
+                          style={{ backgroundColor: segment.color }}
+                        ></span>
                         <span className="category-name">{segment.name}</span>
-                        <span className="category-value">{formatCurrency(segment.cost, currency)}</span>
+                        <span className="category-value">
+                          {formatCurrency(segment.cost, currency)}
+                        </span>
                         <span className="category-percent">{segment.percentage.toFixed(1)}%</span>
                       </div>
                     ))}
@@ -353,30 +377,38 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
               <h3>Monthly Expenditures (Last 6 Months)</h3>
               <div className="bar-chart-container">
                 <div className="bars-y-axis">
-                  <span className="axis-label-max">{formatCurrency(Math.max(...monthlySpendTrend.map(m => m.cost), 1), currency)}</span>
-                  <span className="axis-label-mid">{formatCurrency(Math.max(...monthlySpendTrend.map(m => m.cost), 1) / 2, currency)}</span>
+                  <span className="axis-label-max">
+                    {formatCurrency(Math.max(...monthlySpendTrend.map((m) => m.cost), 1), currency)}
+                  </span>
+                  <span className="axis-label-mid">
+                    {formatCurrency(
+                      Math.max(...monthlySpendTrend.map((m) => m.cost), 1) / 2,
+                      currency,
+                    )}
+                  </span>
                   <span className="axis-label-zero">{formatCurrency(0, currency)}</span>
                 </div>
-                
+
                 <div className="bars-area">
                   {monthlySpendTrend.map((m, idx) => (
-                    <div 
-                      key={m.key} 
+                    <div
+                      key={m.key}
                       className="bar-column"
                       onMouseEnter={() => setHoveredBarIndex(idx)}
                       onMouseLeave={() => setHoveredBarIndex(null)}
                     >
                       <div className="bar-wrapper">
                         {hoveredBarIndex === idx && m.cost > 0 && (
-                          <div className="bar-tooltip">
-                            {formatCurrency(m.cost, currency)}
-                          </div>
+                          <div className="bar-tooltip">{formatCurrency(m.cost, currency)}</div>
                         )}
-                        <div 
-                          className="bar-fill" 
-                          style={{ 
+                        <div
+                          className="bar-fill"
+                          style={{
                             height: `${m.heightPercentage}%`,
-                            backgroundColor: hoveredBarIndex === idx ? 'var(--primary-color)' : 'rgba(99, 102, 241, 0.7)'
+                            backgroundColor:
+                              hoveredBarIndex === idx
+                                ? 'var(--primary-color)'
+                                : 'rgba(99, 102, 241, 0.7)',
                           }}
                         />
                       </div>
@@ -405,13 +437,21 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                   {expenseEntries
                     .sort((a, b) => b.date.getTime() - a.date.getTime())
                     .slice(0, 10)
-                    .map(entry => (
-                        <tr key={entry.id}>
-                          <td>{entry.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                          <td className="font-semibold">{entry.categoryName}</td>
-                          <td className="text-muted">{formatOdometerReading(entry.odometer)}</td>
-                          <td className="text-right font-bold">{formatCurrency(entry.amount, currency)}</td>
-                        </tr>
+                    .map((entry) => (
+                      <tr key={entry.id}>
+                        <td>
+                          {entry.date.toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </td>
+                        <td className="font-semibold">{entry.categoryName}</td>
+                        <td className="text-muted">{formatOdometerReading(entry.odometer)}</td>
+                        <td className="text-right font-bold">
+                          {formatCurrency(entry.amount, currency)}
+                        </td>
+                      </tr>
                     ))}
                 </tbody>
               </table>

@@ -6,19 +6,19 @@ export interface AppError {
 
 export function handleAppError(error: unknown): AppError {
   console.error('Application Error:', error);
-  
+
   if (error instanceof Error) {
     return {
       message: error.message,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       code: (error as any).code,
-      originalError: error
+      originalError: error,
     };
   }
-  
+
   return {
     message: 'An unexpected error occurred',
-    originalError: error
+    originalError: error,
   };
 }
 

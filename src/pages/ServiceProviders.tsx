@@ -5,7 +5,11 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatDateShort } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
-import { buildServiceProviderEntries, saveServiceProviderDraft, ServiceProviderEntry } from '../utils/serviceProviders';
+import {
+  buildServiceProviderEntries,
+  saveServiceProviderDraft,
+  ServiceProviderEntry,
+} from '../utils/serviceProviders';
 import { Page } from '../types';
 import '../styles/ServiceProviders.css';
 
@@ -30,15 +34,15 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
 
   const visibleProviders = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const filtered = providers.filter(provider => {
+    const filtered = providers.filter((provider) => {
       if (!query) return true;
       return [
         provider.name,
         provider.phone,
         provider.address,
-        ...provider.vehicles.map(vehicle => vehicle.nickname),
-        ...provider.categories.map(category => category.name),
-      ].some(value => value?.toLowerCase().includes(query));
+        ...provider.vehicles.map((vehicle) => vehicle.nickname),
+        ...provider.categories.map((category) => category.name),
+      ].some((value) => value?.toLowerCase().includes(query));
     });
 
     return [...filtered].sort((a, b) => {
@@ -50,7 +54,11 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
 
   const selectedProvider = useMemo(() => {
     if (selectedProviderKey) {
-      return visibleProviders.find(provider => provider.key === selectedProviderKey) ?? visibleProviders[0] ?? null;
+      return (
+        visibleProviders.find((provider) => provider.key === selectedProviderKey) ??
+        visibleProviders[0] ??
+        null
+      );
     }
     return visibleProviders[0] ?? null;
   }, [selectedProviderKey, visibleProviders]);
@@ -62,7 +70,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
         visits: acc.visits + provider.recordCount,
         spend: acc.spend + provider.totalSpend,
       }),
-      { providers: 0, visits: 0, spend: 0 }
+      { providers: 0, visits: 0, spend: 0 },
     );
   }, [providers]);
 
@@ -71,7 +79,11 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
   return (
     <div className="service-providers-page">
       <header className="providers-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to dashboard">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+          aria-label="Back to dashboard"
+        >
           ←
         </button>
         <div>
@@ -108,7 +120,10 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
           <section className="providers-summary" aria-label="Provider summary">
             <ProviderStat label="Providers" value={totals.providers.toString()} />
             <ProviderStat label="Visits" value={totals.visits.toString()} />
-            <ProviderStat label="Total Spend" value={formatCurrency(totals.spend, currency, true)} />
+            <ProviderStat
+              label="Total Spend"
+              value={formatCurrency(totals.spend, currency, true)}
+            />
           </section>
 
           <section className="providers-tools" aria-label="Provider filters">
@@ -117,12 +132,16 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
               <input
                 type="text"
                 value={searchQuery}
-                onChange={event => setSearchQuery(event.target.value)}
+                onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search providers, vehicles, or service types"
                 aria-label="Search service providers"
               />
               {searchQuery && (
-                <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear provider search">
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear provider search"
+                >
                   ×
                 </button>
               )}
@@ -130,7 +149,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
 
             <select
               value={sortBy}
-              onChange={event => setSortBy(event.target.value as ProviderSort)}
+              onChange={(event) => setSortBy(event.target.value as ProviderSort)}
               aria-label="Sort service providers"
             >
               <option value="recent">Most Recent</option>
@@ -149,7 +168,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
           ) : (
             <div className="providers-layout">
               <section className="providers-list" aria-label="Service provider list">
-                {visibleProviders.map(provider => (
+                {visibleProviders.map((provider) => (
                   <button
                     key={provider.key}
                     type="button"
@@ -159,11 +178,13 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
                   >
                     <div className="provider-row-main">
                       <h2>{provider.name}</h2>
-                      <p>{provider.vehicles.map(vehicle => vehicle.nickname).join(', ')}</p>
+                      <p>{provider.vehicles.map((vehicle) => vehicle.nickname).join(', ')}</p>
                     </div>
                     <div className="provider-row-meta">
                       <strong>{formatCurrency(provider.totalSpend, currency, true)}</strong>
-                      <span>{provider.recordCount} {visitLabel(provider.recordCount)}</span>
+                      <span>
+                        {provider.recordCount} {visitLabel(provider.recordCount)}
+                      </span>
                     </div>
                   </button>
                 ))}
@@ -226,7 +247,11 @@ function ProviderDetail({
       </div>
 
       <div className="provider-contact-grid">
-        <ContactField label="Phone" value={provider.phone} href={provider.phone ? `tel:${provider.phone}` : undefined} />
+        <ContactField
+          label="Phone"
+          value={provider.phone}
+          href={provider.phone ? `tel:${provider.phone}` : undefined}
+        />
         <ContactField label="Address" value={provider.address} href={mapsUrl} />
       </div>
 
@@ -234,7 +259,7 @@ function ProviderDetail({
         <section>
           <h3>Vehicles</h3>
           <div className="provider-chip-list">
-            {provider.vehicles.map(vehicle => (
+            {provider.vehicles.map((vehicle) => (
               <button
                 key={vehicle.id}
                 type="button"
@@ -252,9 +277,12 @@ function ProviderDetail({
         <section>
           <h3>Services</h3>
           <div className="provider-chip-list">
-            {provider.categories.map(category => (
+            {provider.categories.map((category) => (
               <div key={category.id} className="provider-chip static">
-                <span>{category.icon ? `${category.icon} ` : ''}{category.name}</span>
+                <span>
+                  {category.icon ? `${category.icon} ` : ''}
+                  {category.name}
+                </span>
                 <strong>{category.recordCount}</strong>
               </div>
             ))}
@@ -265,7 +293,7 @@ function ProviderDetail({
       <section className="provider-records">
         <h3>Recent Records</h3>
         <div className="provider-record-list">
-          {provider.records.map(record => (
+          {provider.records.map((record) => (
             <button
               key={record.id}
               type="button"
@@ -278,7 +306,9 @@ function ProviderDetail({
                 <span>{record.notes || 'Maintenance record'}</span>
               </div>
               <div className="provider-record-meta">
-                {record.cost !== undefined && <strong>{formatCurrency(record.cost, record.currency || currency)}</strong>}
+                {record.cost !== undefined && (
+                  <strong>{formatCurrency(record.cost, record.currency || currency)}</strong>
+                )}
                 <span>{record.odometer.toLocaleString()} km</span>
               </div>
             </button>

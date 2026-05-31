@@ -9,7 +9,9 @@ interface DataSyncModalProps {
 }
 
 export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
-  const [selectedOption, setSelectedOption] = useState<'keep-local' | 'keep-cloud' | 'merge' | null>(null);
+  const [selectedOption, setSelectedOption] = useState<
+    'keep-local' | 'keep-cloud' | 'merge' | null
+  >(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +24,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
     try {
       const syncService = new SyncService(user.uid);
       await syncService.handleDataConflict(selectedOption);
-      
+
       // Show success and close
       setTimeout(() => {
         onComplete();
@@ -44,57 +46,67 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
         </div>
 
         <div className="sync-options">
-          <div 
+          <div
             className={`sync-option ${selectedOption === 'keep-local' ? 'selected' : ''}`}
             onClick={() => setSelectedOption('keep-local')}
           >
             <div className="option-icon">📱</div>
             <div className="option-content">
               <h3>Keep Device Data</h3>
-              <p>Upload data from this device to the cloud. <strong>This will replace</strong> any existing cloud data.</p>
+              <p>
+                Upload data from this device to the cloud. <strong>This will replace</strong> any
+                existing cloud data.
+              </p>
               <small>✅ Best if this device has your latest information</small>
             </div>
             <div className="option-radio">
-              <input 
-                type="radio" 
+              <input
+                type="radio"
                 checked={selectedOption === 'keep-local'}
                 onChange={() => setSelectedOption('keep-local')}
               />
             </div>
           </div>
 
-          <div 
+          <div
             className={`sync-option ${selectedOption === 'keep-cloud' ? 'selected' : ''}`}
             onClick={() => setSelectedOption('keep-cloud')}
           >
             <div className="option-icon">☁️</div>
             <div className="option-content">
               <h3>Keep Cloud Data</h3>
-              <p>Download data from the cloud to this device. <strong>This will replace</strong> data on this device.</p>
+              <p>
+                Download data from the cloud to this device. <strong>This will replace</strong> data
+                on this device.
+              </p>
               <small>✅ Best if you've been using another device</small>
             </div>
             <div className="option-radio">
-              <input 
-                type="radio" 
+              <input
+                type="radio"
                 checked={selectedOption === 'keep-cloud'}
                 onChange={() => setSelectedOption('keep-cloud')}
               />
             </div>
           </div>
 
-          <div 
+          <div
             className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
             onClick={() => setSelectedOption('merge')}
           >
             <div className="option-icon">🔀</div>
             <div className="option-content">
               <h3>Merge Both (Recommended)</h3>
-              <p>Combine data from both sources. <strong>Duplicates will be automatically detected</strong> and the most recent version kept.</p>
+              <p>
+                Combine data from both sources.{' '}
+                <strong>Duplicates will be automatically detected</strong> and the most recent
+                version kept.
+              </p>
               <small>✅ Best option if you're unsure</small>
             </div>
             <div className="option-radio">
-              <input 
-                type="radio" 
+              <input
+                type="radio"
                 checked={selectedOption === 'merge'}
                 onChange={() => setSelectedOption('merge')}
               />
@@ -102,21 +114,13 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           </div>
         </div>
 
-        {error && (
-          <div className="sync-error">
-            ⚠️ {error}
-          </div>
-        )}
+        {error && <div className="sync-error">⚠️ {error}</div>}
 
         <div className="sync-modal-actions">
-          <button 
-            className="btn-secondary"
-            onClick={onCancel}
-            disabled={syncing}
-          >
+          <button className="btn-secondary" onClick={onCancel} disabled={syncing}>
             Cancel
           </button>
-          <button 
+          <button
             className="btn-primary"
             onClick={handleSync}
             disabled={!selectedOption || syncing}

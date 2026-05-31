@@ -5,7 +5,13 @@ import { User, Page } from '../types';
 import '../styles/AdminDashboard.css';
 
 interface AdminDashboardProps {
-  onNavigate: (page: Page) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+    userId?: string,
+  ) => void;
 }
 
 export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
@@ -15,7 +21,9 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [sortField, setSortField] = useState<'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount'>('lastActiveAt');
+  const [sortField, setSortField] = useState<
+    'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount'
+  >('lastActiveAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const itemsPerPage = 10;
 
@@ -42,7 +50,9 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const metrics = useMemo(() => adminService.getGrowthMetrics(users), [users]);
 
-  const handleSort = (field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount') => {
+  const handleSort = (
+    field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount',
+  ) => {
     if (sortField === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
@@ -52,7 +62,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   };
 
   const filteredUsers = useMemo(() => {
-    const filtered = users.filter(u => {
+    const filtered = users.filter((u) => {
       const searchLower = searchQuery.toLowerCase();
       return (
         (u.displayName || '').toLowerCase().includes(searchLower) ||
@@ -77,7 +87,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   }, [users, searchQuery, sortField, sortOrder]);
 
   const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
-  
+
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return filteredUsers.slice(start, start + itemsPerPage);
@@ -112,7 +122,9 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return `${year}-${month}-${day}`;
   };
 
-  const renderSortIcon = (field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount') => {
+  const renderSortIcon = (
+    field: 'lastActiveAt' | 'createdAt' | 'vehicleCount' | 'maintenanceRecordCount',
+  ) => {
     if (sortField !== field) return <span className="sort-icon"></span>;
     return <span className="sort-icon">{sortOrder === 'asc' ? '↑' : '↓'}</span>;
   };
@@ -160,13 +172,22 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <tr>
                 <th>User</th>
                 <th className="text-center">Role</th>
-                <th className="sortable-header text-center" onClick={() => handleSort('vehicleCount')}>
+                <th
+                  className="sortable-header text-center"
+                  onClick={() => handleSort('vehicleCount')}
+                >
                   Vehicles {renderSortIcon('vehicleCount')}
                 </th>
-                <th className="sortable-header text-center" onClick={() => handleSort('maintenanceRecordCount')}>
+                <th
+                  className="sortable-header text-center"
+                  onClick={() => handleSort('maintenanceRecordCount')}
+                >
                   Records {renderSortIcon('maintenanceRecordCount')}
                 </th>
-                <th className="sortable-header text-center" onClick={() => handleSort('lastActiveAt')}>
+                <th
+                  className="sortable-header text-center"
+                  onClick={() => handleSort('lastActiveAt')}
+                >
                   Last Active {renderSortIcon('lastActiveAt')}
                 </th>
                 <th className="sortable-header text-center" onClick={() => handleSort('createdAt')}>
@@ -175,8 +196,14 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               </tr>
             </thead>
             <tbody>
-              {paginatedUsers.map(u => (
-                <tr key={u.uid}>
+              {paginatedUsers.map((u) => (
+                <tr
+                  key={u.uid}
+                  className="clickable-row"
+                  onClick={() =>
+                    onNavigate('admin-user-detail', undefined, undefined, undefined, u.uid)
+                  }
+                >
                   <td className="user-cell">
                     <img src={u.photoURL || '/default-avatar.png'} alt="" className="user-avatar" />
                     <div className="user-info">
@@ -185,35 +212,27 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                     </div>
                   </td>
                   <td className="text-center">
-                    <span className={`role-badge ${u.role}`}>
-                      {u.role || 'user'}
-                    </span>
+                    <span className={`role-badge ${u.role}`}>{u.role || 'user'}</span>
                   </td>
                   <td className="text-center">
-                    <span className="vehicle-count-badge">
-                      {u.vehicleCount || 0}
-                    </span>
+                    <span className="vehicle-count-badge">{u.vehicleCount || 0}</span>
                   </td>
                   <td className="text-center">
-                    <span className="vehicle-count-badge">
-                      {u.maintenanceRecordCount || 0}
-                    </span>
+                    <span className="vehicle-count-badge">{u.maintenanceRecordCount || 0}</span>
                   </td>
                   <td className="text-center">
-                    {u.lastActiveAt 
-                      ? formatToYYYYMMDD(u.lastActiveAt) 
-                      : 'Never'}
+                    {u.lastActiveAt ? formatToYYYYMMDD(u.lastActiveAt) : 'Never'}
                   </td>
                   <td className="text-center">
-                    {u.createdAt 
-                      ? formatToYYYYMMDD(u.createdAt) 
-                      : '-'}
+                    {u.createdAt ? formatToYYYYMMDD(u.createdAt) : '-'}
                   </td>
                 </tr>
               ))}
               {paginatedUsers.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty-state">No users found.</td>
+                  <td colSpan={6} className="empty-state">
+                    No users found.
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -224,7 +243,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <div className="pagination">
             <button
               disabled={currentPage === 1}
-              onClick={() => setCurrentPage(prev => prev - 1)}
+              onClick={() => setCurrentPage((prev) => prev - 1)}
               className="pagination-button"
             >
               Previous
@@ -234,7 +253,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             </span>
             <button
               disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage(prev => prev + 1)}
+              onClick={() => setCurrentPage((prev) => prev + 1)}
               className="pagination-button"
             >
               Next

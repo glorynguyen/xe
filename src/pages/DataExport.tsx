@@ -12,7 +12,12 @@ import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
 
 interface DataExportProps {
-  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
 }
 
 type ExportFormat = 'csv' | 'json' | 'pdf' | 'ics';
@@ -38,26 +43,25 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[] | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  const effectiveSelectedVehicleIds = selectedVehicleIds ?? vehicles.map(v => v.id.toString());
+  const effectiveSelectedVehicleIds = selectedVehicleIds ?? vehicles.map((v) => v.id.toString());
 
   const selectedVehicleMatches = (vehicleId: string | number) =>
-    effectiveSelectedVehicleIds.some(id => idsMatch(id, vehicleId));
+    effectiveSelectedVehicleIds.some((id) => idsMatch(id, vehicleId));
 
   const getStats = (): ExportStats => {
-    const filteredRecords = maintenanceRecords.filter(c =>
-      selectedVehicleMatches(c.vehicleId)
-    );
+    const filteredRecords = maintenanceRecords.filter((c) => selectedVehicleMatches(c.vehicleId));
 
-    const dates = filteredRecords.map(c => new Date(c.date).getTime());
+    const dates = filteredRecords.map((c) => new Date(c.date).getTime());
     const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
     const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
 
     return {
       totalVehicles: effectiveSelectedVehicleIds.length,
       totalRecords: filteredRecords.length,
-      dateRange: minDate && maxDate
-        ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
-        : 'No data'
+      dateRange:
+        minDate && maxDate
+          ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
+          : 'No data',
     };
   };
 
@@ -65,7 +69,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Helper to get reminder type name
   const getReminderTypeName = (typeId: string) => {
-    const type = reminderTypes.find(t => idsMatch(t.id, typeId));
+    const type = reminderTypes.find((t) => idsMatch(t.id, typeId));
     return type ? type.name : 'Maintenance';
   };
 
@@ -73,15 +77,15 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const toggleVehicle = (vehicleId: string) => {
     const idStr = vehicleId.toString();
     const currentSelection = effectiveSelectedVehicleIds;
-    setSelectedVehicleIds(prev =>
+    setSelectedVehicleIds((prev) =>
       currentSelection.includes(idStr)
-        ? currentSelection.filter(id => id !== idStr)
-        : [...(prev ?? currentSelection), idStr]
+        ? currentSelection.filter((id) => id !== idStr)
+        : [...(prev ?? currentSelection), idStr],
     );
   };
 
   const selectAllVehicles = () => {
-    setSelectedVehicleIds(vehicles.map(v => v.id.toString()));
+    setSelectedVehicleIds(vehicles.map((v) => v.id.toString()));
   };
 
   const deselectAllVehicles = () => {
@@ -96,12 +100,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     return formatDateShort(date);
   };
 
-  const dateToIso = (date?: Date) => date ? new Date(date).toISOString() : undefined;
+  const dateToIso = (date?: Date) => (date ? new Date(date).toISOString() : undefined);
 
   // Export to CSV
   const exportToCSV = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleMatches(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleMatches(c.vehicleId));
+    const filteredVehicles = vehicles.filter((v) => selectedVehicleMatches(v.id));
+    const filteredRecords = maintenanceRecords.filter((c) => selectedVehicleMatches(c.vehicleId));
 
     let csvContent = '';
 
@@ -114,22 +118,22 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     // Add vehicles section
     if (includeVehicles && filteredVehicles.length > 0) {
       csvContent += `${csvCell('VEHICLES')}\n`;
-      csvContent += [
-        'Nickname',
-        'Model',
-        'Year',
-        'Current Odometer (km)',
-        'Created Date'
-      ].map(csvCell).join(',') + '\n';
+      csvContent +=
+        ['Nickname', 'Model', 'Year', 'Current Odometer (km)', 'Created Date']
+          .map(csvCell)
+          .join(',') + '\n';
 
-      filteredVehicles.forEach(vehicle => {
-        csvContent += [
-          vehicle.nickname,
-          vehicle.model,
-          vehicle.year,
-          vehicle.currentOdometer,
-          formatDateShort(vehicle.createdAt)
-        ].map(csvCell).join(',') + '\n';
+      filteredVehicles.forEach((vehicle) => {
+        csvContent +=
+          [
+            vehicle.nickname,
+            vehicle.model,
+            vehicle.year,
+            vehicle.currentOdometer,
+            formatDateShort(vehicle.createdAt),
+          ]
+            .map(csvCell)
+            .join(',') + '\n';
       });
       csvContent += `\n`;
     }
@@ -137,40 +141,46 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     // Add records section
     if (includeRecords && filteredRecords.length > 0) {
       csvContent += `${csvCell('MAINTENANCE HISTORY')}\n`;
-      csvContent += [
-        'Vehicle',
-        'Date',
-        'Odometer (km)',
-        'Type',
-        'Cost',
-        'Currency',
-        'Service Provider',
-        'Provider Phone',
-        'Provider Address',
-        'Warranty Until Date',
-        'Warranty Until Odometer',
-        'Receipt Photos',
-        'Notes'
-      ].map(csvCell).join(',') + '\n';
+      csvContent +=
+        [
+          'Vehicle',
+          'Date',
+          'Odometer (km)',
+          'Type',
+          'Cost',
+          'Currency',
+          'Service Provider',
+          'Provider Phone',
+          'Provider Address',
+          'Warranty Until Date',
+          'Warranty Until Odometer',
+          'Receipt Photos',
+          'Notes',
+        ]
+          .map(csvCell)
+          .join(',') + '\n';
 
-      filteredRecords.forEach(record => {
-        const vehicle = vehicles.find(v => idsMatch(v.id, record.vehicleId));
+      filteredRecords.forEach((record) => {
+        const vehicle = vehicles.find((v) => idsMatch(v.id, record.vehicleId));
         const typeName = getReminderTypeName(record.reminderTypeId);
-        csvContent += [
-          vehicle?.nickname || 'Unknown',
-          formatDateShort(record.date),
-          record.odometer,
-          typeName,
-          record.cost,
-          record.currency,
-          record.serviceProviderName,
-          record.serviceProviderPhone,
-          record.serviceProviderAddress,
-          formatOptionalDate(record.warrantyUntilDate),
-          record.warrantyUntilOdometer,
-          record.receiptPhotos?.length ?? 0,
-          record.notes
-        ].map(csvCell).join(',') + '\n';
+        csvContent +=
+          [
+            vehicle?.nickname || 'Unknown',
+            formatDateShort(record.date),
+            record.odometer,
+            typeName,
+            record.cost,
+            record.currency,
+            record.serviceProviderName,
+            record.serviceProviderPhone,
+            record.serviceProviderAddress,
+            formatOptionalDate(record.warrantyUntilDate),
+            record.warrantyUntilOdometer,
+            record.receiptPhotos?.length ?? 0,
+            record.notes,
+          ]
+            .map(csvCell)
+            .join(',') + '\n';
       });
     }
 
@@ -179,47 +189,53 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Export to JSON
   const exportToJSON = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleMatches(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleMatches(c.vehicleId));
+    const filteredVehicles = vehicles.filter((v) => selectedVehicleMatches(v.id));
+    const filteredRecords = maintenanceRecords.filter((c) => selectedVehicleMatches(c.vehicleId));
 
     const data = {
       exportMetadata: {
         generatedAt: new Date().toISOString(),
         user: user?.email || 'Guest User',
-        appVersion: '1.0.0'
+        appVersion: '1.0.0',
       },
-      vehicles: includeVehicles ? filteredVehicles.map(v => ({
-        id: v.id,
-        nickname: v.nickname,
-        model: v.model,
-        year: v.year,
-        oilChangeIntervalKm: v.oilChangeIntervalKm,
-        oilChangeIntervalDays: v.oilChangeIntervalDays,
-        averageWeeklyKm: v.averageWeeklyKm,
-        currentOdometer: v.currentOdometer,
-        currentOdometerUpdatedAt: dateToIso(v.currentOdometerUpdatedAt ? new Date(v.currentOdometerUpdatedAt) : undefined),
-        reminderIntervals: v.reminderIntervals,
-        createdAt: v.createdAt.toISOString()
-      })) : [],
-      maintenanceRecords: includeRecords ? filteredRecords.map(c => ({
-        id: c.id,
-        vehicleId: c.vehicleId,
-        vehicleName: vehicles.find(v => idsMatch(v.id, c.vehicleId))?.nickname,
-        reminderTypeId: c.reminderTypeId,
-        reminderTypeName: getReminderTypeName(c.reminderTypeId),
-        date: c.date,
-        odometer: c.odometer,
-        cost: c.cost,
-        currency: c.currency,
-        serviceProviderName: c.serviceProviderName,
-        serviceProviderPhone: c.serviceProviderPhone,
-        serviceProviderAddress: c.serviceProviderAddress,
-        warrantyUntilDate: dateToIso(c.warrantyUntilDate),
-        warrantyUntilOdometer: c.warrantyUntilOdometer,
-        receiptPhotos: c.receiptPhotos,
-        notes: c.notes,
-        createdAt: c.createdAt.toISOString()
-      })) : []
+      vehicles: includeVehicles
+        ? filteredVehicles.map((v) => ({
+            id: v.id,
+            nickname: v.nickname,
+            model: v.model,
+            year: v.year,
+            oilChangeIntervalKm: v.oilChangeIntervalKm,
+            oilChangeIntervalDays: v.oilChangeIntervalDays,
+            averageWeeklyKm: v.averageWeeklyKm,
+            currentOdometer: v.currentOdometer,
+            currentOdometerUpdatedAt: dateToIso(
+              v.currentOdometerUpdatedAt ? new Date(v.currentOdometerUpdatedAt) : undefined,
+            ),
+            reminderIntervals: v.reminderIntervals,
+            createdAt: v.createdAt.toISOString(),
+          }))
+        : [],
+      maintenanceRecords: includeRecords
+        ? filteredRecords.map((c) => ({
+            id: c.id,
+            vehicleId: c.vehicleId,
+            vehicleName: vehicles.find((v) => idsMatch(v.id, c.vehicleId))?.nickname,
+            reminderTypeId: c.reminderTypeId,
+            reminderTypeName: getReminderTypeName(c.reminderTypeId),
+            date: c.date,
+            odometer: c.odometer,
+            cost: c.cost,
+            currency: c.currency,
+            serviceProviderName: c.serviceProviderName,
+            serviceProviderPhone: c.serviceProviderPhone,
+            serviceProviderAddress: c.serviceProviderAddress,
+            warrantyUntilDate: dateToIso(c.warrantyUntilDate),
+            warrantyUntilOdometer: c.warrantyUntilOdometer,
+            receiptPhotos: c.receiptPhotos,
+            notes: c.notes,
+            createdAt: c.createdAt.toISOString(),
+          }))
+        : [],
     };
 
     return JSON.stringify(data, null, 2);
@@ -227,8 +243,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   // Export to PDF (HTML-based)
   const exportToPDF = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleMatches(v.id));
-    const filteredRecords = maintenanceRecords.filter(c => selectedVehicleMatches(c.vehicleId));
+    const filteredVehicles = vehicles.filter((v) => selectedVehicleMatches(v.id));
+    const filteredRecords = maintenanceRecords.filter((c) => selectedVehicleMatches(c.vehicleId));
 
     let htmlContent = `
       <!DOCTYPE html>
@@ -314,7 +330,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             <tbody>
       `;
 
-      filteredVehicles.forEach(vehicle => {
+      filteredVehicles.forEach((vehicle) => {
         htmlContent += `
           <tr>
             <td><strong>${vehicle.nickname}</strong></td>
@@ -352,13 +368,15 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             <tbody>
       `;
 
-      filteredRecords.forEach(record => {
-        const vehicle = vehicles.find(v => idsMatch(v.id, record.vehicleId));
+      filteredRecords.forEach((record) => {
+        const vehicle = vehicles.find((v) => idsMatch(v.id, record.vehicleId));
         const typeName = getReminderTypeName(record.reminderTypeId);
         const warranty = [
           formatOptionalDate(record.warrantyUntilDate),
-          record.warrantyUntilOdometer ? `${record.warrantyUntilOdometer.toLocaleString()} km` : ''
-        ].filter(Boolean).join(' / ');
+          record.warrantyUntilOdometer ? `${record.warrantyUntilOdometer.toLocaleString()} km` : '',
+        ]
+          .filter(Boolean)
+          .join(' / ');
         htmlContent += `
           <tr>
             <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
@@ -389,8 +407,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   };
 
   const exportToCalendar = () => {
-    const filteredVehicles = vehicles.filter(v => selectedVehicleMatches(v.id));
-    const reminders = getScheduledMaintenanceReminders(filteredVehicles, maintenanceRecords, reminderTypes);
+    const filteredVehicles = vehicles.filter((v) => selectedVehicleMatches(v.id));
+    const reminders = getScheduledMaintenanceReminders(
+      filteredVehicles,
+      maintenanceRecords,
+      reminderTypes,
+    );
 
     if (reminders.length === 0) {
       return null;
@@ -500,7 +522,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
               oilChangeIntervalDays: v.oilChangeIntervalDays,
               averageWeeklyKm: v.averageWeeklyKm,
               currentOdometer: v.currentOdometer,
-              currentOdometerUpdatedAt: v.currentOdometerUpdatedAt ? new Date(v.currentOdometerUpdatedAt) : undefined,
+              currentOdometerUpdatedAt: v.currentOdometerUpdatedAt
+                ? new Date(v.currentOdometerUpdatedAt)
+                : undefined,
               reminderIntervals: v.reminderIntervals,
             });
           }
@@ -510,32 +534,31 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         if (data.maintenanceRecords && Array.isArray(data.maintenanceRecords)) {
           for (const r of data.maintenanceRecords) {
             const vehicleName = r.vehicleName;
-            const vehicle = vehicles.find(v => v.nickname === vehicleName);
+            const vehicle = vehicles.find((v) => v.nickname === vehicleName);
 
             if (vehicle) {
               await addMaintenanceRecord({
-              vehicleId: vehicle.id,
-              reminderTypeId: r.reminderTypeId,
-              date: new Date(r.date),
-              odometer: r.odometer,
-              cost: r.cost,
-              currency: r.currency,
-              serviceProviderName: r.serviceProviderName,
-              serviceProviderPhone: r.serviceProviderPhone,
-              serviceProviderAddress: r.serviceProviderAddress,
-              warrantyUntilDate: r.warrantyUntilDate ? new Date(r.warrantyUntilDate) : undefined,
-              warrantyUntilOdometer: r.warrantyUntilOdometer,
-              receiptPhotos: r.receiptPhotos,
-              notes: r.notes
-            });
-          }
+                vehicleId: vehicle.id,
+                reminderTypeId: r.reminderTypeId,
+                date: new Date(r.date),
+                odometer: r.odometer,
+                cost: r.cost,
+                currency: r.currency,
+                serviceProviderName: r.serviceProviderName,
+                serviceProviderPhone: r.serviceProviderPhone,
+                serviceProviderAddress: r.serviceProviderAddress,
+                warrantyUntilDate: r.warrantyUntilDate ? new Date(r.warrantyUntilDate) : undefined,
+                warrantyUntilOdometer: r.warrantyUntilOdometer,
+                receiptPhotos: r.receiptPhotos,
+                notes: r.notes,
+              });
+            }
           }
         }
 
         toast.success('Data imported successfully');
         if (fileInputRef.current) fileInputRef.current.value = '';
         setSelectedFile(null);
-
       } catch (error) {
         console.error('Import error:', error);
         toast.error('Failed to import data. Invalid JSON format.');
@@ -657,7 +680,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 onChange={() => setSelectedFormat('json')}
               />
               <div className="format-content">
-                <span className="format-icon">{ }</span>
+                <span className="format-icon">{}</span>
                 <div className="format-details">
                   <strong>JSON</strong>
                   <small>Backup format</small>
@@ -764,8 +787,10 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             </div>
           ) : (
             <div className="vehicle-selection-list">
-              {vehicles.map(vehicle => {
-                const vehicleRecords = maintenanceRecords.filter(c => idsMatch(c.vehicleId, vehicle.id));
+              {vehicles.map((vehicle) => {
+                const vehicleRecords = maintenanceRecords.filter((c) =>
+                  idsMatch(c.vehicleId, vehicle.id),
+                );
                 const isSelected = selectedVehicleMatches(vehicle.id);
 
                 return (
@@ -783,9 +808,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                         <strong>{vehicle.nickname}</strong>
                         {vehicle.model && <span className="vehicle-model"> - {vehicle.model}</span>}
                       </div>
-                      <div className="vehicle-selection-meta">
-                        {vehicleRecords.length} records
-                      </div>
+                      <div className="vehicle-selection-meta">{vehicleRecords.length} records</div>
                     </div>
                   </label>
                 );
@@ -806,7 +829,11 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <button
             className="btn-primary"
             onClick={handleExport}
-            disabled={exporting || effectiveSelectedVehicleIds.length === 0 || (selectedFormat !== 'ics' && !includeVehicles && !includeRecords)}
+            disabled={
+              exporting ||
+              effectiveSelectedVehicleIds.length === 0 ||
+              (selectedFormat !== 'ics' && !includeVehicles && !includeRecords)
+            }
           >
             {exporting ? 'Exporting...' : `Export ${selectedFormat.toUpperCase()}`}
           </button>

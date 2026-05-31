@@ -9,6 +9,6 @@ export function getVehicleProvider(user: User | null, isOffline: boolean): IVehi
   if (user && !isOffline) {
     return new FirestoreVehicleProvider(user.uid);
   }
-  
+
   return localProvider;
 }

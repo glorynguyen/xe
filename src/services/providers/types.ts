@@ -1,4 +1,11 @@
-import { Vehicle, OilChange, ReminderType, MaintenanceRecord, InspectionChecklistState, InspectionLog } from '../../types';
+import {
+  Vehicle,
+  OilChange,
+  ReminderType,
+  MaintenanceRecord,
+  InspectionChecklistState,
+  InspectionLog,
+} from '../../types';
 
 // Omit properties that are auto-generated or context-specific
 export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
@@ -9,9 +16,10 @@ export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'cre
 
 export type ReminderTypeData = Omit<ReminderType, 'id'>;
 export type MaintenanceRecordData = Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>;
-export type MaintenanceRecordUpdateData = Partial<Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>>;
+export type MaintenanceRecordUpdateData = Partial<
+  Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>
+>;
 export type InspectionLogData = Omit<InspectionLog, 'userId'>;
-
 
 /**
  * Defines the contract for any service that provides vehicle data.
@@ -49,7 +57,6 @@ export interface IVehicleProvider {
   deleteVehicle(vehicleId: string): Promise<void>;
 }
 
-
 /**
  * Defines the contract for any service that provides oil change data.
  * @deprecated Use IMaintenanceRecordProvider instead
@@ -66,11 +73,18 @@ export interface IOilChangeProvider {
  * Defines the contract for any service that provides maintenance record data.
  */
 export interface IMaintenanceRecordProvider {
-  getMaintenanceRecords(onUpdate: (data: MaintenanceRecord[]) => void, vehicleId?: string, reminderTypeId?: string): () => void;
+  getMaintenanceRecords(
+    onUpdate: (data: MaintenanceRecord[]) => void,
+    vehicleId?: string,
+    reminderTypeId?: string,
+  ): () => void;
   addMaintenanceRecord(data: MaintenanceRecordData): Promise<void>;
   updateMaintenanceRecord(recordId: string, updates: MaintenanceRecordUpdateData): Promise<void>;
   deleteMaintenanceRecord(recordId: string): Promise<void>;
-  getLastMaintenanceRecord(vehicleId: string, reminderTypeId: string): Promise<MaintenanceRecord | null>;
+  getLastMaintenanceRecord(
+    vehicleId: string,
+    reminderTypeId: string,
+  ): Promise<MaintenanceRecord | null>;
 }
 
 /**
@@ -89,7 +103,10 @@ export interface IReminderTypeProvider {
  * Defines the contract for persisted inspection checklist progress and logs.
  */
 export interface IInspectionProvider {
-  getChecklistState(vehicleId: string, onUpdate: (state: InspectionChecklistState | null) => void): () => void;
+  getChecklistState(
+    vehicleId: string,
+    onUpdate: (state: InspectionChecklistState | null) => void,
+  ): () => void;
   saveChecklistState(vehicleId: string, checkedItems: Record<string, boolean>): Promise<void>;
   clearChecklistState(vehicleId: string): Promise<void>;
   getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void;

@@ -25,13 +25,15 @@ export function useParts(vehicleId?: string) {
 
       return records
         .map(toPart)
-        .sort((a, b) => a.name.localeCompare(b.name) || b.updatedAt.getTime() - a.updatedAt.getTime());
+        .sort(
+          (a, b) => a.name.localeCompare(b.name) || b.updatedAt.getTime() - a.updatedAt.getTime(),
+        );
     }).subscribe({
-      next: updatedParts => {
+      next: (updatedParts) => {
         setParts(updatedParts);
         setLoading(false);
       },
-      error: error => {
+      error: (error) => {
         console.error('Error observing parts inventory:', error);
         setLoading(false);
       },
@@ -42,36 +44,39 @@ export function useParts(vehicleId?: string) {
 
   const userId = user?.uid ?? 'local';
 
-  const actions = useMemo(() => ({
-    addPart: async (data: PartData) => {
-      const now = new Date();
-      await partsTable.add({
-        ...data,
-        id: crypto.randomUUID(),
-        userId,
-        createdAt: now,
-        updatedAt: now,
-      });
-    },
-    updatePart: async (id: string, updates: PartUpdateData) => {
-      await partsTable.update(id, {
-        ...updates,
-        updatedAt: new Date(),
-      });
-    },
-    adjustPartQuantity: async (id: string, delta: number) => {
-      const existing = await partsTable.get(id);
-      if (!existing) return;
+  const actions = useMemo(
+    () => ({
+      addPart: async (data: PartData) => {
+        const now = new Date();
+        await partsTable.add({
+          ...data,
+          id: crypto.randomUUID(),
+          userId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      },
+      updatePart: async (id: string, updates: PartUpdateData) => {
+        await partsTable.update(id, {
+          ...updates,
+          updatedAt: new Date(),
+        });
+      },
+      adjustPartQuantity: async (id: string, delta: number) => {
+        const existing = await partsTable.get(id);
+        if (!existing) return;
 
-      await partsTable.update(id, {
-        quantity: Math.max(0, existing.quantity + delta),
-        updatedAt: new Date(),
-      });
-    },
-    deletePart: async (id: string) => {
-      await partsTable.delete(id);
-    },
-  }), [userId]);
+        await partsTable.update(id, {
+          quantity: Math.max(0, existing.quantity + delta),
+          updatedAt: new Date(),
+        });
+      },
+      deletePart: async (id: string) => {
+        await partsTable.delete(id);
+      },
+    }),
+    [userId],
+  );
 
   return {
     parts,

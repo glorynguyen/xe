@@ -7,47 +7,58 @@ import '../styles/Form.css';
 
 interface VehicleSettingsProps {
   vehicleId: string;
-  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { vehicles, updateVehicle } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
-    const currentVehicle = useMemo(() => vehicles.find(v => idsMatch(v.id, vehicleId)), [vehicles, vehicleId]);
+  const currentVehicle = useMemo(
+    () => vehicles.find((v) => idsMatch(v.id, vehicleId)),
+    [vehicles, vehicleId],
+  );
   const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>(() => {
     if (!currentVehicle) return {};
     const initialIntervals: Record<string, { km?: number; days?: number }> = {};
-    reminderTypes.forEach(type => {
+    reminderTypes.forEach((type) => {
       const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
       initialIntervals[type.id] = {
         km: vehicleInterval?.km || type.defaultIntervalKm,
-        days: vehicleInterval?.days || type.defaultIntervalDays
+        days: vehicleInterval?.days || type.defaultIntervalDays,
       };
     });
     return initialIntervals;
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [averageWeeklyKm, setAverageWeeklyKm] = useState(() => currentVehicle?.averageWeeklyKm?.toString() || '');
+  const [averageWeeklyKm, setAverageWeeklyKm] = useState(
+    () => currentVehicle?.averageWeeklyKm?.toString() || '',
+  );
 
   // Sync state during render to avoid extra effects/renders
   const [prevSyncId, setPrevSyncId] = useState<string | null>(null);
   const [prevTypesCount, setPrevTypesCount] = useState(0);
 
-  if (currentVehicle && (
-    !prevSyncId || 
-    !idsMatch(currentVehicle.id, prevSyncId) || 
-    reminderTypes.length !== prevTypesCount
-  )) {
+  if (
+    currentVehicle &&
+    (!prevSyncId ||
+      !idsMatch(currentVehicle.id, prevSyncId) ||
+      reminderTypes.length !== prevTypesCount)
+  ) {
     setPrevSyncId(currentVehicle.id.toString());
     setPrevTypesCount(reminderTypes.length);
 
     const newIntervals: Record<string, { km?: number; days?: number }> = {};
-    reminderTypes.forEach(type => {
+    reminderTypes.forEach((type) => {
       const vehicleInterval = currentVehicle.reminderIntervals?.[type.id];
       newIntervals[type.id] = {
         km: vehicleInterval?.km || type.defaultIntervalKm,
-        days: vehicleInterval?.days || type.defaultIntervalDays
+        days: vehicleInterval?.days || type.defaultIntervalDays,
       };
     });
     setIntervals(newIntervals);
@@ -55,12 +66,12 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
   }
 
   const handleIntervalChange = (typeId: string, field: 'km' | 'days', value: string) => {
-    setIntervals(prev => ({
+    setIntervals((prev) => ({
       ...prev,
       [typeId]: {
         ...prev[typeId],
-        [field]: value ? parseInt(value) : undefined
-      }
+        [field]: value ? parseInt(value) : undefined,
+      },
     }));
   };
 
@@ -85,7 +96,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
 
       await updateVehicle(vehicleId, {
         reminderIntervals: intervals,
-        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm) : undefined
+        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm) : undefined,
       });
 
       onNavigate('vehicle-detail', vehicleId);
@@ -113,10 +124,13 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
 
       <form onSubmit={handleSubmit} className="form-container">
         <div className="settings-info">
-          <p>Configure maintenance intervals for each type. The app will remind you when either condition is met.</p>
+          <p>
+            Configure maintenance intervals for each type. The app will remind you when either
+            condition is met.
+          </p>
         </div>
 
-        {reminderTypes.map(type => (
+        {reminderTypes.map((type) => (
           <div key={type.id} className="interval-group">
             <h3 className="interval-group-title">
               <span>{type.icon}</span>
@@ -124,9 +138,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             </h3>
 
             <div className="form-group">
-              <label htmlFor={`${type.id}-km`}>
-                Every (km)
-              </label>
+              <label htmlFor={`${type.id}-km`}>Every (km)</label>
               <input
                 type="number"
                 id={`${type.id}-km`}
@@ -139,9 +151,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             </div>
 
             <div className="form-group">
-              <label htmlFor={`${type.id}-days`}>
-                Or Every (days)
-              </label>
+              <label htmlFor={`${type.id}-days`}>Or Every (days)</label>
               <input
                 type="number"
                 id={`${type.id}-days`}
@@ -156,7 +166,9 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
               )}
             </div>
             <div className="form-group">
-              <label htmlFor="averageWeeklyKm">How many km do you drive per week on average? (optional)</label>
+              <label htmlFor="averageWeeklyKm">
+                How many km do you drive per week on average? (optional)
+              </label>
               <input
                 type="number"
                 id="averageWeeklyKm"
@@ -166,7 +178,9 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
                 min="0"
                 step="10"
               />
-              <small>Use this for personalized due date predictions based on your driving habits</small>
+              <small>
+                Use this for personalized due date predictions based on your driving habits
+              </small>
             </div>
           </div>
         ))}
@@ -182,11 +196,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
           >
             Cancel
           </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
+          <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? 'Saving...' : 'Save Settings'}
           </button>
         </div>

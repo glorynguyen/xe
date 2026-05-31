@@ -2,7 +2,14 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { formatDateShort, formatOdometerReading, calculateAverageWeeklyKm, calculateNextMaintenance, isMaintenanceDue, estimateCurrentOdometer } from '../services/maintenance';
+import {
+  formatDateShort,
+  formatOdometerReading,
+  calculateAverageWeeklyKm,
+  calculateNextMaintenance,
+  isMaintenanceDue,
+  estimateCurrentOdometer,
+} from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
@@ -18,9 +25,17 @@ interface VehicleDetailProps {
   initialReminderTypeId?: string;
 }
 
-export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTypeId }: VehicleDetailProps) {
+export default function VehicleDetail({
+  vehicleId,
+  onNavigate,
+  initialReminderTypeId,
+}: VehicleDetailProps) {
   const { vehicles, updateVehicle, deleteVehicle, loading: vehiclesLoading } = useVehicles();
-  const { maintenanceRecords, deleteMaintenanceRecord, loading: recordsLoading } = useMaintenanceRecords(vehicleId);
+  const {
+    maintenanceRecords,
+    deleteMaintenanceRecord,
+    loading: recordsLoading,
+  } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
@@ -42,7 +57,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
 
-  const vehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
+  const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
 
   // Calculate total spend for this vehicle
   const totalSpend = useMemo(() => {
@@ -59,7 +74,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
     if (!vehicle) return 0;
     const effectiveVehicle = {
       ...vehicle,
-      averageWeeklyKm
+      averageWeeklyKm,
     };
     return estimateCurrentOdometer(effectiveVehicle, maintenanceRecords);
   }, [vehicle, averageWeeklyKm, maintenanceRecords]);
@@ -72,39 +87,41 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
   // Filter records for the active type
   const activeRecords = useMemo(() => {
     return maintenanceRecords
-      .filter(r => idsMatch(r.reminderTypeId, activeTypeId))
+      .filter((r) => idsMatch(r.reminderTypeId, activeTypeId))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [maintenanceRecords, activeTypeId]);
 
-  const activeType = reminderTypes.find(t => idsMatch(t.id, activeTypeId));
+  const activeType = reminderTypes.find((t) => idsMatch(t.id, activeTypeId));
 
   // Calculate next maintenance for the active type
   const activeReminder = useMemo(() => {
     if (!vehicle || !activeType || activeRecords.length === 0) return null;
-    
+
     // Use effective vehicle with calculated average mileage
     const effectiveVehicle = {
       ...vehicle,
-      averageWeeklyKm
+      averageWeeklyKm,
     };
-    
+
     // Get the latest record for this type (records are already sorted)
     const lastRecord = activeRecords[0];
-    
+
     return calculateNextMaintenance(lastRecord, effectiveVehicle, activeType, estimatedOdometer);
   }, [vehicle, activeType, activeRecords, estimatedOdometer, averageWeeklyKm]);
 
   const activeReminderIsDue = activeReminder
     ? isMaintenanceDue(
-      activeReminder,
-      0,
-      notificationPreferences.daysBeforeReminder,
-      notificationPreferences.kmBeforeReminder
-    )
+        activeReminder,
+        0,
+        notificationPreferences.daysBeforeReminder,
+        notificationPreferences.kmBeforeReminder,
+      )
     : false;
 
   const allRecordsSorted = useMemo(() => {
-    return [...maintenanceRecords].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return [...maintenanceRecords].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    );
   }, [maintenanceRecords]);
 
   const loading = vehiclesLoading;
@@ -168,11 +185,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           >
             🗑️
           </button>
-          <button
-            className="print-btn"
-            onClick={() => window.print()}
-            title="Print/Export History"
-          >
+          <button className="print-btn" onClick={() => window.print()} title="Print/Export History">
             🖨️
           </button>
           <button
@@ -226,7 +239,7 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
       <div className="maintenance-section">
         <div className="tabs-scroll-container">
           <div className="tabs-header">
-            {reminderTypes.map(type => (
+            {reminderTypes.map((type) => (
               <button
                 key={type.id}
                 className={`tab-btn ${activeTypeId === type.id ? 'active' : ''}`}
@@ -277,7 +290,9 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
                 {activeReminder.estimatedNextMaintenanceDate && (
                   <div className="prediction-item highlighted">
                     <label>Suggested (Based on Driving):</label>
-                    <span className="suggested-date">{formatDateShort(activeReminder.estimatedNextMaintenanceDate)}</span>
+                    <span className="suggested-date">
+                      {formatDateShort(activeReminder.estimatedNextMaintenanceDate)}
+                    </span>
                   </div>
                 )}
                 <div className="prediction-item">
@@ -307,13 +322,13 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
             </div>
           ) : (
             <div className="records-list">
-              {activeRecords.map((record) => (
+              {activeRecords.map((record) =>
                 (() => {
                   const warrantyStatus = getWarrantyStatus(record, estimatedOdometer);
                   return (
                     <div key={record.id} className="record-item">
-                      <div 
-                        className="record-info" 
+                      <div
+                        className="record-info"
                         onClick={() => onNavigate('view-maintenance-record', vehicleId, record.id)}
                         style={{ cursor: 'pointer' }}
                       >
@@ -335,7 +350,9 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
                             )}
                             {warrantyStatus !== 'none' && (
                               <span className={`warranty-badge compact ${warrantyStatus}`}>
-                                {warrantyStatus === 'active' ? 'Warranty Active' : 'Warranty Expired'}
+                                {warrantyStatus === 'active'
+                                  ? 'Warranty Active'
+                                  : 'Warranty Expired'}
                               </span>
                             )}
                           </div>
@@ -364,8 +381,8 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
                       </div>
                     </div>
                   );
-                })()
-              ))}
+                })(),
+              )}
             </div>
           )}
         </div>
@@ -376,20 +393,14 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>Delete Vehicle?</h3>
             <p>
-              This will permanently delete "{vehicle.nickname}" and all its records.
-              This action cannot be undone.
+              This will permanently delete "{vehicle.nickname}" and all its records. This action
+              cannot be undone.
             </p>
             <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
+              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>
                 Cancel
               </button>
-              <button
-                className="btn-danger"
-                onClick={handleDeleteVehicle}
-              >
+              <button className="btn-danger" onClick={handleDeleteVehicle}>
                 Delete
               </button>
             </div>
@@ -403,16 +414,10 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
             <h3>Delete Record?</h3>
             <p>This action cannot be undone.</p>
             <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setDeletingRecordId(null)}
-              >
+              <button className="btn-secondary" onClick={() => setDeletingRecordId(null)}>
                 Cancel
               </button>
-              <button
-                className="btn-danger"
-                onClick={() => handleDeleteRecord(deletingRecordId)}
-              >
+              <button className="btn-danger" onClick={() => handleDeleteRecord(deletingRecordId)}>
                 Delete
               </button>
             </div>
@@ -425,15 +430,26 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
         <div className="print-header">
           <h1>Vehicle Maintenance Report</h1>
           <h2>{vehicle.nickname}</h2>
-          {vehicle.model && <p><strong>Model:</strong> {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}</p>}
+          {vehicle.model && (
+            <p>
+              <strong>Model:</strong> {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}
+            </p>
+          )}
         </div>
-        
+
         <table className="print-details-table">
           <tbody>
             <tr>
-              <td><strong>Estimated Odometer:</strong> {formatOdometerReading(estimatedOdometer)}</td>
-              <td><strong>Avg. Weekly Mileage:</strong> {averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}</td>
-              <td><strong>Total Spend:</strong> {formatCurrency(totalSpend, currency)}</td>
+              <td>
+                <strong>Estimated Odometer:</strong> {formatOdometerReading(estimatedOdometer)}
+              </td>
+              <td>
+                <strong>Avg. Weekly Mileage:</strong>{' '}
+                {averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}
+              </td>
+              <td>
+                <strong>Total Spend:</strong> {formatCurrency(totalSpend, currency)}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -452,17 +468,25 @@ export default function VehicleDetail({ vehicleId, onNavigate, initialReminderTy
           <tbody>
             {allRecordsSorted.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ textAlign: 'center' }}>No maintenance records found.</td>
+                <td colSpan={5} style={{ textAlign: 'center' }}>
+                  No maintenance records found.
+                </td>
               </tr>
             ) : (
-              allRecordsSorted.map(record => {
-                const category = reminderTypes.find(t => idsMatch(t.id, record.reminderTypeId))?.name || 'Unknown';
+              allRecordsSorted.map((record) => {
+                const category =
+                  reminderTypes.find((t) => idsMatch(t.id, record.reminderTypeId))?.name ||
+                  'Unknown';
                 return (
                   <tr key={record.id}>
                     <td>{formatDateShort(record.date)}</td>
-                    <td><strong>{category}</strong></td>
+                    <td>
+                      <strong>{category}</strong>
+                    </td>
                     <td>{formatOdometerReading(record.odometer)}</td>
-                    <td>{record.cost ? formatCurrency(record.cost, record.currency || currency) : '-'}</td>
+                    <td>
+                      {record.cost ? formatCurrency(record.cost, record.currency || currency) : '-'}
+                    </td>
                     <td>{record.notes || '-'}</td>
                   </tr>
                 );

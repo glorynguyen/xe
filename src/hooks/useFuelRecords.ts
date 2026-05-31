@@ -26,11 +26,11 @@ export function useFuelRecords(vehicleId?: string) {
         .map(toFuelRecord)
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }).subscribe({
-      next: records => {
+      next: (records) => {
         setFuelRecords(records);
         setLoading(false);
       },
-      error: error => {
+      error: (error) => {
         console.error('Error observing fuel records:', error);
         setLoading(false);
       },
@@ -41,19 +41,22 @@ export function useFuelRecords(vehicleId?: string) {
 
   const userId = user?.uid ?? 'local';
 
-  const actions = useMemo(() => ({
-    addFuelRecord: async (data: FuelRecordData) => {
-      await fuelRecordsTable.add({
-        ...data,
-        id: crypto.randomUUID(),
-        userId,
-        createdAt: new Date(),
-      });
-    },
-    deleteFuelRecord: async (id: string) => {
-      await fuelRecordsTable.delete(id);
-    },
-  }), [userId]);
+  const actions = useMemo(
+    () => ({
+      addFuelRecord: async (data: FuelRecordData) => {
+        await fuelRecordsTable.add({
+          ...data,
+          id: crypto.randomUUID(),
+          userId,
+          createdAt: new Date(),
+        });
+      },
+      deleteFuelRecord: async (id: string) => {
+        await fuelRecordsTable.delete(id);
+      },
+    }),
+    [userId],
+  );
 
   return {
     fuelRecords,

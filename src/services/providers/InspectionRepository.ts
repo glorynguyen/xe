@@ -16,7 +16,10 @@ export function getInspectionProvider(user: User | null, isOffline: boolean): II
 export class InspectionRepository {
   constructor(private provider: IInspectionProvider) {}
 
-  subscribeChecklistState(vehicleId: string, onUpdate: (state: InspectionChecklistState | null) => void): () => void {
+  subscribeChecklistState(
+    vehicleId: string,
+    onUpdate: (state: InspectionChecklistState | null) => void,
+  ): () => void {
     return this.provider.getChecklistState(vehicleId, onUpdate);
   }
 

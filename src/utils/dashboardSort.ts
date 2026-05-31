@@ -20,12 +20,12 @@ export const isDashboardSortOption = (value: unknown): value is DashboardSortOpt
 
 const compareByOriginalOrder = (
   a: DashboardVehicleSortEntry & { originalIndex: number },
-  b: DashboardVehicleSortEntry & { originalIndex: number }
+  b: DashboardVehicleSortEntry & { originalIndex: number },
 ) => a.originalIndex - b.originalIndex;
 
 export const sortDashboardVehicles = (
   entries: DashboardVehicleSortEntry[],
-  sortBy: DashboardSortOption
+  sortBy: DashboardSortOption,
 ): DashboardVehicleSortEntry[] => {
   return entries
     .map((entry, originalIndex) => ({ ...entry, originalIndex }))
@@ -41,14 +41,14 @@ export const sortDashboardVehicles = (
       if (sortBy === 'year-desc') {
         const aYear = a.vehicle.year ?? Number.NEGATIVE_INFINITY;
         const bYear = b.vehicle.year ?? Number.NEGATIVE_INFINITY;
-        return (bYear - aYear) || compareByOriginalOrder(a, b);
+        return bYear - aYear || compareByOriginalOrder(a, b);
       }
 
       if (sortBy === 'odometer-desc') {
-        return (b.estimatedOdometer - a.estimatedOdometer) || compareByOriginalOrder(a, b);
+        return b.estimatedOdometer - a.estimatedOdometer || compareByOriginalOrder(a, b);
       }
 
-      return (a.urgencyScore - b.urgencyScore) || compareByOriginalOrder(a, b);
+      return a.urgencyScore - b.urgencyScore || compareByOriginalOrder(a, b);
     })
     .map(({ originalIndex: _originalIndex, ...entry }) => entry);
 };

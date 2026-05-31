@@ -37,7 +37,7 @@
   background: var(--card-bg, #fff);
   padding: 1.5rem;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -104,11 +104,10 @@
   background: var(--card-bg, #fff);
 }
 
-
 .table-container {
   background: var(--card-bg, #fff);
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
   overflow: hidden;
   overflow-x: auto;
 }
@@ -143,6 +142,15 @@
 
 .sortable-header:hover {
   background: var(--border-color, #eee) !important;
+}
+
+.clickable-row {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.clickable-row:hover {
+  background: var(--border-color, #f5f5f5);
 }
 
 .sort-icon {
@@ -223,7 +231,8 @@
   margin-bottom: 1.5rem;
 }
 
-.loading, .error-state {
+.loading,
+.error-state {
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -1,217 +1,354 @@
 <!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
-<head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- SEO & Display -->
+    <title>
+      Free Car Maintenance Tracker App | Oil Change Reminder & Vehicle Service Log - OilReminder
+    </title>
+    <meta
+      name="description"
+      content="Free car maintenance tracker with oil change reminders, tire & brake service logs, cost tracking, and push notifications. Track unlimited vehicles offline. Export to CSV/PDF. No ads, no fees."
+    />
+    <meta
+      name="keywords"
+      content="car maintenance tracker, oil change reminder, vehicle maintenance log, auto maintenance schedule, car service tracker, tire replacement tracker, brake pad reminder, car maintenance app free, vehicle service record, car repair tracker, maintenance cost tracker, mileage tracker, fleet maintenance, motorcycle maintenance tracker, preventive maintenance app, car care tracker"
+    />
+    <link rel="canonical" href="https://oilreminder.app/" />
+    <link rel="apple-touch-icon" href="/icons/apple-icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
 
-  <!-- SEO & Display -->
-  <title>Free Car Maintenance Tracker App | Oil Change Reminder & Vehicle Service Log - OilReminder</title>
-  <meta name="description"
-    content="Free car maintenance tracker with oil change reminders, tire & brake service logs, cost tracking, and push notifications. Track unlimited vehicles offline. Export to CSV/PDF. No ads, no fees.">
-  <meta name="keywords" content="car maintenance tracker, oil change reminder, vehicle maintenance log, auto maintenance schedule, car service tracker, tire replacement tracker, brake pad reminder, car maintenance app free, vehicle service record, car repair tracker, maintenance cost tracker, mileage tracker, fleet maintenance, motorcycle maintenance tracker, preventive maintenance app, car care tracker">
-  <link rel="canonical" href="https://oilreminder.app/" />
-  <link rel="apple-touch-icon" href="/icons/apple-icon-180.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-
-  <!-- 
+    <!-- 
   ================================================================================
   Open Graph / Social Media Meta Tags (for sharing on Facebook, LinkedIn, etc.)
   ================================================================================
   -->
-  <meta property="og:title" content="Free Car Maintenance Tracker & Oil Change Reminder App | OilReminder" />
-  <meta property="og:description"
-    content="Track oil changes, tire rotations, brake service & more for unlimited vehicles. Push notifications, cost tracking, data export, and cloud sync — 100% free forever." />
-  <meta property="og:image" content="https://oilreminder.app/og.jpeg" />
-  <meta property="og:url" content="https://oilreminder.app/" />
-  <meta property="og:site_name" content="OilReminder - Vehicle Maintenance Tracker" />
-  <meta property="og:type" content="website" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+    <meta
+      property="og:title"
+      content="Free Car Maintenance Tracker & Oil Change Reminder App | OilReminder"
+    />
+    <meta
+      property="og:description"
+      content="Track oil changes, tire rotations, brake service & more for unlimited vehicles. Push notifications, cost tracking, data export, and cloud sync — 100% free forever."
+    />
+    <meta property="og:image" content="https://oilreminder.app/og.jpeg" />
+    <meta property="og:url" content="https://oilreminder.app/" />
+    <meta property="og:site_name" content="OilReminder - Vehicle Maintenance Tracker" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
 
-  <!-- 
+    <!-- 
   ================================================================================
   Twitter Card Meta Tags (for sharing on Twitter)
   ================================================================================
   -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Free Car Maintenance Tracker & Oil Change Reminder App" />
-  <meta name="twitter:description"
-    content="Track oil changes, tire rotations, brake pads & battery for all your vehicles. Push reminders, cost tracking, CSV/PDF export. Free forever, works offline." />
-  <meta name="twitter:image" content="https://oilreminder.app/og.jpeg" />
-  
-  <!-- 
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Free Car Maintenance Tracker & Oil Change Reminder App" />
+    <meta
+      name="twitter:description"
+      content="Track oil changes, tire rotations, brake pads & battery for all your vehicles. Push reminders, cost tracking, CSV/PDF export. Free forever, works offline."
+    />
+    <meta name="twitter:image" content="https://oilreminder.app/og.jpeg" />
+
+    <!-- 
   ================================================================================
   Google Analytics Tracking Script
   ================================================================================
   -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', '%VITE_GA_MEASUREMENT_ID%');
-  </script>
-
-  <!-- Apple Splash Screens -->
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2048-2732.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2732-2048.jpg"
-    media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1668-2388.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2388-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1536-2048.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2048-1536.jpg"
-    media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1640-2360.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2360-1640.jpg"
-    media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1668-2224.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2224-1668.jpg"
-    media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1620-2160.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2160-1620.jpg"
-    media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1488-2266.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2266-1488.jpg"
-    media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1320-2868.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2868-1320.jpg"
-    media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1206-2622.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2622-1206.jpg"
-    media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1260-2736.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2736-1260.jpg"
-    media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1290-2796.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2796-1290.jpg"
-    media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1179-2556.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2556-1179.jpg"
-    media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1170-2532.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2532-1170.jpg"
-    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1284-2778.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2778-1284.jpg"
-    media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1125-2436.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2436-1125.jpg"
-    media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1242-2688.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2688-1242.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-828-1792.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1792-828.jpg"
-    media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1242-2208.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-2208-1242.jpg"
-    media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-750-1334.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1334-750.jpg"
-    media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-640-1136.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="apple-touch-startup-image" href="/icons/apple-splash-1136-640.jpg"
-    media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "OilReminder - Free Car Maintenance Tracker",
-  "alternateName": "OilReminder",
-  "description": "Free vehicle maintenance tracker app with oil change reminders, tire and brake service logs, cost tracking, push notifications, and data export. Works offline.",
-  "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
-  "applicationCategory": "UtilitiesApplication",
-  "applicationSubCategory": "Vehicle Maintenance Tracker",
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.9",
-    "ratingCount": "150"
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  },
-  "featureList": "Oil change tracking, Tire replacement reminders, Brake pad maintenance, Battery replacement alerts, Push notifications, Cloud sync, Offline mode, Cost tracking, Multi-currency support, CSV/JSON/PDF export, Unlimited vehicles, Custom maintenance types",
-  "screenshot": "https://oilreminder.app/og.jpeg",
-  "softwareVersion": "1.0",
-  "author": {
-    "@type": "Organization",
-    "name": "OilReminder",
-    "url": "https://oilreminder.app"
-  }
-}
-</script>
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Is OilReminder really free?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes, OilReminder is 100% free forever. No premium tiers, no hidden fees, no ads. Track unlimited vehicles and maintenance records at no cost."
+    <script
+      async
+      src="https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%"
+    ></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
       }
-    },
-    {
-      "@type": "Question",
-      "name": "What types of vehicle maintenance can I track?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "You can track oil changes, tire replacements, brake pad service, battery replacements, and create custom maintenance types for any service your vehicle needs."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does the app work offline?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes, OilReminder is a Progressive Web App (PWA) that works fully offline. Install it on your phone like a native app and access your data anytime, even without internet."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I track maintenance costs?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes, you can log the cost of each maintenance service with multi-currency support. The dashboard shows your total maintenance spend across all vehicles."
-      }
-    }
-  ]
-}
-</script>
-</head>
+      gtag('js', new Date());
+      gtag('config', '%VITE_GA_MEASUREMENT_ID%');
+    </script>
 
-<body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
+    <!-- Apple Splash Screens -->
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2048-2732.jpg"
+      media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2732-2048.jpg"
+      media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1668-2388.jpg"
+      media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2388-1668.jpg"
+      media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1536-2048.jpg"
+      media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2048-1536.jpg"
+      media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1640-2360.jpg"
+      media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2360-1640.jpg"
+      media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1668-2224.jpg"
+      media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2224-1668.jpg"
+      media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1620-2160.jpg"
+      media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2160-1620.jpg"
+      media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1488-2266.jpg"
+      media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2266-1488.jpg"
+      media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1320-2868.jpg"
+      media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2868-1320.jpg"
+      media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1206-2622.jpg"
+      media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2622-1206.jpg"
+      media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1260-2736.jpg"
+      media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2736-1260.jpg"
+      media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1290-2796.jpg"
+      media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2796-1290.jpg"
+      media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1179-2556.jpg"
+      media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2556-1179.jpg"
+      media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1170-2532.jpg"
+      media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2532-1170.jpg"
+      media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1284-2778.jpg"
+      media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2778-1284.jpg"
+      media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1125-2436.jpg"
+      media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2436-1125.jpg"
+      media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1242-2688.jpg"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2688-1242.jpg"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-828-1792.jpg"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1792-828.jpg"
+      media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1242-2208.jpg"
+      media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-2208-1242.jpg"
+      media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-750-1334.jpg"
+      media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1334-750.jpg"
+      media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-640-1136.jpg"
+      media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="/icons/apple-splash-1136-640.jpg"
+      media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)"
+    />
 
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "OilReminder - Free Car Maintenance Tracker",
+        "alternateName": "OilReminder",
+        "description": "Free vehicle maintenance tracker app with oil change reminders, tire and brake service logs, cost tracking, push notifications, and data export. Works offline.",
+        "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Vehicle Maintenance Tracker",
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.9",
+          "ratingCount": "150"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": "Oil change tracking, Tire replacement reminders, Brake pad maintenance, Battery replacement alerts, Push notifications, Cloud sync, Offline mode, Cost tracking, Multi-currency support, CSV/JSON/PDF export, Unlimited vehicles, Custom maintenance types",
+        "screenshot": "https://oilreminder.app/og.jpeg",
+        "softwareVersion": "1.0",
+        "author": {
+          "@type": "Organization",
+          "name": "OilReminder",
+          "url": "https://oilreminder.app"
+        }
+      }
+    </script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is OilReminder really free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, OilReminder is 100% free forever. No premium tiers, no hidden fees, no ads. Track unlimited vehicles and maintenance records at no cost."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What types of vehicle maintenance can I track?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "You can track oil changes, tire replacements, brake pad service, battery replacements, and create custom maintenance types for any service your vehicle needs."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does the app work offline?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, OilReminder is a Progressive Web App (PWA) that works fully offline. Install it on your phone like a native app and access your data anytime, even without internet."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I track maintenance costs?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, you can log the cost of each maintenance service with multi-currency support. The dashboard shows your total maintenance spend across all vehicles."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

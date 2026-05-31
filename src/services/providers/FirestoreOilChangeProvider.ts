@@ -22,7 +22,7 @@ export class FirestoreOilChangeProvider implements IOilChangeProvider {
 
   constructor(userId: string) {
     if (!userId) {
-      throw new Error("FirestoreOilChangeProvider requires a user ID.");
+      throw new Error('FirestoreOilChangeProvider requires a user ID.');
     }
     this.userId = userId;
   }
@@ -31,7 +31,7 @@ export class FirestoreOilChangeProvider implements IOilChangeProvider {
     let q = query(
       collection(db, 'oilChanges'),
       where('userId', '==', this.userId),
-      orderBy('date', 'desc')
+      orderBy('date', 'desc'),
     );
 
     if (vehicleId) {
@@ -39,10 +39,10 @@ export class FirestoreOilChangeProvider implements IOilChangeProvider {
         collection(db, 'oilChanges'),
         where('userId', '==', this.userId),
         where('vehicleId', '==', vehicleId),
-        orderBy('date', 'desc')
+        orderBy('date', 'desc'),
       );
     }
-    
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const oilChangeData: OilChange[] = snapshot.docs.map((doc) => {
         const data = doc.data();
@@ -60,17 +60,20 @@ export class FirestoreOilChangeProvider implements IOilChangeProvider {
   }
 
   public async addOilChange(data: OilChangeData): Promise<void> {
-    await addDoc(collection(db, 'oilChanges'), cleanData({
-      ...data,
-      userId: this.userId,
-      date: Timestamp.fromDate(new Date(data.date)),
-      createdAt: Timestamp.now(),
-    }));
+    await addDoc(
+      collection(db, 'oilChanges'),
+      cleanData({
+        ...data,
+        userId: this.userId,
+        date: Timestamp.fromDate(new Date(data.date)),
+        createdAt: Timestamp.now(),
+      }),
+    );
   }
 
   public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
     const oilChangeRef = doc(db, 'oilChanges', oilChangeId);
-    
+
     const dataToUpdate: Record<string, unknown> = { ...updates };
     if (updates.date) {
       dataToUpdate.date = Timestamp.fromDate(new Date(updates.date));
@@ -89,7 +92,7 @@ export class FirestoreOilChangeProvider implements IOilChangeProvider {
       where('userId', '==', this.userId),
       where('vehicleId', '==', vehicleId),
       orderBy('date', 'desc'),
-      limit(1)
+      limit(1),
     );
 
     const snapshot = await getDocs(q);

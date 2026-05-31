@@ -110,8 +110,12 @@ describe('PartsInventory Page', () => {
     expect(screen.getByText('Oil Filter')).toBeInTheDocument();
     expect(screen.queryByText('Brake Pads')).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Filter parts by vehicle'), { target: { value: 'all' } });
-    fireEvent.change(screen.getByLabelText('Filter parts by stock status'), { target: { value: 'low' } });
+    fireEvent.change(screen.getByLabelText('Filter parts by vehicle'), {
+      target: { value: 'all' },
+    });
+    fireEvent.change(screen.getByLabelText('Filter parts by stock status'), {
+      target: { value: 'low' },
+    });
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
     expect(screen.queryByText('Oil Filter')).not.toBeInTheDocument();
   });

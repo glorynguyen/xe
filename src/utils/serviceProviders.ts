@@ -42,7 +42,9 @@ export function normalizeProviderName(name?: string) {
   return name?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '';
 }
 
-export function createServiceProviderDraft(provider: Pick<ServiceProviderEntry, 'name' | 'phone' | 'address'>): ServiceProviderDraft | null {
+export function createServiceProviderDraft(
+  provider: Pick<ServiceProviderEntry, 'name' | 'phone' | 'address'>,
+): ServiceProviderDraft | null {
   const name = provider.name.trim();
   if (!name) return null;
 
@@ -53,7 +55,9 @@ export function createServiceProviderDraft(provider: Pick<ServiceProviderEntry, 
   };
 }
 
-export function saveServiceProviderDraft(provider: Pick<ServiceProviderEntry, 'name' | 'phone' | 'address'>) {
+export function saveServiceProviderDraft(
+  provider: Pick<ServiceProviderEntry, 'name' | 'phone' | 'address'>,
+) {
   const draft = createServiceProviderDraft(provider);
   if (!draft || typeof window === 'undefined') return false;
 
@@ -97,10 +101,10 @@ function parseServiceProviderDraft(rawDraft: string): ServiceProviderDraft | nul
 export function buildServiceProviderEntries(
   records: MaintenanceRecord[],
   vehicles: Vehicle[],
-  reminderTypes: ReminderType[]
+  reminderTypes: ReminderType[],
 ): ServiceProviderEntry[] {
   const recordsNewestFirst = [...records]
-    .filter(record => normalizeProviderName(record.serviceProviderName))
+    .filter((record) => normalizeProviderName(record.serviceProviderName))
     .sort((a, b) => {
       const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
       if (dateDiff !== 0) return dateDiff;
@@ -108,7 +112,7 @@ export function buildServiceProviderEntries(
     });
 
   const grouped = new Map<string, MaintenanceRecord[]>();
-  recordsNewestFirst.forEach(record => {
+  recordsNewestFirst.forEach((record) => {
     const key = normalizeProviderName(record.serviceProviderName);
     grouped.set(key, [...(grouped.get(key) ?? []), record]);
   });
@@ -121,8 +125,8 @@ export function buildServiceProviderEntries(
       return {
         key,
         name: lastRecord.serviceProviderName?.trim() || key,
-        phone: firstFilled(providerRecords.map(record => record.serviceProviderPhone)),
-        address: firstFilled(providerRecords.map(record => record.serviceProviderAddress)),
+        phone: firstFilled(providerRecords.map((record) => record.serviceProviderPhone)),
+        address: firstFilled(providerRecords.map((record) => record.serviceProviderAddress)),
         records: providerRecords,
         recordCount: providerRecords.length,
         totalSpend,
@@ -136,14 +140,17 @@ export function buildServiceProviderEntries(
 }
 
 function firstFilled(values: Array<string | undefined>) {
-  return values.map(value => value?.trim()).find(Boolean);
+  return values.map((value) => value?.trim()).find(Boolean);
 }
 
-function buildVehicleBreakdown(records: MaintenanceRecord[], vehicles: Vehicle[]): ServiceProviderVehicle[] {
+function buildVehicleBreakdown(
+  records: MaintenanceRecord[],
+  vehicles: Vehicle[],
+): ServiceProviderVehicle[] {
   const map = new Map<string, ServiceProviderVehicle>();
 
-  records.forEach(record => {
-    const vehicle = vehicles.find(item => idsMatch(item.id, record.vehicleId));
+  records.forEach((record) => {
+    const vehicle = vehicles.find((item) => idsMatch(item.id, record.vehicleId));
     const key = vehicle?.id ?? record.vehicleId.toString();
     const existing = map.get(key) ?? {
       id: key,
@@ -163,11 +170,14 @@ function buildVehicleBreakdown(records: MaintenanceRecord[], vehicles: Vehicle[]
   });
 }
 
-function buildCategoryBreakdown(records: MaintenanceRecord[], reminderTypes: ReminderType[]): ServiceProviderCategory[] {
+function buildCategoryBreakdown(
+  records: MaintenanceRecord[],
+  reminderTypes: ReminderType[],
+): ServiceProviderCategory[] {
   const map = new Map<string, ServiceProviderCategory>();
 
-  records.forEach(record => {
-    const reminderType = reminderTypes.find(item => idsMatch(item.id, record.reminderTypeId));
+  records.forEach((record) => {
+    const reminderType = reminderTypes.find((item) => idsMatch(item.id, record.reminderTypeId));
     const key = reminderType?.id ?? record.reminderTypeId.toString();
     const existing = map.get(key) ?? {
       id: key,

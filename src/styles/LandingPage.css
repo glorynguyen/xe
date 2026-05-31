@@ -132,9 +132,9 @@
 
 .google-signin-btn,
 .cta-container .btn-secondary {
-    width: 100%;
-    max-width: 350px;
-    box-sizing: border-box;
+  width: 100%;
+  max-width: 350px;
+  box-sizing: border-box;
 }
 
 .sub-cta {
@@ -311,7 +311,9 @@
   padding: 1.75rem 1.5rem;
   border-radius: 12px;
   border: 1px solid var(--border-color);
-  transition: box-shadow 0.2s, transform 0.2s;
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
 }
 
 .type-card:hover {
@@ -419,7 +421,11 @@
   .hero .subtitle {
     font-size: 1.1rem;
   }
-  .features h2, .how-it-works h2, .cta-section h2, .maintenance-types h2, .faq-section h2 {
+  .features h2,
+  .how-it-works h2,
+  .cta-section h2,
+  .maintenance-types h2,
+  .faq-section h2 {
     font-size: 2rem;
   }
   .steps-container {

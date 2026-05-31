@@ -70,9 +70,9 @@ export default function ReceiptPhotoUploader({
     return () => {
       cancelled = true;
       // Revoke ONLY the URLs created in this specific effect run
-      localUrls.forEach(url => URL.revokeObjectURL(url));
+      localUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-    // thumbnails is excluded to prevent loops, which is okay if 
+    // thumbnails is excluded to prevent loops, which is okay if
     // we only use it as a cache check at the start of the effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos, user?.uid]);
@@ -80,7 +80,7 @@ export default function ReceiptPhotoUploader({
   useEffect(() => {
     const urls = allCreatedUrls.current;
     return () => {
-      urls.forEach(url => URL.revokeObjectURL(url));
+      urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
 
@@ -99,7 +99,14 @@ export default function ReceiptPhotoUploader({
 
         const blob = await compressImage(file);
 
-        const cap = canUploadPhoto(user, maintenanceRecords, vehicleId, blob.size, pendingCount, pendingBytes);
+        const cap = canUploadPhoto(
+          user,
+          maintenanceRecords,
+          vehicleId,
+          blob.size,
+          pendingCount,
+          pendingBytes,
+        );
         if (!cap.allowed) {
           onCapHit(cap.reason!);
           break;
@@ -120,9 +127,9 @@ export default function ReceiptPhotoUploader({
   };
 
   const handleRemove = async (photoId: string) => {
-    onChange(photos.filter(p => p.id !== photoId));
+    onChange(photos.filter((p) => p.id !== photoId));
     void deletePhotoLocal(photoId);
-    setThumbnails(prev => {
+    setThumbnails((prev) => {
       const copy = { ...prev };
       const t = copy[photoId];
       if (t?.isObjectUrl) {
@@ -143,34 +150,48 @@ export default function ReceiptPhotoUploader({
     <div className="receipt-uploader">
       {previewUrl && (
         <div className="photo-preview-modal" onClick={closePreview}>
-          <button className="photo-preview-close" onClick={closePreview}>✕</button>
-          
-          <div className="photo-preview-content" onClick={e => e.stopPropagation()}>
-            <img 
-              src={previewUrl} 
-              alt="Receipt Preview" 
+          <button className="photo-preview-close" onClick={closePreview}>
+            ✕
+          </button>
+
+          <div className="photo-preview-content" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={previewUrl}
+              alt="Receipt Preview"
               className="photo-preview-image"
               style={{ transform: `scale(${zoomLevel})` }}
             />
           </div>
 
-          <div className="photo-preview-controls" onClick={e => e.stopPropagation()}>
-            <button className="photo-preview-btn" onClick={() => setZoomLevel(Math.max(1, zoomLevel - 0.5))}>−</button>
-            <button className="photo-preview-btn" onClick={() => setZoomLevel(1)}>⟲</button>
-            <button className="photo-preview-btn" onClick={() => setZoomLevel(Math.min(4, zoomLevel + 0.5))}>+</button>
+          <div className="photo-preview-controls" onClick={(e) => e.stopPropagation()}>
+            <button
+              className="photo-preview-btn"
+              onClick={() => setZoomLevel(Math.max(1, zoomLevel - 0.5))}
+            >
+              −
+            </button>
+            <button className="photo-preview-btn" onClick={() => setZoomLevel(1)}>
+              ⟲
+            </button>
+            <button
+              className="photo-preview-btn"
+              onClick={() => setZoomLevel(Math.min(4, zoomLevel + 0.5))}
+            >
+              +
+            </button>
           </div>
         </div>
       )}
 
       <div className="receipt-thumbs">
-        {photos.map(photo => {
+        {photos.map((photo) => {
           const thumb = thumbnails[photo.id];
           return (
             <div key={photo.id} className="receipt-thumb">
               {thumb ? (
-                <img 
-                  src={thumb.url} 
-                  alt="Receipt" 
+                <img
+                  src={thumb.url}
+                  alt="Receipt"
                   onClick={() => setPreviewUrl(thumb.url)}
                   style={{ cursor: 'pointer' }}
                 />
@@ -198,7 +219,7 @@ export default function ReceiptPhotoUploader({
               accept="image/*"
               capture="environment"
               multiple
-              onChange={e => {
+              onChange={(e) => {
                 void handleFiles(e.target.files);
                 e.target.value = '';
               }}

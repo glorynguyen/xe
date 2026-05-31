@@ -5,7 +5,7 @@ export type Page =
   | 'dashboard'
   | 'vehicle-detail'
   | 'add-vehicle'
-  | 'add-oil-change' 
+  | 'add-oil-change'
   | 'add-maintenance-record'
   | 'view-maintenance-record'
   | 'edit-vehicle'
@@ -15,6 +15,7 @@ export type Page =
   | 'data-export'
   | 'manage-reminder-types'
   | 'admin-dashboard'
+  | 'admin-user-detail'
   | 'cost-analytics'
   | 'calendar'
   | 'inspection-checklist'
@@ -40,7 +41,7 @@ export interface Vehicle {
     [reminderTypeId: string]: {
       km?: number;
       days?: number;
-    }
+    };
   };
   createdAt: Date;
   updatedAt: Date;
@@ -59,10 +60,10 @@ export interface OilChange {
 // New: Maintenance reminder type (preset + custom)
 export interface ReminderType {
   id: string;
-  name: string;           // e.g., "Oil Change", "Tire Replacement", "Brake Pads"
-  icon?: string;          // emoji or icon identifier
-  isCustom: boolean;      // true for user-created types
-  vehicleId?: string;     // New: null for global types, or specific vehicleId
+  name: string; // e.g., "Oil Change", "Tire Replacement", "Brake Pads"
+  icon?: string; // emoji or icon identifier
+  isCustom: boolean; // true for user-created types
+  vehicleId?: string; // New: null for global types, or specific vehicleId
   defaultIntervalKm?: number;
   defaultIntervalDays?: number;
 }
@@ -71,9 +72,9 @@ export interface ReminderType {
 // Photos are stored as compressed webp blobs in IndexedDB (always) and
 // optionally mirrored to Firebase Storage when the user is signed in.
 export interface ReceiptPhotoRef {
-  id: string;          // uuid; used as key in IndexedDB and Storage path
-  size: number;        // bytes (after compression)
-  uploadedAt?: Date;   // present iff successfully uploaded to Firebase Storage
+  id: string; // uuid; used as key in IndexedDB and Storage path
+  size: number; // bytes (after compression)
+  uploadedAt?: Date; // present iff successfully uploaded to Firebase Storage
 }
 
 // Replace OilChange with generic MaintenanceRecord
@@ -81,11 +82,11 @@ export interface MaintenanceRecord {
   id: string;
   vehicleId: string;
   userId: string;
-  reminderTypeId: string;  // links to ReminderType
+  reminderTypeId: string; // links to ReminderType
   date: Date;
   odometer: number;
-  cost?: number;           // New: Optional service cost
-  currency?: string;       // New: Currency code (e.g., "USD")
+  cost?: number; // New: Optional service cost
+  currency?: string; // New: Currency code (e.g., "USD")
   serviceProviderName?: string;
   serviceProviderPhone?: string;
   serviceProviderAddress?: string;

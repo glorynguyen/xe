@@ -71,20 +71,22 @@ describe('useWebMcpTools', () => {
     await waitFor(() => {
       expect(registerTool).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'oilreminder_get_dashboard_summary' }),
-        expect.objectContaining({ signal: expect.any(AbortSignal) })
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
     const dashboardTool = registerTool.mock.calls
-      .map(call => call[0] as ModelContextTool)
-      .find(tool => tool.name === 'oilreminder_get_dashboard_summary');
+      .map((call) => call[0] as ModelContextTool)
+      .find((tool) => tool.name === 'oilreminder_get_dashboard_summary');
 
     const summary = await dashboardTool?.execute({});
-    expect(summary).toEqual(expect.objectContaining({
-      app: 'OilReminder',
-      vehicleCount: 1,
-      maintenanceRecordCount: 1,
-    }));
+    expect(summary).toEqual(
+      expect.objectContaining({
+        app: 'OilReminder',
+        vehicleCount: 1,
+        maintenanceRecordCount: 1,
+      }),
+    );
 
     unmount();
     expect(unregisterTool).toHaveBeenCalledWith('oilreminder_get_dashboard_summary');

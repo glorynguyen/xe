@@ -12,7 +12,8 @@
 }
 
 /* Default (System/Light) */
-:root, :root.theme-light {
+:root,
+:root.theme-light {
   --bg-color: #f5f5f5;
   --bg-secondary: #ffffff;
   --text-primary: #213547;
@@ -119,7 +120,10 @@ button {
   background-color: var(--bg-secondary);
   color: var(--text-primary);
   cursor: pointer;
-  transition: border-color 0.25s, background-color 0.25s, color 0.25s;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s,
+    color 0.25s;
 }
 
 button:hover {
@@ -147,10 +151,12 @@ button:hover {
 
 /* PWA: Skeleton loading screen */
 .skeleton {
-  background: linear-gradient(90deg,
-      var(--bg-color) 25%,
-      var(--border-color) 50%,
-      var(--bg-color) 75%);
+  background: linear-gradient(
+    90deg,
+    var(--bg-color) 25%,
+    var(--border-color) 50%,
+    var(--bg-color) 75%
+  );
   background-size: 200% 100%;
   animation: loading 1.5s ease-in-out infinite;
   border-radius: 4px;

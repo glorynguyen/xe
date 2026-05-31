@@ -17,7 +17,7 @@ export function getOilChangeProvider(user: User | null, isOffline: boolean): IOi
     // For online, authenticated users, use Firestore
     return new FirestoreOilChangeProvider(user.uid);
   }
-  
+
   // For offline users or users without an account, use IndexedDB
   return localProvider;
 }

@@ -3,13 +3,15 @@ import Dexie from 'dexie';
 const db = new Dexie('OilReminderDB');
 
 db.version(1).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
 });
 
 // Version 2: Add maintenance records and reminder types
 db.version(2).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt', // Keep for backward compatibility
   maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, notes, createdAt',
   reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
@@ -17,27 +19,33 @@ db.version(2).stores({
 
 // Version 3: Add cost and currency indexes to maintenance records
 db.version(3).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
 });
 
 // Version 4: Add receiptPhotos blob store. Receipt photo refs (id+size) live on the
 // maintenance record itself; the actual blob lives in this store keyed by uuid.
 db.version(4).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
 });
 
 // Version 5: Add vehicleId to reminderTypes for per-vehicle custom types
 db.version(5).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
 });
@@ -45,9 +53,11 @@ db.version(5).stores({
 // Version 6: Persist inspection checklist progress and inspection logs in the
 // local database fallback instead of localStorage.
 db.version(6).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
   inspectionChecklistStates: 'vehicleId, updatedAt',
@@ -56,9 +66,11 @@ db.version(6).stores({
 
 // Version 7: Track fuel fill-ups locally for fuel economy and spend analysis.
 db.version(7).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
   inspectionChecklistStates: 'vehicleId, updatedAt',
@@ -68,9 +80,11 @@ db.version(7).stores({
 
 // Version 8: Track spare parts and consumables inventory locally.
 db.version(8).stores({
-  vehicles: '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
   inspectionChecklistStates: 'vehicleId, updatedAt',
@@ -90,7 +104,7 @@ export interface LocalVehicle {
     [reminderTypeId: string]: {
       km?: number;
       days?: number;
-    }
+    };
   };
   createdAt: Date;
   updatedAt: Date;
@@ -188,7 +202,9 @@ export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
 export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
 export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
-export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>('inspectionChecklistStates');
+export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>(
+  'inspectionChecklistStates',
+);
 export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
 export const fuelRecordsTable = db.table<LocalFuelRecord>('fuelRecords');
 export const partsTable = db.table<LocalPart>('parts');

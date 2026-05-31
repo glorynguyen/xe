@@ -3,16 +3,10 @@
     "filePath": "repomix-output.xml",
     "style": "xml"
   },
-  "include": [
-    "*",
-    "**/*.*"
-  ],
+  "include": ["*", "**/*.*"],
   "ignore": {
     "useGitignore": true,
     "useDefaultPatterns": true,
-    "customPatterns": [
-      "lib/data.ts",
-      "**/*.log"
-    ]
+    "customPatterns": ["lib/data.ts", "**/*.log"]
   }
 }

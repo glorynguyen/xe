@@ -47,14 +47,17 @@ const MAINTENANCE_TEMPLATES: TemplateDefinition[] = [
   },
 ];
 
-export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: MaintenanceTemplatesProps) {
+export default function MaintenanceTemplates({
+  onNavigate,
+  initialVehicleId,
+}: MaintenanceTemplatesProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId || '');
   const activeVehicleId = selectedVehicleId || vehicles[0]?.id || '';
   const { maintenanceRecords, addMaintenanceRecord } = useMaintenanceRecords(activeVehicleId);
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes(activeVehicleId);
   const { currency } = useCurrency();
-  const currencySymbol = SUPPORTED_CURRENCIES.find(c => c.code === currency)?.symbol || '$';
+  const currencySymbol = SUPPORTED_CURRENCIES.find((c) => c.code === currency)?.symbol || '$';
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(MAINTENANCE_TEMPLATES[0].id);
   const [selectedTypeIds, setSelectedTypeIds] = useState<string[]>([]);
@@ -65,33 +68,40 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedTemplate = MAINTENANCE_TEMPLATES.find(template => template.id === selectedTemplateId) || MAINTENANCE_TEMPLATES[0];
-  const vehicle = vehicles.find(v => idsMatch(v.id, activeVehicleId));
+  const selectedTemplate =
+    MAINTENANCE_TEMPLATES.find((template) => template.id === selectedTemplateId) ||
+    MAINTENANCE_TEMPLATES[0];
+  const vehicle = vehicles.find((v) => idsMatch(v.id, activeVehicleId));
 
   const availableTemplateItems = useMemo(() => {
     return selectedTemplate.reminderTypeIds
-      .map(typeId => reminderTypes.find(type => idsMatch(type.id, typeId)))
+      .map((typeId) => reminderTypes.find((type) => idsMatch(type.id, typeId)))
       .filter((type): type is ReminderType => Boolean(type));
   }, [selectedTemplate, reminderTypes]);
 
   const effectiveSelectedTypeIds = useMemo(() => {
     if (selectedTypeIds.length > 0) {
-      return selectedTypeIds.filter(typeId => availableTemplateItems.some(type => idsMatch(type.id, typeId)));
+      return selectedTypeIds.filter((typeId) =>
+        availableTemplateItems.some((type) => idsMatch(type.id, typeId)),
+      );
     }
-    return availableTemplateItems.map(type => type.id);
+    return availableTemplateItems.map((type) => type.id);
   }, [availableTemplateItems, selectedTypeIds]);
 
   const handleTemplateChange = (templateId: string) => {
-    const nextTemplate = MAINTENANCE_TEMPLATES.find(template => template.id === templateId) || MAINTENANCE_TEMPLATES[0];
+    const nextTemplate =
+      MAINTENANCE_TEMPLATES.find((template) => template.id === templateId) ||
+      MAINTENANCE_TEMPLATES[0];
     setSelectedTemplateId(templateId);
     setSelectedTypeIds(nextTemplate.reminderTypeIds);
   };
 
   const handleTypeToggle = (typeId: string) => {
-    setSelectedTypeIds(current => {
-      const baseSelection = current.length > 0 ? current : availableTemplateItems.map(type => type.id);
+    setSelectedTypeIds((current) => {
+      const baseSelection =
+        current.length > 0 ? current : availableTemplateItems.map((type) => type.id);
       if (baseSelection.includes(typeId)) {
-        return baseSelection.filter(id => id !== typeId);
+        return baseSelection.filter((id) => id !== typeId);
       }
       return [...baseSelection, typeId];
     });
@@ -105,7 +115,9 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
         throw new ValidationError('Please select a vehicle');
       }
 
-      const selectedItems = availableTemplateItems.filter(type => effectiveSelectedTypeIds.includes(type.id));
+      const selectedItems = availableTemplateItems.filter((type) =>
+        effectiveSelectedTypeIds.includes(type.id),
+      );
       if (selectedItems.length === 0) {
         throw new ValidationError('Select at least one maintenance item');
       }
@@ -114,15 +126,21 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
       const dateValue = validateDate(date);
       const costValue = validateCost(totalCost);
 
-      const maxOdometer = maintenanceRecords.reduce((max, record) => Math.max(max, record.odometer), 0);
+      const maxOdometer = maintenanceRecords.reduce(
+        (max, record) => Math.max(max, record.odometer),
+        0,
+      );
       if (odometerValue < maxOdometer) {
-        throw new ValidationError(`Odometer reading cannot be lower than previous record (${maxOdometer} km)`);
+        throw new ValidationError(
+          `Odometer reading cannot be lower than previous record (${maxOdometer} km)`,
+        );
       }
 
       setLoading(true);
       setError(null);
 
-      const costPerItem = costValue !== undefined ? Number((costValue / selectedItems.length).toFixed(2)) : undefined;
+      const costPerItem =
+        costValue !== undefined ? Number((costValue / selectedItems.length).toFixed(2)) : undefined;
       const cleanNotes = notes.trim();
       const recordNote = cleanNotes
         ? `${selectedTemplate.defaultNote}: ${cleanNotes}`
@@ -189,12 +207,19 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
   return (
     <div className="templates-page">
       <header className="templates-header">
-        <button className="back-btn" onClick={() => onNavigate(activeVehicleId ? 'vehicle-detail' : 'dashboard', activeVehicleId)}>
+        <button
+          className="back-btn"
+          onClick={() =>
+            onNavigate(activeVehicleId ? 'vehicle-detail' : 'dashboard', activeVehicleId)
+          }
+        >
           ← Back
         </button>
         <div>
           <h1>Maintenance Templates</h1>
-          {vehicle && <p className="templates-subtitle">Create bundled records for {vehicle.nickname}</p>}
+          {vehicle && (
+            <p className="templates-subtitle">Create bundled records for {vehicle.nickname}</p>
+          )}
         </div>
       </header>
 
@@ -205,21 +230,22 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
             <select
               id="template-vehicle"
               value={activeVehicleId}
-              onChange={event => {
+              onChange={(event) => {
                 setSelectedVehicleId(event.target.value);
                 setSelectedTypeIds([]);
               }}
             >
-              {vehicles.map(item => (
+              {vehicles.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.nickname}{item.model ? ` (${item.model})` : ''}
+                  {item.nickname}
+                  {item.model ? ` (${item.model})` : ''}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="template-card-grid" role="radiogroup" aria-label="Maintenance template">
-            {MAINTENANCE_TEMPLATES.map(template => (
+            {MAINTENANCE_TEMPLATES.map((template) => (
               <button
                 key={template.id}
                 type="button"
@@ -244,7 +270,7 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
             </div>
           ) : (
             <div className="template-items-list">
-              {availableTemplateItems.map(type => (
+              {availableTemplateItems.map((type) => (
                 <label key={type.id} className="template-item-row">
                   <input
                     type="checkbox"
@@ -268,7 +294,7 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
                 type="date"
                 value={date}
                 max={new Date().toISOString().split('T')[0]}
-                onChange={event => setDate(event.target.value)}
+                onChange={(event) => setDate(event.target.value)}
                 required
               />
             </div>
@@ -284,7 +310,7 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
                 min="0"
                 step="1"
                 placeholder="e.g., 25000"
-                onChange={event => setOdometer(event.target.value)}
+                onChange={(event) => setOdometer(event.target.value)}
                 required
               />
             </div>
@@ -301,7 +327,7 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
                 min="0"
                 step="0.01"
                 placeholder="0.00"
-                onChange={event => setTotalCost(event.target.value)}
+                onChange={(event) => setTotalCost(event.target.value)}
               />
             </div>
             <small>Total cost is split evenly across the created records.</small>
@@ -315,7 +341,7 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
               rows={4}
               maxLength={500}
               placeholder="Add shared notes for every record in this template"
-              onChange={event => setNotes(event.target.value)}
+              onChange={(event) => setNotes(event.target.value)}
             />
             <small>{notes.length}/500 characters</small>
           </div>
@@ -326,7 +352,9 @@ export default function MaintenanceTemplates({ onNavigate, initialVehicleId }: M
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => onNavigate(activeVehicleId ? 'vehicle-detail' : 'dashboard', activeVehicleId)}
+              onClick={() =>
+                onNavigate(activeVehicleId ? 'vehicle-detail' : 'dashboard', activeVehicleId)
+              }
               disabled={loading}
             >
               Cancel

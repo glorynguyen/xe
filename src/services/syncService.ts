@@ -9,7 +9,16 @@ import {
   inspectionChecklistStatesTable,
   inspectionLogsTable,
 } from './localDb';
-import { collection, getDocs, writeBatch, doc, setDoc, query, where, Timestamp } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  writeBatch,
+  doc,
+  setDoc,
+  query,
+  where,
+  Timestamp,
+} from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 
@@ -36,24 +45,24 @@ export class SyncService {
   async checkSyncStatus(): Promise<SyncStatus> {
     const localVehicles = await vehiclesTable.toArray();
     const localRecords = await maintenanceRecordsTable.toArray();
-    const localTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+    const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
     const localInspectionStates = await inspectionChecklistStatesTable.toArray();
     const localInspectionLogs = await inspectionLogsTable.toArray();
-    
+
     const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
     );
     const cloudRecords = await getDocs(
-      query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId))
+      query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)),
     );
     const cloudTypes = await getDocs(
-      query(collection(db, 'reminderTypes'), where('userId', '==', this.userId))
+      query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
     );
     const cloudInspectionStates = await getDocs(
-      query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId))
+      query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)),
     );
     const cloudInspectionLogs = await getDocs(
-      query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId))
+      query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
     );
 
     const migrationKey = `migration_completed_${this.userId}`;
@@ -63,8 +72,18 @@ export class SyncService {
     return {
       lastSyncTimestamp: lastSync,
       migrationCompleted,
-      hasLocalData: localVehicles.length > 0 || localRecords.length > 0 || localTypes.length > 0 || localInspectionStates.length > 0 || localInspectionLogs.length > 0,
-      hasCloudData: !cloudVehicles.empty || !cloudRecords.empty || !cloudTypes.empty || !cloudInspectionStates.empty || !cloudInspectionLogs.empty
+      hasLocalData:
+        localVehicles.length > 0 ||
+        localRecords.length > 0 ||
+        localTypes.length > 0 ||
+        localInspectionStates.length > 0 ||
+        localInspectionLogs.length > 0,
+      hasCloudData:
+        !cloudVehicles.empty ||
+        !cloudRecords.empty ||
+        !cloudTypes.empty ||
+        !cloudInspectionStates.empty ||
+        !cloudInspectionLogs.empty,
     };
   }
 
@@ -87,11 +106,13 @@ export class SyncService {
       // Get all local data
       const localVehicles = await vehiclesTable.toArray();
       const localRecords = await maintenanceRecordsTable.toArray();
-      const localTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
       const localInspectionStates = await inspectionChecklistStatesTable.toArray();
       const localInspectionLogs = await inspectionLogsTable.toArray();
 
-      console.log(`Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types`);
+      console.log(
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types`,
+      );
 
       // Create a map to track old ID -> new Firebase ID
       const vehicleIdMap = new Map<number | string, string>();
@@ -105,21 +126,24 @@ export class SyncService {
 
           // Map old vehicleId if it exists
           if (type.vehicleId) {
-             // We'll handle this mapping later or just use the old ID if it's already a string?
-             // Actually, local vehicle IDs are numbers. We haven't migrated vehicles yet.
-             // This is a circular dependency if we want to map vehicleId.
+            // We'll handle this mapping later or just use the old ID if it's already a string?
+            // Actually, local vehicle IDs are numbers. We haven't migrated vehicles yet.
+            // This is a circular dependency if we want to map vehicleId.
           }
 
-          await setDoc(typeRef, cleanData({
-            userId: this.userId,
-            name: type.name,
-            icon: type.icon,
-            isCustom: true,
-            vehicleId: type.vehicleId, // Will fix mapping in a second pass if needed, but for now just move it
-            defaultIntervalKm: type.defaultIntervalKm,
-            defaultIntervalDays: type.defaultIntervalDays,
-            createdAt: new Date()
-          }));
+          await setDoc(
+            typeRef,
+            cleanData({
+              userId: this.userId,
+              name: type.name,
+              icon: type.icon,
+              isCustom: true,
+              vehicleId: type.vehicleId, // Will fix mapping in a second pass if needed, but for now just move it
+              defaultIntervalKm: type.defaultIntervalKm,
+              defaultIntervalDays: type.defaultIntervalDays,
+              createdAt: new Date(),
+            }),
+          );
 
           if (type.id) {
             typeIdMap.set(type.id, newTypeId);
@@ -146,17 +170,20 @@ export class SyncService {
             }
           }
 
-          await setDoc(vehicleRef, cleanData({
-            userId: this.userId,
-            nickname: vehicle.nickname,
-            model: vehicle.model,
-            year: vehicle.year,
-            oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
-            oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
-            reminderIntervals: newReminderIntervals,
-            createdAt: vehicle.createdAt,
-            updatedAt: new Date()
-          }));
+          await setDoc(
+            vehicleRef,
+            cleanData({
+              userId: this.userId,
+              nickname: vehicle.nickname,
+              model: vehicle.model,
+              year: vehicle.year,
+              oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
+              oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
+              reminderIntervals: newReminderIntervals,
+              createdAt: vehicle.createdAt,
+              updatedAt: new Date(),
+            }),
+          );
 
           // Map old local ID to new Firebase ID
           if (vehicle.id) {
@@ -172,13 +199,19 @@ export class SyncService {
 
       // Second pass for custom types: fix vehicleId mapping
       if (typesMigrated > 0) {
-          const cloudTypes = await getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)));
-          for (const typeDoc of cloudTypes.docs) {
-              const data = typeDoc.data();
-              if (data.vehicleId && vehicleIdMap.has(data.vehicleId)) {
-                  await setDoc(typeDoc.ref, { vehicleId: vehicleIdMap.get(data.vehicleId) }, { merge: true });
-              }
+        const cloudTypes = await getDocs(
+          query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
+        );
+        for (const typeDoc of cloudTypes.docs) {
+          const data = typeDoc.data();
+          if (data.vehicleId && vehicleIdMap.has(data.vehicleId)) {
+            await setDoc(
+              typeDoc.ref,
+              { vehicleId: vehicleIdMap.get(data.vehicleId) },
+              { merge: true },
+            );
           }
+        }
       }
 
       // Migrate maintenance records with updated vehicle IDs and type IDs
@@ -186,29 +219,32 @@ export class SyncService {
       for (const record of localRecords) {
         try {
           const recordRef = doc(collection(db, 'maintenanceRecords'));
-          
+
           // Get the new Firebase ID for this vehicle
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
           const newTypeId = typeIdMap.get(record.reminderTypeId) || record.reminderTypeId;
-          
+
           if (!newVehicleId) {
             console.error('Could not find new vehicle ID for maintenance record:', record);
             errors.push(`Failed to migrate record: vehicle ID not found`);
             continue;
           }
 
-          batch.set(recordRef, cleanData({
-            userId: this.userId,
-            vehicleId: newVehicleId,
-            reminderTypeId: newTypeId,
-            date: record.date,
-            odometer: record.odometer,
-            cost: record.cost,
-            currency: record.currency,
-            notes: record.notes,
-            receiptPhotos: record.receiptPhotos || [],
-            createdAt: record.createdAt
-          }));
+          batch.set(
+            recordRef,
+            cleanData({
+              userId: this.userId,
+              vehicleId: newVehicleId,
+              reminderTypeId: newTypeId,
+              date: record.date,
+              odometer: record.odometer,
+              cost: record.cost,
+              currency: record.currency,
+              notes: record.notes,
+              receiptPhotos: record.receiptPhotos || [],
+              createdAt: record.createdAt,
+            }),
+          );
 
           recordsMigrated++;
         } catch (error) {
@@ -227,12 +263,15 @@ export class SyncService {
         const newVehicleId = vehicleIdMap.get(state.vehicleId) || vehicleIdMap.get(localVehicleId);
         if (!newVehicleId) continue;
 
-        await setDoc(doc(db, 'inspectionChecklistStates', `${this.userId}_${newVehicleId}`), cleanData({
-          userId: this.userId,
-          vehicleId: newVehicleId,
-          checkedItems: state.checkedItems,
-          updatedAt: Timestamp.fromDate(state.updatedAt)
-        }));
+        await setDoc(
+          doc(db, 'inspectionChecklistStates', `${this.userId}_${newVehicleId}`),
+          cleanData({
+            userId: this.userId,
+            vehicleId: newVehicleId,
+            checkedItems: state.checkedItems,
+            updatedAt: Timestamp.fromDate(state.updatedAt),
+          }),
+        );
       }
 
       for (const log of localInspectionLogs) {
@@ -240,28 +279,33 @@ export class SyncService {
         const newVehicleId = vehicleIdMap.get(log.vehicleId) || vehicleIdMap.get(localVehicleId);
         if (!newVehicleId) continue;
 
-        await setDoc(doc(db, 'inspectionLogs', log.id), cleanData({
-          userId: this.userId,
-          vehicleId: newVehicleId,
-          vehicleName: log.vehicleName,
-          date: Timestamp.fromDate(log.date),
-          itemCount: log.itemCount,
-          totalItems: log.totalItems
-        }));
+        await setDoc(
+          doc(db, 'inspectionLogs', log.id),
+          cleanData({
+            userId: this.userId,
+            vehicleId: newVehicleId,
+            vehicleName: log.vehicleName,
+            date: Timestamp.fromDate(log.date),
+            itemCount: log.itemCount,
+            totalItems: log.totalItems,
+          }),
+        );
       }
 
       // Mark migration as complete
       localStorage.setItem(`migration_completed_${this.userId}`, 'true');
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
 
-      console.log(`Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types`);
+      console.log(
+        `Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types`,
+      );
 
       return {
         success: errors.length === 0,
         vehiclesMigrated,
         recordsMigrated,
         typesMigrated,
-        errors
+        errors,
       };
     } catch (error) {
       console.error('Migration failed:', error);
@@ -271,7 +315,7 @@ export class SyncService {
         vehiclesMigrated,
         recordsMigrated: 0,
         typesMigrated: 0,
-        errors
+        errors,
       };
     }
   }
@@ -284,9 +328,9 @@ export class SyncService {
     await maintenanceRecordsTable.clear();
     await inspectionChecklistStatesTable.clear();
     await inspectionLogsTable.clear();
-    const customTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+    const customTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
     for (const type of customTypes) {
-        if (type.id) await reminderTypesTable.delete(type.id);
+      if (type.id) await reminderTypesTable.delete(type.id);
     }
     console.log('Local data cleared after migration');
   }
@@ -297,11 +341,21 @@ export class SyncService {
   async downloadCloudDataToLocal(): Promise<void> {
     try {
       // Get all cloud data
-      const vehiclesSnapshot = await getDocs(query(collection(db, 'vehicles'), where('userId', '==', this.userId)));
-      const recordsSnapshot = await getDocs(query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)));
-      const typesSnapshot = await getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)));
-      const inspectionStatesSnapshot = await getDocs(query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)));
-      const inspectionLogsSnapshot = await getDocs(query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)));
+      const vehiclesSnapshot = await getDocs(
+        query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
+      );
+      const recordsSnapshot = await getDocs(
+        query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)),
+      );
+      const typesSnapshot = await getDocs(
+        query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
+      );
+      const inspectionStatesSnapshot = await getDocs(
+        query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)),
+      );
+      const inspectionLogsSnapshot = await getDocs(
+        query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
+      );
 
       // Clear local first
       await this.clearLocalData();
@@ -311,17 +365,17 @@ export class SyncService {
 
       // Download custom types
       for (const docSnap of typesSnapshot.docs) {
-          const data = docSnap.data();
-          await reminderTypesTable.add({
-              id: docSnap.id,
-              name: data.name,
-              icon: data.icon,
-              isCustom: true,
-              vehicleId: data.vehicleId, // String ID from Firebase
-              defaultIntervalKm: data.defaultIntervalKm,
-              defaultIntervalDays: data.defaultIntervalDays
-          });
-          typeIdMap.set(docSnap.id, docSnap.id);
+        const data = docSnap.data();
+        await reminderTypesTable.add({
+          id: docSnap.id,
+          name: data.name,
+          icon: data.icon,
+          isCustom: true,
+          vehicleId: data.vehicleId, // String ID from Firebase
+          defaultIntervalKm: data.defaultIntervalKm,
+          defaultIntervalDays: data.defaultIntervalDays,
+        });
+        typeIdMap.set(docSnap.id, docSnap.id);
       }
 
       // Download vehicles
@@ -339,7 +393,7 @@ export class SyncService {
           oilChangeIntervalDays: data.oilChangeIntervalDays,
           reminderIntervals: data.reminderIntervals || {},
           createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date()
+          updatedAt: data.updatedAt?.toDate() || new Date(),
         });
       }
 
@@ -358,7 +412,7 @@ export class SyncService {
           currency: data.currency,
           notes: data.notes,
           receiptPhotos: data.receiptPhotos || [],
-          createdAt: data.createdAt?.toDate() || new Date()
+          createdAt: data.createdAt?.toDate() || new Date(),
         });
       }
 
@@ -370,7 +424,7 @@ export class SyncService {
         await inspectionChecklistStatesTable.put({
           vehicleId: localVehicleId.toString(),
           checkedItems: data.checkedItems || {},
-          updatedAt: data.updatedAt?.toDate() || new Date()
+          updatedAt: data.updatedAt?.toDate() || new Date(),
         });
       }
 
@@ -385,16 +439,22 @@ export class SyncService {
           vehicleName: data.vehicleName,
           date: data.date?.toDate() || new Date(),
           itemCount: data.itemCount,
-          totalItems: data.totalItems
+          totalItems: data.totalItems,
         });
       }
 
       // Fix vehicleId in local reminderTypes after downloading vehicles
-      const localTypes = (await reminderTypesTable.toArray()).filter(t => t.isCustom);
+      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
       for (const type of localTypes) {
-          if (type.vehicleId && typeof type.vehicleId === 'string' && vehicleIdMap.has(type.vehicleId)) {
-              await reminderTypesTable.update(type.id!, { vehicleId: vehicleIdMap.get(type.vehicleId) });
-          }
+        if (
+          type.vehicleId &&
+          typeof type.vehicleId === 'string' &&
+          vehicleIdMap.has(type.vehicleId)
+        ) {
+          await reminderTypesTable.update(type.id!, {
+            vehicleId: vehicleIdMap.get(type.vehicleId),
+          });
+        }
       }
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
@@ -433,47 +493,53 @@ export class SyncService {
     // Legacy merge logic remains largely the same but updated for maintenanceRecords
     const localVehicles = await vehiclesTable.toArray();
     const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId))
+      query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
     );
 
     const cloudVehicleMap = new Map();
-    cloudVehicles.docs.forEach(doc => {
+    cloudVehicles.docs.forEach((doc) => {
       const data = doc.data();
       cloudVehicleMap.set(data.nickname.toLowerCase().trim(), {
         id: doc.id,
-        ...data
+        ...data,
       });
     });
 
     for (const localVehicle of localVehicles) {
       const key = localVehicle.nickname.toLowerCase().trim();
-      
+
       if (cloudVehicleMap.has(key)) {
         const cloudVehicle = cloudVehicleMap.get(key);
         const localUpdated = localVehicle.updatedAt.getTime();
         const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
 
         if (localUpdated > cloudUpdated) {
-          await setDoc(doc(db, 'vehicles', cloudVehicle.id), cleanData({
-            ...cloudVehicle,
-            ...localVehicle,
-            userId: this.userId,
-            updatedAt: new Date()
-          }));
+          await setDoc(
+            doc(db, 'vehicles', cloudVehicle.id),
+            cleanData({
+              ...cloudVehicle,
+              ...localVehicle,
+              userId: this.userId,
+              updatedAt: new Date(),
+            }),
+          );
         }
       } else {
         const vehicleRef = doc(collection(db, 'vehicles'));
-        await setDoc(vehicleRef, cleanData({
-          userId: this.userId,
-          nickname: localVehicle.nickname,
-          model: localVehicle.model,
-          year: localVehicle.year,
-          oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
-          oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
-          reminderIntervals: localVehicle.reminderIntervals || {},
-          createdAt: localVehicle.createdAt,
-          updatedAt: new Date()
-        }));
+        await setDoc(
+          vehicleRef,
+          cleanData({
+            userId: this.userId,
+            nickname: localVehicle.nickname,
+            model: localVehicle.model,
+            year: localVehicle.year,
+            oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
+            oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
+            reminderIntervals: localVehicle.reminderIntervals || {},
+            createdAt: localVehicle.createdAt,
+            updatedAt: new Date(),
+          }),
+        );
       }
     }
 
@@ -504,7 +570,7 @@ export async function performUserSignInSync(user: User): Promise<{
     console.log('Migration already completed, using cloud data');
     return {
       needsUserInput: false,
-      syncStatus: status
+      syncStatus: status,
     };
   }
 
@@ -517,7 +583,7 @@ export async function performUserSignInSync(user: User): Promise<{
     localStorage.setItem(`migration_completed_${user.uid}`, 'true');
     return {
       needsUserInput: false,
-      syncStatus: status
+      syncStatus: status,
     };
   }
 
@@ -528,7 +594,7 @@ export async function performUserSignInSync(user: User): Promise<{
     return {
       needsUserInput: false,
       syncStatus: status,
-      migrationResult: result
+      migrationResult: result,
     };
   }
 
@@ -536,6 +602,6 @@ export async function performUserSignInSync(user: User): Promise<{
   console.log('Both local and cloud data exist - need user choice');
   return {
     needsUserInput: true,
-    syncStatus: status
+    syncStatus: status,
   };
 }

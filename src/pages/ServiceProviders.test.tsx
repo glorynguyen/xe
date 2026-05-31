@@ -105,7 +105,9 @@ describe('ServiceProviders Page', () => {
     expect(screen.getByRole('heading', { name: 'Service Providers' })).toBeInTheDocument();
     expect(screen.getByText('Providers')).toBeInTheDocument();
     expect(screen.getByText('Visits')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Honda Service Center, 2 visits/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Honda Service Center, 2 visits/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText('$220.00')).toBeInTheDocument();
     expect(screen.getByText('555-0101')).toBeInTheDocument();
     expect(screen.getByText('123 Main St')).toBeInTheDocument();
@@ -120,7 +122,9 @@ describe('ServiceProviders Page', () => {
     });
 
     expect(screen.getByRole('button', { name: /Quick Lube, 1 visit/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Honda Service Center, 2 visits/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Honda Service Center, 2 visits/i }),
+    ).not.toBeInTheDocument();
   });
 
   test('sorts providers by total spend', () => {
@@ -140,7 +144,9 @@ describe('ServiceProviders Page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Civic, 1 visit/i }));
     expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', 'v1');
 
-    fireEvent.click(screen.getByRole('button', { name: /Open Mar 15, 2026 record, Synthetic oil/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Open Mar 15, 2026 record, Synthetic oil/i }),
+    );
     expect(mockNavigate).toHaveBeenCalledWith('view-maintenance-record', 'v1', 'recent-honda');
   });
 
@@ -150,7 +156,9 @@ describe('ServiceProviders Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Log Service' }));
 
     expect(mockNavigate).toHaveBeenCalledWith('add-maintenance-record', 'v1');
-    expect(JSON.parse(window.sessionStorage.getItem(SERVICE_PROVIDER_DRAFT_STORAGE_KEY) ?? '{}')).toEqual({
+    expect(
+      JSON.parse(window.sessionStorage.getItem(SERVICE_PROVIDER_DRAFT_STORAGE_KEY) ?? '{}'),
+    ).toEqual({
       name: 'Honda Service Center',
       phone: '555-0101',
       address: '123 Main St',

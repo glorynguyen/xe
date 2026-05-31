@@ -35,14 +35,14 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
 
   const visibleRecords = useMemo(() => {
     if (selectedVehicleId === 'all') return fuelRecords;
-    return fuelRecords.filter(record => record.vehicleId === selectedVehicleId);
+    return fuelRecords.filter((record) => record.vehicleId === selectedVehicleId);
   }, [fuelRecords, selectedVehicleId]);
 
   const summary = useMemo(() => summarizeFuelRecords(visibleRecords), [visibleRecords]);
   const entries = useMemo(() => buildFuelEntries(visibleRecords).reverse(), [visibleRecords]);
 
   const vehicleName = (vehicleId: string) =>
-    vehicles.find(vehicle => vehicle.id === vehicleId)?.nickname ?? 'Unknown vehicle';
+    vehicles.find((vehicle) => vehicle.id === vehicleId)?.nickname ?? 'Unknown vehicle';
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -89,7 +89,11 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
   return (
     <div className="fuel-tracker-page">
       <header className="fuel-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to dashboard">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+          aria-label="Back to dashboard"
+        >
           ←
         </button>
         <div>
@@ -98,12 +102,14 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
         </div>
         <select
           value={selectedVehicleId}
-          onChange={event => setSelectedVehicleId(event.target.value)}
+          onChange={(event) => setSelectedVehicleId(event.target.value)}
           aria-label="Filter fuel records by vehicle"
         >
           <option value="all">All Vehicles</option>
-          {vehicles.map(vehicle => (
-            <option key={vehicle.id} value={vehicle.id}>{vehicle.nickname}</option>
+          {vehicles.map((vehicle) => (
+            <option key={vehicle.id} value={vehicle.id}>
+              {vehicle.nickname}
+            </option>
           ))}
         </select>
       </header>
@@ -139,10 +145,12 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
                 <select
                   id="fuel-vehicle"
                   value={effectiveFormVehicleId}
-                  onChange={event => setFormVehicleId(event.target.value)}
+                  onChange={(event) => setFormVehicleId(event.target.value)}
                 >
-                  {vehicles.map(vehicle => (
-                    <option key={vehicle.id} value={vehicle.id}>{vehicle.nickname}</option>
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.nickname}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -150,30 +158,69 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
               <div className="fuel-form-grid">
                 <div className="form-group">
                   <label htmlFor="fuel-date">Date</label>
-                  <input id="fuel-date" type="date" max={todayValue()} value={date} onChange={event => setDate(event.target.value)} required />
+                  <input
+                    id="fuel-date"
+                    type="date"
+                    max={todayValue()}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label htmlFor="fuel-odometer">Odometer</label>
-                  <input id="fuel-odometer" type="number" min="1" max="10000000" value={odometer} onChange={event => setOdometer(event.target.value)} required />
+                  <input
+                    id="fuel-odometer"
+                    type="number"
+                    min="1"
+                    max="10000000"
+                    value={odometer}
+                    onChange={(event) => setOdometer(event.target.value)}
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label htmlFor="fuel-liters">Liters</label>
-                  <input id="fuel-liters" type="number" min="0.1" step="0.1" value={liters} onChange={event => setLiters(event.target.value)} required />
+                  <input
+                    id="fuel-liters"
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={liters}
+                    onChange={(event) => setLiters(event.target.value)}
+                    required
+                  />
                 </div>
                 <div className="form-group">
                   <label htmlFor="fuel-cost">Total Cost</label>
-                  <input id="fuel-cost" type="number" min="0" step="0.01" value={totalCost} onChange={event => setTotalCost(event.target.value)} />
+                  <input
+                    id="fuel-cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={totalCost}
+                    onChange={(event) => setTotalCost(event.target.value)}
+                  />
                 </div>
               </div>
 
               <label className="fuel-checkbox">
-                <input type="checkbox" checked={fullTank} onChange={event => setFullTank(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={fullTank}
+                  onChange={(event) => setFullTank(event.target.checked)}
+                />
                 Full tank
               </label>
 
               <div className="form-group">
                 <label htmlFor="fuel-notes">Notes</label>
-                <textarea id="fuel-notes" value={notes} onChange={event => setNotes(event.target.value)} maxLength={240} />
+                <textarea
+                  id="fuel-notes"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  maxLength={240}
+                />
               </div>
 
               <button className="btn-primary" type="submit" disabled={saving}>
@@ -195,16 +242,22 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
                 </div>
               ) : (
                 <div className="fuel-record-list">
-                  {entries.map(entry => (
+                  {entries.map((entry) => (
                     <article key={entry.id} className="fuel-record-row">
                       <div>
                         <h3>{vehicleName(entry.vehicleId)}</h3>
-                        <p>{formatDateShort(entry.date)} · {formatOdometerReading(entry.odometer)}</p>
+                        <p>
+                          {formatDateShort(entry.date)} · {formatOdometerReading(entry.odometer)}
+                        </p>
                         {entry.notes && <p className="fuel-notes">{entry.notes}</p>}
                       </div>
                       <div className="fuel-record-metrics">
                         <strong>{entry.liters.toFixed(1)} L</strong>
-                        <span>{entry.totalCost !== undefined ? formatCurrency(entry.totalCost, currency) : 'No cost'}</span>
+                        <span>
+                          {entry.totalCost !== undefined
+                            ? formatCurrency(entry.totalCost, currency)
+                            : 'No cost'}
+                        </span>
                         <span>{formatFuelEfficiency(entry.kmPerLiter)}</span>
                       </div>
                       <button

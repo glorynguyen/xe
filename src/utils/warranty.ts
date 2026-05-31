@@ -5,14 +5,16 @@ export type WarrantyStatus = 'none' | 'active' | 'expired';
 export function getWarrantyStatus(
   record: Pick<MaintenanceRecord, 'warrantyUntilDate' | 'warrantyUntilOdometer' | 'odometer'>,
   referenceOdometer = record.odometer,
-  now = new Date()
+  now = new Date(),
 ): WarrantyStatus {
   if (!record.warrantyUntilDate && !record.warrantyUntilOdometer) {
     return 'none';
   }
 
-  const dateActive = !record.warrantyUntilDate || endOfDay(record.warrantyUntilDate).getTime() >= now.getTime();
-  const odometerActive = !record.warrantyUntilOdometer || record.warrantyUntilOdometer >= referenceOdometer;
+  const dateActive =
+    !record.warrantyUntilDate || endOfDay(record.warrantyUntilDate).getTime() >= now.getTime();
+  const odometerActive =
+    !record.warrantyUntilOdometer || record.warrantyUntilOdometer >= referenceOdometer;
 
   return dateActive && odometerActive ? 'active' : 'expired';
 }

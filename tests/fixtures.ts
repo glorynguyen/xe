@@ -10,7 +10,7 @@ export const test = base.extend<MyFixtures>({
   authenticatedPage: async ({ page }, use) => {
     const email = `test-${Date.now()}@example.com`;
     const password = 'password123';
-    
+
     // In a real scenario, you might want to reuse a single user
     // or create one per test if isolation is needed.
     // For now, let's keep it simple.
@@ -19,34 +19,38 @@ export const test = base.extend<MyFixtures>({
 });
 
 async function waitForSplashToStopBlocking(page: any) {
-  await base.expect(async () => {
-    const isBlocking = await page.locator('.splash-screen').evaluateAll((elements: Element[]) => {
-      return elements.some((element) => {
-        const style = window.getComputedStyle(element);
-        const rect = element.getBoundingClientRect();
+  await base
+    .expect(async () => {
+      const isBlocking = await page.locator('.splash-screen').evaluateAll((elements: Element[]) => {
+        return elements.some((element) => {
+          const style = window.getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
 
-        return (
-          style.display !== 'none' &&
-          style.visibility !== 'hidden' &&
-          style.pointerEvents !== 'none' &&
-          Number(style.opacity || '1') > 0 &&
-          rect.width > 0 &&
-          rect.height > 0
-        );
+          return (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            style.pointerEvents !== 'none' &&
+            Number(style.opacity || '1') > 0 &&
+            rect.width > 0 &&
+            rect.height > 0
+          );
+        });
       });
-    });
 
-    base.expect(isBlocking).toBe(false);
-  }).toPass({ timeout: 30000, intervals: [100, 250, 500, 1000] });
+      base.expect(isBlocking).toBe(false);
+    })
+    .toPass({ timeout: 30000, intervals: [100, 250, 500, 1000] });
 }
 
 async function waitForAppEntryPoint(dashboardHeader: any, tryWithoutBtn: any) {
-  await base.expect(async () => {
-    const dashboardVisible = await dashboardHeader.isVisible().catch(() => false);
-    const landingVisible = await tryWithoutBtn.isVisible().catch(() => false);
+  await base
+    .expect(async () => {
+      const dashboardVisible = await dashboardHeader.isVisible().catch(() => false);
+      const landingVisible = await tryWithoutBtn.isVisible().catch(() => false);
 
-    base.expect(dashboardVisible || landingVisible).toBe(true);
-  }).toPass({ timeout: 30000, intervals: [250, 500, 1000] });
+      base.expect(dashboardVisible || landingVisible).toBe(true);
+    })
+    .toPass({ timeout: 30000, intervals: [250, 500, 1000] });
 }
 
 export async function ensureOnDashboard(page: any) {
@@ -54,11 +58,13 @@ export async function ensureOnDashboard(page: any) {
   if (url === 'about:blank' || !url.includes('127.0.0.1')) {
     await page.goto('/');
   }
-  
+
   // Wait for the app to load
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 
-  const dashboardHeader = page.locator('.dashboard .dashboard-header h1, header.dashboard-header h1').first();
+  const dashboardHeader = page
+    .locator('.dashboard .dashboard-header h1, header.dashboard-header h1')
+    .first();
   const tryWithoutBtn = page.getByTestId('try-without-account-btn');
 
   await waitForAppEntryPoint(dashboardHeader, tryWithoutBtn);

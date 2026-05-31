@@ -85,7 +85,11 @@
 
 .export-section-muted {
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary-color) 5%, transparent), transparent 42%),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--primary-color) 5%, transparent),
+      transparent 42%
+    ),
     var(--card-bg);
 }
 
@@ -169,7 +173,7 @@
   box-shadow: 0 2px 8px var(--card-shadow);
 }
 
-.format-option input[type="radio"] {
+.format-option input[type='radio'] {
   position: absolute;
   opacity: 0;
   width: 0;
@@ -242,7 +246,7 @@
   background-color: var(--bg-color);
 }
 
-.checkbox-option input[type="checkbox"] {
+.checkbox-option input[type='checkbox'] {
   width: 20px;
   height: 20px;
   cursor: pointer;
@@ -250,7 +254,7 @@
   margin-top: 2px;
 }
 
-.checkbox-option input[type="checkbox"]:disabled {
+.checkbox-option input[type='checkbox']:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -304,7 +308,7 @@
   background-color: var(--bg-secondary);
 }
 
-.vehicle-selection-item input[type="checkbox"] {
+.vehicle-selection-item input[type='checkbox'] {
   width: 18px;
   height: 18px;
   cursor: pointer;
@@ -381,7 +385,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Help Text */

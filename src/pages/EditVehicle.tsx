@@ -6,7 +6,12 @@ import '../styles/Form.css';
 
 interface EditVehicleProps {
   vehicleId: string;
-  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
 }
 
 export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
@@ -20,7 +25,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
 
   // Sync state during render to avoid extra effects/renders
   const [prevId, setPrevId] = useState<string | null>(null);
-  const currentVehicle = vehicles.find(v => idsMatch(v.id, vehicleId));
+  const currentVehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
 
   if (currentVehicle && (!prevId || !idsMatch(currentVehicle.id, prevId))) {
     setPrevId(currentVehicle.id.toString());
@@ -32,7 +37,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    
+
     if (!nickname.trim()) {
       setError('Please enter a nickname for your vehicle');
       return;
@@ -41,13 +46,13 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
     try {
       setLoading(true);
       setError(null);
-      
+
       await updateVehicle(vehicleId, {
         nickname: nickname.trim(),
         model: model.trim() || undefined,
-        year: year ? parseInt(year) : undefined
+        year: year ? parseInt(year) : undefined,
       });
-      
+
       onNavigate('vehicle-detail', vehicleId);
     } catch (err) {
       setError('Failed to update vehicle. Please try again.');
@@ -123,11 +128,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
           >
             Cancel
           </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
+          <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? 'Saving...' : 'Save Changes'}
           </button>
         </div>

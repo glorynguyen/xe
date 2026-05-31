@@ -50,7 +50,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
   const isLoading = vehiclesLoading || partsLoading;
   const visibleParts = useMemo(
     () => filterParts(parts, vehicles, searchQuery, selectedVehicleId, statusFilter),
-    [parts, vehicles, searchQuery, selectedVehicleId, statusFilter]
+    [parts, vehicles, searchQuery, selectedVehicleId, statusFilter],
   );
   const summary = useMemo(() => summarizeParts(parts), [parts]);
 
@@ -74,7 +74,9 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
         throw new ValidationError('Part name must be between 1 and 80 characters.');
       }
 
-      const parsedMinQuantity = minQuantity.trim() ? parseQuantity(minQuantity, 'Minimum quantity') : undefined;
+      const parsedMinQuantity = minQuantity.trim()
+        ? parseQuantity(minQuantity, 'Minimum quantity')
+        : undefined;
       const parsedCost = validateCost(cost);
 
       await addPart({
@@ -105,7 +107,11 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
   return (
     <div className="parts-page">
       <header className="parts-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to dashboard">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+          aria-label="Back to dashboard"
+        >
           ←
         </button>
         <div>
@@ -138,7 +144,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                   id="part-name"
                   type="text"
                   value={name}
-                  onChange={event => setName(event.target.value)}
+                  onChange={(event) => setName(event.target.value)}
                   maxLength={80}
                   required
                 />
@@ -150,11 +156,13 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                   <select
                     id="part-vehicle"
                     value={formVehicleId}
-                    onChange={event => setFormVehicleId(event.target.value)}
+                    onChange={(event) => setFormVehicleId(event.target.value)}
                   >
                     <option value="general">General inventory</option>
-                    {vehicles.map(vehicle => (
-                      <option key={vehicle.id} value={vehicle.id}>{vehicle.nickname}</option>
+                    {vehicles.map((vehicle) => (
+                      <option key={vehicle.id} value={vehicle.id}>
+                        {vehicle.nickname}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -165,7 +173,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     id="part-number"
                     type="text"
                     value={partNumber}
-                    onChange={event => setPartNumber(event.target.value)}
+                    onChange={(event) => setPartNumber(event.target.value)}
                     maxLength={60}
                   />
                 </div>
@@ -179,7 +187,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     max="100000"
                     step="1"
                     value={quantity}
-                    onChange={event => setQuantity(event.target.value)}
+                    onChange={(event) => setQuantity(event.target.value)}
                     required
                   />
                 </div>
@@ -193,7 +201,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     max="100000"
                     step="1"
                     value={minQuantity}
-                    onChange={event => setMinQuantity(event.target.value)}
+                    onChange={(event) => setMinQuantity(event.target.value)}
                   />
                 </div>
 
@@ -204,7 +212,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     type="date"
                     max={todayValue()}
                     value={purchaseDate}
-                    onChange={event => setPurchaseDate(event.target.value)}
+                    onChange={(event) => setPurchaseDate(event.target.value)}
                   />
                 </div>
 
@@ -216,7 +224,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     min="0"
                     step="0.01"
                     value={cost}
-                    onChange={event => setCost(event.target.value)}
+                    onChange={(event) => setCost(event.target.value)}
                   />
                 </div>
               </div>
@@ -226,7 +234,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 <textarea
                   id="part-notes"
                   value={notes}
-                  onChange={event => setNotes(event.target.value)}
+                  onChange={(event) => setNotes(event.target.value)}
                   maxLength={240}
                 />
               </div>
@@ -243,12 +251,16 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={event => setSearchQuery(event.target.value)}
+                    onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder="Search parts, numbers, vehicles, or notes"
                     aria-label="Search parts"
                   />
                   {searchQuery && (
-                    <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear parts search">
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear parts search"
+                    >
                       ×
                     </button>
                   )}
@@ -256,19 +268,21 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
 
                 <select
                   value={selectedVehicleId}
-                  onChange={event => setSelectedVehicleId(event.target.value)}
+                  onChange={(event) => setSelectedVehicleId(event.target.value)}
                   aria-label="Filter parts by vehicle"
                 >
                   <option value="all">All Vehicles</option>
                   <option value="general">General inventory</option>
-                  {vehicles.map(vehicle => (
-                    <option key={vehicle.id} value={vehicle.id}>{vehicle.nickname}</option>
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.nickname}
+                    </option>
                   ))}
                 </select>
 
                 <select
                   value={statusFilter}
-                  onChange={event => setStatusFilter(event.target.value as PartStatusFilter)}
+                  onChange={(event) => setStatusFilter(event.target.value as PartStatusFilter)}
                   aria-label="Filter parts by stock status"
                 >
                   <option value="all">All Stock</option>
@@ -300,7 +314,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
               ) : (
                 <div className="parts-list">
-                  {visibleParts.map(part => (
+                  {visibleParts.map((part) => (
                     <PartRow
                       key={part.id}
                       part={part}
@@ -343,7 +357,8 @@ function PartRow({
   onDelete: () => void;
 }) {
   const status = getPartStockStatus(part);
-  const statusLabel = status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock';
+  const statusLabel =
+    status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock';
   const totalValue = (part.cost ?? 0) * part.quantity;
 
   return (
@@ -351,7 +366,10 @@ function PartRow({
       <div className="part-row-main">
         <div>
           <h3>{part.name}</h3>
-          <p>{vehicleName}{part.partNumber ? ` · ${part.partNumber}` : ''}</p>
+          <p>
+            {vehicleName}
+            {part.partNumber ? ` · ${part.partNumber}` : ''}
+          </p>
           {part.purchaseDate && <p>Purchased {formatDateShort(part.purchaseDate)}</p>}
           {part.notes && <p className="part-notes">{part.notes}</p>}
         </div>

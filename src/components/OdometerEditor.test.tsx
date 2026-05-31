@@ -32,7 +32,7 @@ describe('OdometerEditor', () => {
         onUpdate={onUpdate}
         variant="quick"
         showLabel
-      />
+      />,
     );
 
     expect(screen.getByText('Odometer:')).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('OdometerEditor', () => {
         odometer={0}
         onUpdate={onUpdate}
         variant="inline"
-      />
+      />,
     );
 
     expect(screen.queryByText('Odometer:')).not.toBeInTheDocument();
@@ -86,7 +86,7 @@ describe('OdometerEditor', () => {
         odometer={0}
         onUpdate={onUpdate}
         variant="inline"
-      />
+      />,
     );
 
     fireEvent.click(screen.getByLabelText('Update Odometer for Accord'));
@@ -111,7 +111,7 @@ describe('OdometerEditor', () => {
         odometer={2500}
         onUpdate={onUpdate}
         variant="quick"
-      />
+      />,
     );
 
     fireEvent.click(screen.getByLabelText('Update Odometer for Pilot'));
@@ -139,7 +139,7 @@ describe('OdometerEditor', () => {
         odometer={500}
         onUpdate={onUpdate}
         variant="inline"
-      />
+      />,
     );
 
     fireEvent.click(screen.getByLabelText('Update Odometer for CR-V'));

@@ -21,7 +21,7 @@ describe('fuel utilities', () => {
       record({ id: 'r1', date: new Date('2024-01-01'), odometer: 1000, liters: 25, totalCost: 50 }),
     ]);
 
-    expect(entries.map(entry => entry.id)).toEqual(['r1', 'r2']);
+    expect(entries.map((entry) => entry.id)).toEqual(['r1', 'r2']);
     expect(entries[0].distanceSinceLast).toBeUndefined();
     expect(entries[1].distanceSinceLast).toBe(450);
     expect(entries[1].kmPerLiter).toBe(15);

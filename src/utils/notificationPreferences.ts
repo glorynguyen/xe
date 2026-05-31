@@ -16,7 +16,7 @@ const clampInteger = (value: unknown, min: number, max: number, fallback: number
 };
 
 export function normalizeNotificationPreferences(
-  preferences: Partial<NotificationSettings> | null | undefined
+  preferences: Partial<NotificationSettings> | null | undefined,
 ): NotificationSettings {
   return {
     enabled: Boolean(preferences?.enabled),
@@ -24,13 +24,13 @@ export function normalizeNotificationPreferences(
       preferences?.daysBeforeReminder,
       0,
       365,
-      DEFAULT_NOTIFICATION_PREFERENCES.daysBeforeReminder
+      DEFAULT_NOTIFICATION_PREFERENCES.daysBeforeReminder,
     ),
     kmBeforeReminder: clampInteger(
       preferences?.kmBeforeReminder,
       0,
       10000,
-      DEFAULT_NOTIFICATION_PREFERENCES.kmBeforeReminder
+      DEFAULT_NOTIFICATION_PREFERENCES.kmBeforeReminder,
     ),
   };
 }
@@ -51,14 +51,14 @@ export function loadNotificationPreferences(): NotificationSettings {
 }
 
 export function saveNotificationPreferences(
-  preferences: Partial<NotificationSettings>
+  preferences: Partial<NotificationSettings>,
 ): NotificationSettings {
   const normalizedPreferences = normalizeNotificationPreferences(preferences);
 
   if (typeof window !== 'undefined') {
     window.localStorage.setItem(
       NOTIFICATION_PREFERENCES_STORAGE_KEY,
-      JSON.stringify(normalizedPreferences)
+      JSON.stringify(normalizedPreferences),
     );
   }
 

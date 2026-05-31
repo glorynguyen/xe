@@ -9,11 +9,6 @@
     }
   ],
   "compilerOptions": {
-    "types": [
-      "vite-plugin-pwa/client",
-      "cypress",
-      "vitest/globals",
-      "node"
-    ]
+    "types": ["vite-plugin-pwa/client", "cypress", "vitest/globals", "node"]
   }
 }

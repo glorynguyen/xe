@@ -50,9 +50,7 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>Share Your Feedback</h3>
-        <p>
-          Your feedback helps us improve—anonymous unless you provide email.
-        </p>
+        <p>Your feedback helps us improve—anonymous unless you provide email.</p>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="title">Title *</label>
@@ -90,19 +88,10 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
           </div>
           {error && <p className="error-message">{error}</p>}
           <div className="modal-actions">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={onClose}
-              disabled={loading}
-            >
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
               Cancel
             </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={loading}
-            >
+            <button type="submit" className="btn-primary" disabled={loading}>
               {loading ? 'Submitting...' : 'Submit Feedback'}
             </button>
           </div>

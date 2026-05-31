@@ -38,7 +38,10 @@
   opacity: 0;
   visibility: hidden;
   transform: translateY(-10px);
-  transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0.2s;
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.2s ease-out,
+    visibility 0.2s;
 }
 
 /* Open state for desktop dropdown */
@@ -90,7 +93,6 @@
   margin: 0.5rem 0;
 }
 
-
 /* === MOBILE SIDEBAR STYLES === */
 @media (max-width: 768px) {
   /* Style the backdrop for the sidebar */
@@ -103,11 +105,13 @@
     height: 100vh;
     background-color: rgba(0, 0, 0, 0.5);
     z-index: 999;
-    
+
     /* Start transparent and fade in */
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.3s ease-in-out, visibility 0.3s;
+    transition:
+      opacity 0.3s ease-in-out,
+      visibility 0.3s;
   }
 
   .settings-menu.is-open .settings-backdrop {
@@ -127,7 +131,7 @@
     border-radius: 0;
     box-shadow: -4px 0 15px var(--card-shadow);
     padding: 2rem 1rem;
-    
+
     /* Start off-screen and slide in from the right */
     transform: translateX(100%);
     transition: transform 0.3s ease-in-out;

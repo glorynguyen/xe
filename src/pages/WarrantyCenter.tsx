@@ -36,10 +36,10 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
   const entries = useMemo(() => {
     const now = new Date();
     return maintenanceRecords
-      .filter(record => record.warrantyUntilDate || record.warrantyUntilOdometer)
-      .map(record => {
-        const vehicle = vehicles.find(item => idsMatch(item.id, record.vehicleId));
-        const reminderType = reminderTypes.find(item => idsMatch(item.id, record.reminderTypeId));
+      .filter((record) => record.warrantyUntilDate || record.warrantyUntilOdometer)
+      .map((record) => {
+        const vehicle = vehicles.find((item) => idsMatch(item.id, record.vehicleId));
+        const reminderType = reminderTypes.find((item) => idsMatch(item.id, record.reminderTypeId));
         const referenceOdometer = vehicle?.currentOdometer || record.odometer;
         const status = getWarrantyStatus(record, referenceOdometer, now);
         const daysRemaining = record.warrantyUntilDate
@@ -52,7 +52,8 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
           status === 'active' &&
           ((daysRemaining !== undefined && daysRemaining <= EXPIRING_SOON_DAYS) ||
             (kmRemaining !== undefined && kmRemaining <= EXPIRING_SOON_KM));
-        const group: WarrantyGroup = status === 'expired' ? 'expired' : isExpiringSoon ? 'expiring' : 'active';
+        const group: WarrantyGroup =
+          status === 'expired' ? 'expired' : isExpiringSoon ? 'expiring' : 'active';
 
         return {
           record,
@@ -71,16 +72,18 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
       });
   }, [maintenanceRecords, vehicles, reminderTypes]);
 
-  const counts = useMemo(() => ({
-    all: entries.length,
-    expiring: entries.filter(entry => entry.group === 'expiring').length,
-    active: entries.filter(entry => entry.group === 'active').length,
-    expired: entries.filter(entry => entry.group === 'expired').length,
-  }), [entries]);
+  const counts = useMemo(
+    () => ({
+      all: entries.length,
+      expiring: entries.filter((entry) => entry.group === 'expiring').length,
+      active: entries.filter((entry) => entry.group === 'active').length,
+      expired: entries.filter((entry) => entry.group === 'expired').length,
+    }),
+    [entries],
+  );
 
-  const visibleEntries = activeGroup === 'all'
-    ? entries
-    : entries.filter(entry => entry.group === activeGroup);
+  const visibleEntries =
+    activeGroup === 'all' ? entries : entries.filter((entry) => entry.group === activeGroup);
 
   const isLoading = recordsLoading || vehiclesLoading || typesLoading;
 
@@ -109,7 +112,9 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
         <div className="warranty-state">
           <div className="warranty-empty-icon">🧾</div>
           <h2>No warranties logged</h2>
-          <p>Add warranty date or odometer details to a maintenance record and they will appear here.</p>
+          <p>
+            Add warranty date or odometer details to a maintenance record and they will appear here.
+          </p>
           <button
             className="btn-primary"
             onClick={() => {
@@ -132,12 +137,14 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
           </section>
 
           <div className="warranty-filters" aria-label="Warranty filters">
-            {([
-              ['all', 'All', counts.all],
-              ['expiring', 'Expiring Soon', counts.expiring],
-              ['active', 'Active', counts.active],
-              ['expired', 'Expired', counts.expired],
-            ] as const).map(([group, label, count]) => (
+            {(
+              [
+                ['all', 'All', counts.all],
+                ['expiring', 'Expiring Soon', counts.expiring],
+                ['active', 'Active', counts.active],
+                ['expired', 'Expired', counts.expired],
+              ] as const
+            ).map(([group, label, count]) => (
               <button
                 key={group}
                 type="button"
@@ -157,19 +164,30 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
             </div>
           ) : (
             <section className="warranty-list" aria-label="Warranty records">
-              {visibleEntries.map(entry => (
+              {visibleEntries.map((entry) => (
                 <button
                   key={entry.record.id}
                   type="button"
                   className={`warranty-row ${entry.group}`}
-                  onClick={() => onNavigate('view-maintenance-record', entry.record.vehicleId, entry.record.id)}
+                  onClick={() =>
+                    onNavigate('view-maintenance-record', entry.record.vehicleId, entry.record.id)
+                  }
                 >
                   <div className="warranty-row-main">
                     <span className={`warranty-badge ${entry.status}`}>
-                      {entry.status === 'active' ? entry.group === 'expiring' ? 'Expiring Soon' : 'Active' : 'Expired'}
+                      {entry.status === 'active'
+                        ? entry.group === 'expiring'
+                          ? 'Expiring Soon'
+                          : 'Active'
+                        : 'Expired'}
                     </span>
                     <h2>{entry.reminderType?.name || 'Maintenance Record'}</h2>
-                    <p>{entry.vehicle?.nickname || 'Unknown Vehicle'}{entry.record.serviceProviderName ? ` · ${entry.record.serviceProviderName}` : ''}</p>
+                    <p>
+                      {entry.vehicle?.nickname || 'Unknown Vehicle'}
+                      {entry.record.serviceProviderName
+                        ? ` · ${entry.record.serviceProviderName}`
+                        : ''}
+                    </p>
                   </div>
 
                   <div className="warranty-row-details">
@@ -200,7 +218,15 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
   );
 }
 
-function WarrantyStat({ label, value, tone }: { label: string; value: number; tone: WarrantyGroup }) {
+function WarrantyStat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: WarrantyGroup;
+}) {
   return (
     <div className={`warranty-stat ${tone}`}>
       <span>{label}</span>

@@ -9,7 +9,10 @@ import {
 import { IInspectionProvider, InspectionLogData } from './types';
 
 export class IndexedDBInspectionProvider implements IInspectionProvider {
-  public getChecklistState(vehicleId: string, onUpdate: (state: InspectionChecklistState | null) => void): () => void {
+  public getChecklistState(
+    vehicleId: string,
+    onUpdate: (state: InspectionChecklistState | null) => void,
+  ): () => void {
     const subscription = liveQuery(() => inspectionChecklistStatesTable.get(vehicleId)).subscribe({
       next: (localState) => {
         onUpdate(localState ? this.mapToChecklistState(localState) : null);
@@ -17,13 +20,16 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       error: (error) => {
         console.error('Error observing local inspection checklist state:', error);
         onUpdate(null);
-      }
+      },
     });
 
     return () => subscription.unsubscribe();
   }
 
-  public async saveChecklistState(vehicleId: string, checkedItems: Record<string, boolean>): Promise<void> {
+  public async saveChecklistState(
+    vehicleId: string,
+    checkedItems: Record<string, boolean>,
+  ): Promise<void> {
     await inspectionChecklistStatesTable.put({
       vehicleId,
       checkedItems,
@@ -36,14 +42,16 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
   }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {
-    const subscription = liveQuery(() => inspectionLogsTable.orderBy('date').reverse().toArray()).subscribe({
+    const subscription = liveQuery(() =>
+      inspectionLogsTable.orderBy('date').reverse().toArray(),
+    ).subscribe({
       next: (localLogs) => {
         onUpdate(localLogs.map(this.mapToInspectionLog));
       },
       error: (error) => {
         console.error('Error observing local inspection logs:', error);
         onUpdate([]);
-      }
+      },
     });
 
     return () => subscription.unsubscribe();

@@ -73,23 +73,29 @@ test.describe('Comprehensive User Workflows', () => {
 
       // Go back to dashboard to check calculated next date
       await page.locator('.detail-header .back-btn').click();
-      
+
       const expectedDate = new Date(today);
       expectedDate.setDate(expectedDate.getDate() + 90);
       const formattedExpectedDate = new Intl.DateTimeFormat('en-US', {
         year: 'numeric',
         month: 'short',
-        day: 'numeric'
+        day: 'numeric',
       }).format(expectedDate);
 
       const vehicleCard = page.locator('.vehicle-card').filter({ hasText: vehicleName });
-      const oilChangeReminder = vehicleCard.locator('.reminder-item').filter({ hasText: 'Oil Change' });
-      await expect(oilChangeReminder.locator('.reminder-status')).toContainText(`Next: ${formattedExpectedDate}`);
+      const oilChangeReminder = vehicleCard
+        .locator('.reminder-item')
+        .filter({ hasText: 'Oil Change' });
+      await expect(oilChangeReminder.locator('.reminder-status')).toContainText(
+        `Next: ${formattedExpectedDate}`,
+      );
     });
   });
 
   test.describe('Quick Log Feature', () => {
-    test('should navigate to add maintenance record with pre-filled type from dashboard', async ({ page }) => {
+    test('should navigate to add maintenance record with pre-filled type from dashboard', async ({
+      page,
+    }) => {
       // Add vehicle
       await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
       await page.locator('input#nickname').fill(vehicleName);
@@ -117,7 +123,9 @@ test.describe('Comprehensive User Workflows', () => {
       await expect(page.locator('body')).toContainText('20,000 km');
     });
 
-    test('should prefill provider details when logging from service providers', async ({ page }) => {
+    test('should prefill provider details when logging from service providers', async ({
+      page,
+    }) => {
       const providerCar = 'Provider Workflow Car';
       const openServiceProviders = async () => {
         const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
@@ -151,19 +159,25 @@ test.describe('Comprehensive User Workflows', () => {
       await expect(page.getByRole('heading', { name: 'Add Maintenance Record' })).toBeVisible();
       await expect(page.locator('input#service-provider-name')).toHaveValue('Honda Service Center');
       await expect(page.locator('input#service-provider-phone')).toHaveValue('+84 90 123 4567');
-      await expect(page.locator('textarea#service-provider-address')).toHaveValue('123 Nguyen Trai');
+      await expect(page.locator('textarea#service-provider-address')).toHaveValue(
+        '123 Nguyen Trai',
+      );
 
       await page.locator('input#odometer').fill('15000');
       await page.getByRole('button', { name: 'Save Record' }).click();
       await expect(page.getByRole('heading', { name: /Maintenance Tracker/ })).toBeVisible();
 
       await openServiceProviders();
-      await expect(page.getByRole('button', { name: /Honda Service Center, 2 visits/i })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /Honda Service Center, 2 visits/i }),
+      ).toBeVisible();
     });
   });
 
   test.describe('Fuel Tracker', () => {
-    test('should log fuel fill-ups, calculate efficiency, and persist after reload', async ({ page }) => {
+    test('should log fuel fill-ups, calculate efficiency, and persist after reload', async ({
+      page,
+    }) => {
       const fuelCar = 'Fuel Workflow Car';
       const openFuelTracker = async () => {
         const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
@@ -176,7 +190,10 @@ test.describe('Comprehensive User Workflows', () => {
         await page.getByTestId('nav-fuel-btn').click();
       };
       const openCostAnalytics = async () => {
-        const visibleAnalyticsNav = page.getByTestId('nav-analytics-btn').filter({ visible: true }).first();
+        const visibleAnalyticsNav = page
+          .getByTestId('nav-analytics-btn')
+          .filter({ visible: true })
+          .first();
         if (await visibleAnalyticsNav.isVisible().catch(() => false)) {
           await visibleAnalyticsNav.click();
           return;
@@ -283,7 +300,9 @@ test.describe('Comprehensive User Workflows', () => {
   });
 
   test.describe('Dashboard Maintenance Type Filter', () => {
-    test('should filter visible reminders and scope overdue status by maintenance type', async ({ page }) => {
+    test('should filter visible reminders and scope overdue status by maintenance type', async ({
+      page,
+    }) => {
       const oilCar = 'Oil Filter Car';
       const tireCar = 'Tire Filter Car';
       const pastOilDate = new Date();
@@ -327,7 +346,9 @@ test.describe('Comprehensive User Workflows', () => {
       await expect(page.locator('.vehicle-card').filter({ hasText: tireCar })).toHaveCount(0);
     });
 
-    test('should remember dashboard filters after reload and clear them together', async ({ page }) => {
+    test('should remember dashboard filters after reload and clear them together', async ({
+      page,
+    }) => {
       const oilCar = 'Oil Persist Car';
       const tireCar = 'Tire Persist Car';
 
@@ -494,7 +515,7 @@ test.describe('Comprehensive User Workflows', () => {
     test('should validate maximum year for vehicles', async ({ page }) => {
       await page.locator('.detail-header .back-btn').click();
       await page.getByTestId('add-vehicle-btn').filter({ visible: true }).first().click();
-      
+
       const currentYear = new Date().getFullYear();
       await expect(page.locator('input#year')).toHaveAttribute('max', (currentYear + 1).toString());
     });
@@ -586,7 +607,9 @@ test.describe('Comprehensive User Workflows', () => {
   });
 
   test.describe('Settings and Customization', () => {
-    test('should save reminder timing preferences and use them for due-soon status', async ({ page }) => {
+    test('should save reminder timing preferences and use them for due-soon status', async ({
+      page,
+    }) => {
       const timingCar = 'Timing Workflow Car';
       const openNotifications = async () => {
         const desktopSettings = page.getByRole('button', { name: 'Settings Menu' });
@@ -625,7 +648,9 @@ test.describe('Comprehensive User Workflows', () => {
 
       const timingCard = page.locator('.vehicle-card').filter({ hasText: timingCar });
       await expect(timingCard).toBeVisible();
-      await expect(timingCard.locator('.reminder-status.overdue').filter({ hasText: 'Due soon' })).toBeVisible();
+      await expect(
+        timingCard.locator('.reminder-status.overdue').filter({ hasText: 'Due soon' }),
+      ).toBeVisible();
 
       await page.reload();
       await ensureOnDashboard(page);
@@ -713,7 +738,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill(vehicleName);
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
-      
+
       await page.getByRole('button', { name: '+ Add Record' }).click();
       await page.locator('input#date').fill('2024-01-01');
       await page.locator('input#odometer').fill('10000');
@@ -748,14 +773,17 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill(vehicleName);
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
-      
+
       await page.getByRole('button', { name: '+ Add Record' }).click();
       await page.locator('input#date').fill('2024-01-01');
       await page.locator('input#odometer').fill('10000');
       await page.getByRole('button', { name: 'Save Record' }).click();
 
       await page.locator('.btn-delete').first().click();
-      await page.locator('.modal-actions').getByRole('button', { name: 'Delete', exact: true }).click();
+      await page
+        .locator('.modal-actions')
+        .getByRole('button', { name: 'Delete', exact: true })
+        .click();
 
       await expect(page.locator('body')).not.toContainText('10,000 km');
     });
@@ -765,14 +793,17 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill(vehicleName);
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
-      
+
       await page.getByRole('button', { name: '+ Add Record' }).click();
       await page.locator('input#date').fill('2024-01-01');
       await page.locator('input#odometer').fill('10000');
       await page.getByRole('button', { name: 'Save Record' }).click();
 
       await page.locator('.btn-delete').first().click();
-      await page.locator('.modal-actions').getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page
+        .locator('.modal-actions')
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click();
 
       await expect(page.locator('body')).toContainText('10,000 km');
     });
@@ -784,9 +815,14 @@ test.describe('Comprehensive User Workflows', () => {
 
       await page.locator('.vehicle-card').filter({ hasText: 'To Delete' }).click();
       await page.locator('.delete-btn').click();
-      await page.locator('.modal-actions').getByRole('button', { name: 'Delete', exact: true }).click();
+      await page
+        .locator('.modal-actions')
+        .getByRole('button', { name: 'Delete', exact: true })
+        .click();
 
-      await expect(page.locator('.vehicle-card').filter({ hasText: 'To Delete' })).not.toBeVisible();
+      await expect(
+        page.locator('.vehicle-card').filter({ hasText: 'To Delete' }),
+      ).not.toBeVisible();
     });
   });
 
@@ -818,7 +854,11 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#intervalKm').fill('5000');
       await page.getByRole('button', { name: 'Save Type' }).click();
 
-      await page.locator('.type-card').filter({ hasText: 'Test Type' }).getByTestId('edit-btn').click();
+      await page
+        .locator('.type-card')
+        .filter({ hasText: 'Test Type' })
+        .getByTestId('edit-btn')
+        .click();
       await page.locator('input#name').fill('Updated Type');
       await page.getByRole('button', { name: 'Save Changes' }).click();
 
@@ -839,12 +879,14 @@ test.describe('Comprehensive User Workflows', () => {
       const typeCard = page.locator('.type-card').filter({ hasText: 'Type To Delete' });
       await typeCard.scrollIntoViewIfNeeded();
       await typeCard.getByTestId('delete-btn').click();
-      
+
       const modal = page.locator('.modal-overlay').filter({ hasText: 'Delete Type?' });
       await expect(modal).toBeVisible();
       await modal.getByRole('button', { name: 'Delete', exact: true }).click();
 
-      await expect(page.locator('.type-card').filter({ hasText: 'Type To Delete' })).not.toBeVisible();
+      await expect(
+        page.locator('.type-card').filter({ hasText: 'Type To Delete' }),
+      ).not.toBeVisible();
     });
 
     test('should use custom reminder type for maintenance records', async ({ page }) => {
@@ -877,7 +919,7 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#nickname').fill(vehicleName);
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
       await page.locator('.vehicle-card').filter({ hasText: vehicleName }).click();
-      
+
       await page.getByRole('button', { name: '+ Add Record' }).click();
       await page.locator('input#date').fill('2024-01-01');
       await page.locator('input#odometer').fill('10000');
@@ -902,7 +944,9 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
 
       // Check for browser validation (HTML5)
-      const isInvalid = await page.locator('input#nickname').evaluate((node: HTMLInputElement) => !node.checkValidity());
+      const isInvalid = await page
+        .locator('input#nickname')
+        .evaluate((node: HTMLInputElement) => !node.checkValidity());
       expect(isInvalid).toBe(true);
     });
   });
@@ -915,17 +959,23 @@ test.describe('Comprehensive User Workflows', () => {
 
       // Navigate to Data Export
       const exportBtn = page.getByTestId('nav-export-btn').filter({ visible: true }).first();
-      if (await exportBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await exportBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-export-btn').filter({ visible: true }).first().click();
-      
+
       // Wait for navigation to complete
-      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({
+        timeout: 15000,
+      });
 
       // Click the parent label of the JSON radio since the radio itself might be hidden
       await page.locator('.format-option').filter({ hasText: 'JSON' }).click();
-      
+
       // Wait for vehicle selection list to populate
       await expect(page.locator('.vehicle-selection-item')).not.toHaveCount(0);
       const selectAllBtn = page.getByRole('button', { name: 'Select All' });
@@ -942,27 +992,35 @@ test.describe('Comprehensive User Workflows', () => {
     test('should import valid JSON data', async ({ page }) => {
       // Navigate to Data Export/Import
       const exportBtn = page.getByTestId('nav-export-btn').filter({ visible: true }).first();
-      if (await exportBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await exportBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-export-btn').filter({ visible: true }).first().click();
-      
+
       // Wait for navigation to complete
-      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({
+        timeout: 15000,
+      });
 
       const validData = {
-        vehicles: [{
-          nickname: 'Imported Car',
-          model: 'Test',
-          year: 2020
-        }],
-        maintenanceRecords: []
+        vehicles: [
+          {
+            nickname: 'Imported Car',
+            model: 'Test',
+            year: 2020,
+          },
+        ],
+        maintenanceRecords: [],
       };
 
       await page.setInputFiles('#import-file-test', {
         name: 'test.json',
         mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(validData))
+        buffer: Buffer.from(JSON.stringify(validData)),
       });
 
       await page.getByRole('button', { name: 'Import' }).last().click();
@@ -972,19 +1030,25 @@ test.describe('Comprehensive User Workflows', () => {
     test('should reject invalid JSON data on import', async ({ page }) => {
       // Navigate to Data Export/Import
       const exportBtn = page.getByTestId('nav-export-btn').filter({ visible: true }).first();
-      if (await exportBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await exportBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-export-btn').filter({ visible: true }).first().click();
-      
-      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({ timeout: 15000 });
+
+      await expect(page.getByRole('heading', { name: 'Data Management' })).toBeVisible({
+        timeout: 15000,
+      });
 
       const invalidData = { invalid: 'structure' };
 
       await page.setInputFiles('#import-file-test', {
         name: 'invalid.json',
         mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(invalidData))
+        buffer: Buffer.from(JSON.stringify(invalidData)),
       });
 
       await page.getByRole('button', { name: 'Import' }).last().click();
@@ -1018,8 +1082,12 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('.detail-header .back-btn').click();
 
       const providersBtn = page.getByTestId('nav-providers-btn').filter({ visible: true }).first();
-      if (await providersBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await providersBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-providers-btn').filter({ visible: true }).first().click();
 
@@ -1035,13 +1103,17 @@ test.describe('Comprehensive User Workflows', () => {
       await expect(providerRow).toBeVisible();
       await expect(page.getByLabel('Honda Service Center details')).toContainText('555-0101');
       await expect(page.getByLabel('Honda Service Center details')).toContainText('123 Main St');
-      await expect(page.getByLabel('Honda Service Center details')).toContainText('Provider Test Car');
+      await expect(page.getByLabel('Honda Service Center details')).toContainText(
+        'Provider Test Car',
+      );
       await expect(page.getByLabel('Honda Service Center details')).toContainText('Synthetic oil');
 
       await page.getByLabel('Search service providers').fill('main st');
       await expect(providerRow).toBeVisible();
       await page.getByLabel('Search service providers').fill('no match');
-      await expect(page.locator('.providers-state.compact')).toContainText('No providers match your search.');
+      await expect(page.locator('.providers-state.compact')).toContainText(
+        'No providers match your search.',
+      );
       await page.getByRole('button', { name: 'Clear Search' }).click();
 
       await page.getByRole('button', { name: /Open Mar 15, 2024 record, Synthetic oil/i }).click();
@@ -1063,7 +1135,9 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('input#odometer').clear();
       await page.getByRole('button', { name: 'Save Record' }).click();
 
-      const isInvalid = await page.locator('input#odometer').evaluate((node: HTMLInputElement) => !node.checkValidity());
+      const isInvalid = await page
+        .locator('input#odometer')
+        .evaluate((node: HTMLInputElement) => !node.checkValidity());
       expect(isInvalid).toBe(true);
     });
 
@@ -1079,15 +1153,21 @@ test.describe('Comprehensive User Workflows', () => {
       await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
 
       // Verify both exist (assuming implementation allows duplicates)
-      await expect(page.locator('.vehicle-card').filter({ hasText: 'Duplicate Name' })).toHaveCount(2);
+      await expect(page.locator('.vehicle-card').filter({ hasText: 'Duplicate Name' })).toHaveCount(
+        2,
+      );
     });
   });
 
   test.describe('Notification Settings', () => {
     test('should navigate to notification settings', async ({ page }) => {
       const notifyBtn = page.getByTestId('nav-notifications-btn').filter({ visible: true }).first();
-      if (await notifyBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await notifyBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-notifications-btn').filter({ visible: true }).first().click();
       await expect(page.getByRole('heading', { name: 'Notification Settings' })).toBeVisible();
@@ -1098,11 +1178,15 @@ test.describe('Comprehensive User Workflows', () => {
       await context.grantPermissions(['notifications']);
 
       const notifyBtn = page.getByTestId('nav-notifications-btn').filter({ visible: true }).first();
-      if (await notifyBtn.count() === 0) {
-        await page.getByTestId('settings-button').filter({ visible: true }).first().click({ force: true });
+      if ((await notifyBtn.count()) === 0) {
+        await page
+          .getByTestId('settings-button')
+          .filter({ visible: true })
+          .first()
+          .click({ force: true });
       }
       await page.getByTestId('nav-notifications-btn').filter({ visible: true }).first().click();
-      
+
       // Wait for the page to be ready and the toggle to be present
       const slider = page.locator('.toggle-slider').first();
       await slider.waitFor({ state: 'visible' });
@@ -1112,7 +1196,7 @@ test.describe('Comprehensive User Workflows', () => {
       await slider.click({ force: true });
 
       // Verify feedback (alert should appear)
-      // Note: If permissions were already granted, it might toggle to "disabled" 
+      // Note: If permissions were already granted, it might toggle to "disabled"
       // and show "Notifications disabled successfully."
       await expect(page.locator('.alert')).toBeVisible();
     });

@@ -15,7 +15,7 @@ declare global {
       options?: {
         signal?: AbortSignal;
         exposedTo?: string[];
-      }
+      },
     ) => void;
     unregisterTool?: (name: string) => void;
   }

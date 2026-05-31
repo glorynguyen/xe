@@ -22,8 +22,22 @@ describe('WarrantyCenter Page', () => {
   const mockNavigate = vi.fn();
 
   const vehicles: Vehicle[] = [
-    { id: 'v1', userId: 'u1', nickname: 'Civic', currentOdometer: 15000, createdAt: new Date(), updatedAt: new Date() },
-    { id: 'v2', userId: 'u1', nickname: 'RAV4', currentOdometer: 45000, createdAt: new Date(), updatedAt: new Date() },
+    {
+      id: 'v1',
+      userId: 'u1',
+      nickname: 'Civic',
+      currentOdometer: 15000,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+    {
+      id: 'v2',
+      userId: 'u1',
+      nickname: 'RAV4',
+      currentOdometer: 45000,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
   ];
 
   const reminderTypes: ReminderType[] = [
@@ -137,7 +151,9 @@ describe('WarrantyCenter Page', () => {
   });
 });
 
-function createMaintenanceRecordsHookReturn(maintenanceRecords: MaintenanceRecord[]): ReturnType<typeof useMaintenanceRecords> {
+function createMaintenanceRecordsHookReturn(
+  maintenanceRecords: MaintenanceRecord[],
+): ReturnType<typeof useMaintenanceRecords> {
   return {
     maintenanceRecords,
     loading: false,

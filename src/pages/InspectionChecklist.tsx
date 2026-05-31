@@ -17,23 +17,93 @@ interface InspectionItem {
 }
 
 const INSPECTION_ITEMS: InspectionItem[] = [
-  { id: 'oil-level', category: 'Fluids', label: 'Engine Oil Level', description: 'Check dipstick level and oil color' },
-  { id: 'coolant-level', category: 'Fluids', label: 'Engine Coolant Level', description: 'Verify level is between Min and Max markers' },
-  { id: 'brake-fluid', category: 'Fluids', label: 'Brake Fluid Level', description: 'Inspect reservoir fluid level and clarity' },
-  { id: 'washer-fluid', category: 'Fluids', label: 'Windshield Washer Fluid', description: 'Top up with cleaning fluid if level is low' },
+  {
+    id: 'oil-level',
+    category: 'Fluids',
+    label: 'Engine Oil Level',
+    description: 'Check dipstick level and oil color',
+  },
+  {
+    id: 'coolant-level',
+    category: 'Fluids',
+    label: 'Engine Coolant Level',
+    description: 'Verify level is between Min and Max markers',
+  },
+  {
+    id: 'brake-fluid',
+    category: 'Fluids',
+    label: 'Brake Fluid Level',
+    description: 'Inspect reservoir fluid level and clarity',
+  },
+  {
+    id: 'washer-fluid',
+    category: 'Fluids',
+    label: 'Windshield Washer Fluid',
+    description: 'Top up with cleaning fluid if level is low',
+  },
 
-  { id: 'tire-pressure', category: 'Tires & Wheels', label: 'Tire Pressure', description: 'Check all 4 tires (and spare) using a gauge' },
-  { id: 'tire-tread', category: 'Tires & Wheels', label: 'Tire Tread & Wear', description: 'Inspect for low tread depth or uneven wear patterns' },
-  { id: 'lug-nuts', category: 'Tires & Wheels', label: 'Wheel Lug Nuts', description: 'Check that all bolts are present and tight' },
+  {
+    id: 'tire-pressure',
+    category: 'Tires & Wheels',
+    label: 'Tire Pressure',
+    description: 'Check all 4 tires (and spare) using a gauge',
+  },
+  {
+    id: 'tire-tread',
+    category: 'Tires & Wheels',
+    label: 'Tire Tread & Wear',
+    description: 'Inspect for low tread depth or uneven wear patterns',
+  },
+  {
+    id: 'lug-nuts',
+    category: 'Tires & Wheels',
+    label: 'Wheel Lug Nuts',
+    description: 'Check that all bolts are present and tight',
+  },
 
-  { id: 'headlights', category: 'Lights & Visibility', label: 'Headlights & High Beams', description: 'Verify both operate without burnt-out bulbs' },
-  { id: 'brake-lights', category: 'Lights & Visibility', label: 'Brake & Tail Lights', description: 'Ensure all indicator lights glow when pedal is pressed' },
-  { id: 'signals', category: 'Lights & Visibility', label: 'Turn Signals & Hazards', description: 'Check operation of left/right bulbs and indicators' },
-  { id: 'wipers', category: 'Lights & Visibility', label: 'Windshield Wipers', description: 'Inspect wiper blades for cracks, tears, or streaks' },
+  {
+    id: 'headlights',
+    category: 'Lights & Visibility',
+    label: 'Headlights & High Beams',
+    description: 'Verify both operate without burnt-out bulbs',
+  },
+  {
+    id: 'brake-lights',
+    category: 'Lights & Visibility',
+    label: 'Brake & Tail Lights',
+    description: 'Ensure all indicator lights glow when pedal is pressed',
+  },
+  {
+    id: 'signals',
+    category: 'Lights & Visibility',
+    label: 'Turn Signals & Hazards',
+    description: 'Check operation of left/right bulbs and indicators',
+  },
+  {
+    id: 'wipers',
+    category: 'Lights & Visibility',
+    label: 'Windshield Wipers',
+    description: 'Inspect wiper blades for cracks, tears, or streaks',
+  },
 
-  { id: 'brakes-feel', category: 'Safety & Controls', label: 'Brake Pedal Feel', description: 'Ensure pedal feels firm, not spongy or sinking' },
-  { id: 'horn', category: 'Safety & Controls', label: 'Horn Function', description: 'Give a quick honk to test sound output' },
-  { id: 'emergency-kit', category: 'Safety & Controls', label: 'Emergency Equipment', description: 'Check for high-vis vest, warning triangle, and first-aid kit' }
+  {
+    id: 'brakes-feel',
+    category: 'Safety & Controls',
+    label: 'Brake Pedal Feel',
+    description: 'Ensure pedal feels firm, not spongy or sinking',
+  },
+  {
+    id: 'horn',
+    category: 'Safety & Controls',
+    label: 'Horn Function',
+    description: 'Give a quick honk to test sound output',
+  },
+  {
+    id: 'emergency-kit',
+    category: 'Safety & Controls',
+    label: 'Emergency Equipment',
+    description: 'Check for high-vis vest, warning triangle, and first-aid kit',
+  },
 ];
 
 export default function InspectionChecklist({ onNavigate }: InspectionChecklistProps) {
@@ -54,7 +124,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
     if (!activeVehicleId) return;
     const newState = {
       ...checkedItems,
-      [itemId]: !checkedItems[itemId]
+      [itemId]: !checkedItems[itemId],
     };
 
     try {
@@ -66,18 +136,17 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
   };
 
   const selectedVehicle = useMemo(() => {
-    return vehicles.find(v => v.id.toString() === activeVehicleId);
+    return vehicles.find((v) => v.id.toString() === activeVehicleId);
   }, [vehicles, activeVehicleId]);
 
   // Calculations
   const totalItemsCount = INSPECTION_ITEMS.length;
   const checkedItemsCount = useMemo(() => {
-    return INSPECTION_ITEMS.filter(item => checkedItems[item.id]).length;
+    return INSPECTION_ITEMS.filter((item) => checkedItems[item.id]).length;
   }, [checkedItems]);
 
-  const progressPercent = totalItemsCount > 0 
-    ? Math.round((checkedItemsCount / totalItemsCount) * 100) 
-    : 0;
+  const progressPercent =
+    totalItemsCount > 0 ? Math.round((checkedItemsCount / totalItemsCount) * 100) : 0;
 
   // Complete & log inspection audit
   const handleCompleteInspection = async () => {
@@ -97,7 +166,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
       vehicleName: selectedVehicle.nickname,
       date: new Date(),
       itemCount: checkedItemsCount,
-      totalItems: totalItemsCount
+      totalItems: totalItemsCount,
     };
 
     try {
@@ -123,7 +192,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
   // Group items by category
   const groupedItems = useMemo(() => {
     const groups: Record<string, InspectionItem[]> = {};
-    INSPECTION_ITEMS.forEach(item => {
+    INSPECTION_ITEMS.forEach((item) => {
       if (!groups[item.category]) groups[item.category] = [];
       groups[item.category].push(item);
     });
@@ -133,7 +202,11 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
   return (
     <div className="checklist-page-container">
       <header className="checklist-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to Dashboard">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+          aria-label="Back to Dashboard"
+        >
           ← Back
         </button>
         <h1>Inspection Checklist</h1>
@@ -164,7 +237,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                 value={activeVehicleId}
                 onChange={(e) => setSelectedVehicleId(e.target.value)}
               >
-                {vehicles.map(vehicle => (
+                {vehicles.map((vehicle) => (
                   <option key={vehicle.id} value={vehicle.id}>
                     {vehicle.nickname} {vehicle.model ? `(${vehicle.model})` : ''}
                   </option>
@@ -174,15 +247,17 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
 
             <div className="progress-summary-container">
               <div className="progress-bar-background">
-                <div 
-                  className="progress-bar-fill" 
+                <div
+                  className="progress-bar-fill"
                   style={{ width: `${progressPercent}%` }}
                   data-testid="progress-fill"
                 ></div>
               </div>
               <div className="progress-stats">
                 <span className="progress-percentage">{progressPercent}% Done</span>
-                <span className="progress-fraction">{checkedItemsCount} / {totalItemsCount} checked</span>
+                <span className="progress-fraction">
+                  {checkedItemsCount} / {totalItemsCount} checked
+                </span>
               </div>
             </div>
 
@@ -201,11 +276,11 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
               <div key={category} className="checklist-category-card">
                 <h3>{category}</h3>
                 <div className="checklist-group">
-                  {items.map(item => {
+                  {items.map((item) => {
                     const isChecked = !!checkedItems[item.id];
                     return (
-                      <label 
-                        key={item.id} 
+                      <label
+                        key={item.id}
                         className={`checklist-item-row ${isChecked ? 'item-checked' : ''}`}
                         data-testid="checklist-row"
                       >
@@ -236,7 +311,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                   <p>No logged inspections. Complete your first vehicle checklist above!</p>
                 </div>
               ) : (
-                historyLogs.map(log => (
+                historyLogs.map((log) => (
                   <div key={log.id} className="history-log-item" data-testid="history-log-row">
                     <div className="log-icon">📋</div>
                     <div className="log-details">
@@ -247,7 +322,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                           day: 'numeric',
                           year: 'numeric',
                           hour: '2-digit',
-                          minute: '2-digit'
+                          minute: '2-digit',
                         })}
                       </span>
                       <div className="log-stats-badge">

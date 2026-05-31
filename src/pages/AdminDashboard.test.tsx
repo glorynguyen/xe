@@ -10,26 +10,26 @@ vi.mock('../services/adminService');
 describe('AdminDashboard', () => {
   const mockOnNavigate = vi.fn();
   const mockUsers = [
-    { 
-      uid: '1', 
-      displayName: 'Admin User', 
-      email: 'admin@example.com', 
-      role: 'admin', 
-      lastActiveAt: new Date(), 
+    {
+      uid: '1',
+      displayName: 'Admin User',
+      email: 'admin@example.com',
+      role: 'admin',
+      lastActiveAt: new Date(),
       createdAt: new Date(),
       vehicleCount: 5,
-      maintenanceRecordCount: 10
+      maintenanceRecordCount: 10,
     },
-    { 
-      uid: '2', 
-      displayName: 'Normal User', 
-      email: 'user@example.com', 
-      role: 'user', 
-      lastActiveAt: new Date(), 
+    {
+      uid: '2',
+      displayName: 'Normal User',
+      email: 'user@example.com',
+      role: 'user',
+      lastActiveAt: new Date(),
       createdAt: new Date(),
       vehicleCount: 2,
-      maintenanceRecordCount: 3
-    }
+      maintenanceRecordCount: 3,
+    },
   ];
 
   beforeEach(() => {
@@ -41,7 +41,7 @@ describe('AdminDashboard', () => {
   test('shows access denied for non-admin users', async () => {
     (useAuth as any).mockReturnValue({ user: { role: 'user' } });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
-    
+
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Back to Dashboard'));
     expect(mockOnNavigate).toHaveBeenCalledWith('dashboard');
@@ -54,7 +54,7 @@ describe('AdminDashboard', () => {
     await waitFor(() => {
       expect(screen.getByText('User Management')).toBeInTheDocument();
     });
-    
+
     expect(screen.getByText('Admin User')).toBeInTheDocument();
     expect(screen.getByText('Normal User')).toBeInTheDocument();
   });
@@ -64,7 +64,7 @@ describe('AdminDashboard', () => {
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     await waitFor(() => {
-        expect(screen.getByPlaceholderText('Search by name or email...')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Search by name or email...')).toBeInTheDocument();
     });
 
     const searchInput = screen.getByPlaceholderText('Search by name or email...');
@@ -79,7 +79,7 @@ describe('AdminDashboard', () => {
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     await waitFor(() => {
-        expect(screen.getByText('Vehicles')).toBeInTheDocument();
+      expect(screen.getByText('Vehicles')).toBeInTheDocument();
     });
 
     const sortButton = screen.getByText('Vehicles');
@@ -89,8 +89,8 @@ describe('AdminDashboard', () => {
     expect(rows[1].textContent).toBeDefined();
     expect(rows[2].textContent).toBeDefined();
     // Verify that both users are present in the table rows
-    const textContent = rows.slice(1).map(r => r.textContent);
-    expect(textContent.some(t => t?.includes('Normal User'))).toBe(true);
-    expect(textContent.some(t => t?.includes('Admin User'))).toBe(true);
+    const textContent = rows.slice(1).map((r) => r.textContent);
+    expect(textContent.some((t) => t?.includes('Normal User'))).toBe(true);
+    expect(textContent.some((t) => t?.includes('Admin User'))).toBe(true);
   });
 });

@@ -1,4 +1,15 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  orderBy,
+  Timestamp,
+} from 'firebase/firestore';
 import { db } from '../firebase';
 import { Vehicle } from '../../types';
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
@@ -9,7 +20,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
 
   constructor(userId: string) {
     if (!userId) {
-      throw new Error("FirestoreVehicleProvider requires a user ID.");
+      throw new Error('FirestoreVehicleProvider requires a user ID.');
     }
     this.userId = userId;
   }
@@ -18,7 +29,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
     const q = query(
       collection(db, 'vehicles'),
       where('userId', '==', this.userId),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -28,7 +39,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
           ...data,
           id: doc.id,
           createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date()
+          updatedAt: data.updatedAt?.toDate() || new Date(),
         } as Vehicle;
       });
       onVehiclesUpdate(vehicleData);
@@ -38,20 +49,26 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
   }
 
   public async addVehicle(vehicleData: VehicleData): Promise<void> {
-    await addDoc(collection(db, 'vehicles'), cleanData({
-      ...vehicleData,
-      userId: this.userId,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now()
-    }));
+    await addDoc(
+      collection(db, 'vehicles'),
+      cleanData({
+        ...vehicleData,
+        userId: this.userId,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      }),
+    );
   }
 
   public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
     const vehicleRef = doc(db, 'vehicles', vehicleId);
-    await updateDoc(vehicleRef, cleanData({
-      ...updates,
-      updatedAt: Timestamp.now()
-    }));
+    await updateDoc(
+      vehicleRef,
+      cleanData({
+        ...updates,
+        updatedAt: Timestamp.now(),
+      }),
+    );
   }
 
   public async deleteVehicle(vehicleId: string): Promise<void> {

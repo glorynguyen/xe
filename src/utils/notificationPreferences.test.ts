@@ -17,20 +17,24 @@ describe('notification preference utilities', () => {
   });
 
   test('normalizes invalid and out-of-range values', () => {
-    expect(normalizeNotificationPreferences({
-      enabled: true,
-      daysBeforeReminder: 900,
-      kmBeforeReminder: -50,
-    })).toEqual({
+    expect(
+      normalizeNotificationPreferences({
+        enabled: true,
+        daysBeforeReminder: 900,
+        kmBeforeReminder: -50,
+      }),
+    ).toEqual({
       enabled: true,
       daysBeforeReminder: 365,
       kmBeforeReminder: 0,
     });
 
-    expect(normalizeNotificationPreferences({
-      daysBeforeReminder: Number.NaN,
-      kmBeforeReminder: 'not a number' as unknown as number,
-    })).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
+    expect(
+      normalizeNotificationPreferences({
+        daysBeforeReminder: Number.NaN,
+        kmBeforeReminder: 'not a number' as unknown as number,
+      }),
+    ).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
   });
 
   test('saves and loads normalized preferences', () => {

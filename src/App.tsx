@@ -14,6 +14,7 @@ import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
+import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
 import CalendarView from './pages/CalendarView';
 import InspectionChecklist from './pages/InspectionChecklist';
@@ -33,7 +34,10 @@ import { useReminderTypes } from './hooks/useReminderTypes';
 import { useVehicles } from './hooks/useVehicles';
 import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
-import { migrateOilChangesToMaintenanceRecords, migrateFirestoreOilChangesToMaintenanceRecords } from './utils/migration';
+import {
+  migrateOilChangesToMaintenanceRecords,
+  migrateFirestoreOilChangesToMaintenanceRecords,
+} from './utils/migration';
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './contexts/ThemeProvider';
 import { CurrencyProvider } from './contexts/CurrencyProvider';
@@ -49,6 +53,7 @@ function AppContent() {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [selectedReminderTypeId, setSelectedReminderTypeId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -95,7 +100,9 @@ function AppContent() {
         // Run Firebase migration for oilChanges -> maintenanceRecords
         const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
         if (migrationResult.migrated > 0) {
-          console.log(`[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`);
+          console.log(
+            `[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`,
+          );
         }
 
         if (result.needsUserInput) {
@@ -107,7 +114,7 @@ function AppContent() {
           if (result.migrationResult) {
             console.log(
               `Migrated ${result.migrationResult.vehiclesMigrated} vehicles, ` +
-              `${result.migrationResult.recordsMigrated} maintenance records`
+                `${result.migrationResult.recordsMigrated} maintenance records`,
             );
           }
           // Navigate to dashboard after sync
@@ -125,12 +132,28 @@ function AppContent() {
     handleSignInSync();
   }, [user]);
 
-  const handleNavigate = useCallback((page: Page, vehicleId?: string | number, oilChangeId?: string | number, reminderTypeId?: string | number) => {
-    setCurrentPage(page);
-    setSelectedVehicleId(vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null);
-    setSelectedOilChangeId(oilChangeId !== undefined && oilChangeId !== null ? oilChangeId.toString() : null);
-    setSelectedReminderTypeId(reminderTypeId !== undefined && reminderTypeId !== null ? reminderTypeId.toString() : null);
-  }, []);
+  const handleNavigate = useCallback(
+    (
+      page: Page,
+      vehicleId?: string | number,
+      oilChangeId?: string | number,
+      reminderTypeId?: string | number,
+      userId?: string | number,
+    ) => {
+      setCurrentPage(page);
+      setSelectedVehicleId(
+        vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null,
+      );
+      setSelectedOilChangeId(
+        oilChangeId !== undefined && oilChangeId !== null ? oilChangeId.toString() : null,
+      );
+      setSelectedReminderTypeId(
+        reminderTypeId !== undefined && reminderTypeId !== null ? reminderTypeId.toString() : null,
+      );
+      setSelectedUserId(userId !== undefined && userId !== null ? userId.toString() : null);
+    },
+    [],
+  );
 
   useWebMcpTools({
     currentPage,
@@ -183,25 +206,15 @@ function AppContent() {
 
       {/* Show sync modal when needed */}
       {showSyncModal && user && (
-        <DataSyncModal
-          user={user}
-          onComplete={handleSyncComplete}
-          onCancel={handleSyncCancel}
-        />
+        <DataSyncModal user={user} onComplete={handleSyncComplete} onCancel={handleSyncCancel} />
       )}
 
       {/* Feedback Modal */}
-      {showFeedbackModal && (
-        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
-      )}
+      {showFeedbackModal && <FeedbackModal onClose={() => setShowFeedbackModal(false)} />}
 
       {/* Page Content */}
-      {currentPage === 'landing' && (
-        <LandingPage onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'dashboard' && (
-        <Dashboard onNavigate={handleNavigate} />
-      )}
+      {currentPage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
+      {currentPage === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
       {currentPage === 'vehicle-detail' && selectedVehicleId && (
         <VehicleDetail
           vehicleId={selectedVehicleId}
@@ -209,22 +222,18 @@ function AppContent() {
           initialReminderTypeId={selectedReminderTypeId || undefined}
         />
       )}
-      {currentPage === 'add-vehicle' && (
-        <AddVehicle onNavigate={handleNavigate} />
-      )}
-      {(currentPage === 'add-oil-change' || currentPage === 'add-maintenance-record') && selectedVehicleId && (
-        <AddMaintenanceRecord
-          vehicleId={selectedVehicleId}
-          reminderTypeId={selectedReminderTypeId || undefined}
-          onNavigate={handleNavigate}
-          fromPage={currentPage}
-        />
-      )}
+      {currentPage === 'add-vehicle' && <AddVehicle onNavigate={handleNavigate} />}
+      {(currentPage === 'add-oil-change' || currentPage === 'add-maintenance-record') &&
+        selectedVehicleId && (
+          <AddMaintenanceRecord
+            vehicleId={selectedVehicleId}
+            reminderTypeId={selectedReminderTypeId || undefined}
+            onNavigate={handleNavigate}
+            fromPage={currentPage}
+          />
+        )}
       {currentPage === 'edit-vehicle' && selectedVehicleId && (
-        <EditVehicle
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
+        <EditVehicle vehicleId={selectedVehicleId} onNavigate={handleNavigate} />
       )}
       {currentPage === 'view-maintenance-record' && selectedVehicleId && selectedOilChangeId && (
         <ViewMaintenanceRecord
@@ -241,29 +250,21 @@ function AppContent() {
         />
       )}
       {currentPage === 'vehicle-settings' && selectedVehicleId && (
-        <VehicleSettings
-          vehicleId={selectedVehicleId}
-          onNavigate={handleNavigate}
-        />
+        <VehicleSettings vehicleId={selectedVehicleId} onNavigate={handleNavigate} />
       )}
       {currentPage === 'notification-settings' && (
         <NotificationSettings onNavigate={handleNavigate} />
       )}
-      {currentPage === 'data-export' && (
-        <DataExport onNavigate={handleNavigate} />
-      )}
+      {currentPage === 'data-export' && <DataExport onNavigate={handleNavigate} />}
       {currentPage === 'manage-reminder-types' && (
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
-      {currentPage === 'admin-dashboard' && (
-        <AdminDashboard onNavigate={handleNavigate} />
+      {currentPage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
+      {currentPage === 'admin-user-detail' && selectedUserId && (
+        <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
-      {currentPage === 'cost-analytics' && (
-        <CostAnalytics onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'calendar' && (
-        <CalendarView onNavigate={handleNavigate} />
-      )}
+      {currentPage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}
+      {currentPage === 'calendar' && <CalendarView onNavigate={handleNavigate} />}
       {currentPage === 'inspection-checklist' && (
         <InspectionChecklist onNavigate={handleNavigate} />
       )}
@@ -273,18 +274,10 @@ function AppContent() {
           initialVehicleId={selectedVehicleId || undefined}
         />
       )}
-      {currentPage === 'warranty-center' && (
-        <WarrantyCenter onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'service-providers' && (
-        <ServiceProviders onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'fuel-tracker' && (
-        <FuelTracker onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'parts-inventory' && (
-        <PartsInventory onNavigate={handleNavigate} />
-      )}
+      {currentPage === 'warranty-center' && <WarrantyCenter onNavigate={handleNavigate} />}
+      {currentPage === 'service-providers' && <ServiceProviders onNavigate={handleNavigate} />}
+      {currentPage === 'fuel-tracker' && <FuelTracker onNavigate={handleNavigate} />}
+      {currentPage === 'parts-inventory' && <PartsInventory onNavigate={handleNavigate} />}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}
       {showBottomNav && (
@@ -304,24 +297,24 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <CurrencyProvider>
-        <SplashScreen />
-        <Toaster
-          position="top-center"
-          toastOptions={{
-            duration: 5000,
-            style: {
-              background: '#333',
-              color: '#fff',
-            },
-            success: {
-              style: { background: '#28a745' },
-            },
-            error: {
-              style: { background: '#dc3545' },
-            },
-          }}
-        />
-        <AppContent />
+          <SplashScreen />
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              duration: 5000,
+              style: {
+                background: '#333',
+                color: '#fff',
+              },
+              success: {
+                style: { background: '#28a745' },
+              },
+              error: {
+                style: { background: '#dc3545' },
+              },
+            }}
+          />
+          <AppContent />
         </CurrencyProvider>
       </AuthProvider>
     </ThemeProvider>

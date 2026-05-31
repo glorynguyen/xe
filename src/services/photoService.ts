@@ -50,9 +50,9 @@ export async function compressImage(file: File): Promise<Blob> {
 
   const blob: Blob = await new Promise((resolve, reject) => {
     canvas.toBlob(
-      b => (b ? resolve(b) : reject(new Error('Canvas toBlob returned null'))),
+      (b) => (b ? resolve(b) : reject(new Error('Canvas toBlob returned null'))),
       mimeType,
-      TARGET_QUALITY
+      TARGET_QUALITY,
     );
   });
 
@@ -97,7 +97,7 @@ export async function getPhotoCloudUrl(_uid: string, _photoId: string): Promise<
 // v1 is local-only; v2 will add cloud fallback.
 export async function resolvePhotoUrl(
   photoId: string,
-  _uid: string | null
+  _uid: string | null,
 ): Promise<{ url: string; isObjectUrl: boolean }> {
   const blob = await getPhotoBlob(photoId);
   if (blob) {
@@ -123,7 +123,7 @@ export function checkPhotoCap(
   vehicleId: string,
   newPhotoBytes: number,
   pendingCount = 0,
-  pendingBytes = 0
+  pendingBytes = 0,
 ): CapStatus {
   let perVehicleCount = 0;
   let totalBytes = 0;
@@ -153,7 +153,7 @@ export function canUploadPhoto(
   vehicleId: string,
   newPhotoBytes: number,
   pendingCount = 0,
-  pendingBytes = 0
+  pendingBytes = 0,
 ): CapStatus {
   return checkPhotoCap(records, vehicleId, newPhotoBytes, pendingCount, pendingBytes);
 }

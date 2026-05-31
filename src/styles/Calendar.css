@@ -46,7 +46,9 @@
   cursor: pointer;
   font-size: 0.9rem;
   font-weight: 600;
-  transition: background-color 0.2s, opacity 0.2s;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
 }
 
 .calendar-export-btn:hover:not(:disabled) {
@@ -129,8 +131,12 @@
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 /* Calendar Card & Grid */
@@ -174,7 +180,9 @@
   flex-direction: column;
   position: relative;
   cursor: pointer;
-  transition: background-color 0.2s, box-shadow 0.2s;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
   user-select: none;
 }
 
@@ -329,7 +337,9 @@
   border: 1px solid var(--border-color);
   border-radius: 10px;
   background-color: var(--bg-color);
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .schedule-item-card:hover {
@@ -409,7 +419,8 @@
   gap: 0.5rem;
 }
 
-.btn-primary-sm, .btn-secondary-sm {
+.btn-primary-sm,
+.btn-secondary-sm {
   font-size: 0.8rem;
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
@@ -472,7 +483,8 @@
     margin: 2px auto 0 auto;
   }
 
-  .badge-icon, .badge-text {
+  .badge-icon,
+  .badge-text {
     display: none;
   }
 

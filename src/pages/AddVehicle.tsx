@@ -4,7 +4,12 @@ import { Page } from '../types';
 import '../styles/Form.css';
 
 interface AddVehicleProps {
-  onNavigate: (page: Page, vehicleId?: string, oilChangeId?: string, reminderTypeId?: string) => void;
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
 }
 
 export default function AddVehicle({ onNavigate }: AddVehicleProps) {
@@ -17,7 +22,7 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    
+
     if (!nickname.trim()) {
       setError('Please enter a nickname for your vehicle');
       return;
@@ -26,13 +31,13 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
     try {
       setLoading(true);
       setError(null);
-      
+
       await addVehicle({
         nickname: nickname.trim(),
         model: model.trim() || undefined,
-        year: year ? parseInt(year) : undefined
+        year: year ? parseInt(year) : undefined,
       });
-      
+
       onNavigate('dashboard');
     } catch (err) {
       setError('Failed to add vehicle. Please try again.');
@@ -104,11 +109,7 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
           >
             Cancel
           </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loading}
-          >
+          <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? 'Adding...' : 'Add Vehicle'}
           </button>
         </div>

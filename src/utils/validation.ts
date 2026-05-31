@@ -7,7 +7,8 @@ export class ValidationError extends Error {
 
 export function validateOdometer(value: string): number {
   const num = parseInt(value, 10);
-  if (isNaN(num) || num <= 0 || num > 10000000) { // Reasonable upper limit
+  if (isNaN(num) || num <= 0 || num > 10000000) {
+    // Reasonable upper limit
     throw new ValidationError('Please enter a valid odometer reading (1-10,000,000 km)');
   }
   return num;
@@ -42,7 +43,10 @@ export function validateOptionalDate(dateString: string): Date | undefined {
   return date;
 }
 
-export function validateOptionalOdometer(value: string, fieldName = 'odometer reading'): number | undefined {
+export function validateOptionalOdometer(
+  value: string,
+  fieldName = 'odometer reading',
+): number | undefined {
   if (!value || value.trim() === '') return undefined;
   const num = parseInt(value, 10);
   if (isNaN(num) || num <= 0 || num > 10000000) {

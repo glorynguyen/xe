@@ -4,19 +4,23 @@ import { Vehicle } from '../../types';
 import { liveQuery } from 'dexie';
 
 export class IndexedDBVehicleProvider implements IVehicleProvider {
-
   public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
-    const subscription = liveQuery(() => vehiclesTable.orderBy('createdAt').reverse().toArray()).subscribe({
+    const subscription = liveQuery(() =>
+      vehiclesTable.orderBy('createdAt').reverse().toArray(),
+    ).subscribe({
       next: (localVehicles) => {
-        const formattedVehicles = localVehicles.map(v => ({
-          ...v,
-          id: v.id!.toString(),
-        } as Vehicle));
+        const formattedVehicles = localVehicles.map(
+          (v) =>
+            ({
+              ...v,
+              id: v.id!.toString(),
+            }) as Vehicle,
+        );
         onVehiclesUpdate(formattedVehicles);
       },
       error: (error) => {
         console.error('Error observing vehicles:', error);
-      }
+      },
     });
 
     return () => subscription.unsubscribe();
@@ -48,7 +52,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     // FIX: Convert the string ID to a number
     const vehicleIdNum = parseInt(vehicleId, 10);
     if (isNaN(vehicleIdNum)) {
-      console.error("Invalid vehicleId for delete operation:", vehicleId);
+      console.error('Invalid vehicleId for delete operation:', vehicleId);
       return;
     }
 

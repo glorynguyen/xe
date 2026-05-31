@@ -6,7 +6,12 @@
 
 .dashboard-stats.loading .stats-skeleton {
   height: 100px;
-  background: linear-gradient(90deg, var(--bg-color) 25%, var(--border-color) 50%, var(--bg-color) 75%);
+  background: linear-gradient(
+    90deg,
+    var(--bg-color) 25%,
+    var(--border-color) 50%,
+    var(--bg-color) 75%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: 12px;
@@ -36,7 +41,9 @@
   gap: 1rem;
   box-shadow: 0 2px 8px var(--card-shadow);
   border: 1px solid var(--border-color);
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .stat-card:hover {

@@ -1,31 +1,34 @@
 import { Page } from '@playwright/test';
 
 export async function readIndexedDB(page: Page, dbName: string, storeName: string) {
-  return await page.evaluate(async ({ dbName, storeName }) => {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(dbName);
-      request.onerror = () => reject(`Error opening DB: ${request.error}`);
-      request.onsuccess = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(storeName)) {
-          db.close();
-          resolve([]);
-          return;
-        }
-        const transaction = db.transaction([storeName], 'readonly');
-        const store = transaction.objectStore(storeName);
-        const getAllRequest = store.getAll();
-        getAllRequest.onsuccess = () => {
-          resolve(getAllRequest.result);
-          db.close();
+  return await page.evaluate(
+    async ({ dbName, storeName }) => {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(dbName);
+        request.onerror = () => reject(`Error opening DB: ${request.error}`);
+        request.onsuccess = (event) => {
+          const db = (event.target as IDBOpenDBRequest).result;
+          if (!db.objectStoreNames.contains(storeName)) {
+            db.close();
+            resolve([]);
+            return;
+          }
+          const transaction = db.transaction([storeName], 'readonly');
+          const store = transaction.objectStore(storeName);
+          const getAllRequest = store.getAll();
+          getAllRequest.onsuccess = () => {
+            resolve(getAllRequest.result);
+            db.close();
+          };
+          getAllRequest.onerror = () => {
+            reject(`Error reading store: ${getAllRequest.error}`);
+            db.close();
+          };
         };
-        getAllRequest.onerror = () => {
-          reject(`Error reading store: ${getAllRequest.error}`);
-          db.close();
-        };
-      };
-    });
-  }, { dbName, storeName });
+      });
+    },
+    { dbName, storeName },
+  );
 }
 
 export async function clearIndexedDB(page: Page, dbName?: string) {

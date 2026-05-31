@@ -11,7 +11,12 @@ interface BottomNavProps {
   onSignOut: () => void;
 }
 
-export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignOut }: BottomNavProps) {
+export default function BottomNav({
+  currentPage,
+  onNavigate,
+  onFeedback,
+  onSignOut,
+}: BottomNavProps) {
   const { user } = useAuth();
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
@@ -42,10 +47,7 @@ export default function BottomNav({ currentPage, onNavigate, onFeedback, onSignO
     <>
       {/* Backdrop for more menu */}
       {showMoreMenu && (
-        <div
-          className="more-menu-backdrop"
-          onClick={() => setShowMoreMenu(false)}
-        />
+        <div className="more-menu-backdrop" onClick={() => setShowMoreMenu(false)} />
       )}
 
       {/* More Menu */}

@@ -1,0 +1,8 @@
+dist
+coverage
+node_modules
+.yarn
+playwright-report
+test-results
+*.md
+yarn.lock

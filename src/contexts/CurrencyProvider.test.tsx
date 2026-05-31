@@ -6,143 +6,143 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 // Mock AuthContext
 vi.mock('./AuthContext', () => ({
-    useAuth: vi.fn(() => ({ user: null })),
+  useAuth: vi.fn(() => ({ user: null })),
 }));
 
 // Mock Firebase
 vi.mock('../services/firebase', () => ({
-    db: {},
+  db: {},
 }));
 
 vi.mock('firebase/firestore', () => ({
-    doc: vi.fn(),
-    updateDoc: vi.fn(() => Promise.resolve()),
-    serverTimestamp: vi.fn(),
+  doc: vi.fn(),
+  updateDoc: vi.fn(() => Promise.resolve()),
+  serverTimestamp: vi.fn(),
 }));
 
 import { useAuth } from './AuthContext';
 import { updateDoc } from 'firebase/firestore';
 
 function TestConsumer() {
-    const context = useContext(CurrencyContext);
-    return (
-        <div>
-            <span data-testid="currency">{context?.currency}</span>
-            <button onClick={() => context?.setCurrency('EUR')}>Set EUR</button>
-            <button onClick={() => context?.setCurrency('GBP')}>Set GBP</button>
-        </div>
-    );
+  const context = useContext(CurrencyContext);
+  return (
+    <div>
+      <span data-testid="currency">{context?.currency}</span>
+      <button onClick={() => context?.setCurrency('EUR')}>Set EUR</button>
+      <button onClick={() => context?.setCurrency('GBP')}>Set GBP</button>
+    </div>
+  );
 }
 
 describe('CurrencyProvider', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        localStorage.clear();
-        vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
+  });
+
+  test('provides default currency USD', () => {
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+    expect(screen.getByTestId('currency').textContent).toBe('USD');
+  });
+
+  test('reads currency from localStorage', () => {
+    localStorage.setItem('currency', 'CAD');
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+    expect(screen.getByTestId('currency').textContent).toBe('CAD');
+  });
+
+  test('updates currency and saves to localStorage', async () => {
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    await act(async () => {
+      screen.getByText('Set EUR').click();
     });
 
-    test('provides default currency USD', () => {
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-        expect(screen.getByTestId('currency').textContent).toBe('USD');
+    expect(screen.getByTestId('currency').textContent).toBe('EUR');
+    expect(localStorage.getItem('currency')).toBe('EUR');
+  });
+
+  test('syncs currency from user profile on login', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'user1', currency: 'JPY' },
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    expect(screen.getByTestId('currency').textContent).toBe('JPY');
+    expect(localStorage.getItem('currency')).toBe('JPY');
+  });
+
+  test('persists currency to Firestore when user is logged in', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'user1', currency: 'USD' },
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    await act(async () => {
+      screen.getByText('Set EUR').click();
     });
 
-    test('reads currency from localStorage', () => {
-        localStorage.setItem('currency', 'CAD');
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-        expect(screen.getByTestId('currency').textContent).toBe('CAD');
+    expect(updateDoc).toHaveBeenCalled();
+  });
+
+  test('rolls back currency on Firestore failure', async () => {
+    vi.mocked(updateDoc).mockRejectedValueOnce(new Error('Network error'));
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'user1', currency: 'USD' },
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    await act(async () => {
+      screen.getByText('Set EUR').click();
     });
 
-    test('updates currency and saves to localStorage', async () => {
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
+    // Should rollback to USD
+    expect(screen.getByTestId('currency').textContent).toBe('USD');
+    expect(localStorage.getItem('currency')).toBe('USD');
+  });
 
-        await act(async () => {
-            screen.getByText('Set EUR').click();
-        });
+  test('does not call Firestore when user is not logged in', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
 
-        expect(screen.getByTestId('currency').textContent).toBe('EUR');
-        expect(localStorage.getItem('currency')).toBe('EUR');
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    await act(async () => {
+      screen.getByText('Set GBP').click();
     });
 
-    test('syncs currency from user profile on login', () => {
-        vi.mocked(useAuth).mockReturnValue({
-            user: { uid: 'user1', currency: 'JPY' },
-        } as unknown as ReturnType<typeof useAuth>);
-
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-
-        expect(screen.getByTestId('currency').textContent).toBe('JPY');
-        expect(localStorage.getItem('currency')).toBe('JPY');
-    });
-
-    test('persists currency to Firestore when user is logged in', async () => {
-        vi.mocked(useAuth).mockReturnValue({
-            user: { uid: 'user1', currency: 'USD' },
-        } as unknown as ReturnType<typeof useAuth>);
-
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-
-        await act(async () => {
-            screen.getByText('Set EUR').click();
-        });
-
-        expect(updateDoc).toHaveBeenCalled();
-    });
-
-    test('rolls back currency on Firestore failure', async () => {
-        vi.mocked(updateDoc).mockRejectedValueOnce(new Error('Network error'));
-        vi.mocked(useAuth).mockReturnValue({
-            user: { uid: 'user1', currency: 'USD' },
-        } as unknown as ReturnType<typeof useAuth>);
-
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-
-        await act(async () => {
-            screen.getByText('Set EUR').click();
-        });
-
-        // Should rollback to USD
-        expect(screen.getByTestId('currency').textContent).toBe('USD');
-        expect(localStorage.getItem('currency')).toBe('USD');
-    });
-
-    test('does not call Firestore when user is not logged in', async () => {
-        vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
-
-        render(
-            <CurrencyProvider>
-                <TestConsumer />
-            </CurrencyProvider>
-        );
-
-        await act(async () => {
-            screen.getByText('Set GBP').click();
-        });
-
-        expect(updateDoc).not.toHaveBeenCalled();
-        expect(screen.getByTestId('currency').textContent).toBe('GBP');
-    });
+    expect(updateDoc).not.toHaveBeenCalled();
+    expect(screen.getByTestId('currency').textContent).toBe('GBP');
+  });
 });

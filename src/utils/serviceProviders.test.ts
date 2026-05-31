@@ -58,22 +58,27 @@ describe('service provider utilities', () => {
 
     expect(providers).toHaveLength(2);
 
-    const honda = providers.find(provider => provider.key === 'honda service center');
+    const honda = providers.find((provider) => provider.key === 'honda service center');
     expect(honda).toBeDefined();
     expect(honda?.recordCount).toBe(2);
     expect(honda?.totalSpend).toBe(170);
     expect(honda?.phone).toBe('111');
     expect(honda?.address).toBe('123 Main St');
-    expect(honda?.vehicles.map(vehicle => vehicle.nickname)).toEqual(['Civic', 'RAV4']);
-    expect(honda?.categories.map(category => category.name)).toEqual(['Brake Pads', 'Oil Change']);
+    expect(honda?.vehicles.map((vehicle) => vehicle.nickname)).toEqual(['Civic', 'RAV4']);
+    expect(honda?.categories.map((category) => category.name)).toEqual([
+      'Brake Pads',
+      'Oil Change',
+    ]);
   });
 
   test('creates a trimmed provider draft for starting a new service record', () => {
-    expect(createServiceProviderDraft({
-      name: '  Honda Service Center  ',
-      phone: '  111  ',
-      address: '  123 Main St  ',
-    })).toEqual({
+    expect(
+      createServiceProviderDraft({
+        name: '  Honda Service Center  ',
+        phone: '  111  ',
+        address: '  123 Main St  ',
+      }),
+    ).toEqual({
       name: 'Honda Service Center',
       phone: '111',
       address: '123 Main St',

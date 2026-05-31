@@ -5,7 +5,6 @@
 
 /* Mobile Styles */
 @media (max-width: 768px) {
-
   /* Add padding to pages to prevent content being hidden behind nav */
   .dashboard,
   .vehicle-detail,
@@ -16,8 +15,11 @@
   }
 
   .dashboard {
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--primary-color) 9%, var(--bg-color)) 0, var(--bg-color) 240px);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--primary-color) 9%, var(--bg-color)) 0,
+      var(--bg-color) 240px
+    );
   }
 
   .dashboard-content {
@@ -138,7 +140,6 @@
 
 /* Tablet adjustments */
 @media (min-width: 769px) and (max-width: 1024px) {
-
   /* Keep desktop layout for tablets */
   .bottom-nav {
     display: none !important;
@@ -170,7 +171,6 @@
 
 /* Reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
-
   .nav-item,
   .nav-icon,
   .more-menu {
@@ -181,7 +181,6 @@
 
 /* Animation for active state */
 @keyframes bounce {
-
   0%,
   100% {
     transform: scale(1);
@@ -318,7 +317,6 @@
   font-size: 0.75rem;
 }
 
-
 .dashboard-header {
   background-color: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
@@ -410,7 +408,9 @@
   padding: 1.5rem;
   box-shadow: 0 2px 8px var(--card-shadow);
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
   border: 2px solid transparent;
   /* PWA: Optimize for animations */
   will-change: transform;
@@ -842,7 +842,11 @@
 
   .vehicle-card.due {
     background:
-      linear-gradient(135deg, color-mix(in srgb, var(--danger-color) 9%, transparent), transparent 38%),
+      linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--danger-color) 9%, transparent),
+        transparent 38%
+      ),
       var(--card-bg);
   }
 
@@ -908,7 +912,9 @@
   padding: 0.25rem;
   font-size: 0.875rem;
   opacity: 0.7;
-  transition: opacity 0.2s, transform 0.2s;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
 }
 
 .odo-quick-edit-btn:hover {

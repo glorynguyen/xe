@@ -45,17 +45,23 @@ export default function InstallPrompt() {
   return (
     <div className="install-prompt-overlay">
       <div className="install-prompt">
-        <button className="close-btn" onClick={handleDismiss}>×</button>
-        
+        <button className="close-btn" onClick={handleDismiss}>
+          ×
+        </button>
+
         <div className="install-icon">📱</div>
         <h3>Install Oil Change Reminder</h3>
         <p>Get the best experience and enable push notifications!</p>
 
         {isIOS && (
           <div className="install-instructions">
-            <p><strong>To install on iOS:</strong></p>
+            <p>
+              <strong>To install on iOS:</strong>
+            </p>
             <ol>
-              <li>Tap the Share button <span className="icon">⎙</span></li>
+              <li>
+                Tap the Share button <span className="icon">⎙</span>
+              </li>
               <li>Scroll and tap "Add to Home Screen"</li>
               <li>Tap "Add" in the top right</li>
             </ol>
@@ -67,9 +73,13 @@ export default function InstallPrompt() {
 
         {isAndroid && (
           <div className="install-instructions">
-            <p><strong>To install on Android:</strong></p>
+            <p>
+              <strong>To install on Android:</strong>
+            </p>
             <ol>
-              <li>Tap the menu button <span className="icon">⋮</span></li>
+              <li>
+                Tap the menu button <span className="icon">⋮</span>
+              </li>
               <li>Tap "Install app" or "Add to Home screen"</li>
               <li>Follow the prompts</li>
             </ol>
@@ -78,7 +88,9 @@ export default function InstallPrompt() {
 
         {!isIOS && !isAndroid && (
           <div className="install-instructions">
-            <p><strong>To install:</strong></p>
+            <p>
+              <strong>To install:</strong>
+            </p>
             <p>Look for the install icon in your browser's address bar</p>
           </div>
         )}

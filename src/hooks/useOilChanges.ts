@@ -35,7 +35,6 @@ export function useOilChanges(vehicleId?: string) {
     return () => unsubscribe();
   }, [oilChangeProvider, vehicleId]);
 
-
   const addOilChange = async (oilChangeData: OilChangeData) => {
     await oilChangeProvider.addOilChange(oilChangeData);
   };

@@ -8,7 +8,9 @@ vi.mock('firebase/app', () => ({
 
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: function() { return {}; },
+  GoogleAuthProvider: function () {
+    return {};
+  },
   connectAuthEmulator: vi.fn(),
 }));
 
@@ -46,8 +48,12 @@ vi.mock('firebase/messaging', () => ({
 vi.mock('dexie', () => {
   return {
     default: class MockDexie {
-      version() { return { stores: () => this }; }
-      table() { return {}; }
-    }
+      version() {
+        return { stores: () => this };
+      }
+      table() {
+        return {};
+      }
+    },
   };
 });

@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { sortDashboardVehicles, isDashboardSortOption, DashboardVehicleSortEntry } from './dashboardSort';
+import {
+  sortDashboardVehicles,
+  isDashboardSortOption,
+  DashboardVehicleSortEntry,
+} from './dashboardSort';
 import { Vehicle } from '../types';
 
 const vehicle = (id: string, nickname: string, year?: number): Vehicle => ({
@@ -16,7 +20,7 @@ const entry = (
   nickname: string,
   urgencyScore: number,
   estimatedOdometer: number,
-  year?: number
+  year?: number,
 ): DashboardVehicleSortEntry => ({
   vehicle: vehicle(id, nickname, year),
   urgencyScore,
@@ -24,7 +28,7 @@ const entry = (
 });
 
 const nicknames = (entries: DashboardVehicleSortEntry[]) =>
-  entries.map(item => item.vehicle.nickname);
+  entries.map((item) => item.vehicle.nickname);
 
 describe('dashboardSort', () => {
   test('validates supported sort options', () => {

@@ -1,6 +1,27 @@
-import { collection, getDocs, Timestamp } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
 import { db } from './firebase';
-import { User } from '../types';
+import { MaintenanceRecord, ReminderType, User, Vehicle } from '../types';
+import { DEFAULT_REMINDER_TYPES } from './defaults';
+
+/** Everything an admin needs to inspect a single user, mirroring their own view. */
+export interface UserDetail {
+  user: User;
+  vehicles: Vehicle[];
+  records: MaintenanceRecord[];
+  reminderTypes: ReminderType[];
+}
+
+const toDate = (value: unknown): Date | undefined =>
+  value instanceof Timestamp ? value.toDate() : undefined;
 
 export const adminService = {
   /**
@@ -10,7 +31,7 @@ export const adminService = {
   async getAllUsers(): Promise<User[]> {
     const usersCol = collection(db, 'users');
     const usersSnapshot = await getDocs(usersCol);
-    
+
     const vehiclesCol = collection(db, 'vehicles');
     const vehiclesSnapshot = await getDocs(vehiclesCol);
 
@@ -19,7 +40,7 @@ export const adminService = {
 
     // Count vehicles per user
     const vehicleCounts: Record<string, number> = {};
-    vehiclesSnapshot.docs.forEach(doc => {
+    vehiclesSnapshot.docs.forEach((doc) => {
       const vehicleData = doc.data();
       const userId = vehicleData.userId;
       if (userId) {
@@ -29,7 +50,7 @@ export const adminService = {
 
     // Count maintenance records per user
     const maintenanceCounts: Record<string, number> = {};
-    maintenanceSnapshot.docs.forEach(doc => {
+    maintenanceSnapshot.docs.forEach((doc) => {
       const recordData = doc.data();
       const userId = recordData.userId;
       if (userId) {
@@ -37,7 +58,7 @@ export const adminService = {
       }
     });
 
-    const users = usersSnapshot.docs.map(doc => {
+    const users = usersSnapshot.docs.map((doc) => {
       const data = doc.data();
       const uid = doc.id;
       return {
@@ -47,9 +68,10 @@ export const adminService = {
         photoURL: data.photoURL || null,
         role: data.role || 'user',
         createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate() : undefined,
-        lastActiveAt: data.lastActiveAt instanceof Timestamp ? data.lastActiveAt.toDate() : undefined,
+        lastActiveAt:
+          data.lastActiveAt instanceof Timestamp ? data.lastActiveAt.toDate() : undefined,
         vehicleCount: vehicleCounts[uid] || 0,
-        maintenanceRecordCount: maintenanceCounts[uid] || 0
+        maintenanceRecordCount: maintenanceCounts[uid] || 0,
       };
     });
 
@@ -66,16 +88,107 @@ export const adminService = {
    */
   getGrowthMetrics(users: User[]) {
     const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - (30 * 24 * 60 * 60 * 1000));
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
     const totalUsers = users.length;
-    const activeUsers30d = users.filter(u => 
-      u.lastActiveAt && u.lastActiveAt >= thirtyDaysAgo
+    const activeUsers30d = users.filter(
+      (u) => u.lastActiveAt && u.lastActiveAt >= thirtyDaysAgo,
     ).length;
 
     return {
       totalUsers,
-      activeUsers30d
+      activeUsers30d,
     };
-  }
+  },
+
+  /**
+   * Fetches a single user along with their vehicles, maintenance records,
+   * reminder types, and signed-in devices. Admin-only (enforced by rules).
+   */
+  async getUserDetail(uid: string): Promise<UserDetail> {
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    if (!userSnap.exists()) {
+      throw new Error('User not found');
+    }
+    const data = userSnap.data();
+    const user: User = {
+      uid,
+      email: data.email || null,
+      displayName: data.displayName || null,
+      photoURL: data.photoURL || null,
+      fcmToken: data.fcmToken || null,
+      notificationsEnabled: Boolean(data.fcmToken),
+      currency: data.currency || undefined,
+      role: data.role || 'user',
+      createdAt: toDate(data.createdAt),
+      lastActiveAt: toDate(data.lastActiveAt),
+    };
+
+    const [vehiclesSnap, recordsSnap, typesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'vehicles'), where('userId', '==', uid))),
+      getDocs(query(collection(db, 'maintenanceRecords'), where('userId', '==', uid))),
+      getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', uid))),
+    ]);
+
+    const vehicles: Vehicle[] = vehiclesSnap.docs.map((vehicleDoc) => {
+      const v = vehicleDoc.data();
+      return {
+        ...v,
+        id: vehicleDoc.id,
+        createdAt: toDate(v.createdAt) || new Date(0),
+        updatedAt: toDate(v.updatedAt) || new Date(0),
+      } as Vehicle;
+    });
+
+    const records: MaintenanceRecord[] = recordsSnap.docs
+      .map((recordDoc) => {
+        const r = recordDoc.data();
+        return {
+          ...r,
+          id: recordDoc.id,
+          date: toDate(r.date) || new Date(0),
+          warrantyUntilDate: toDate(r.warrantyUntilDate),
+          createdAt: toDate(r.createdAt) || new Date(0),
+          receiptPhotos: r.receiptPhotos ?? [],
+        } as MaintenanceRecord;
+      })
+      .sort((a, b) => b.date.getTime() - a.date.getTime());
+
+    const customTypes: ReminderType[] = typesSnap.docs.map((typeDoc) => {
+      const t = typeDoc.data();
+      return {
+        id: typeDoc.id,
+        name: t.name,
+        icon: t.icon,
+        isCustom: true,
+        vehicleId: t.vehicleId,
+        defaultIntervalKm: t.defaultIntervalKm,
+        defaultIntervalDays: t.defaultIntervalDays,
+      } as ReminderType;
+    });
+
+    return {
+      user,
+      vehicles,
+      records,
+      reminderTypes: [...DEFAULT_REMINDER_TYPES, ...customTypes],
+    };
+  },
+
+  /** Admin-only: delete a single maintenance record on a user's behalf. */
+  async deleteMaintenanceRecord(recordId: string): Promise<void> {
+    await deleteDoc(doc(db, 'maintenanceRecords', recordId));
+  },
+
+  /**
+   * Admin-only: delete a vehicle and cascade-delete its maintenance records
+   * so no orphaned records remain.
+   */
+  async deleteVehicle(vehicleId: string): Promise<void> {
+    const recordsSnap = await getDocs(
+      query(collection(db, 'maintenanceRecords'), where('vehicleId', '==', vehicleId)),
+    );
+    await Promise.all(recordsSnap.docs.map((recordDoc) => deleteDoc(recordDoc.ref)));
+    await deleteDoc(doc(db, 'vehicles', vehicleId));
+  },
 };

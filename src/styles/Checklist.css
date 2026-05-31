@@ -135,14 +135,27 @@
   background-color: var(--primary-color);
   border-radius: 6px;
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  background-image: linear-gradient(45deg, rgba(255,255,255,0.15) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.15) 50%, rgba(255,255,255,0.15) 75%, transparent 75%, transparent);
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.15) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.15) 50%,
+    rgba(255, 255, 255, 0.15) 75%,
+    transparent 75%,
+    transparent
+  );
   background-size: 1rem 1rem;
   animation: progress-bar-stripes 1s linear infinite;
 }
 
 @keyframes progress-bar-stripes {
-  from { background-position: 1rem 0; }
-  to { background-position: 0 0; }
+  from {
+    background-position: 1rem 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 .progress-stats {
@@ -228,7 +241,7 @@
 }
 
 /* Custom Checkbox */
-.checklist-item-row input[type="checkbox"] {
+.checklist-item-row input[type='checkbox'] {
   position: absolute;
   opacity: 0;
   cursor: pointer;
@@ -254,7 +267,7 @@
 }
 
 .checkbox-custom::after {
-  content: "";
+  content: '';
   position: absolute;
   display: none;
   left: 7px;

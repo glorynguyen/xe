@@ -2,7 +2,10 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { getScheduledMaintenanceReminders, ScheduledMaintenanceReminder } from '../services/maintenanceSchedule';
+import {
+  getScheduledMaintenanceReminders,
+  ScheduledMaintenanceReminder,
+} from '../services/maintenanceSchedule';
 import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
@@ -46,7 +49,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         month,
         year,
         isPadding: true,
-        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       });
     }
 
@@ -57,7 +60,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         month: currentMonth,
         year: currentYear,
         isPadding: false,
-        dateKey: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        dateKey: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
       });
     }
 
@@ -72,7 +75,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         month,
         year,
         isPadding: true,
-        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        dateKey: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
       });
     }
 
@@ -82,7 +85,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   // Map reminders to date strings
   const remindersByDate = useMemo(() => {
     const map: { [dateKey: string]: ScheduledMaintenanceReminder[] } = {};
-    allReminders.forEach(reminder => {
+    allReminders.forEach((reminder) => {
       const dateKey = `${reminder.dueDate.getFullYear()}-${String(reminder.dueDate.getMonth() + 1).padStart(2, '0')}-${String(reminder.dueDate.getDate()).padStart(2, '0')}`;
       if (!map[dateKey]) map[dateKey] = [];
       map[dateKey].push(reminder);
@@ -141,16 +144,28 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
 
   // Get current month overall reminders
   const currentMonthReminders = useMemo(() => {
-    return allReminders.filter(reminder => {
-      const reminderMonth = reminder.dueDate.getMonth();
-      const reminderYear = reminder.dueDate.getFullYear();
-      return reminderMonth === currentMonth && reminderYear === currentYear;
-    }).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+    return allReminders
+      .filter((reminder) => {
+        const reminderMonth = reminder.dueDate.getMonth();
+        const reminderYear = reminder.dueDate.getFullYear();
+        return reminderMonth === currentMonth && reminderYear === currentYear;
+      })
+      .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
   }, [allReminders, currentMonth, currentYear]);
 
   const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
 
   const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -160,7 +175,11 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   return (
     <div className="calendar-view-container">
       <header className="calendar-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')} aria-label="Back to Dashboard">
+        <button
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+          aria-label="Back to Dashboard"
+        >
           ← Back
         </button>
         <h1>Maintenance Schedule</h1>
@@ -177,7 +196,9 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         <button className="month-nav-btn" onClick={handlePrevMonth} aria-label="Previous Month">
           ◀
         </button>
-        <h2>{monthNames[currentMonth]} {currentYear}</h2>
+        <h2>
+          {monthNames[currentMonth]} {currentYear}
+        </h2>
         <button className="month-nav-btn" onClick={handleNextMonth} aria-label="Next Month">
           ▶
         </button>
@@ -196,13 +217,15 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
           {/* Calendar Grid */}
           <div className="calendar-card">
             <div className="weekday-header">
-              {weekdayNames.map(name => (
-                <div key={name} className="weekday-name">{name}</div>
+              {weekdayNames.map((name) => (
+                <div key={name} className="weekday-name">
+                  {name}
+                </div>
               ))}
             </div>
 
             <div className="calendar-grid">
-              {calendarCells.map(cell => {
+              {calendarCells.map((cell) => {
                 const dayReminders = remindersByDate[cell.dateKey] || [];
                 const isSelected = selectedDateStr === cell.dateKey;
                 const today = new Date();
@@ -256,68 +279,98 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                 (() => {
                   const [year, month, day] = selectedDateStr.split('-').map(Number);
                   const displayDate = new Date(year, month - 1, day);
-                  return <>Reminders for {displayDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</>;
+                  return (
+                    <>
+                      Reminders for{' '}
+                      {displayDate.toLocaleDateString('en-US', {
+                        weekday: 'long',
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </>
+                  );
                 })()
               ) : (
-                <>Due in {monthNames[currentMonth]} {currentYear}</>
+                <>
+                  Due in {monthNames[currentMonth]} {currentYear}
+                </>
               )}
             </h3>
 
             <div className="schedule-list">
               {(selectedDateStr ? selectedDayReminders : currentMonthReminders).length === 0 ? (
                 <div className="empty-schedule">
-                  <p>No maintenance items scheduled for this {selectedDateStr ? 'day' : 'month'}.</p>
+                  <p>
+                    No maintenance items scheduled for this {selectedDateStr ? 'day' : 'month'}.
+                  </p>
                 </div>
               ) : (
-                (selectedDateStr ? selectedDayReminders : currentMonthReminders).map((reminder, index) => {
-                  let statusLabel = '';
-                  let statusClass = 'future';
+                (selectedDateStr ? selectedDayReminders : currentMonthReminders).map(
+                  (reminder, index) => {
+                    let statusLabel = '';
+                    let statusClass = 'future';
 
-                  if (reminder.isOverdue) {
-                    statusLabel = `Overdue by ${Math.abs(reminder.daysRemaining)} days`;
-                    statusClass = 'overdue';
-                  } else if (reminder.daysRemaining === 0) {
-                    statusLabel = 'Due Today';
-                    statusClass = 'due-now';
-                  } else {
-                    statusLabel = `Due in ${reminder.daysRemaining} days`;
-                    statusClass = reminder.isUpcoming ? 'upcoming' : 'future';
-                  }
+                    if (reminder.isOverdue) {
+                      statusLabel = `Overdue by ${Math.abs(reminder.daysRemaining)} days`;
+                      statusClass = 'overdue';
+                    } else if (reminder.daysRemaining === 0) {
+                      statusLabel = 'Due Today';
+                      statusClass = 'due-now';
+                    } else {
+                      statusLabel = `Due in ${reminder.daysRemaining} days`;
+                      statusClass = reminder.isUpcoming ? 'upcoming' : 'future';
+                    }
 
-                  return (
-                    <div key={index} className="schedule-item-card" data-testid="schedule-item">
-                      <div className="schedule-item-icon">{reminder.reminderType.icon}</div>
-                      <div className="schedule-item-info">
-                        <h4>{reminder.reminderType.name}</h4>
-                        <span className="vehicle-name-label">Vehicle: <strong>{reminder.vehicle.nickname}</strong></span>
-                        <div className="schedule-meta">
-                          <span className="due-date-label">Date: {reminder.dueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                          <span className={`status-badge ${statusClass}`}>{statusLabel}</span>
+                    return (
+                      <div key={index} className="schedule-item-card" data-testid="schedule-item">
+                        <div className="schedule-item-icon">{reminder.reminderType.icon}</div>
+                        <div className="schedule-item-info">
+                          <h4>{reminder.reminderType.name}</h4>
+                          <span className="vehicle-name-label">
+                            Vehicle: <strong>{reminder.vehicle.nickname}</strong>
+                          </span>
+                          <div className="schedule-meta">
+                            <span className="due-date-label">
+                              Date:{' '}
+                              {reminder.dueDate.toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </span>
+                            <span className={`status-badge ${statusClass}`}>{statusLabel}</span>
+                          </div>
+                        </div>
+                        <div className="schedule-actions">
+                          <button
+                            className="btn-primary-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate(
+                                'add-maintenance-record',
+                                reminder.vehicle.id,
+                                undefined,
+                                reminder.reminderType.id,
+                              );
+                            }}
+                          >
+                            + Record
+                          </button>
+                          <button
+                            className="btn-secondary-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate('vehicle-detail', reminder.vehicle.id);
+                            }}
+                          >
+                            View Detail
+                          </button>
                         </div>
                       </div>
-                      <div className="schedule-actions">
-                        <button
-                          className="btn-primary-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigate('add-maintenance-record', reminder.vehicle.id, undefined, reminder.reminderType.id);
-                          }}
-                        >
-                          + Record
-                        </button>
-                        <button
-                          className="btn-secondary-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigate('vehicle-detail', reminder.vehicle.id);
-                          }}
-                        >
-                          View Detail
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
+                    );
+                  },
+                )
               )}
             </div>
           </div>

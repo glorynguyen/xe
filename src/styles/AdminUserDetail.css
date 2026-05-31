@@ -1,0 +1,190 @@
+/* Admin user-detail view. Reuses .admin-container / .admin-header / .back-button
+   / .role-badge / .error-banner / .empty-state from AdminDashboard.css. */
+
+.user-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--card-bg, #fff);
+  padding: 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  margin-bottom: 1.5rem;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-avatar.large {
+  width: 64px;
+  height: 64px;
+}
+
+.user-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.user-profile-info h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.user-email {
+  color: var(--text-secondary, #666);
+  font-size: 0.9rem;
+}
+
+.user-profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.meta-chip {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--chip-bg, #f0f0f0);
+  color: var(--text-secondary, #555);
+}
+
+.user-section {
+  margin-bottom: 2rem;
+}
+
+.user-section > h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0.75rem;
+}
+
+.user-record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.user-record-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--card-bg, #fff);
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.user-record-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.user-record-type {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.user-record-meta,
+.user-record-provider {
+  font-size: 0.8rem;
+  color: var(--text-secondary, #666);
+}
+
+.user-vehicle-card {
+  background: var(--card-bg, #fff);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.user-vehicle-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.user-vehicle-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.user-vehicle-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary, #666);
+}
+
+.delete-button {
+  background: var(--danger-color, #dc3545);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.delete-button.small {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.delete-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondary-button {
+  background: var(--chip-bg, #eee);
+  color: var(--text-primary, #222);
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.confirm-modal {
+  background: var(--card-bg, #fff);
+  border-radius: 12px;
+  padding: 1.5rem;
+  max-width: 360px;
+  width: 100%;
+}
+
+.confirm-modal h3 {
+  margin-top: 0;
+  text-transform: capitalize;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}

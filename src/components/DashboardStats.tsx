@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '../types';
-import { calculateNextMaintenance, isMaintenanceDue, getDaysUntilDue } from '../services/maintenance';
+import {
+  calculateNextMaintenance,
+  isMaintenanceDue,
+  getDaysUntilDue,
+} from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { useCurrency } from '../hooks/useCurrency';
@@ -26,7 +30,7 @@ export default function DashboardStats({
   vehicles,
   maintenanceRecords,
   reminderTypes,
-  loading = false
+  loading = false,
 }: DashboardStatsProps) {
   const { currency } = useCurrency();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
@@ -37,7 +41,7 @@ export default function DashboardStats({
         totalRecords: maintenanceRecords.length,
         upcomingCount: 0,
         overdueCount: 0,
-        totalSpend: 0
+        totalSpend: 0,
       };
     }
 
@@ -45,27 +49,31 @@ export default function DashboardStats({
     let overdueCount = 0;
     const totalSpend = maintenanceRecords.reduce((sum, record) => sum + (record.cost || 0), 0);
 
-    vehicles.forEach(vehicle => {
-      const vehicleRecords = maintenanceRecords.filter(
-        r => idsMatch(r.vehicleId, vehicle.id)
-      );
+    vehicles.forEach((vehicle) => {
+      const vehicleRecords = maintenanceRecords.filter((r) => idsMatch(r.vehicleId, vehicle.id));
 
-      reminderTypes.forEach(type => {
+      reminderTypes.forEach((type) => {
         const lastRecord = vehicleRecords
-          .filter(r => idsMatch(r.reminderTypeId, type.id))
+          .filter((r) => idsMatch(r.reminderTypeId, type.id))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
         if (lastRecord) {
-          const reminder = calculateNextMaintenance(lastRecord, vehicle, type) as MaintenanceReminder | null;
+          const reminder = calculateNextMaintenance(
+            lastRecord,
+            vehicle,
+            type,
+          ) as MaintenanceReminder | null;
           if (reminder) {
             const daysUntil = getDaysUntilDue(reminder.nextChangeDate);
-            
-            if (isMaintenanceDue(
-              reminder,
-              0,
-              notificationPreferences.daysBeforeReminder,
-              notificationPreferences.kmBeforeReminder
-            )) {
+
+            if (
+              isMaintenanceDue(
+                reminder,
+                0,
+                notificationPreferences.daysBeforeReminder,
+                notificationPreferences.kmBeforeReminder,
+              )
+            ) {
               if (daysUntil < 0) {
                 overdueCount++;
               } else {
@@ -84,7 +92,7 @@ export default function DashboardStats({
       totalRecords: maintenanceRecords.length,
       upcomingCount,
       overdueCount,
-      totalSpend
+      totalSpend,
     };
   }, [vehicles, maintenanceRecords, reminderTypes, loading, notificationPreferences]);
 
@@ -131,7 +139,10 @@ export default function DashboardStats({
           </div>
         </div>
 
-        <div className={`stat-card ${stats.overdueCount > 0 ? 'overdue' : ''}`} data-testid="stat-overdue">
+        <div
+          className={`stat-card ${stats.overdueCount > 0 ? 'overdue' : ''}`}
+          data-testid="stat-overdue"
+        >
           <div className="stat-icon">⚠️</div>
           <div className="stat-content">
             <span className="stat-value">{stats.overdueCount}</span>

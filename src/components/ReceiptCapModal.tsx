@@ -30,25 +30,26 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content cap-modal" onClick={e => e.stopPropagation()}>
+      <div className="modal-content cap-modal" onClick={(e) => e.stopPropagation()}>
         <h2>Storage limit reached</h2>
         <p>
           You've hit the free-tier limit of <strong>{limitLabel}</strong>.
         </p>
         <p>
-          We're working on a premium tier with higher limits. Join the waitlist
-          to get early access:
+          We're working on a premium tier with higher limits. Join the waitlist to get early access:
         </p>
 
         {submitted ? (
-          <p className="cap-modal-success">✓ You're on the list! We'll notify you at <strong>{email}</strong>.</p>
+          <p className="cap-modal-success">
+            ✓ You're on the list! We'll notify you at <strong>{email}</strong>.
+          </p>
         ) : (
           <form onSubmit={handleWaitlist} className="cap-modal-form">
             <input
               type="email"
               placeholder="your@email.com"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
               required
               className="cap-modal-input"
             />

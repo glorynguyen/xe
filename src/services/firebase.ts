@@ -4,7 +4,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
-  connectFirestoreEmulator
+  connectFirestoreEmulator,
 } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
@@ -15,7 +15,7 @@ const env = (import.meta as any).env || {
   VITE_FIREBASE_PROJECT_ID: 'mock-project-id',
   VITE_FIREBASE_STORAGE_BUCKET: 'mock-storage-bucket',
   VITE_FIREBASE_SENDER_ID: 'mock-sender-id',
-  VITE_FIREBASE_APP_ID: 'mock-app-id'
+  VITE_FIREBASE_APP_ID: 'mock-app-id',
 };
 
 const firebaseConfig = {
@@ -24,35 +24,30 @@ const firebaseConfig = {
   projectId: env.VITE_FIREBASE_PROJECT_ID,
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: env.VITE_FIREBASE_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID
+  appId: env.VITE_FIREBASE_APP_ID,
 };
 
 // Initialize Firebase
-const app = (import.meta.env.MODE === 'test')
-  ? {} as any
-  : initializeApp(firebaseConfig);
+const app = import.meta.env.MODE === 'test' ? ({} as any) : initializeApp(firebaseConfig);
 
 // Initialize services
-export const auth = (import.meta.env.MODE === 'test')
-  ? {} as any
-  : getAuth(app);
+export const auth = import.meta.env.MODE === 'test' ? ({} as any) : getAuth(app);
 
-export const db = (import.meta.env.MODE === 'test')
-  ? {} as any
-  : initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager()
-    })
-  });
+export const db =
+  import.meta.env.MODE === 'test'
+    ? ({} as any)
+    : initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
 
-export const storage = (import.meta.env.MODE === 'test')
-  ? {} as any
-  : getStorage(app);
+export const storage = import.meta.env.MODE === 'test' ? ({} as any) : getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Connect to Firebase Emulator if in Cypress or development mode
-const useEmulator = env.VITE_USE_EMULATOR === 'true' ||
-  (typeof window !== 'undefined' && 'Cypress' in window);
+const useEmulator =
+  env.VITE_USE_EMULATOR === 'true' || (typeof window !== 'undefined' && 'Cypress' in window);
 
 if (useEmulator) {
   try {
@@ -71,7 +66,6 @@ if (useEmulator) {
     console.warn('Failed to connect to Firebase Emulator:', error);
   }
 }
-
 
 let messaging: ReturnType<typeof getMessaging> | null = null;
 
@@ -139,7 +133,7 @@ export async function requestNotificationPermission(): Promise<string | null> {
     }
 
     const token = await getToken(messaging, {
-      vapidKey: env.VITE_FIREBASE_VAPID_KEY
+      vapidKey: env.VITE_FIREBASE_VAPID_KEY,
     });
 
     if (token) {
@@ -172,7 +166,7 @@ export function onMessageListener() {
           badge: '/icons/manifest-icon-192.maskable.png',
           tag: 'oil-change-reminder',
           requireInteraction: true,
-          data: payload.data
+          data: payload.data,
         });
       }
 
@@ -189,8 +183,10 @@ export function getNotificationPermission(): NotificationPermission {
 }
 
 export function isAppInstalled(): boolean {
-  return window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone: boolean }).standalone === true;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone: boolean }).standalone === true
+  );
 }
 
 export { messaging };

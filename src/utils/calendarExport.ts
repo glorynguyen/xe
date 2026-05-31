@@ -5,15 +5,16 @@ function padDatePart(value: number): string {
 }
 
 export function formatIcsDate(date: Date): string {
-  return [
-    date.getFullYear(),
-    padDatePart(date.getMonth() + 1),
-    padDatePart(date.getDate())
-  ].join('');
+  return [date.getFullYear(), padDatePart(date.getMonth() + 1), padDatePart(date.getDate())].join(
+    '',
+  );
 }
 
 function formatIcsDateTime(date: Date): string {
-  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  return date
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
 }
 
 export function escapeIcsText(value: string): string {
@@ -68,7 +69,7 @@ function buildUid(reminder: ScheduledMaintenanceReminder): string {
 
 export function generateMaintenanceCalendarIcs(
   reminders: ScheduledMaintenanceReminder[],
-  generatedAt: Date = new Date()
+  generatedAt: Date = new Date(),
 ): string {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -77,10 +78,10 @@ export function generateMaintenanceCalendarIcs(
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'X-WR-CALNAME:XE Maintenance Schedule',
-    'X-WR-CALDESC:Upcoming vehicle maintenance reminders'
+    'X-WR-CALDESC:Upcoming vehicle maintenance reminders',
   ];
 
-  reminders.forEach(reminder => {
+  reminders.forEach((reminder) => {
     const summary = `${reminder.vehicle.nickname}: ${reminder.reminderType.name}`;
     const targetOdometer = `${reminder.nextOdometer.toLocaleString('en-US')} km`;
     const description = [
@@ -88,7 +89,7 @@ export function generateMaintenanceCalendarIcs(
       `Maintenance: ${reminder.reminderType.name}`,
       `Status: ${getReminderStatus(reminder)}`,
       `Target odometer: ${targetOdometer}`,
-      `Remaining distance: ${reminder.kmRemaining.toLocaleString('en-US')} km`
+      `Remaining distance: ${reminder.kmRemaining.toLocaleString('en-US')} km`,
     ].join('\n');
 
     lines.push(
@@ -99,7 +100,7 @@ export function generateMaintenanceCalendarIcs(
       `DTEND;VALUE=DATE:${formatIcsDate(addDays(reminder.dueDate, 1))}`,
       `SUMMARY:${escapeIcsText(summary)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
-      'END:VEVENT'
+      'END:VEVENT',
     );
   });
 

@@ -46,7 +46,9 @@
   font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
+  transition:
+    background-color 0.2s,
+    transform 0.1s;
   /* PWA: Minimum touch target */
   min-height: 44px;
   min-width: 44px;
@@ -80,7 +82,9 @@
   font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
+  transition:
+    background-color 0.2s,
+    transform 0.1s;
   /* PWA: Minimum touch target */
   min-height: 44px;
   min-width: 44px;
@@ -106,7 +110,9 @@
   font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s, transform 0.1s;
+  transition:
+    background-color 0.2s,
+    transform 0.1s;
 }
 
 .btn-danger:hover {
@@ -128,7 +134,9 @@
   font-size: 1.25rem;
   cursor: pointer;
   opacity: 0.6;
-  transition: opacity 0.2s, transform 0.1s;
+  transition:
+    opacity 0.2s,
+    transform 0.1s;
   /* PWA: Larger touch target */
   padding: 0.625rem;
   min-width: 44px;
@@ -150,7 +158,9 @@
   font-size: 1.25rem;
   cursor: pointer;
   opacity: 0.6;
-  transition: opacity 0.2s, transform 0.1s;
+  transition:
+    opacity 0.2s,
+    transform 0.1s;
   /* PWA: Larger touch target */
   padding: 0.625rem;
   min-width: 44px;

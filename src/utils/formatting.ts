@@ -5,7 +5,11 @@
  * @param currency - ISO 4217 currency code (default: 'USD')
  * @param compact - If true, uses compact notation for large values and no decimals for zero
  */
-export const formatCurrency = (amount: number, currency: string = 'USD', compact: boolean = false): string => {
+export const formatCurrency = (
+  amount: number,
+  currency: string = 'USD',
+  compact: boolean = false,
+): string => {
   if (amount === 0) {
     return compact
       ? '—'
