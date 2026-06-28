@@ -96,6 +96,39 @@ export default function DashboardStats({
     };
   }, [vehicles, maintenanceRecords, reminderTypes, loading, notificationPreferences]);
 
+  const monthlySpendTrend = useMemo(() => {
+    if (loading || !maintenanceRecords.length) return [];
+
+    const monthsData: { label: string; cost: number; key: string }[] = [];
+    const today = new Date();
+
+    // Generate last 6 months
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+      const label = d.toLocaleString('default', { month: 'short' });
+      const year = d.getFullYear().toString().slice(-2);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      monthsData.push({ label: `${label} '${year}`, cost: 0, key });
+    }
+
+    maintenanceRecords.forEach((entry) => {
+      if (entry.cost === undefined || entry.cost === null) return;
+      const rDate = new Date(entry.date);
+      const rKey = `${rDate.getFullYear()}-${String(rDate.getMonth() + 1).padStart(2, '0')}`;
+      const found = monthsData.find((m) => m.key === rKey);
+      if (found) {
+        found.cost += entry.cost;
+      }
+    });
+
+    const maxMonthlySpend = Math.max(...monthsData.map((m) => m.cost), 1);
+
+    return monthsData.map((m) => ({
+      ...m,
+      heightPercentage: (m.cost / maxMonthlySpend) * 100,
+    }));
+  }, [maintenanceRecords, loading]);
+
   if (loading) {
     return (
       <div className="dashboard-stats loading">
@@ -150,6 +183,36 @@ export default function DashboardStats({
           </div>
         </div>
       </div>
+
+      {/* Spend Trend Mini Chart */}
+      {stats.totalSpend > 0 && monthlySpendTrend.length > 0 && (
+        <div className="stats-trend-chart animate-fade-in" data-testid="stats-trend-chart">
+          <div className="chart-header">
+            <h4>6-Month Spend Trend</h4>
+            <span className="chart-info-tag">multi-currency aggregated</span>
+          </div>
+          <div className="mini-bar-chart">
+            {monthlySpendTrend.map((m) => (
+              <div
+                key={m.key}
+                className="mini-bar-col"
+                title={`${m.label}: ${formatCurrency(m.cost, currency, true)}`}
+              >
+                <div className="mini-bar-wrapper">
+                  <div
+                    className="mini-bar-fill"
+                    style={{ height: `${Math.max(m.heightPercentage, 4)}%` }}
+                  />
+                  {m.cost > 0 && (
+                    <div className="mini-bar-tooltip">{formatCurrency(m.cost, currency, true)}</div>
+                  )}
+                </div>
+                <span className="mini-bar-label">{m.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

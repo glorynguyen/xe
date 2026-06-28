@@ -50,7 +50,6 @@ describe('ReceiptCapModal', () => {
 
   test('closes when backdrop is clicked', () => {
     render(<ReceiptCapModal reason="vehicle-cap" onClose={mockOnClose} />);
-    // eslint-disable-next-line testing-library/no-node-access
     const backdrop = document.querySelector('.modal-backdrop');
     if (backdrop) {
       fireEvent.click(backdrop);

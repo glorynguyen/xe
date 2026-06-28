@@ -1,5 +1,4 @@
 import { test as base } from '@playwright/test';
-import { signInTestUser } from './utils/auth';
 
 type MyFixtures = {
   authenticatedPage: { email: string; password: string };
@@ -7,7 +6,7 @@ type MyFixtures = {
 
 export const test = base.extend<MyFixtures>({
   // This fixture will provide a page that is already signed in
-  authenticatedPage: async ({ page }, use) => {
+  authenticatedPage: async ({ page: _page }, use) => {
     const email = `test-${Date.now()}@example.com`;
     const password = 'password123';
 
@@ -60,7 +59,7 @@ export async function ensureOnDashboard(page: any) {
   }
 
   // Wait for the app to load
-  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+  await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
 
   const dashboardHeader = page
     .locator('.dashboard .dashboard-header h1, header.dashboard-header h1')

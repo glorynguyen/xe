@@ -15,6 +15,7 @@ import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
+import Onboarding from '../components/Onboarding';
 import { idsMatch } from '../utils/id';
 import {
   DashboardSortOption,
@@ -393,18 +394,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             <p>Loading vehicles...</p>
           </div>
         ) : vehicles.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">🚗</div>
-            <h2>No vehicles yet</h2>
-            <p>Add your first vehicle to start tracking maintenance</p>
-            <button
-              className="btn-primary"
-              onClick={() => onNavigate('add-vehicle')}
-              data-testid="add-vehicle-btn"
-            >
-              Add Vehicle
-            </button>
-          </div>
+          <Onboarding onNavigate={onNavigate} />
         ) : (
           <>
             <div className="search-filter-section">

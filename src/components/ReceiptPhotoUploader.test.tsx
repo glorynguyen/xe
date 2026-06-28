@@ -139,7 +139,6 @@ describe('ReceiptPhotoUploader', () => {
     fireEvent.click(screen.getByAltText('Receipt'));
     expect(screen.getByAltText('Receipt Preview')).toBeInTheDocument();
 
-    // eslint-disable-next-line testing-library/no-node-access
     fireEvent.click(document.querySelector('.photo-preview-close')!);
     expect(screen.queryByAltText('Receipt Preview')).not.toBeInTheDocument();
   });

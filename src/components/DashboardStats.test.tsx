@@ -37,7 +37,6 @@ describe('DashboardStats', () => {
     render(
       <DashboardStats vehicles={[]} maintenanceRecords={[]} reminderTypes={[]} loading={true} />,
     );
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.dashboard-stats.loading')).toBeInTheDocument();
   });
 

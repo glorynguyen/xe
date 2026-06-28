@@ -1,0 +1,198 @@
+.onboarding-container {
+  max-width: 900px;
+  margin: 2rem auto;
+  padding: 2.5rem;
+  background: var(--card-bg);
+  border-radius: var(--border-radius-lg);
+  box-shadow: 0 10px 30px var(--card-shadow);
+  border: 1px solid var(--border-color);
+  text-align: center;
+  animation: fadeIn 0.4s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.onboarding-hero {
+  margin-bottom: 3rem;
+}
+
+.hero-emoji {
+  display: inline-block;
+  font-size: 3.5rem;
+  margin-bottom: 1rem;
+}
+
+.animate-bounce {
+  animation: bounce 2s infinite;
+}
+
+@keyframes bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+  }
+  50% {
+    transform: translateY(-15px);
+    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+  }
+}
+
+.onboarding-title {
+  font-size: 2.25rem;
+  font-weight: 800;
+  margin: 0.5rem 0 1rem;
+  background: linear-gradient(135deg, var(--primary-color), #8b5cf6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.onboarding-subtitle {
+  font-size: 1.1rem;
+  color: var(--text-secondary);
+  max-width: 600px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+.onboarding-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 3rem;
+}
+
+.onboarding-step-card {
+  background: var(--bg-color);
+  padding: 2rem 1.5rem;
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--border-color);
+  position: relative;
+  transition: var(--transition);
+}
+
+.onboarding-step-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary-color);
+  box-shadow: 0 4px 16px var(--card-shadow);
+}
+
+.step-badge {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-icon {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.onboarding-step-card h3 {
+  font-size: 1.2rem;
+  margin-bottom: 0.75rem;
+  color: var(--text-primary);
+}
+
+.onboarding-step-card p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.onboarding-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.onboarding-btn-cta {
+  font-size: 1.1rem;
+  padding: 0.875rem 2.5rem;
+  width: 100%;
+  max-width: 320px;
+  border-radius: var(--border-radius-sm);
+  background: linear-gradient(135deg, var(--primary-color), #8b5cf6);
+  color: white;
+  box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+}
+
+.onboarding-btn-cta:hover {
+  background: linear-gradient(135deg, var(--primary-hover), #7c3aed);
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.6);
+}
+
+.onboarding-or {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.onboarding-btn-import {
+  font-size: 1rem;
+  padding: 0.75rem 2rem;
+  width: 100%;
+  max-width: 320px;
+  background: transparent;
+  color: var(--primary-color);
+  border: 2px solid var(--primary-color);
+  border-radius: var(--border-radius-sm);
+}
+
+.onboarding-btn-import:hover {
+  background: rgba(99, 102, 241, 0.08);
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
+}
+
+.onboarding-footer-text {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .onboarding-container {
+    padding: 1.5rem;
+    margin: 1rem;
+  }
+
+  .onboarding-title {
+    font-size: 1.75rem;
+  }
+
+  .onboarding-hero {
+    margin-bottom: 2rem;
+  }
+
+  .onboarding-steps-grid {
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .onboarding-step-card {
+    padding: 1.5rem 1rem;
+  }
+}

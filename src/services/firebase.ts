@@ -1,15 +1,16 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
+import { initializeApp, FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator, Auth } from 'firebase/auth';
 import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
   connectFirestoreEmulator,
+  Firestore,
 } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getStorage, connectStorageEmulator, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
-const env = (import.meta as any).env || {
+const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env || {
   VITE_FIREBASE_API_KEY: 'mock-api-key',
   VITE_FIREBASE_AUTH_DOMAIN: 'mock-auth-domain',
   VITE_FIREBASE_PROJECT_ID: 'mock-project-id',
@@ -28,21 +29,23 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = import.meta.env.MODE === 'test' ? ({} as any) : initializeApp(firebaseConfig);
+const app =
+  import.meta.env.MODE === 'test' ? ({} as unknown as FirebaseApp) : initializeApp(firebaseConfig);
 
 // Initialize services
-export const auth = import.meta.env.MODE === 'test' ? ({} as any) : getAuth(app);
+export const auth = import.meta.env.MODE === 'test' ? ({} as unknown as Auth) : getAuth(app);
 
 export const db =
   import.meta.env.MODE === 'test'
-    ? ({} as any)
+    ? ({} as unknown as Firestore)
     : initializeFirestore(app, {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
       });
 
-export const storage = import.meta.env.MODE === 'test' ? ({} as any) : getStorage(app);
+export const storage =
+  import.meta.env.MODE === 'test' ? ({} as unknown as FirebaseStorage) : getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Connect to Firebase Emulator if in Cypress or development mode

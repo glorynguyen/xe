@@ -46,7 +46,6 @@ describe('SettingsMenu', () => {
     expect(screen.getByText('Light Mode')).toBeInTheDocument();
 
     fireEvent.click(button);
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
   });
 
@@ -206,7 +205,6 @@ describe('SettingsMenu', () => {
     fireEvent.click(screen.getByTestId('nav-calendar-btn'));
 
     expect(mockOnNavigate).toHaveBeenCalledWith('calendar');
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
   });
 
@@ -267,10 +265,8 @@ describe('SettingsMenu', () => {
     );
 
     fireEvent.click(screen.getByTestId('settings-button'));
-    // eslint-disable-next-line testing-library/no-node-access
     fireEvent.click(document.querySelector('.settings-backdrop')!);
 
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
   });
 
@@ -284,16 +280,13 @@ describe('SettingsMenu', () => {
     );
 
     fireEvent.click(screen.getByTestId('settings-button'));
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).toHaveClass('is-open');
 
     // Click on a menu item (which is inside the menu)
     // Note: handleMenuClick will close it, but we want to test the click-outside effect
     // So let's just click on the dropdown container itself if possible, or a non-action part
-    // eslint-disable-next-line testing-library/no-node-access
     fireEvent.mouseDown(document.querySelector('.settings-dropdown')!);
 
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).toHaveClass('is-open');
   });
 
@@ -307,12 +300,10 @@ describe('SettingsMenu', () => {
     );
 
     fireEvent.click(screen.getByTestId('settings-button'));
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).toHaveClass('is-open');
 
     fireEvent.mouseDown(document.body);
 
-    // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
   });
 

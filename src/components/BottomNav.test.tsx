@@ -120,7 +120,6 @@ describe('BottomNav', () => {
     expect(screen.getByText('More Options')).toBeInTheDocument();
 
     // The backdrop is a div with a click handler
-    // eslint-disable-next-line testing-library/no-node-access
     const backdrop = document.querySelector('.more-menu-backdrop');
     if (backdrop) {
       fireEvent.click(backdrop);

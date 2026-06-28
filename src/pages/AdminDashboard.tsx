@@ -93,11 +93,6 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return filteredUsers.slice(start, start + itemsPerPage);
   }, [filteredUsers, currentPage]);
 
-  // Reset to first page when search changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery]);
-
   if (loading) {
     return <div className="admin-container loading">Loading...</div>;
   }
@@ -160,7 +155,10 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               type="text"
               placeholder="Search by name or email..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               className="admin-search-input"
             />
           </div>

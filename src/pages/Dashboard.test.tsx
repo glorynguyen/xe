@@ -183,8 +183,8 @@ describe('Dashboard Page', () => {
 
   test('renders empty state when no vehicles', () => {
     render(<Dashboard onNavigate={mockNavigate} />);
-    expect(screen.getByText(/No vehicles yet/)).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTestId('add-vehicle-btn')[1]);
+    expect(screen.getByText(/Welcome to your digital garage/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('onboarding-add-vehicle-btn'));
     expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
   });
 

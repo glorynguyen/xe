@@ -31,14 +31,25 @@ export default defineConfig([
       ],
     },
   },
-  // Relaxed rules for Cypress test files
+  // Relaxed rules for all test files (Cypress, Playwright, Vitest) and config files
   {
-    files: ['cypress/**/*.{ts,tsx}', 'cypress.config.ts'],
+    files: [
+      'cypress/**/*.{ts,tsx}',
+      'cypress.config.ts',
+      'tests/**/*.{ts,tsx}',
+      '**/*.test.{ts,tsx}',
+      '**/*.spec.{ts,tsx}',
+      'eslint.config.js',
+      'vite.config.ts',
+      'vitest.config.ts',
+      'playwright.config.ts',
+    ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
       '@typescript-eslint/no-unused-expressions': 'off',
       '@typescript-eslint/no-namespace': 'off',
+      'react-hooks/rules-of-hooks': 'off',
     },
   },
   // Disable ESLint rules that conflict with Prettier (must be last)
