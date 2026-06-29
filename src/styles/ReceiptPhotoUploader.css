@@ -13,7 +13,7 @@
 .receipt-thumb {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   overflow: hidden;
   background: var(--bg-color);
   border: 1px solid var(--border-color);
@@ -66,11 +66,11 @@
   gap: 0.5rem;
   aspect-ratio: 1 / 1;
   border: 2px dashed var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
   color: var(--text-secondary);
   background-color: var(--bg-color-secondary, rgba(0, 0, 0, 0.02));
-  transition: all 0.2s ease;
+  transition: var(--transition);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -140,7 +140,7 @@
   flex: 1;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   font-size: 0.9rem;
 }
 
@@ -221,7 +221,7 @@
   gap: 1rem;
   background: rgba(0, 0, 0, 0.6);
   padding: 0.5rem 1rem;
-  border-radius: 20px;
+  border-radius: var(--border-radius-full);
   z-index: 10;
 }
 

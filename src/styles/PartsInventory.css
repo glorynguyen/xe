@@ -31,15 +31,15 @@
 .parts-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   margin-bottom: 18px;
 }
 
 .part-stat {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: var(--border-radius-sm);
+  padding: var(--space-4);
 }
 
 .part-stat span {
@@ -65,7 +65,7 @@
 .parts-inventory {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 18px;
 }
 
@@ -78,7 +78,7 @@
 .parts-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .parts-tools {
@@ -91,11 +91,11 @@
 .parts-search {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   background: var(--bg-color);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 0 10px;
 }
 
@@ -128,24 +128,24 @@
 
 .part-row {
   border: 1px solid var(--border-color);
-  border-left: 4px solid #4f8f7f;
-  border-radius: 8px;
+  border-left: 4px solid var(--success-color);
+  border-radius: var(--border-radius-sm);
   padding: 14px;
   background: var(--bg-color);
 }
 
 .part-row.low {
-  border-left-color: #c98925;
+  border-left-color: var(--warning-color);
 }
 
 .part-row.out {
-  border-left-color: #c94d4d;
+  border-left-color: var(--danger-color);
 }
 
 .part-row-main {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .part-row h3 {
@@ -165,7 +165,7 @@
 
 .part-status {
   align-self: flex-start;
-  border-radius: 999px;
+  border-radius: var(--border-radius-full);
   padding: 5px 9px;
   font-size: 0.78rem;
   white-space: nowrap;
@@ -193,7 +193,7 @@
 .part-row-metrics div {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 10px;
 }
 
@@ -217,7 +217,7 @@
   border: 1px solid rgba(201, 77, 77, 0.45);
   background: rgba(201, 77, 77, 0.08);
   color: #b13e3e;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 9px 12px;
   cursor: pointer;
 }
@@ -231,9 +231,9 @@
 
 .parts-state.compact {
   margin: 18px 0;
-  padding: 24px;
+  padding: var(--space-6);
   border: 1px dashed var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
 }
 
 .parts-empty-icon {

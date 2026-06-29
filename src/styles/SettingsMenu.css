@@ -10,7 +10,7 @@
   cursor: pointer;
   padding: 0.5rem;
   transition: transform 0.2s;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
 }
 
 .settings-trigger:hover {
@@ -28,8 +28,8 @@
   top: calc(100% + 0.5rem);
   right: 0;
   background: var(--card-bg);
-  border-radius: 12px;
-  box-shadow: 0 4px 20px var(--card-shadow);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--shadow-md);
   min-width: 220px;
   padding: 0.5rem;
   z-index: 1000;
@@ -61,7 +61,7 @@
   background: none;
   text-align: left;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   transition: background-color 0.2s;
   color: var(--text-primary);
   font-size: 0.95rem;

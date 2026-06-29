@@ -1,18 +1,31 @@
+/* ============================================================
+   MAINTENANCE TRACKER PWA — Shared Component Styles
+   Buttons, Modals, Spinner, Splash Screen, Offline Indicator
+   ============================================================ */
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
+/* ── App Shell ──────────────────────────────────────────────── */
 .app {
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background-color: var(--bg-color, #f5f5f7);
   /* PWA: Prevent pull-to-refresh bounce */
   overscroll-behavior-y: contain;
   /* PWA: Smooth scrolling */
   -webkit-overflow-scrolling: touch;
 }
 
+@media (prefers-color-scheme: light) {
+  .app {
+    background-color: var(--bg-color, #f5f5f7);
+  }
+}
+
+/* ── Loading Container ──────────────────────────────────────── */
 .loading-container {
   display: flex;
   flex-direction: column;
@@ -22,13 +35,21 @@
   gap: 1rem;
 }
 
+/* ── Spinner ────────────────────────────────────────────────── */
+/*  Gradient-border trick: transparent bg on all sides, 
+    use conic-gradient via a pseudo-element approach or 
+    the classic border-top override pattern.               */
 .spinner {
   width: 48px;
   height: 48px;
-  border: 4px solid #e0e0e0;
-  border-top-color: #646cff;
   border-radius: 50%;
-  animation: spin 1s linear infinite;
+  border: 4px solid transparent;
+  border-top-color: var(--primary-color, #6366f1);
+  border-right-color: rgba(99, 102, 241, 0.35);
+  border-bottom-color: rgba(99, 102, 241, 0.15);
+  border-left-color: rgba(99, 102, 241, 0.05);
+  animation: spin 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.4));
 }
 
 @keyframes spin {
@@ -37,18 +58,18 @@
   }
 }
 
+/* ── Primary Button ─────────────────────────────────────────── */
 .btn-primary {
-  background-color: #646cff;
+  background: var(--gradient-primary, linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%));
   color: white;
   border: none;
   padding: 0.75rem 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm, 8px);
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition:
-    background-color 0.2s,
-    transform 0.1s;
+  transition: var(--transition, all 0.25s cubic-bezier(0.4, 0, 0.2, 1));
   /* PWA: Minimum touch target */
   min-height: 44px;
   min-width: 44px;
@@ -57,86 +78,124 @@
   user-select: none;
   /* PWA: Remove tap highlight */
   -webkit-tap-highlight-color: transparent;
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.01em;
+}
+
+/* Subtle shimmer layer */
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.18) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-primary:hover {
-  background-color: #535bf2;
+  box-shadow: var(--glow-primary, 0 0 20px rgba(99, 102, 241, 0.35));
+  transform: translateY(-2px);
+}
+
+.btn-primary:hover::before {
+  transform: translateX(100%);
 }
 
 .btn-primary:active {
-  transform: scale(0.98);
+  transform: scale(0.97) translateY(0);
+  box-shadow: none;
 }
 
 .btn-primary:disabled {
-  background-color: #a0a0a0;
+  background: linear-gradient(135deg, #a0a0b0 0%, #8a8a9a 100%);
+  box-shadow: none;
   cursor: not-allowed;
   transform: none;
+  opacity: 0.65;
 }
 
+/* ── Secondary Button ───────────────────────────────────────── */
 .btn-secondary {
-  background-color: #f5f5f5;
-  color: #333;
-  border: 1px solid #ddd;
+  background-color: var(--bg-secondary, #ffffff);
+  color: var(--text-secondary, #555555);
+  border: 1.5px solid var(--border-color, #e0e0e8);
   padding: 0.75rem 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm, 8px);
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition:
-    background-color 0.2s,
-    transform 0.1s;
+  transition: var(--transition, all 0.25s cubic-bezier(0.4, 0, 0.2, 1));
   /* PWA: Minimum touch target */
   min-height: 44px;
   min-width: 44px;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  backdrop-filter: blur(4px);
 }
 
 .btn-secondary:hover {
-  background-color: #e0e0e0;
+  background-color: var(--surface-elevated, rgba(99, 102, 241, 0.06));
+  border-color: var(--primary-color, #6366f1);
+  color: var(--primary-color, #6366f1);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.08));
 }
 
 .btn-secondary:active {
   transform: scale(0.98);
+  box-shadow: none;
 }
 
+/* ── Danger Button ──────────────────────────────────────────── */
 .btn-danger {
-  background-color: #ff4444;
+  background: var(--gradient-danger, linear-gradient(135deg, #ef4444 0%, #dc2626 100%));
   color: white;
   border: none;
   padding: 0.75rem 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm, 8px);
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition:
-    background-color 0.2s,
-    transform 0.1s;
+  transition: var(--transition, all 0.25s cubic-bezier(0.4, 0, 0.2, 1));
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.01em;
 }
 
 .btn-danger:hover {
-  background-color: #cc0000;
+  box-shadow: var(--glow-danger, 0 0 20px rgba(239, 68, 68, 0.35));
+  transform: translateY(-2px);
 }
 
 .btn-danger:active {
-  transform: scale(0.98);
+  transform: scale(0.97) translateY(0);
+  box-shadow: none;
 }
 
+/* ── Small Button Modifier ──────────────────────────────────── */
 .btn-small {
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
+  min-height: 36px;
 }
 
+/* ── Delete Icon Button ─────────────────────────────────────── */
 .btn-delete {
   background: none;
   border: none;
   font-size: 1.25rem;
   cursor: pointer;
-  opacity: 0.6;
-  transition:
-    opacity 0.2s,
-    transform 0.1s;
+  opacity: 0.55;
+  transition: var(--transition, all 0.25s cubic-bezier(0.4, 0, 0.2, 1));
   /* PWA: Larger touch target */
   padding: 0.625rem;
   min-width: 44px;
@@ -145,22 +204,28 @@
   align-items: center;
   justify-content: center;
   -webkit-tap-highlight-color: transparent;
+  border-radius: var(--border-radius-sm, 8px);
+  color: var(--danger-color, #ef4444);
 }
 
 .btn-delete:hover {
   opacity: 1;
   transform: scale(1.1);
+  background-color: rgba(239, 68, 68, 0.1);
 }
 
+.btn-delete:active {
+  transform: scale(0.95);
+}
+
+/* ── Edit Icon Button ───────────────────────────────────────── */
 .btn-edit {
   background: none;
   border: none;
   font-size: 1.25rem;
   cursor: pointer;
-  opacity: 0.6;
-  transition:
-    opacity 0.2s,
-    transform 0.1s;
+  opacity: 0.55;
+  transition: var(--transition, all 0.25s cubic-bezier(0.4, 0, 0.2, 1));
   /* PWA: Larger touch target */
   padding: 0.625rem;
   min-width: 44px;
@@ -169,85 +234,145 @@
   align-items: center;
   justify-content: center;
   -webkit-tap-highlight-color: transparent;
+  border-radius: var(--border-radius-sm, 8px);
+  color: var(--primary-color, #6366f1);
 }
 
 .btn-edit:hover {
   opacity: 1;
   transform: scale(1.1);
+  background-color: rgba(99, 102, 241, 0.1);
 }
 
-.error-message {
-  color: #ff4444;
-  background-color: #ffe0e0;
-  padding: 0.75rem;
-  border-radius: 6px;
-  margin: 1rem 0;
-  font-size: 0.875rem;
+.btn-edit:active {
+  transform: scale(0.95);
 }
 
+/* ── Back Button ────────────────────────────────────────────── */
 .back-btn {
   background: none;
   border: none;
-  color: #646cff;
+  color: var(--primary-color, #6366f1);
   font-size: 1rem;
+  font-weight: 600;
   cursor: pointer;
   padding: 0.5rem;
-  transition: color 0.2s;
+  transition: var(--transition-fast, all 0.15s cubic-bezier(0.4, 0, 0.2, 1));
+  border-radius: var(--border-radius-sm, 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
 }
 
 .back-btn:hover {
-  color: #535bf2;
+  color: var(--primary-hover, #4f46e5);
+  background-color: rgba(99, 102, 241, 0.08);
+  transform: translateX(-2px);
 }
 
+/* ── Error Message ──────────────────────────────────────────── */
+.error-message {
+  color: var(--danger-color, #ef4444);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(220, 38, 38, 0.06) 100%);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  padding: 0.75rem 1rem;
+  border-radius: var(--border-radius-sm, 8px);
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ── Modal Overlay ──────────────────────────────────────────── */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  /* Frosted glass backdrop */
+  background-color: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
   padding: 1rem;
+  animation: overlayFadeIn 0.2s ease-out;
 }
 
+@keyframes overlayFadeIn {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* ── Modal ──────────────────────────────────────────────────── */
 .modal {
-  background-color: white;
-  border-radius: 12px;
+  background-color: var(--card-bg, #ffffff);
+  border-radius: var(--border-radius-lg, 16px);
   padding: 2rem;
   max-width: 500px;
   width: 100%;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-xl, 0 20px 50px rgba(0, 0, 0, 0.16));
+  border: 1px solid var(--border-subtle, rgba(99, 102, 241, 0.15));
+  animation: modalSlideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle top-edge accent line */
+.modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gradient-primary, linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%));
+  border-radius: var(--border-radius-lg, 16px) var(--border-radius-lg, 16px) 0 0;
+}
+
+@keyframes modalSlideUp {
+  from {
+    transform: translateY(16px) scale(0.97);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
 }
 
 .modal h3 {
-  margin-bottom: 1rem;
-  color: #333;
+  margin-bottom: 0.75rem;
+  color: var(--text-primary, #213547);
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 .modal p {
   margin-bottom: 1.5rem;
-  color: #666;
-  line-height: 1.5;
+  color: var(--text-secondary, #666);
+  line-height: 1.6;
 }
 
+/* ── Modal Actions ──────────────────────────────────────────── */
 .modal-actions {
   display: flex;
-  gap: 1rem;
+  gap: 0.75rem;
   justify-content: flex-end;
-}
-
-@media (prefers-color-scheme: light) {
-  .app {
-    background-color: #f5f5f5;
-  }
 }
 
 @media (max-width: 768px) {
   .modal {
     padding: 1.5rem;
+    border-radius: var(--border-radius-md, 12px);
   }
 
   .modal-actions {
@@ -259,7 +384,7 @@
   }
 }
 
-/* Offline Indicator */
+/* ── Offline Indicator ──────────────────────────────────────── */
 .offline-indicator {
   position: fixed;
   top: 0;
@@ -272,18 +397,23 @@
   gap: 0.5rem;
   padding: 0.625rem 1rem;
   font-size: 0.875rem;
-  font-weight: 500;
-  animation: slideDown 0.3s ease-out;
+  font-weight: 600;
+  animation: slideDown 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  letter-spacing: 0.01em;
 }
 
 .offline-indicator.offline {
-  background-color: #ff6b6b;
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.92) 0%, rgba(220, 38, 38, 0.92) 100%);
   color: white;
+  box-shadow: 0 2px 12px rgba(239, 68, 68, 0.4);
 }
 
 .offline-indicator.online {
-  background-color: #51cf66;
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.92) 0%, rgba(22, 163, 74, 0.92) 100%);
   color: white;
+  box-shadow: 0 2px 12px rgba(34, 197, 94, 0.35);
 }
 
 .offline-indicator-icon {
@@ -293,13 +423,15 @@
 @keyframes slideDown {
   from {
     transform: translateY(-100%);
+    opacity: 0;
   }
   to {
     transform: translateY(0);
+    opacity: 1;
   }
 }
 
-/* Splash Screen */
+/* ── Splash Screen ──────────────────────────────────────────── */
 .splash-screen {
   position: fixed;
   inset: 0;
@@ -307,51 +439,137 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #646cff;
-  animation: splashFadeOut 0.4s ease-in 1.1s forwards;
+  /* Rich deep indigo-to-violet gradient */
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 80%);
+  animation: splashFadeOut 0.45s cubic-bezier(0.4, 0, 1, 1) 1.1s forwards;
+  overflow: hidden;
 }
 
+/* Ambient shimmer orb — top-right */
+.splash-screen::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  right: -15%;
+  width: 55vmax;
+  height: 55vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.45) 0%, transparent 70%);
+  pointer-events: none;
+  animation: orb 6s ease-in-out infinite alternate;
+}
+
+/* Ambient shimmer orb — bottom-left */
+.splash-screen::after {
+  content: '';
+  position: absolute;
+  bottom: -25%;
+  left: -10%;
+  width: 50vmax;
+  height: 50vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 70%);
+  pointer-events: none;
+  animation: orb 8s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes orb {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.08) translate(2%, 3%);
+  }
+}
+
+/* ── Splash Content ─────────────────────────────────────────── */
 .splash-content {
   text-align: center;
   color: white;
-  animation: splashZoomIn 0.5s ease-out;
+  animation: splashZoomIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  z-index: 1;
 }
 
 .splash-icon {
   font-size: 4rem;
   margin-bottom: 1rem;
+  display: block;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.25));
 }
 
 .splash-title {
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 800;
   margin-bottom: 0.25rem;
   color: white;
+  letter-spacing: -0.025em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
 }
 
 .splash-subtitle {
   font-size: 1rem;
+  font-weight: 500;
   opacity: 0.85;
-  margin-bottom: 2rem;
+  margin-bottom: 2.5rem;
+  letter-spacing: 0.01em;
 }
 
+/* ── Splash Spinner (existing) ──────────────────────────────── */
 .splash-loader {
   width: 40px;
   height: 40px;
   margin: 0 auto;
-  border: 3px solid rgba(255, 255, 255, 0.3);
+  border: 3px solid rgba(255, 255, 255, 0.25);
   border-top-color: white;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
 
+/* ── Splash Progress Bar ────────────────────────────────────── */
+/*  Pure-CSS animated progress bar that goes 0 → 100% in 1.5 s  */
+.splash-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.splash-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.6) 0%,
+    rgba(255, 255, 255, 1) 50%,
+    rgba(255, 255, 255, 0.6) 100%
+  );
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: progressFill 1.5s cubic-bezier(0.4, 0, 0.6, 1) 0s forwards;
+}
+
+@keyframes progressFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* ── Splash Keyframes ───────────────────────────────────────── */
 @keyframes splashZoomIn {
   from {
-    transform: scale(0.8);
+    transform: scale(0.82) translateY(8px);
     opacity: 0;
   }
   to {
-    transform: scale(1);
+    transform: scale(1) translateY(0);
     opacity: 1;
   }
 }

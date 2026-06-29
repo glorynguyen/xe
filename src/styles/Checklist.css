@@ -24,11 +24,11 @@
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   padding: 0.5rem 0.8rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
   font-size: 0.9rem;
   font-weight: 500;
-  transition: all 0.2s ease;
+  transition: var(--transition);
 }
 
 .checklist-header .back-btn:hover {
@@ -59,8 +59,8 @@
   text-align: center;
   padding: 3rem 1.5rem;
   background-color: var(--card-bg);
-  border-radius: 16px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-md);
   border: 1px solid var(--border-color);
 }
 
@@ -77,9 +77,9 @@
 /* Controls Card */
 .checklist-controls-card {
   background-color: var(--card-bg);
-  border-radius: 16px;
+  border-radius: var(--border-radius-lg);
   padding: 1.25rem;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-md);
   border: 1px solid var(--border-color);
   margin-bottom: 1.5rem;
   display: flex;
@@ -101,13 +101,13 @@
 
 .select-vehicle-group select {
   padding: 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   border: 1px solid var(--input-border);
   background-color: var(--input-bg);
   color: var(--text-primary);
   font-size: 1rem;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: var(--transition);
   outline: none;
 }
 
@@ -125,7 +125,7 @@
 .progress-bar-background {
   height: 12px;
   background-color: var(--bg-color);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   overflow: hidden;
   border: 1px solid var(--border-color);
 }
@@ -133,7 +133,7 @@
 .progress-bar-fill {
   height: 100%;
   background-color: var(--primary-color);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background-image: linear-gradient(
     45deg,
@@ -176,15 +176,15 @@
 .btn-complete-inspection {
   width: 100%;
   padding: 0.85rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   border: none;
   background-color: var(--primary-color);
   color: white;
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 6px rgba(100, 108, 255, 0.2);
+  transition: var(--transition);
+  box-shadow: var(--glow-primary);
 }
 
 .btn-complete-inspection:hover:not(:disabled) {
@@ -202,9 +202,9 @@
 /* Category Cards */
 .checklist-category-card {
   background-color: var(--card-bg);
-  border-radius: 16px;
+  border-radius: var(--border-radius-lg);
   border: 1px solid var(--border-color);
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
   padding: 1.25rem;
   margin-bottom: 1.25rem;
 }
@@ -230,9 +230,9 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.65rem 0.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: var(--transition);
   position: relative;
 }
 
@@ -253,12 +253,12 @@
   width: 22px;
   height: 22px;
   border: 2px solid var(--input-border);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   background-color: var(--input-bg);
   position: relative;
   flex-shrink: 0;
   margin-top: 2px;
-  transition: all 0.2s ease;
+  transition: var(--transition);
 }
 
 .checklist-item-row input:checked ~ .checkbox-custom {
@@ -292,7 +292,7 @@
 .item-label {
   font-size: 0.95rem;
   font-weight: 600;
-  transition: color 0.2s;
+  transition: var(--transition);
 }
 
 .item-checked .item-label {
@@ -308,9 +308,9 @@
 /* History logs list */
 .checklist-history-panel {
   background-color: var(--card-bg);
-  border-radius: 16px;
+  border-radius: var(--border-radius-lg);
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-md);
   padding: 1.25rem;
   margin-top: 2rem;
 }
@@ -342,7 +342,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   background-color: var(--bg-color);
   border: 1px solid var(--border-color);
   position: relative;
@@ -383,7 +383,7 @@
   font-weight: 600;
   background-color: var(--border-color);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
 }
 
 .delete-log-btn {
@@ -392,8 +392,8 @@
   font-size: 1.1rem;
   cursor: pointer;
   padding: 0.5rem;
-  border-radius: 6px;
-  transition: background-color 0.2s;
+  border-radius: var(--border-radius-sm);
+  transition: var(--transition);
 }
 
 .delete-log-btn:hover {

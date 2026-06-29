@@ -27,9 +27,9 @@
   max-width: 600px;
   margin: 0 auto;
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   padding: 2rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .form-group {
@@ -53,10 +53,10 @@
   width: 100%;
   padding: 0.75rem;
   border: 1px solid var(--input-border);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   font-size: 1rem;
   font-family: inherit;
-  transition: border-color 0.2s;
+  transition: var(--transition);
   background-color: var(--input-bg);
   color: var(--text-primary);
   appearance: none;
@@ -127,7 +127,7 @@
 .view-section {
   background-color: var(--bg-color);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 1rem;
 }
 
@@ -169,7 +169,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0.25rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--border-radius-full);
   font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
@@ -193,7 +193,7 @@
 .settings-info {
   background-color: var(--bg-color);
   padding: 1rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   margin-bottom: 1.5rem;
   color: var(--text-secondary);
   font-size: 0.9375rem;
@@ -213,7 +213,7 @@
   margin-bottom: 2rem;
   padding: 1.5rem;
   background-color: var(--bg-secondary);
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
 }
 
 .interval-group-title {
@@ -250,7 +250,7 @@
   margin: -0.25rem 0 1.5rem;
   padding: 0.875rem;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   background-color: var(--bg-secondary);
 }
 

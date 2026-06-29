@@ -8,11 +8,11 @@
   color: var(--primary-color);
   border: 2px solid var(--primary-color);
   padding: 0.875rem 2rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   font-size: 1.1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -25,7 +25,7 @@
   color: var(--danger-color);
   background-color: var(--warning-bg);
   padding: 0.75rem 1rem;
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   margin-top: 1rem;
   font-size: 0.875rem;
 }
@@ -76,7 +76,7 @@
   text-decoration: none;
   color: var(--text-secondary);
   font-weight: 500;
-  transition: color 0.2s;
+  transition: var(--transition);
 }
 
 .landing-header nav a:hover {
@@ -88,11 +88,11 @@
   color: white;
   border: none;
   padding: 0.5rem 1rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: var(--transition);
 }
 
 .btn-signin:hover {
@@ -158,18 +158,18 @@
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
   padding: 0.875rem 2rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   font-size: 1.1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
   color: var(--text-primary);
 }
 
 .google-signin-btn:hover:not(:disabled) {
   background-color: var(--bg-color);
   border-color: var(--border-color);
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Features Section */
@@ -203,7 +203,7 @@
 .feature-card {
   background-color: var(--bg-color);
   padding: 2rem;
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   border: 1px solid var(--border-color);
 }
 
@@ -316,16 +316,15 @@
 .type-card {
   background-color: var(--bg-color);
   padding: 1.75rem 1.5rem;
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   border: 1px solid var(--border-color);
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
+  transition: var(--transition);
 }
 
 .type-card:hover {
-  box-shadow: 0 4px 16px var(--card-shadow);
   transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-subtle);
 }
 
 .type-icon {
@@ -366,7 +365,7 @@
 
 .faq-item {
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--border-radius-md);
   margin-bottom: 0.75rem;
   overflow: hidden;
   background-color: var(--bg-secondary);
@@ -393,7 +392,7 @@
   font-size: 1.25rem;
   font-weight: 400;
   color: var(--text-muted);
-  transition: transform 0.2s;
+  transition: var(--transition);
 }
 
 .faq-item[open] summary::after {

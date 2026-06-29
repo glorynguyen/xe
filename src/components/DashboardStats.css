@@ -14,7 +14,7 @@
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
 }
 
 @keyframes shimmer {
@@ -34,21 +34,20 @@
 
 .stat-card {
   background: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 1.25rem;
   display: flex;
   align-items: center;
   gap: 1rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-color);
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s;
+  transition: var(--transition);
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-subtle);
 }
 
 .stat-card.upcoming {
@@ -77,8 +76,8 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  background-color: var(--bg-secondary);
-  border-radius: 12px;
+  background-color: var(--surface-elevated);
+  border-radius: var(--border-radius-md);
 }
 
 .stat-content {
@@ -176,7 +175,7 @@
 
   .dashboard-stats.loading .stats-skeleton {
     animation: none;
-    background: #e0e0e0;
+    background: var(--border-color);
   }
 }
 
@@ -187,7 +186,7 @@
   border: 1px solid var(--border-color);
   padding: 1.25rem 1.5rem;
   margin-top: 1.5rem;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
   text-align: left;
 }
 
@@ -209,7 +208,7 @@
   color: var(--text-muted);
   background-color: var(--bg-color);
   padding: 0.25rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
   border: 1px solid var(--border-color);
 }
 
@@ -243,7 +242,7 @@
   width: 40%;
   max-width: 24px;
   background: linear-gradient(180deg, var(--primary-color) 0%, rgba(99, 102, 241, 0.4) 100%);
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--border-radius-xs) var(--border-radius-xs) 0 0;
   transition: var(--transition);
 }
 
@@ -265,15 +264,15 @@
   bottom: 105%;
   left: 50%;
   transform: translateX(-50%);
-  background-color: #333;
+  background-color: #1c1c28;
   color: #fff;
   text-align: center;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
   font-size: 0.75rem;
   white-space: nowrap;
   z-index: 10;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-md);
   transition:
     opacity 0.2s,
     visibility 0.2s;

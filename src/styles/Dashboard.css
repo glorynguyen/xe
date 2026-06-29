@@ -210,12 +210,12 @@
 
 .sync-banner {
   max-width: 1200px;
-  margin: 0 auto 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
+  margin: 0 auto var(--space-8);
+  background: var(--gradient-primary);
+  border-radius: var(--border-radius-md);
   padding: 0;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-shadow: var(--shadow-lg), var(--glow-primary);
 }
 
 .banner-content {
@@ -248,14 +248,14 @@
 }
 
 .sync-banner .btn-primary {
-  background-color: white;
-  color: #667eea;
+  background: white;
+  color: var(--primary-color);
   flex-shrink: 0;
 }
 
 .sync-banner .btn-primary:hover {
-  background-color: #f8f8f8;
-  color: #535bf2;
+  background: #f8f8f8;
+  color: var(--primary-hover);
 }
 
 /* Guest Info */
@@ -267,8 +267,8 @@
 
 .guest-badge {
   background-color: var(--bg-color);
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--border-radius-full);
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -320,8 +320,8 @@
 .dashboard-header {
   background-color: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
-  padding: 1.5rem 2rem;
-  box-shadow: 0 2px 4px var(--card-shadow);
+  padding: var(--space-6) var(--space-8);
+  box-shadow: var(--shadow-sm);
 }
 
 .header-content {
@@ -377,8 +377,8 @@
   text-align: center;
   padding: 4rem 2rem;
   background-color: var(--card-bg);
-  border-radius: 12px;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .empty-icon {
@@ -404,13 +404,11 @@
 
 .vehicle-card {
   background-color: var(--card-bg);
-  border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  border-radius: var(--border-radius-lg);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s;
+  transition: var(--transition);
   border: 2px solid transparent;
   /* PWA: Optimize for animations */
   will-change: transform;
@@ -422,7 +420,8 @@
 
 .vehicle-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 4px 16px var(--card-shadow);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--border-subtle);
 }
 
 .vehicle-card.due {
@@ -453,9 +452,9 @@
 }
 
 .alert {
-  padding: 0.75rem;
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
+  padding: var(--space-3);
+  border-radius: var(--border-radius-sm);
+  margin-bottom: var(--space-2);
 }
 
 .alert strong {
@@ -530,16 +529,17 @@
   width: 100%;
   padding: 0.625rem 2.5rem;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   background-color: var(--card-bg);
   color: var(--text-primary);
   font-size: 0.9375rem;
   outline: none;
-  transition: border-color 0.2s;
+  transition: var(--transition-fast);
 }
 
 .search-bar:focus {
   border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px var(--border-subtle);
 }
 
 .search-clear {
@@ -566,14 +566,14 @@
 
 .filter-chip {
   padding: 0.375rem 0.875rem;
-  border-radius: 20px;
+  border-radius: var(--border-radius-full);
   border: 1.5px solid var(--border-color);
   background: var(--card-bg);
   color: var(--text-secondary);
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: var(--transition-fast);
   min-height: 36px;
   -webkit-tap-highlight-color: transparent;
 }
@@ -596,14 +596,14 @@
 }
 
 .filter-chip.upcoming.active {
-  background: #f59e0b;
-  border-color: #f59e0b;
+  background: var(--warning-color);
+  border-color: var(--warning-color);
   color: #fff;
 }
 
 .filter-chip.up-to-date.active {
-  background: #22c55e;
-  border-color: #22c55e;
+  background: var(--success-color);
+  border-color: var(--success-color);
   color: #fff;
 }
 
@@ -628,7 +628,7 @@
   min-width: 220px;
   padding: 0.45rem 0.75rem;
   border: 1.5px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   background: var(--card-bg);
   color: var(--text-primary);
   font-size: 0.875rem;
@@ -658,10 +658,10 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0.5rem;
-  border-radius: 6px;
+  padding: var(--space-2);
+  border-radius: var(--border-radius-sm);
   background: transparent;
-  transition: background 0.15s;
+  transition: var(--transition-fast);
 }
 
 .reminder-item.due {
@@ -697,12 +697,12 @@
   background-color: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   padding: 0 12px;
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--transition);
   min-width: 64px;
   height: 44px; /* iOS touch target */
   display: flex;
@@ -882,8 +882,8 @@
 .card-odometer-section {
   margin: 1rem 0;
   padding: 0.5rem;
-  background-color: var(--input-bg, #f3f4f6);
-  border-radius: 8px;
+  background-color: var(--surface-elevated, #f3f4f6);
+  border-radius: var(--border-radius-sm);
   border: 1px solid var(--border-color);
   font-size: 0.875rem;
 }
@@ -934,7 +934,7 @@
   background-color: var(--card-bg);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
   padding: 0.25rem 0.5rem;
   font-size: 0.875rem;
   outline: none;

@@ -3,17 +3,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--gradient-primary);
   padding: 1rem;
 }
 
 .login-container {
   background-color: var(--card-bg);
-  border-radius: 16px;
+  border-radius: var(--border-radius-lg);
   padding: 3rem 2rem;
   max-width: 480px;
   width: 100%;
-  box-shadow: 0 10px 40px var(--card-shadow);
+  box-shadow: var(--shadow-lg);
 }
 
 .login-header {
@@ -53,7 +53,7 @@
 }
 
 .feature-icon {
-  color: #667eea;
+  color: var(--primary-color);
   font-weight: bold;
 }
 
@@ -66,18 +66,18 @@
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
   padding: 0.875rem 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
   color: var(--text-primary);
 }
 
 .google-signin-btn:hover {
   background-color: var(--bg-color);
   border-color: var(--border-color);
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .google-signin-btn:active {

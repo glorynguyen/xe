@@ -12,7 +12,7 @@
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
   background: var(--card-bg);
   border-bottom: 1px solid var(--border-color);
-  box-shadow: 0 1px 3px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -45,9 +45,9 @@
 .warranty-stat {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 1rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .warranty-stat span {
@@ -87,7 +87,7 @@
   min-height: 40px;
   padding: 0.5rem 0.8rem;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   background: var(--card-bg);
   color: var(--text-primary);
 }
@@ -103,7 +103,7 @@
   min-height: 1.5rem;
   display: inline-grid;
   place-items: center;
-  border-radius: 999px;
+  border-radius: var(--border-radius-full);
   background: var(--bg-color);
   color: var(--text-secondary);
   font-size: 0.8rem;
@@ -124,9 +124,9 @@
   background: var(--card-bg);
   border: 1px solid var(--border-color);
   border-left-width: 4px;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 1rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .warranty-row:hover {
@@ -178,7 +178,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0.25rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--border-radius-full);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -209,7 +209,7 @@
   min-height: 180px;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
 }
 
 .warranty-state h2 {

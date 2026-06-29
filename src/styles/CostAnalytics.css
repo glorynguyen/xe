@@ -13,7 +13,7 @@
   justify-content: space-between;
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem 1rem;
   background: var(--card-bg);
-  box-shadow: 0 1px 3px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -49,20 +49,18 @@
   background-color: var(--input-bg, #f3f4f6);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 0.5rem 1.5rem 0.5rem 0.75rem;
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   outline: none;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+  transition: var(--transition-fast);
 }
 
 .vehicle-dropdown:focus {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 0 0 3px var(--border-subtle);
 }
 
 /* States styling */
@@ -112,17 +110,17 @@
 
 .stat-card {
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 1.25rem;
-  box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.05),
-    0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-color);
-  transition: transform 0.2s;
+  transition: var(--transition);
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-subtle);
 }
 
 .stat-card h3 {
@@ -166,10 +164,10 @@
 
 .chart-wrapper {
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 1.5rem;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-sm);
 }
 
 .chart-wrapper h3 {
@@ -249,8 +247,8 @@
   align-items: center;
   font-size: 0.875rem;
   padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-  transition: background-color 0.2s;
+  border-radius: var(--border-radius-sm);
+  transition: var(--transition-fast);
 }
 
 .legend-item.hovered {
@@ -340,7 +338,7 @@
 
 .bar-fill {
   width: 100%;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--border-radius-xs) var(--border-radius-xs) 0 0;
   transition:
     height 0.5s ease-out,
     background-color 0.2s;
@@ -358,15 +356,15 @@
   bottom: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
-  background-color: #333;
+  background-color: #1c1c28;
   color: #fff;
   padding: 0.25rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
   font-size: 0.75rem;
   white-space: nowrap;
   pointer-events: none;
   z-index: 5;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .bar-label {
@@ -380,10 +378,10 @@
 /* Expenses Table section */
 .expenses-table-card {
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 1.5rem;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-sm);
 }
 
 .expenses-table-card h3 {

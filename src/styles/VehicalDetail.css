@@ -86,9 +86,9 @@
   max-width: 800px;
   margin: 0 auto 2rem;
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 2rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .vehicle-info-card h2 {
@@ -146,7 +146,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0.25rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--border-radius-full);
   font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
@@ -183,9 +183,9 @@
   max-width: 800px;
   margin: 0 auto;
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 2rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .tabs-scroll-container {
@@ -217,7 +217,7 @@
   align-items: center;
   gap: 0.5rem;
   border-bottom: 3px solid transparent;
-  transition: all 0.2s;
+  transition: var(--transition);
   white-space: nowrap;
   color: var(--text-secondary);
 }
@@ -225,7 +225,7 @@
 .tab-btn:hover {
   color: var(--text-primary);
   background-color: var(--bg-color);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--border-radius-sm) var(--border-radius-sm) 0 0;
 }
 
 .tab-btn.active {
@@ -241,10 +241,10 @@
 .prediction-summary {
   background-color: var(--bg-color);
   border: 2px solid var(--primary-color);
-  border-radius: 12px;
+  border-radius: var(--border-radius-lg);
   padding: 1.5rem;
   margin-bottom: 2rem;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-md);
 }
 
 .prediction-summary.due {
@@ -269,7 +269,7 @@
   background-color: var(--danger-color);
   color: white;
   padding: 0.25rem 0.75rem;
-  border-radius: 20px;
+  border-radius: var(--border-radius-full);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -304,7 +304,7 @@
 .prediction-item.highlighted {
   background-color: var(--bg-secondary);
   padding: 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   border-left: 4px solid var(--primary-color);
 }
 
@@ -331,13 +331,14 @@
   align-items: center;
   padding: 1rem;
   background-color: var(--bg-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   border: 1px solid var(--border-color);
-  transition: background-color 0.2s;
+  transition: var(--transition-fast);
 }
 
 .record-item:hover {
   background-color: var(--bg-secondary);
+  border-color: var(--border-subtle);
 }
 
 .record-info {
@@ -429,7 +430,7 @@
   background-color: var(--bg-color);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--border-radius-xs);
   padding: 0.15rem 0.4rem;
   font-size: 0.875rem;
   outline: none;

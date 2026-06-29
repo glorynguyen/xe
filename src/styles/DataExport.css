@@ -27,11 +27,11 @@
 
 /* Statistics Card */
 .stats-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--gradient-primary);
   color: white;
-  border-radius: 16px;
+  border-radius: var(--border-radius-lg);
   padding: 2rem;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-shadow: var(--shadow-lg), var(--glow-primary);
 }
 
 .stats-card h3 {
@@ -72,9 +72,9 @@
 /* Export Sections */
 .export-section {
   background-color: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   padding: 2rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .export-section h3 {
@@ -156,9 +156,9 @@
   justify-content: space-between;
   padding: 1.25rem;
   border: 2px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
   position: relative;
 }
 
@@ -170,7 +170,7 @@
 .format-option.selected {
   border-color: var(--primary-color);
   background-color: var(--bg-secondary);
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .format-option input[type='radio'] {
@@ -209,17 +209,17 @@
 }
 
 .format-badge {
-  background-color: #28a745;
+  background-color: var(--success-color);
   color: white;
   padding: 0.25rem 0.75rem;
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
 }
 
 .format-badge.pro {
-  background-color: #ffc107;
+  background-color: var(--warning-color);
   color: #333;
 }
 
@@ -236,9 +236,9 @@
   gap: 1rem;
   padding: 1rem;
   border: 2px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--border-radius-md);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
 }
 
 .checkbox-option:hover {
@@ -293,9 +293,9 @@
   gap: 1rem;
   padding: 1rem;
   border: 2px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: var(--transition);
 }
 
 .vehicle-selection-item:hover {
@@ -395,7 +395,7 @@
   background-color: var(--bg-color);
   border-left: 4px solid var(--primary-color);
   padding: 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   margin-top: 1rem;
 }
 

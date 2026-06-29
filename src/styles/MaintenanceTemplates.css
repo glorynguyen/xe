@@ -33,9 +33,9 @@
 .templates-panel {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   padding: 1.5rem;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .templates-panel h2 {
@@ -59,7 +59,7 @@
   min-height: 44px;
   padding: 0.75rem;
   border: 1px solid var(--input-border);
-  border-radius: 6px;
+  border-radius: var(--border-radius-sm);
   background: var(--input-bg);
   color: var(--text-primary);
   font: inherit;
@@ -91,7 +91,7 @@
   padding: 1rem;
   background: var(--bg-color);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
 }
 
 .template-card:hover,
@@ -129,7 +129,7 @@
   padding: 0.85rem;
   background: var(--bg-color);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
 }
 
@@ -157,7 +157,7 @@
   padding: 1rem;
   background: var(--warning-bg);
   color: var(--warning-text);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   margin-bottom: 1.5rem;
 }
 
@@ -178,9 +178,9 @@
   padding: 2rem;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-sm);
   text-align: center;
-  box-shadow: 0 2px 8px var(--card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 
 .templates-empty h2 {
