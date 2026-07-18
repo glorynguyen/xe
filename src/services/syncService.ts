@@ -102,6 +102,7 @@ export class SyncService {
     vehiclesMigrated: number;
     recordsMigrated: number;
     typesMigrated: number;
+    docsMigrated: number;
     errors: string[];
   }> {
     const errors: string[] = [];
@@ -359,6 +360,7 @@ export class SyncService {
         vehiclesMigrated,
         recordsMigrated: 0,
         typesMigrated: 0,
+        docsMigrated: 0,
         errors,
       };
     }
@@ -627,6 +629,8 @@ export async function performUserSignInSync(user: User): Promise<{
     success: boolean;
     vehiclesMigrated: number;
     recordsMigrated: number;
+    typesMigrated: number;
+    docsMigrated: number;
     errors: string[];
   };
 }> {
