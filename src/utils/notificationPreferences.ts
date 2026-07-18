@@ -6,6 +6,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationSettings = {
   enabled: false,
   daysBeforeReminder: 14,
   kmBeforeReminder: 500,
+  documentExpiryReminderDays: 30,
 };
 
 const clampInteger = (value: unknown, min: number, max: number, fallback: number): number => {
@@ -31,6 +32,12 @@ export function normalizeNotificationPreferences(
       0,
       10000,
       DEFAULT_NOTIFICATION_PREFERENCES.kmBeforeReminder,
+    ),
+    documentExpiryReminderDays: clampInteger(
+      preferences?.documentExpiryReminderDays,
+      0,
+      365,
+      DEFAULT_NOTIFICATION_PREFERENCES.documentExpiryReminderDays ?? 30,
     ),
   };
 }

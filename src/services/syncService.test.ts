@@ -29,6 +29,11 @@ vi.mock('./localDb', () => ({
     clear: vi.fn(),
     put: vi.fn(),
   },
+  vehicleDocumentsTable: {
+    toArray: vi.fn(),
+    clear: vi.fn(),
+    put: vi.fn(),
+  },
 }));
 
 vi.mock('./firebase', () => ({
@@ -58,6 +63,7 @@ import {
   reminderTypesTable,
   inspectionChecklistStatesTable,
   inspectionLogsTable,
+  vehicleDocumentsTable,
 } from './localDb';
 import { getDocs, setDoc, writeBatch } from 'firebase/firestore';
 
@@ -79,6 +85,7 @@ describe('SyncService', () => {
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+    (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
     (setDoc as any).mockResolvedValue(undefined);
   });
 
@@ -89,6 +96,7 @@ describe('SyncService', () => {
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
       (getDocs as any).mockResolvedValue({ empty: true });
 
       const status = await syncService.checkSyncStatus();
@@ -106,6 +114,7 @@ describe('SyncService', () => {
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
       (getDocs as any).mockResolvedValue({ empty: false });
 
       const status = await syncService.checkSyncStatus();
@@ -370,6 +379,7 @@ describe('performUserSignInSync', () => {
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+    (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
     (setDoc as any).mockResolvedValue(undefined);
   });
 

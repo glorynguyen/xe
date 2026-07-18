@@ -35,6 +35,7 @@ export default function BottomNav({
     'service-providers',
     'fuel-tracker',
     'parts-inventory',
+    'vehicle-documents',
   ].includes(currentPage);
 
   const handleNavClick = (page: Page) => {
@@ -150,6 +151,17 @@ export default function BottomNav({
             >
               <span className="more-menu-icon">🧩</span>
               <span>Parts Inventory</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('vehicle-documents');
+              }}
+              data-testid="nav-documents-btn"
+            >
+              <span className="more-menu-icon">📁</span>
+              <span>Vehicle Documents</span>
             </button>
 
             <button

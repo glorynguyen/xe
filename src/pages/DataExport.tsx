@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateShort } from '../services/oil';
 import { getScheduledMaintenanceReminders } from '../services/maintenanceSchedule';
@@ -25,6 +26,7 @@ type ExportFormat = 'csv' | 'json' | 'pdf' | 'ics';
 interface ExportStats {
   totalVehicles: number;
   totalRecords: number;
+  totalDocuments: number;
   dateRange: string;
 }
 
@@ -33,11 +35,13 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const { vehicles, addVehicle } = useVehicles();
   const { maintenanceRecords, addMaintenanceRecord } = useMaintenanceRecords();
   const { reminderTypes } = useReminderTypes();
+  const { documents, addDocument } = useVehicleDocuments();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('csv');
   const [includeVehicles, setIncludeVehicles] = useState(true);
   const [includeRecords, setIncludeRecords] = useState(true);
+  const [includeDocuments, setIncludeDocuments] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[] | null>(null);
@@ -50,14 +54,19 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
   const getStats = (): ExportStats => {
     const filteredRecords = maintenanceRecords.filter((c) => selectedVehicleMatches(c.vehicleId));
+    const filteredDocs = documents.filter((d) => selectedVehicleMatches(d.vehicleId));
 
-    const dates = filteredRecords.map((c) => new Date(c.date).getTime());
+    const dates = [
+      ...filteredRecords.map((c) => new Date(c.date).getTime()),
+      ...filteredDocs.map((d) => new Date(d.expiryDate).getTime()),
+    ];
     const minDate = dates.length > 0 ? new Date(Math.min(...dates)) : null;
     const maxDate = dates.length > 0 ? new Date(Math.max(...dates)) : null;
 
     return {
       totalVehicles: effectiveSelectedVehicleIds.length,
       totalRecords: filteredRecords.length,
+      totalDocuments: filteredDocs.length,
       dateRange:
         minDate && maxDate
           ? `${formatDateShort(minDate)} - ${formatDateShort(maxDate)}`
@@ -182,6 +191,47 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             .map(csvCell)
             .join(',') + '\n';
       });
+      csvContent += `\n`;
+    }
+
+    // Add vehicle documents section
+    const filteredDocs = documents.filter((d) => selectedVehicleMatches(d.vehicleId));
+    if (includeDocuments && filteredDocs.length > 0) {
+      csvContent += `${csvCell('VEHICLE DOCUMENTS')}\n`;
+      csvContent +=
+        [
+          'Vehicle',
+          'Type',
+          'Title',
+          'Provider',
+          'Policy / Ref #',
+          'Issue Date',
+          'Expiry Date',
+          'Cost',
+          'Currency',
+          'Notes',
+        ]
+          .map(csvCell)
+          .join(',') + '\n';
+
+      filteredDocs.forEach((docObj) => {
+        const vehicle = vehicles.find((v) => idsMatch(v.id, docObj.vehicleId));
+        csvContent +=
+          [
+            vehicle?.nickname || 'Unknown',
+            docObj.type,
+            docObj.title,
+            docObj.provider || '',
+            docObj.policyNumber || '',
+            formatOptionalDate(docObj.issueDate),
+            formatDateShort(docObj.expiryDate),
+            docObj.cost,
+            docObj.currency,
+            docObj.notes,
+          ]
+            .map(csvCell)
+            .join(',') + '\n';
+      });
     }
 
     return csvContent;
@@ -235,6 +285,26 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             notes: c.notes,
             createdAt: c.createdAt.toISOString(),
           }))
+        : [],
+      vehicleDocuments: includeDocuments
+        ? documents
+            .filter((d) => selectedVehicleMatches(d.vehicleId))
+            .map((d) => ({
+              id: d.id,
+              vehicleId: d.vehicleId,
+              vehicleName: vehicles.find((v) => idsMatch(v.id, d.vehicleId))?.nickname,
+              type: d.type,
+              title: d.title,
+              provider: d.provider,
+              policyNumber: d.policyNumber,
+              issueDate: dateToIso(d.issueDate),
+              expiryDate: dateToIso(d.expiryDate),
+              cost: d.cost,
+              currency: d.currency,
+              notes: d.notes,
+              receiptPhotos: d.receiptPhotos,
+              createdAt: d.createdAt.toISOString(),
+            }))
         : [],
     };
 
@@ -398,6 +468,50 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       `;
     }
 
+    const filteredDocs = documents.filter((d) => selectedVehicleMatches(d.vehicleId));
+    if (includeDocuments && filteredDocs.length > 0) {
+      htmlContent += `
+        <div class="section">
+          <h2>Vehicle Documents (${filteredDocs.length})</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Type</th>
+                <th>Title</th>
+                <th>Provider</th>
+                <th>Policy / Ref #</th>
+                <th>Expires</th>
+                <th>Cost</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      filteredDocs.forEach((docObj) => {
+        const vehicle = vehicles.find((v) => idsMatch(v.id, docObj.vehicleId));
+        htmlContent += `
+          <tr>
+            <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
+            <td>${docObj.type}</td>
+            <td><strong>${docObj.title}</strong></td>
+            <td>${docObj.provider || '-'}</td>
+            <td>${docObj.policyNumber || '-'}</td>
+            <td>${formatDateShort(docObj.expiryDate)}</td>
+            <td>${docObj.cost !== undefined ? `${docObj.cost.toLocaleString()} ${docObj.currency || ''}`.trim() : '-'}</td>
+            <td>${docObj.notes || '-'}</td>
+          </tr>
+        `;
+      });
+
+      htmlContent += `
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
     htmlContent += `
       </body>
       </html>
@@ -427,7 +541,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       return;
     }
 
-    if (selectedFormat !== 'ics' && !includeVehicles && !includeRecords) {
+    if (selectedFormat !== 'ics' && !includeVehicles && !includeRecords && !includeDocuments) {
       toast.error('Please select at least one data type to export');
       return;
     }
@@ -556,6 +670,30 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           }
         }
 
+        // Import documents
+        if (data.vehicleDocuments && Array.isArray(data.vehicleDocuments)) {
+          for (const d of data.vehicleDocuments) {
+            const vehicleName = d.vehicleName;
+            const vehicle = vehicles.find((v) => v.nickname === vehicleName);
+
+            if (vehicle) {
+              await addDocument({
+                vehicleId: vehicle.id,
+                type: d.type,
+                title: d.title,
+                provider: d.provider,
+                policyNumber: d.policyNumber,
+                issueDate: d.issueDate ? new Date(d.issueDate) : undefined,
+                expiryDate: new Date(d.expiryDate),
+                cost: d.cost,
+                currency: d.currency,
+                notes: d.notes,
+                receiptPhotos: d.receiptPhotos,
+              });
+            }
+          }
+        }
+
         toast.success('Data imported successfully');
         if (fileInputRef.current) fileInputRef.current.value = '';
         setSelectedFile(null);
@@ -591,6 +729,10 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             <div className="stat-item">
               <span className="stat-label">Records</span>
               <span className="stat-value">{stats.totalRecords}</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-label">Documents</span>
+              <span className="stat-value">{stats.totalDocuments}</span>
             </div>
             <div className="stat-item full-width">
               <span className="stat-label">Date Range</span>
@@ -756,6 +898,18 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 <strong>Maintenance History</strong>
               </div>
             </label>
+
+            <label className="checkbox-option">
+              <input
+                type="checkbox"
+                checked={includeDocuments}
+                onChange={(e) => setIncludeDocuments(e.target.checked)}
+                disabled={selectedFormat === 'ics'}
+              />
+              <div className="checkbox-content">
+                <strong>Vehicle Documents</strong>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -832,7 +986,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             disabled={
               exporting ||
               effectiveSelectedVehicleIds.length === 0 ||
-              (selectedFormat !== 'ics' && !includeVehicles && !includeRecords)
+              (selectedFormat !== 'ics' && !includeVehicles && !includeRecords && !includeDocuments)
             }
           >
             {exporting ? 'Exporting...' : `Export ${selectedFormat.toUpperCase()}`}

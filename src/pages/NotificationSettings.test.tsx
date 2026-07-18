@@ -117,14 +117,17 @@ describe('NotificationSettings Page', () => {
       enabled: false,
       daysBeforeReminder: 30,
       kmBeforeReminder: 750,
+      documentExpiryReminderDays: 30,
     });
     expect(updateDoc).toHaveBeenCalledWith(undefined, {
       daysBeforeReminder: 30,
       kmBeforeReminder: 750,
+      documentExpiryReminderDays: 30,
       notificationPreferences: {
         enabled: false,
         daysBeforeReminder: 30,
         kmBeforeReminder: 750,
+        documentExpiryReminderDays: 30,
       },
     });
   });

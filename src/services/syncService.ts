@@ -8,6 +8,7 @@ import {
   reminderTypesTable,
   inspectionChecklistStatesTable,
   inspectionLogsTable,
+  vehicleDocumentsTable,
 } from './localDb';
 import {
   collection,
@@ -48,6 +49,7 @@ export class SyncService {
     const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
     const localInspectionStates = await inspectionChecklistStatesTable.toArray();
     const localInspectionLogs = await inspectionLogsTable.toArray();
+    const localDocs = await vehicleDocumentsTable.toArray();
 
     const cloudVehicles = await getDocs(
       query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
@@ -64,6 +66,9 @@ export class SyncService {
     const cloudInspectionLogs = await getDocs(
       query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
     );
+    const cloudDocs = await getDocs(
+      query(collection(db, 'vehicleDocuments'), where('userId', '==', this.userId)),
+    );
 
     const migrationKey = `migration_completed_${this.userId}`;
     const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
@@ -77,13 +82,15 @@ export class SyncService {
         localRecords.length > 0 ||
         localTypes.length > 0 ||
         localInspectionStates.length > 0 ||
-        localInspectionLogs.length > 0,
+        localInspectionLogs.length > 0 ||
+        localDocs.length > 0,
       hasCloudData:
         !cloudVehicles.empty ||
         !cloudRecords.empty ||
         !cloudTypes.empty ||
         !cloudInspectionStates.empty ||
-        !cloudInspectionLogs.empty,
+        !cloudInspectionLogs.empty ||
+        !cloudDocs.empty,
     };
   }
 
@@ -109,9 +116,10 @@ export class SyncService {
       const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
       const localInspectionStates = await inspectionChecklistStatesTable.toArray();
       const localInspectionLogs = await inspectionLogsTable.toArray();
+      const localDocs = await vehicleDocumentsTable.toArray();
 
       console.log(
-        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types`,
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
       );
 
       // Create a map to track old ID -> new Firebase ID
@@ -292,12 +300,47 @@ export class SyncService {
         );
       }
 
+      let docsMigrated = 0;
+      for (const docObj of localDocs) {
+        try {
+          const docRef = doc(collection(db, 'vehicleDocuments'));
+          const newVehicleId = vehicleIdMap.get(docObj.vehicleId) || docObj.vehicleId;
+          await setDoc(
+            docRef,
+            cleanData({
+              userId: this.userId,
+              vehicleId: newVehicleId,
+              type: docObj.type,
+              title: docObj.title,
+              provider: docObj.provider,
+              policyNumber: docObj.policyNumber,
+              issueDate: docObj.issueDate
+                ? Timestamp.fromDate(new Date(docObj.issueDate))
+                : undefined,
+              expiryDate: Timestamp.fromDate(new Date(docObj.expiryDate)),
+              cost: docObj.cost,
+              currency: docObj.currency,
+              notes: docObj.notes,
+              receiptPhotos: docObj.receiptPhotos || [],
+              createdAt: docObj.createdAt
+                ? Timestamp.fromDate(new Date(docObj.createdAt))
+                : Timestamp.now(),
+              updatedAt: Timestamp.now(),
+            }),
+          );
+          docsMigrated++;
+        } catch (error) {
+          console.error('Error migrating vehicle document:', docObj, error);
+          errors.push(`Failed to migrate document: ${docObj.title}`);
+        }
+      }
+
       // Mark migration as complete
       localStorage.setItem(`migration_completed_${this.userId}`, 'true');
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
 
       console.log(
-        `Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types`,
+        `Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types, ${docsMigrated} documents`,
       );
 
       return {
@@ -305,6 +348,7 @@ export class SyncService {
         vehiclesMigrated,
         recordsMigrated,
         typesMigrated,
+        docsMigrated,
         errors,
       };
     } catch (error) {
@@ -328,6 +372,7 @@ export class SyncService {
     await maintenanceRecordsTable.clear();
     await inspectionChecklistStatesTable.clear();
     await inspectionLogsTable.clear();
+    await vehicleDocumentsTable.clear();
     const customTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
     for (const type of customTypes) {
       if (type.id) await reminderTypesTable.delete(type.id);
@@ -355,6 +400,9 @@ export class SyncService {
       );
       const inspectionLogsSnapshot = await getDocs(
         query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
+      );
+      const docsSnapshot = await getDocs(
+        query(collection(db, 'vehicleDocuments'), where('userId', '==', this.userId)),
       );
 
       // Clear local first
@@ -455,6 +503,28 @@ export class SyncService {
             vehicleId: vehicleIdMap.get(type.vehicleId),
           });
         }
+      }
+
+      for (const docSnap of docsSnapshot.docs) {
+        const data = docSnap.data();
+        const localVehicleId = vehicleIdMap.get(data.vehicleId) || data.vehicleId;
+        await vehicleDocumentsTable.put({
+          id: docSnap.id,
+          userId: this.userId,
+          vehicleId: localVehicleId.toString(),
+          type: data.type,
+          title: data.title,
+          provider: data.provider,
+          policyNumber: data.policyNumber,
+          issueDate: data.issueDate?.toDate(),
+          expiryDate: data.expiryDate?.toDate() || new Date(),
+          cost: data.cost,
+          currency: data.currency,
+          notes: data.notes,
+          receiptPhotos: data.receiptPhotos || [],
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date(),
+        });
       }
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());

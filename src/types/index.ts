@@ -23,7 +23,8 @@ export type Page =
   | 'warranty-center'
   | 'service-providers'
   | 'fuel-tracker'
-  | 'parts-inventory';
+  | 'parts-inventory'
+  | 'vehicle-documents';
 
 export interface Vehicle {
   id: string;
@@ -125,6 +126,36 @@ export interface Part {
   updatedAt: Date;
 }
 
+export type VehicleDocumentType =
+  | 'insurance'
+  | 'registration'
+  | 'inspection'
+  | 'emission'
+  | 'road-tax'
+  | 'license'
+  | 'other';
+
+// A compliance / financial document tied to a vehicle (insurance, registration,
+// inspection/MOT, emissions, road tax, driver license, etc.) with an expiry date
+// we track for renewal reminders. Stored locally in IndexedDB (offline-first).
+export interface VehicleDocument {
+  id: string;
+  userId: string;
+  vehicleId: string;
+  type: VehicleDocumentType;
+  title: string; // e.g. "Comprehensive Insurance"
+  provider?: string; // issuer / insurer
+  policyNumber?: string;
+  issueDate?: Date;
+  expiryDate: Date; // the deadline we track
+  cost?: number;
+  currency?: string;
+  notes?: string;
+  receiptPhotos?: ReceiptPhotoRef[]; // reuse existing photo storage for scans
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface InspectionChecklistState {
   id: string;
   userId: string;
@@ -183,4 +214,5 @@ export interface NotificationSettings {
   enabled: boolean;
   daysBeforeReminder: number;
   kmBeforeReminder: number;
+  documentExpiryReminderDays?: number;
 }

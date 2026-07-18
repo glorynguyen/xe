@@ -3,6 +3,7 @@ import DataExport from './DataExport';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { useAuth } from '../contexts/AuthContext';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import toast from 'react-hot-toast';
@@ -18,6 +19,10 @@ vi.mock('../hooks/useMaintenanceRecords', () => ({
 
 vi.mock('../hooks/useReminderTypes', () => ({
   useReminderTypes: vi.fn(),
+}));
+
+vi.mock('../hooks/useVehicleDocuments', () => ({
+  useVehicleDocuments: vi.fn(),
 }));
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -122,6 +127,13 @@ describe('DataExport Page', () => {
       createCustomType: vi.fn(),
       updateReminderType: vi.fn(),
       deleteReminderType: vi.fn(),
+    });
+    vi.mocked(useVehicleDocuments).mockReturnValue({
+      documents: [],
+      loading: false,
+      addDocument: vi.fn(),
+      updateDocument: vi.fn(),
+      deleteDocument: vi.fn(),
     });
     vi.mocked(useAuth).mockReturnValue({
       user: { uid: 'u1', email: 'test@example.com', displayName: null, photoURL: null },
@@ -357,12 +369,14 @@ describe('DataExport Page', () => {
 
     fireEvent.click(screen.getByLabelText('Vehicles'));
     fireEvent.click(screen.getByLabelText('Maintenance History'));
+    fireEvent.click(screen.getByLabelText('Vehicle Documents'));
     expect(screen.getByRole('button', { name: /Export CSV/i })).toBeDisabled();
 
     fireEvent.click(screen.getByLabelText(/Calendar/i));
 
     expect(screen.getByLabelText('Vehicles')).toBeDisabled();
     expect(screen.getByLabelText('Maintenance History')).toBeDisabled();
+    expect(screen.getByLabelText('Vehicle Documents')).toBeDisabled();
     expect(screen.getByRole('button', { name: /Export ICS/i })).toBeEnabled();
   });
 

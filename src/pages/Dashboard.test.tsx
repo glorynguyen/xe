@@ -31,6 +31,10 @@ vi.mock('../hooks/useCurrency', () => ({
   useCurrency: () => ({ currency: 'USD', setCurrency: vi.fn() }),
 }));
 
+vi.mock('../hooks/useVehicleDocuments', () => ({
+  useVehicleDocuments: () => ({ documents: [], loading: false }),
+}));
+
 vi.mock('react-hot-toast', () => ({
   default: {
     success: vi.fn(),

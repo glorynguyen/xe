@@ -189,6 +189,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('vehicle-documents'))}
+          data-testid="nav-documents-btn"
+        >
+          <span className="menu-icon">📁</span>
+          <span>Vehicle Documents</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('notification-settings'))}
           data-testid="nav-notifications-btn"
         >

@@ -5,7 +5,14 @@ import {
   MaintenanceRecord,
   InspectionChecklistState,
   InspectionLog,
+  VehicleDocument,
 } from '../../types';
+
+export type VehicleDocumentData = Omit<
+  VehicleDocument,
+  'id' | 'userId' | 'createdAt' | 'updatedAt'
+>;
+export type VehicleDocumentUpdateData = Partial<VehicleDocumentData>;
 
 // Omit properties that are auto-generated or context-specific
 export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
@@ -112,4 +119,14 @@ export interface IInspectionProvider {
   getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void;
   addInspectionLog(log: InspectionLogData): Promise<void>;
   deleteInspectionLog(logId: string): Promise<void>;
+}
+
+/**
+ * Defines the contract for any service that provides vehicle compliance/financial document data.
+ */
+export interface IVehicleDocumentProvider {
+  getVehicleDocuments(onUpdate: (data: VehicleDocument[]) => void, vehicleId?: string): () => void;
+  addVehicleDocument(data: VehicleDocumentData): Promise<void>;
+  updateVehicleDocument(id: string, updates: VehicleDocumentUpdateData): Promise<void>;
+  deleteVehicleDocument(id: string): Promise<void>;
 }

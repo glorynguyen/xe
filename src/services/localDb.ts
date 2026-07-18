@@ -93,6 +93,23 @@ db.version(8).stores({
   parts: 'id, vehicleId, name, partNumber, quantity, updatedAt',
 });
 
+// Version 9: Track vehicle compliance/financial documents (insurance,
+// registration, inspection/MOT, emissions, road tax, license) with expiry dates.
+db.version(9).stores({
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, updatedAt',
+  inspectionLogs: 'id, vehicleId, date',
+  fuelRecords: 'id, vehicleId, date, odometer, createdAt',
+  parts: 'id, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
@@ -197,6 +214,24 @@ export interface LocalPart {
   updatedAt: Date;
 }
 
+export interface LocalVehicleDocument {
+  id: string;
+  userId?: string;
+  vehicleId: string;
+  type: string;
+  title: string;
+  provider?: string;
+  policyNumber?: string;
+  issueDate?: Date;
+  expiryDate: Date;
+  cost?: number;
+  currency?: string;
+  notes?: string;
+  receiptPhotos?: { id: string; size: number; uploadedAt?: Date }[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
@@ -208,5 +243,6 @@ export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistS
 export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
 export const fuelRecordsTable = db.table<LocalFuelRecord>('fuelRecords');
 export const partsTable = db.table<LocalPart>('parts');
+export const vehicleDocumentsTable = db.table<LocalVehicleDocument>('vehicleDocuments');
 
 export default db;

@@ -27,6 +27,7 @@ describe('notification preference utilities', () => {
       enabled: true,
       daysBeforeReminder: 365,
       kmBeforeReminder: 0,
+      documentExpiryReminderDays: 30,
     });
 
     expect(
@@ -48,6 +49,7 @@ describe('notification preference utilities', () => {
       enabled: true,
       daysBeforeReminder: 21,
       kmBeforeReminder: 750,
+      documentExpiryReminderDays: 30,
     });
     expect(loadNotificationPreferences()).toEqual(saved);
   });

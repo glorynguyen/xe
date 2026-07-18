@@ -23,6 +23,8 @@ import {
   sortDashboardVehicles,
 } from '../utils/dashboardSort';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
+import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
+import { getDocumentStatusCounts } from '../utils/vehicleDocuments';
 import { Page, MaintenanceReminder } from '../types';
 import '../styles/Dashboard.css';
 
@@ -91,6 +93,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const { vehicles, updateVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes: allReminderTypes, loading: typesLoading } = useReminderTypes();
+  const { documents } = useVehicleDocuments();
+
+  const documentCounts = useMemo(() => getDocumentStatusCounts(documents), [documents]);
 
   const reminderTypes = useMemo(() => {
     return [...allReminderTypes].sort((a, b) => {
@@ -377,6 +382,29 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           reminderTypes={reminderTypes}
           loading={loading}
         />
+
+        {documentCounts.needsAttention > 0 && (
+          <button
+            type="button"
+            className="renewals-banner"
+            onClick={() => onNavigate('vehicle-documents')}
+            data-testid="renewals-banner"
+          >
+            <span className="renewals-banner-icon">📁</span>
+            <div className="renewals-banner-text">
+              <strong>
+                {documentCounts.needsAttention} document
+                {documentCounts.needsAttention === 1 ? '' : 's'} need attention
+              </strong>
+              <p>
+                {documentCounts.expired > 0 && `${documentCounts.expired} expired`}
+                {documentCounts.expired > 0 && documentCounts.expiring > 0 && ' · '}
+                {documentCounts.expiring > 0 && `${documentCounts.expiring} expiring soon`}
+              </p>
+            </div>
+            <span className="renewals-banner-arrow">→</span>
+          </button>
+        )}
 
         <div className="dashboard-actions">
           <button

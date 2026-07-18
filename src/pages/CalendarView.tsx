@@ -2,6 +2,9 @@ import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
+import { DOCUMENT_TYPE_META, getDaysRemaining } from '../utils/vehicleDocuments';
+import { idsMatch } from '../utils/id';
 import {
   getScheduledMaintenanceReminders,
   ScheduledMaintenanceReminder,
@@ -19,6 +22,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
+  const { documents } = useVehicleDocuments();
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
@@ -93,6 +97,21 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
     return map;
   }, [allReminders]);
 
+  // Map document expiry dates to date strings (parallel overlay to maintenance).
+  const documentsByDate = useMemo(() => {
+    const map: { [dateKey: string]: typeof documents } = {};
+    documents.forEach((doc) => {
+      const expiry = new Date(doc.expiryDate);
+      const dateKey = `${expiry.getFullYear()}-${String(expiry.getMonth() + 1).padStart(2, '0')}-${String(expiry.getDate()).padStart(2, '0')}`;
+      if (!map[dateKey]) map[dateKey] = [];
+      map[dateKey].push(doc);
+    });
+    return map;
+  }, [documents]);
+
+  const documentVehicleName = (vehicleId: string) =>
+    vehicles.find((vehicle) => idsMatch(vehicle.id, vehicleId))?.nickname ?? 'Unknown vehicle';
+
   // Navigate calendar months
   const handlePrevMonth = () => {
     setCurrentDate(new Date(currentYear, currentMonth - 1, 1));
@@ -152,6 +171,22 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
       })
       .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
   }, [allReminders, currentMonth, currentYear]);
+
+  const selectedDayDocuments = useMemo(() => {
+    if (!selectedDateStr) return [];
+    return documentsByDate[selectedDateStr] || [];
+  }, [selectedDateStr, documentsByDate]);
+
+  const currentMonthDocuments = useMemo(() => {
+    return documents
+      .filter((doc) => {
+        const expiry = new Date(doc.expiryDate);
+        return expiry.getMonth() === currentMonth && expiry.getFullYear() === currentYear;
+      })
+      .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+  }, [documents, currentMonth, currentYear]);
+
+  const visibleDocuments = selectedDateStr ? selectedDayDocuments : currentMonthDocuments;
 
   const monthNames = [
     'January',
@@ -227,6 +262,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
             <div className="calendar-grid">
               {calendarCells.map((cell) => {
                 const dayReminders = remindersByDate[cell.dateKey] || [];
+                const dayDocuments = documentsByDate[cell.dateKey] || [];
                 const isSelected = selectedDateStr === cell.dateKey;
                 const today = new Date();
                 const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -249,6 +285,21 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                   >
                     <span className="day-number">{cell.day}</span>
                     <div className="day-badges-container">
+                      {dayDocuments.map((doc) => {
+                        const daysRemaining = getDaysRemaining(doc);
+                        const statusClass =
+                          daysRemaining < 0 ? 'status-overdue' : 'status-upcoming';
+                        return (
+                          <div
+                            key={`doc-${doc.id}`}
+                            className={`day-badge ${statusClass}`}
+                            title={`${documentVehicleName(doc.vehicleId)}: ${doc.title} expires`}
+                          >
+                            <span className="badge-icon">{DOCUMENT_TYPE_META[doc.type].icon}</span>
+                            <span className="badge-text">{doc.title}</span>
+                          </div>
+                        );
+                      })}
                       {dayReminders.map((reminder, idx) => {
                         let statusClass = 'status-future';
                         if (reminder.isOverdue) statusClass = 'status-overdue';
@@ -299,7 +350,61 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
             </h3>
 
             <div className="schedule-list">
-              {(selectedDateStr ? selectedDayReminders : currentMonthReminders).length === 0 ? (
+              {visibleDocuments.map((doc) => {
+                const daysRemaining = getDaysRemaining(doc);
+                let statusLabel = '';
+                let statusClass = 'future';
+                if (daysRemaining < 0) {
+                  statusLabel = `Expired ${Math.abs(daysRemaining)} days ago`;
+                  statusClass = 'overdue';
+                } else if (daysRemaining === 0) {
+                  statusLabel = 'Expires Today';
+                  statusClass = 'due-now';
+                } else {
+                  statusLabel = `Expires in ${daysRemaining} days`;
+                  statusClass = daysRemaining <= 30 ? 'upcoming' : 'future';
+                }
+
+                return (
+                  <div
+                    key={`doc-${doc.id}`}
+                    className="schedule-item-card"
+                    data-testid="schedule-document"
+                  >
+                    <div className="schedule-item-icon">{DOCUMENT_TYPE_META[doc.type].icon}</div>
+                    <div className="schedule-item-info">
+                      <h4>{doc.title}</h4>
+                      <span className="vehicle-name-label">
+                        Vehicle: <strong>{documentVehicleName(doc.vehicleId)}</strong>
+                      </span>
+                      <div className="schedule-meta">
+                        <span className="due-date-label">
+                          Expires:{' '}
+                          {new Date(doc.expiryDate).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </span>
+                        <span className={`status-badge ${statusClass}`}>{statusLabel}</span>
+                      </div>
+                    </div>
+                    <div className="schedule-actions">
+                      <button
+                        className="btn-secondary-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate('vehicle-documents', doc.vehicleId);
+                        }}
+                      >
+                        View
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {(selectedDateStr ? selectedDayReminders : currentMonthReminders).length === 0 &&
+              visibleDocuments.length === 0 ? (
                 <div className="empty-schedule">
                   <p>
                     No maintenance items scheduled for this {selectedDateStr ? 'day' : 'month'}.

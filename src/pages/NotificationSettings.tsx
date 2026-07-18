@@ -109,7 +109,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   };
 
   const handleReminderTimingChange = (
-    field: 'daysBeforeReminder' | 'kmBeforeReminder',
+    field: 'daysBeforeReminder' | 'kmBeforeReminder' | 'documentExpiryReminderDays',
     value: string,
   ) => {
     const parsed = Number(value);
@@ -135,6 +135,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
         await updateDoc(doc(db, 'users', user.uid), {
           daysBeforeReminder: savedPreferences.daysBeforeReminder,
           kmBeforeReminder: savedPreferences.kmBeforeReminder,
+          documentExpiryReminderDays: savedPreferences.documentExpiryReminderDays,
           notificationPreferences: savedPreferences,
         });
       }
@@ -312,6 +313,20 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                 value={reminderPreferences.kmBeforeReminder}
                 onChange={(event) =>
                   handleReminderTimingChange('kmBeforeReminder', event.target.value)
+                }
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="document-expiry-reminder">Days before document expiry</label>
+              <input
+                id="document-expiry-reminder"
+                type="number"
+                min="0"
+                max="365"
+                value={reminderPreferences.documentExpiryReminderDays ?? 30}
+                onChange={(event) =>
+                  handleReminderTimingChange('documentExpiryReminderDays', event.target.value)
                 }
               />
             </div>
