@@ -17,6 +17,7 @@ export type Page =
   | 'admin-dashboard'
   | 'admin-user-detail'
   | 'cost-analytics'
+  | 'tco-dashboard'
   | 'calendar'
   | 'inspection-checklist'
   | 'maintenance-templates'
@@ -37,6 +38,12 @@ export interface Vehicle {
   averageWeeklyKm?: number;
   currentOdometer?: number;
   currentOdometerUpdatedAt?: string | Date;
+  purchasePrice?: number | null;
+  purchaseDate?: string | Date | null;
+  purchaseOdometer?: number | null;
+  estimatedResaleValue?: number | null;
+  monthlyLoanPayment?: number | null;
+  loanTermMonths?: number | null;
   // New: Custom intervals per reminder type
   reminderIntervals?: {
     [reminderTypeId: string]: {

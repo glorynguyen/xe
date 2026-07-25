@@ -16,6 +16,7 @@ import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
+import TCODashboard from './pages/TCODashboard';
 import CalendarView from './pages/CalendarView';
 import InspectionChecklist from './pages/InspectionChecklist';
 import MaintenanceTemplates from './pages/MaintenanceTemplates';
@@ -265,6 +266,12 @@ function AppContent() {
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
       {currentPage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}
+      {currentPage === 'tco-dashboard' && (
+        <TCODashboard
+          onNavigate={handleNavigate}
+          initialVehicleId={selectedVehicleId || undefined}
+        />
+      )}
       {currentPage === 'calendar' && <CalendarView onNavigate={handleNavigate} />}
       {currentPage === 'inspection-checklist' && (
         <InspectionChecklist onNavigate={handleNavigate} />

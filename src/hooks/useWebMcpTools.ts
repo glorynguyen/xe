@@ -27,6 +27,7 @@ const NAVIGABLE_PAGES = [
   'data-export',
   'manage-reminder-types',
   'cost-analytics',
+  'tco-dashboard',
   'calendar',
   'inspection-checklist',
   'maintenance-templates',

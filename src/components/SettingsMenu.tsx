@@ -153,6 +153,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
 
         <button
           className="menu-item"
+          onClick={() => handleMenuClick(() => onNavigate('tco-dashboard'))}
+          data-testid="nav-tco-btn"
+        >
+          <span className="menu-icon">💰</span>
+          <span>Total Cost of Ownership</span>
+        </button>
+
+        <button
+          className="menu-item"
           onClick={() => handleMenuClick(() => onNavigate('warranty-center'))}
           data-testid="nav-warranty-btn"
         >

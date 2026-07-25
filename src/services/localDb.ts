@@ -117,6 +117,12 @@ export interface LocalVehicle {
   year?: number;
   oilChangeIntervalKm?: number;
   oilChangeIntervalDays?: number;
+  purchasePrice?: number;
+  purchaseDate?: string | Date;
+  purchaseOdometer?: number;
+  estimatedResaleValue?: number;
+  monthlyLoanPayment?: number;
+  loanTermMonths?: number;
   reminderIntervals?: {
     [reminderTypeId: string]: {
       km?: number;
