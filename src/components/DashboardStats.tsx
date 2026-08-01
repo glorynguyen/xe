@@ -1,11 +1,18 @@
 import { useMemo } from 'react';
-import { Vehicle, MaintenanceRecord, ReminderType, MaintenanceReminder } from '../types';
+import {
+  Vehicle,
+  MaintenanceRecord,
+  ReminderType,
+  MaintenanceReminder,
+  FuelRecord,
+} from '../types';
 import {
   calculateNextMaintenance,
   isMaintenanceDue,
   getDaysUntilDue,
 } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
+import { summarizeFuelRecords, formatFuelEfficiency } from '../utils/fuel';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
@@ -15,6 +22,7 @@ interface DashboardStatsProps {
   vehicles: Vehicle[];
   maintenanceRecords: MaintenanceRecord[];
   reminderTypes: ReminderType[];
+  fuelRecords?: FuelRecord[];
   loading?: boolean;
 }
 
@@ -30,6 +38,7 @@ export default function DashboardStats({
   vehicles,
   maintenanceRecords,
   reminderTypes,
+  fuelRecords = [],
   loading = false,
 }: DashboardStatsProps) {
   const { currency } = useCurrency();
@@ -95,6 +104,8 @@ export default function DashboardStats({
       totalSpend,
     };
   }, [vehicles, maintenanceRecords, reminderTypes, loading, notificationPreferences]);
+
+  const fuelSummary = useMemo(() => summarizeFuelRecords(fuelRecords), [fuelRecords]);
 
   const monthlySpendTrend = useMemo(() => {
     if (loading || !maintenanceRecords.length) return [];
@@ -182,6 +193,20 @@ export default function DashboardStats({
             <span className="stat-label">Overdue</span>
           </div>
         </div>
+
+        {fuelRecords.length > 0 && (
+          <div className="stat-card" data-testid="stat-fuel">
+            <div className="stat-icon">⛽</div>
+            <div className="stat-content">
+              <span className="stat-value">
+                {formatCurrency(fuelSummary.totalCost, currency, true)}
+              </span>
+              <span className="stat-label">
+                Fuel • {formatFuelEfficiency(fuelSummary.averageKmPerLiter)}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Spend Trend Mini Chart */}

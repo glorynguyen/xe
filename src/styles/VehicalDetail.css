@@ -131,6 +131,49 @@
   color: var(--primary-color);
 }
 
+.vehicle-fuel-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 800px;
+  margin: 0 auto 2rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-lg);
+  background-color: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+}
+
+.fuel-stats h3 {
+  margin: 0 0 0.5rem;
+  color: var(--text-primary);
+  font-size: 1.1rem;
+}
+
+.fuel-stats p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.fuel-stats strong {
+  color: var(--text-primary);
+}
+
+.fuel-trend.improving {
+  color: var(--success-color);
+}
+
+.fuel-trend.worsening {
+  color: var(--danger-color);
+}
+
+.fuel-stat-separator {
+  margin: 0 0.75rem;
+  color: var(--border-color);
+}
+
 .record-meta {
   display: flex;
   flex-wrap: wrap;
@@ -343,6 +386,20 @@
 
 .record-info {
   flex: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.record-info:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+  border-radius: var(--border-radius-xs);
 }
 
 .record-date strong {
@@ -392,6 +449,11 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0.75rem;
+  }
+
+  .vehicle-fuel-card {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

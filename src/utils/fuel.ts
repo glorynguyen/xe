@@ -74,3 +74,41 @@ export function formatFuelEfficiency(value?: number): string {
   if (value === undefined || !Number.isFinite(value)) return 'Not enough data';
   return `${value.toFixed(1)} km/L`;
 }
+
+export interface FuelTrend {
+  economyValue: number | undefined;
+  trendDirection: 'improving' | 'worsening' | 'stable' | 'none';
+}
+
+export function getRecentFuelTrend(records: FuelRecord[]): FuelTrend {
+  const entries = buildFuelEntries(records).filter((entry) => entry.kmPerLiter !== undefined);
+  if (entries.length === 0) {
+    return { economyValue: undefined, trendDirection: 'none' };
+  }
+  if (entries.length === 1) {
+    return { economyValue: entries[0].kmPerLiter, trendDirection: 'none' };
+  }
+
+  const recentEntry = entries[entries.length - 1];
+  const recentEconomy = recentEntry.kmPerLiter;
+
+  const previousEntries = entries.slice(0, -1);
+  const prevDistance = previousEntries.reduce((sum, e) => sum + (e.distanceSinceLast ?? 0), 0);
+  const prevLiters = previousEntries.reduce((sum, e) => sum + e.liters, 0);
+  const prevEconomy = prevLiters > 0 ? prevDistance / prevLiters : undefined;
+
+  let trendDirection: FuelTrend['trendDirection'] = 'none';
+  if (recentEconomy !== undefined && prevEconomy !== undefined) {
+    const diff = recentEconomy - prevEconomy;
+    const threshold = prevEconomy * 0.05; // 5% threshold
+    if (diff > threshold) {
+      trendDirection = 'improving';
+    } else if (diff < -threshold) {
+      trendDirection = 'worsening';
+    } else {
+      trendDirection = 'stable';
+    }
+  }
+
+  return { economyValue: recentEconomy, trendDirection };
+}

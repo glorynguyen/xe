@@ -1,5 +1,44 @@
 import '@testing-library/jest-dom';
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
+
+const createMemoryStorage = (): Storage => {
+  let values: Record<string, string> = {};
+
+  return {
+    get length() {
+      return Object.keys(values).length;
+    },
+    clear: () => {
+      values = {};
+    },
+    getItem: (key: string) => values[key] ?? null,
+    key: (index: number) => Object.keys(values)[index] ?? null,
+    removeItem: (key: string) => {
+      delete values[key];
+    },
+    setItem: (key: string, value: string) => {
+      values[key] = String(value);
+    },
+  };
+};
+
+const testLocalStorage = createMemoryStorage();
+
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: testLocalStorage,
+});
+
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: testLocalStorage,
+  });
+}
+
+beforeEach(() => {
+  testLocalStorage.clear();
+});
 
 // Mock Firebase
 vi.mock('firebase/app', () => ({

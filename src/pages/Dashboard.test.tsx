@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useFuelRecords } from '../hooks/useFuelRecords';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import * as maintenanceService from '../services/maintenance';
 
@@ -33,6 +34,10 @@ vi.mock('../hooks/useCurrency', () => ({
 
 vi.mock('../hooks/useVehicleDocuments', () => ({
   useVehicleDocuments: () => ({ documents: [], loading: false }),
+}));
+
+vi.mock('../hooks/useFuelRecords', () => ({
+  useFuelRecords: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -79,6 +84,7 @@ describe('Dashboard Page', () => {
     });
     (useVehicles as any).mockReturnValue({ vehicles: [], loading: false });
     (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [], loading: false });
+    (useFuelRecords as any).mockReturnValue({ fuelRecords: [], loading: false });
     (useReminderTypes as any).mockReturnValue({
       reminderTypes: [{ id: 'oil-change', name: 'Oil Change', icon: '🛢️', isCustom: false }],
       loading: false,

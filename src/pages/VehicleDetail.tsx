@@ -15,8 +15,11 @@ import { useCurrency } from '../hooks/useCurrency';
 import { idsMatch } from '../utils/id';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
+import VehicleTimeline from '../components/VehicleTimeline';
 import { Page } from '../types';
 import { getWarrantyStatus } from '../utils/warranty';
+import { useFuelRecords } from '../hooks/useFuelRecords';
+import { getRecentFuelTrend, summarizeFuelRecords, formatFuelEfficiency } from '../utils/fuel';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
@@ -39,10 +42,11 @@ export default function VehicleDetail({
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
+  const { fuelRecords } = useFuelRecords(vehicleId);
 
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
     if (initialReminderTypeId) return initialReminderTypeId.toString();
-    return localStorage.getItem('vehicleDetail_activeTab') || 'oil-change';
+    return localStorage.getItem('vehicleDetail_activeTab') || 'timeline';
   });
 
   // Sync prop to state using render-phase adjustment to avoid extra effects/renders
@@ -66,7 +70,10 @@ export default function VehicleDetail({
 
   // Calculate average weekly mileage
   const averageWeeklyKm = useMemo(() => {
-    return vehicle?.averageWeeklyKm || calculateAverageWeeklyKm(maintenanceRecords);
+    if (!vehicle) return undefined;
+    return vehicle.isAverageWeeklyKmManual
+      ? vehicle.averageWeeklyKm
+      : calculateAverageWeeklyKm(maintenanceRecords);
   }, [vehicle, maintenanceRecords]);
 
   // Calculate estimated odometer
@@ -83,6 +90,16 @@ export default function VehicleDetail({
     setActiveTypeId(typeId.toString());
     localStorage.setItem('vehicleDetail_activeTab', typeId.toString());
   };
+
+  const fuelSummary = useMemo(() => {
+    if (!fuelRecords || fuelRecords.length === 0) return null;
+    return summarizeFuelRecords(fuelRecords);
+  }, [fuelRecords]);
+
+  const fuelTrend = useMemo(() => {
+    if (!fuelRecords || fuelRecords.length === 0) return null;
+    return getRecentFuelTrend(fuelRecords);
+  }, [fuelRecords]);
 
   // Filter records for the active type
   const activeRecords = useMemo(() => {
@@ -236,9 +253,39 @@ export default function VehicleDetail({
         </div>
       </div>
 
+      {fuelSummary && fuelTrend && (
+        <div className="vehicle-fuel-card">
+          <div className="fuel-stats">
+            <h3>⛽ Fuel Insights</h3>
+            <p>
+              Recent Efficiency: <strong>{formatFuelEfficiency(fuelTrend.economyValue)}</strong>{' '}
+              {fuelTrend.trendDirection === 'improving' && (
+                <span className="fuel-trend improving">↗</span>
+              )}
+              {fuelTrend.trendDirection === 'worsening' && (
+                <span className="fuel-trend worsening">↘</span>
+              )}
+              {fuelTrend.trendDirection === 'stable' && '→'}
+              <span className="fuel-stat-separator">|</span>
+              Total Spend: <strong>{formatCurrency(fuelSummary.totalCost, currency)}</strong>
+            </p>
+          </div>
+          <button className="btn-secondary" onClick={() => onNavigate('fuel-tracker', vehicleId)}>
+            Open Fuel Tracker
+          </button>
+        </div>
+      )}
+
       <div className="maintenance-section">
         <div className="tabs-scroll-container">
           <div className="tabs-header">
+            <button
+              className={`tab-btn ${activeTypeId === 'timeline' ? 'active' : ''}`}
+              onClick={() => handleTabChange('timeline')}
+            >
+              <span className="tab-icon">⏳</span>
+              <span className="tab-label">Timeline</span>
+            </button>
             {reminderTypes.map((type) => (
               <button
                 key={type.id}
@@ -260,130 +307,138 @@ export default function VehicleDetail({
         </div>
 
         <div className="tab-content">
-          <div className="section-header">
-            <h2>{activeType?.name} History</h2>
-            <button
-              className="btn-primary"
-              onClick={() => {
-                onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
-              }}
-            >
-              + Add Record
-            </button>
-          </div>
-
-          {activeReminder && (
-            <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
-              <div className="prediction-header">
-                <h3>Next Service Prediction</h3>
-                {activeReminderIsDue && <span className="due-badge">Due Now</span>}
-              </div>
-              <div className="prediction-grid">
-                <div className="prediction-item">
-                  <label>Scheduled Date:</label>
-                  <span>{formatDateShort(activeReminder.nextChangeDate)}</span>
-                </div>
-                <div className="prediction-item">
-                  <label>Scheduled Odometer:</label>
-                  <span>{formatOdometerReading(activeReminder.nextChangeOdometer)}</span>
-                </div>
-                {activeReminder.estimatedNextMaintenanceDate && (
-                  <div className="prediction-item highlighted">
-                    <label>Suggested (Based on Driving):</label>
-                    <span className="suggested-date">
-                      {formatDateShort(activeReminder.estimatedNextMaintenanceDate)}
-                    </span>
-                  </div>
-                )}
-                <div className="prediction-item">
-                  <label>Distance Remaining:</label>
-                  <span>{formatOdometerReading(activeReminder.kmRemaining)}</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {recordsLoading ? (
-            <div className="loading-state">
-              <div className="spinner"></div>
-              <p>Loading records...</p>
-            </div>
-          ) : activeRecords.length === 0 ? (
-            <div className="empty-state">
-              <p>No records for {activeType?.name}</p>
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
-                }}
-              >
-                Add First Record
-              </button>
-            </div>
+          {activeTypeId === 'timeline' ? (
+            <VehicleTimeline vehicleId={vehicleId} onNavigate={onNavigate} />
           ) : (
-            <div className="records-list">
-              {activeRecords.map((record) =>
-                (() => {
-                  const warrantyStatus = getWarrantyStatus(record, estimatedOdometer);
-                  return (
-                    <div key={record.id} className="record-item">
-                      <div
-                        className="record-info"
-                        onClick={() => onNavigate('view-maintenance-record', vehicleId, record.id)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <div className="record-date">
-                          <strong>{formatDateShort(record.date)}</strong>
-                        </div>
-                        <div className="record-odometer">
-                          {formatOdometerReading(record.odometer)}
-                        </div>
-                        {record.cost !== undefined && (
-                          <div className="record-cost">
-                            {formatCurrency(record.cost, record.currency || currency)}
-                          </div>
-                        )}
-                        {(record.serviceProviderName || warrantyStatus !== 'none') && (
-                          <div className="record-meta">
-                            {record.serviceProviderName && (
-                              <span>{record.serviceProviderName}</span>
-                            )}
-                            {warrantyStatus !== 'none' && (
-                              <span className={`warranty-badge compact ${warrantyStatus}`}>
-                                {warrantyStatus === 'active'
-                                  ? 'Warranty Active'
-                                  : 'Warranty Expired'}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {record.notes && (
-                          <div className="record-notes">
-                            <em>{record.notes}</em>
-                          </div>
-                        )}
-                      </div>
-                      <div className="record-actions">
-                        <button
-                          className="btn-edit"
-                          onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
-                          title="Edit Record"
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          className="btn-delete"
-                          onClick={() => setDeletingRecordId(record.id)}
-                          title="Delete Record"
-                        >
-                          🗑️
-                        </button>
-                      </div>
+            <>
+              <div className="section-header">
+                <h2>{activeType?.name} History</h2>
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
+                  }}
+                >
+                  + Add Record
+                </button>
+              </div>
+
+              {activeReminder && (
+                <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
+                  <div className="prediction-header">
+                    <h3>Next Service Prediction</h3>
+                    {activeReminderIsDue && <span className="due-badge">Due Now</span>}
+                  </div>
+                  <div className="prediction-grid">
+                    <div className="prediction-item">
+                      <label>Scheduled Date:</label>
+                      <span>{formatDateShort(activeReminder.nextChangeDate)}</span>
                     </div>
-                  );
-                })(),
+                    <div className="prediction-item">
+                      <label>Scheduled Odometer:</label>
+                      <span>{formatOdometerReading(activeReminder.nextChangeOdometer)}</span>
+                    </div>
+                    {activeReminder.estimatedNextMaintenanceDate && (
+                      <div className="prediction-item highlighted">
+                        <label>Suggested (Based on Driving):</label>
+                        <span className="suggested-date">
+                          {formatDateShort(activeReminder.estimatedNextMaintenanceDate)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="prediction-item">
+                      <label>Distance Remaining:</label>
+                      <span>{formatOdometerReading(activeReminder.kmRemaining)}</span>
+                    </div>
+                  </div>
+                </div>
               )}
-            </div>
+
+              {recordsLoading ? (
+                <div className="loading-state">
+                  <div className="spinner"></div>
+                  <p>Loading records...</p>
+                </div>
+              ) : activeRecords.length === 0 ? (
+                <div className="empty-state">
+                  <p>No records for {activeType?.name}</p>
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
+                    }}
+                  >
+                    Add First Record
+                  </button>
+                </div>
+              ) : (
+                <div className="records-list">
+                  {activeRecords.map((record) =>
+                    (() => {
+                      const warrantyStatus = getWarrantyStatus(record, estimatedOdometer);
+                      return (
+                        <div key={record.id} className="record-item">
+                          <button
+                            type="button"
+                            className="record-info"
+                            onClick={() =>
+                              onNavigate('view-maintenance-record', vehicleId, record.id)
+                            }
+                          >
+                            <div className="record-date">
+                              <strong>{formatDateShort(record.date)}</strong>
+                            </div>
+                            <div className="record-odometer">
+                              {formatOdometerReading(record.odometer)}
+                            </div>
+                            {record.cost !== undefined && (
+                              <div className="record-cost">
+                                {formatCurrency(record.cost, record.currency || currency)}
+                              </div>
+                            )}
+                            {(record.serviceProviderName || warrantyStatus !== 'none') && (
+                              <div className="record-meta">
+                                {record.serviceProviderName && (
+                                  <span>{record.serviceProviderName}</span>
+                                )}
+                                {warrantyStatus !== 'none' && (
+                                  <span className={`warranty-badge compact ${warrantyStatus}`}>
+                                    {warrantyStatus === 'active'
+                                      ? 'Warranty Active'
+                                      : 'Warranty Expired'}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {record.notes && (
+                              <div className="record-notes">
+                                <em>{record.notes}</em>
+                              </div>
+                            )}
+                          </button>
+                          <div className="record-actions">
+                            <button
+                              className="btn-edit"
+                              onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
+                              title="Edit Record"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              className="btn-delete"
+                              onClick={() => setDeletingRecordId(record.id)}
+                              title="Delete Record"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })(),
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

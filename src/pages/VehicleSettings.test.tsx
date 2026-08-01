@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import VehicleSettings from './VehicleSettings';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../hooks/useVehicles', () => ({
@@ -10,6 +11,10 @@ vi.mock('../hooks/useVehicles', () => ({
 
 vi.mock('../hooks/useReminderTypes', () => ({
   useReminderTypes: vi.fn(),
+}));
+
+vi.mock('../hooks/useMaintenanceRecords', () => ({
+  useMaintenanceRecords: vi.fn(),
 }));
 
 describe('VehicleSettings Page', () => {
@@ -38,6 +43,9 @@ describe('VehicleSettings Page', () => {
       updateVehicle: mockUpdateVehicle,
     });
     (useReminderTypes as any).mockReturnValue({ reminderTypes: mockReminderTypes });
+    (useMaintenanceRecords as any).mockReturnValue({
+      maintenanceRecords: [],
+    });
   });
 
   test('renders correctly and populates data', () => {

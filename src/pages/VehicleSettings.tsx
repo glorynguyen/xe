@@ -1,6 +1,8 @@
 import { useState, FormEvent, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { calculateAverageWeeklyKm } from '../services/maintenance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/Form.css';
@@ -18,10 +20,16 @@ interface VehicleSettingsProps {
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { vehicles, updateVehicle } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
+  const { maintenanceRecords } = useMaintenanceRecords(vehicleId);
   const currentVehicle = useMemo(
     () => vehicles.find((v) => idsMatch(v.id, vehicleId)),
     [vehicles, vehicleId],
   );
+
+  const autoCalculatedWeeklyKm = useMemo(() => {
+    return calculateAverageWeeklyKm(maintenanceRecords);
+  }, [maintenanceRecords]);
+
   const [intervals, setIntervals] = useState<Record<string, { km?: number; days?: number }>>(() => {
     if (!currentVehicle) return {};
     const initialIntervals: Record<string, { km?: number; days?: number }> = {};
@@ -36,6 +44,9 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isAverageWeeklyKmManual, setIsAverageWeeklyKmManual] = useState(
+    () => currentVehicle?.isAverageWeeklyKmManual ?? false,
+  );
   const [averageWeeklyKm, setAverageWeeklyKm] = useState(
     () => currentVehicle?.averageWeeklyKm?.toString() || '',
   );
@@ -63,6 +74,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     });
     setIntervals(newIntervals);
     setAverageWeeklyKm(currentVehicle.averageWeeklyKm?.toString() || '');
+    setIsAverageWeeklyKmManual(currentVehicle.isAverageWeeklyKmManual ?? false);
   }
 
   const handleIntervalChange = (typeId: string, field: 'km' | 'days', value: string) => {
@@ -70,7 +82,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       ...prev,
       [typeId]: {
         ...prev[typeId],
-        [field]: value ? parseInt(value) : undefined,
+        [field]: value ? parseInt(value, 10) : undefined,
       },
     }));
   };
@@ -96,7 +108,8 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
 
       await updateVehicle(vehicleId, {
         reminderIntervals: intervals,
-        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm) : undefined,
+        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm, 10) : undefined,
+        isAverageWeeklyKmManual,
       });
 
       onNavigate('vehicle-detail', vehicleId);
@@ -166,21 +179,49 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
               )}
             </div>
             <div className="form-group">
-              <label htmlFor="averageWeeklyKm">
-                How many km do you drive per week on average? (optional)
-              </label>
+              <div className="settings-km-header">
+                <label htmlFor="averageWeeklyKm">
+                  How many km do you drive per week on average?
+                </label>
+                <span
+                  className={`settings-km-badge ${isAverageWeeklyKmManual ? 'manual' : 'auto'}`}
+                >
+                  {isAverageWeeklyKmManual ? 'Manually set' : 'Auto-calculated'}
+                </span>
+              </div>
               <input
                 type="number"
                 id="averageWeeklyKm"
-                value={averageWeeklyKm}
-                onChange={(e) => setAverageWeeklyKm(e.target.value)}
-                placeholder="e.g., 200"
+                value={isAverageWeeklyKmManual ? averageWeeklyKm : autoCalculatedWeeklyKm || ''}
+                onChange={(e) => {
+                  setAverageWeeklyKm(e.target.value);
+                  setIsAverageWeeklyKmManual(true);
+                }}
+                placeholder={
+                  autoCalculatedWeeklyKm
+                    ? `Auto-calculated: ${autoCalculatedWeeklyKm}`
+                    : 'e.g., 200'
+                }
                 min="0"
                 step="10"
               />
-              <small>
-                Use this for personalized due date predictions based on your driving habits
-              </small>
+              <div className="settings-km-footer">
+                <small>
+                  Use this for personalized due date predictions based on your driving habits
+                </small>
+                {isAverageWeeklyKmManual && (
+                  <button
+                    type="button"
+                    className="settings-km-reset"
+                    onClick={() => {
+                      setIsAverageWeeklyKmManual(false);
+                      setAverageWeeklyKm('');
+                    }}
+                  >
+                    Reset to auto-calculated
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ))}

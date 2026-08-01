@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { FuelRecord } from '../types';
-import { buildFuelEntries, formatFuelEfficiency, summarizeFuelRecords } from './fuel';
+import {
+  buildFuelEntries,
+  formatFuelEfficiency,
+  summarizeFuelRecords,
+  getRecentFuelTrend,
+} from './fuel';
 
 const record = (overrides: Partial<FuelRecord>): FuelRecord => ({
   id: 'fuel',
@@ -47,5 +52,19 @@ describe('fuel utilities', () => {
   test('formats unavailable efficiency clearly', () => {
     expect(formatFuelEfficiency()).toBe('Not enough data');
     expect(formatFuelEfficiency(12.345)).toBe('12.3 km/L');
+  });
+
+  test('calculates recent fuel trend', () => {
+    expect(getRecentFuelTrend([])).toEqual({ economyValue: undefined, trendDirection: 'none' });
+
+    const records = [
+      record({ id: 'r1', odometer: 1000, liters: 20 }),
+      record({ id: 'r2', odometer: 1300, liters: 25 }), // 12 km/L
+      record({ id: 'r3', odometer: 1600, liters: 20 }), // 15 km/L, improving vs 12
+    ];
+
+    const trend = getRecentFuelTrend(records);
+    expect(trend.economyValue).toBe(15);
+    expect(trend.trendDirection).toBe('improving');
   });
 });

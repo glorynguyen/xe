@@ -291,6 +291,7 @@ describe('Maintenance Service', () => {
         currentOdometer: 25000,
         currentOdometerUpdatedAt: updateDate,
         averageWeeklyKm: 300,
+        isAverageWeeklyKmManual: true,
       };
       // 2 weeks * 300 km/week = 600 km addition
       expect(estimateCurrentOdometer(vehicle, [])).toBe(25600);

@@ -1,0 +1,186 @@
+.vehicle-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1rem 0;
+}
+
+.timeline-filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.filter-chip {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  background-color: var(--bg-surface);
+  color: var(--text-color);
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.2s ease;
+}
+
+.filter-chip:hover {
+  background-color: var(--bg-hover);
+}
+
+.filter-chip.active {
+  background-color: var(--primary-color);
+  color: white;
+  border-color: var(--primary-color);
+}
+
+.timeline-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.timeline-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.5rem;
+  width: 2px;
+  background-color: var(--border-color);
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  gap: 1rem;
+}
+
+.timeline-marker {
+  position: relative;
+  z-index: 1;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  border: 2px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.timeline-icon {
+  font-size: 1.25rem;
+}
+
+/* Color coding by category */
+.timeline-maintenance .timeline-marker {
+  border-color: #3b82f6; /* blue */
+  background-color: #eff6ff;
+}
+
+.timeline-fuel .timeline-marker {
+  border-color: #10b981; /* green */
+  background-color: #ecfdf5;
+}
+
+.timeline-document .timeline-marker {
+  border-color: #f59e0b; /* yellow */
+  background-color: #fffbeb;
+}
+
+/* Dark mode adjustments for markers */
+@media (prefers-color-scheme: dark) {
+  .timeline-maintenance .timeline-marker {
+    background-color: #1e3a8a;
+  }
+  .timeline-fuel .timeline-marker {
+    background-color: #064e3b;
+  }
+  .timeline-document .timeline-marker {
+    background-color: #78350f;
+  }
+}
+
+.timeline-content {
+  flex-grow: 1;
+  width: 100%;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+.timeline-content:hover,
+.timeline-content:focus-visible {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+.timeline-content:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+}
+
+.timeline-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.timeline-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.timeline-date {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.timeline-subtitle {
+  font-size: 0.95rem;
+  color: var(--text-color);
+  margin-bottom: 0.5rem;
+}
+
+.timeline-details {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.timeline-receipt-icon {
+  margin-left: auto;
+}
+
+.timeline-notes {
+  font-size: 0.9rem;
+  color: var(--text-color);
+  background-color: var(--bg-page);
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.timeline-loading,
+.timeline-empty {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-muted);
+}

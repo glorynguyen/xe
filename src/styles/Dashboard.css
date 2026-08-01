@@ -1011,3 +1011,27 @@
 .odo-quick-cancel-btn {
   color: var(--danger-color);
 }
+
+.fuel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-full);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.fuel-badge.improving {
+  color: var(--success-color);
+  border-color: var(--success-color);
+}
+
+.fuel-badge.worsening {
+  color: var(--danger-color);
+  border-color: var(--danger-color);
+}

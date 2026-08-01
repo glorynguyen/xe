@@ -4,6 +4,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
+import { useFuelRecords } from '../hooks/useFuelRecords';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../hooks/useVehicles', () => ({
@@ -20,6 +21,14 @@ vi.mock('../hooks/useReminderTypes', () => ({
 
 vi.mock('../hooks/useCurrency', () => ({
   useCurrency: vi.fn(),
+}));
+
+vi.mock('../hooks/useFuelRecords', () => ({
+  useFuelRecords: vi.fn(),
+}));
+
+vi.mock('../components/VehicleTimeline', () => ({
+  default: () => <div data-testid="vehicle-timeline">Mocked Timeline</div>,
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -64,6 +73,7 @@ describe('VehicleDetail Page', () => {
     });
     (useReminderTypes as any).mockReturnValue({ reminderTypes: mockReminderTypes });
     (useCurrency as any).mockReturnValue({ currency: 'USD' });
+    (useFuelRecords as any).mockReturnValue({ fuelRecords: [], loading: false });
   });
 
   test('renders correctly', () => {
@@ -155,7 +165,13 @@ describe('VehicleDetail Page', () => {
       maintenanceRecords: [],
       loading: true,
     });
-    render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+    render(
+      <VehicleDetail
+        vehicleId={mockVehicleId}
+        onNavigate={mockNavigate}
+        initialReminderTypeId="oil-change"
+      />,
+    );
     expect(screen.getByText('Loading records...')).toBeInTheDocument();
   });
 

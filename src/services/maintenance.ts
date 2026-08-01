@@ -167,7 +167,10 @@ export function estimateCurrentOdometer(vehicle: Vehicle, records: MaintenanceRe
   }
 
   const weeksDiff = msDiff / (1000 * 60 * 60 * 24 * 7);
-  const weeklyKm = vehicle.averageWeeklyKm || calculateAverageWeeklyKm(records) || 0;
+  const weeklyKm =
+    (vehicle.isAverageWeeklyKmManual
+      ? vehicle.averageWeeklyKm
+      : calculateAverageWeeklyKm(records)) || 0;
 
   const estimatedDistance = Math.round(weeksDiff * weeklyKm);
   const estimatedOdometer = vehicle.currentOdometer + estimatedDistance;

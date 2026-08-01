@@ -25,7 +25,9 @@ import {
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { getDocumentStatusCounts } from '../utils/vehicleDocuments';
-import { Page, MaintenanceReminder } from '../types';
+import { FuelRecord, Page, MaintenanceReminder } from '../types';
+import { useFuelRecords } from '../hooks/useFuelRecords';
+import { getRecentFuelTrend, formatFuelEfficiency } from '../utils/fuel';
 import '../styles/Dashboard.css';
 
 interface DashboardProps {
@@ -94,6 +96,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes: allReminderTypes, loading: typesLoading } = useReminderTypes();
   const { documents } = useVehicleDocuments();
+  const { fuelRecords, loading: fuelLoading } = useFuelRecords();
 
   const documentCounts = useMemo(() => getDocumentStatusCounts(documents), [documents]);
 
@@ -190,7 +193,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       const calculatedWeeklyKm = calculateAverageWeeklyKm(vehicleRecords);
       const effectiveVehicle = {
         ...vehicle,
-        averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm,
+        averageWeeklyKm: vehicle.isAverageWeeklyKmManual
+          ? vehicle.averageWeeklyKm
+          : calculatedWeeklyKm,
       };
 
       const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
@@ -318,7 +323,24 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     notificationPreferences,
   ]);
 
-  const loading = vehiclesLoading || recordsLoading || typesLoading;
+  const vehicleFuelTrends = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getRecentFuelTrend>>();
+    const recordsByVehicle = fuelRecords.reduce((acc, record) => {
+      const key = record.vehicleId.toString();
+      const records = acc.get(key) ?? [];
+      records.push(record);
+      acc.set(key, records);
+      return acc;
+    }, new Map<string, FuelRecord[]>());
+
+    vehicles.forEach((vehicle) => {
+      const records = recordsByVehicle.get(vehicle.id.toString()) ?? [];
+      map.set(vehicle.id.toString(), getRecentFuelTrend(records));
+    });
+    return map;
+  }, [vehicles, fuelRecords]);
+
+  const loading = vehiclesLoading || recordsLoading || typesLoading || fuelLoading;
 
   return (
     <div className="dashboard">
@@ -380,6 +402,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           vehicles={vehicles}
           maintenanceRecords={maintenanceRecords}
           reminderTypes={reminderTypes}
+          fuelRecords={fuelRecords}
           loading={loading}
         />
 
@@ -538,6 +561,28 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                             <h3>{vehicle.nickname}</h3>
                             {vehicle.model && <p className="vehicle-model">{vehicle.model}</p>}
                             {vehicle.year && <p className="vehicle-year">{vehicle.year}</p>}
+
+                            {(() => {
+                              const trend = vehicleFuelTrends.get(vehicle.id.toString());
+                              if (trend && trend.economyValue !== undefined) {
+                                const getTrendIcon = (direction: string) => {
+                                  if (direction === 'improving') return '↗';
+                                  if (direction === 'worsening') return '↘';
+                                  if (direction === 'stable') return '→';
+                                  return '';
+                                };
+                                return (
+                                  <div
+                                    className={`fuel-badge ${trend.trendDirection}`}
+                                    title="Recent fuel efficiency"
+                                  >
+                                    ⛽ {formatFuelEfficiency(trend.economyValue)}{' '}
+                                    {getTrendIcon(trend.trendDirection)}
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
                           </div>
                           <button
                             className="settings-btn-small"
