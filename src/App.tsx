@@ -261,8 +261,10 @@ function AppContent() {
       {currentPage === 'manage-reminder-types' && (
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
-      {currentPage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
-      {currentPage === 'admin-user-detail' && selectedUserId && (
+      {currentPage === 'admin-dashboard' && user?.role === 'admin' && (
+        <AdminDashboard onNavigate={handleNavigate} />
+      )}
+      {currentPage === 'admin-user-detail' && user?.role === 'admin' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
       {currentPage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}

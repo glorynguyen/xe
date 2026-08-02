@@ -66,15 +66,17 @@ export default function BottomNav({
           </div>
 
           <div className="more-menu-items">
-            <button
-              className="more-menu-item"
-              onClick={() => {
-                handleNavClick('admin-dashboard');
-              }}
-            >
-              <span className="more-menu-icon">🛡️</span>
-              <span>Admin Dashboard</span>
-            </button>
+            {user?.role === 'admin' && (
+              <button
+                className="more-menu-item"
+                onClick={() => {
+                  handleNavClick('admin-dashboard');
+                }}
+              >
+                <span className="more-menu-icon">🛡️</span>
+                <span>Admin Dashboard</span>
+              </button>
+            )}
 
             <button
               className="more-menu-item"

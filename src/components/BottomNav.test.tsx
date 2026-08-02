@@ -128,6 +128,7 @@ describe('BottomNav', () => {
   });
 
   test('navigates to admin-dashboard from more menu', () => {
+    (useAuth as any).mockReturnValue({ user: { uid: '123', role: 'admin' } });
     render(
       <BottomNav
         currentPage="dashboard"
@@ -142,6 +143,21 @@ describe('BottomNav', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('admin-dashboard');
     expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+  });
+
+  test('hides admin-dashboard from non-admin users', () => {
+    (useAuth as any).mockReturnValue({ user: { uid: '123', role: 'user' } });
+    render(
+      <BottomNav
+        currentPage="dashboard"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('settings-button'));
+    expect(screen.queryByText('Admin Dashboard')).not.toBeInTheDocument();
   });
 
   test('navigates from more menu items', () => {
