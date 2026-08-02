@@ -615,6 +615,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       return;
     }
 
+    const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+    if (selectedFile.size > MAX_IMPORT_BYTES) {
+      toast.error('File too large (max 10 MB)');
+      return;
+    }
+
     setImporting(true);
     const reader = new FileReader();
 
@@ -623,21 +629,31 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         const content = e.target?.result as string;
         const data = JSON.parse(content);
 
+        if (data == null || typeof data !== 'object' || Array.isArray(data)) {
+          throw new Error('Invalid data format');
+        }
+
         if (!data.vehicles && !data.maintenanceRecords) {
           throw new Error('Invalid data format');
         }
 
         // Import vehicles
         if (data.vehicles && Array.isArray(data.vehicles)) {
+          const posInt = (val: unknown, max: number) =>
+            typeof val === 'number' && val > 0 && val <= max ? val : undefined;
           for (const v of data.vehicles) {
+            if (!v || typeof v !== 'object') continue;
+            const nickname = typeof v.nickname === 'string' ? v.nickname.slice(0, 50) : '';
+            if (!nickname) continue;
             await addVehicle({
-              nickname: v.nickname,
-              model: v.model,
-              year: v.year,
-              oilChangeIntervalKm: v.oilChangeIntervalKm,
-              oilChangeIntervalDays: v.oilChangeIntervalDays,
-              averageWeeklyKm: v.averageWeeklyKm,
-              currentOdometer: v.currentOdometer,
+              nickname,
+              model: typeof v.model === 'string' ? v.model.slice(0, 100) : undefined,
+              year:
+                typeof v.year === 'number' && v.year > 1900 && v.year < 2100 ? v.year : undefined,
+              oilChangeIntervalKm: posInt(v.oilChangeIntervalKm, 1_000_000),
+              oilChangeIntervalDays: posInt(v.oilChangeIntervalDays, 3650),
+              averageWeeklyKm: posInt(v.averageWeeklyKm, 100_000),
+              currentOdometer: posInt(v.currentOdometer, 10_000_000),
               currentOdometerUpdatedAt: v.currentOdometerUpdatedAt
                 ? new Date(v.currentOdometerUpdatedAt)
                 : undefined,

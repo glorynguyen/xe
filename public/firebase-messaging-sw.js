@@ -1,19 +1,32 @@
-// Scripts for firebase and firebase messaging
-importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js');
+// Try Firebase Hosting reserved URLs first; fall back to public CDN for
+// non-Firebase-Hosting environments (local dev, custom static hosts, etc.).
+try {
+  importScripts('/__/firebase/10.13.0/firebase-app-compat.js');
+  importScripts('/__/firebase/10.13.0/firebase-messaging-compat.js');
+  importScripts('/__/firebase/init.js');
+} catch (_e) {
+  importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js');
+  importScripts('https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js');
+  // When not on Firebase Hosting, firebase-config.js must be placed in public/
+  // exporting self.firebaseConfig (or we fall back to the default project config).
+  try {
+    importScripts('/firebase-config.js');
+  } catch (_inner) {
+    // no-op: use inline default below
+  }
+  if (!self.firebaseConfig) {
+    self.firebaseConfig = {
+      apiKey: 'AIzaSyCCbxhUhyJtW3v6duEA0DBB2D3dkrUJgg0',
+      authDomain: 'oil-change-reminder-999f4.firebaseapp.com',
+      projectId: 'oil-change-reminder-999f4',
+      storageBucket: 'oil-change-reminder-999f4.firebasestorage.app',
+      messagingSenderId: '144690117364',
+      appId: '1:144690117364:web:0c85deb40239fe9183fca1',
+    };
+  }
+  firebase.initializeApp(self.firebaseConfig);
+}
 
-// Initialize the Firebase app in the service worker
-// Replace with your Firebase config
-firebase.initializeApp({
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_AUTH_DOMAIN',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_STORAGE_BUCKET',
-  messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-  appId: 'YOUR_APP_ID',
-});
-
-// Retrieve an instance of Firebase Messaging
 const messaging = firebase.messaging();
 
 // Handle background messages
