@@ -1,5 +1,7 @@
 export type SerialId = string | number;
 
+export type UserRole = 'admin' | 'user';
+
 export type Page =
   | 'landing'
   | 'dashboard'
@@ -26,6 +28,8 @@ export type Page =
   | 'fuel-tracker'
   | 'parts-inventory'
   | 'vehicle-documents';
+
+export const ADMIN_PAGES: readonly Page[] = ['admin-dashboard', 'admin-user-detail'] as const;
 
 export interface Vehicle {
   id: string;
@@ -211,7 +215,7 @@ export interface User {
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
   currency?: string; // ISO 4217 currency code, default 'USD'
-  role?: 'admin' | 'user';
+  role?: UserRole;
   createdAt?: Date;
   lastActiveAt?: Date;
   vehicleCount?: number;

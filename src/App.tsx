@@ -43,7 +43,7 @@ import {
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './contexts/ThemeProvider';
 import { CurrencyProvider } from './contexts/CurrencyProvider';
-import { Page } from './types';
+import { ADMIN_PAGES, Page } from './types';
 import './App.css';
 
 function AppContent() {
@@ -142,7 +142,9 @@ function AppContent() {
       reminderTypeId?: string | number,
       userId?: string | number,
     ) => {
-      setCurrentPage(page);
+      const target =
+        !loading && ADMIN_PAGES.includes(page) && user?.role !== 'admin' ? 'dashboard' : page;
+      setCurrentPage(target);
       setSelectedVehicleId(
         vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null,
       );
@@ -154,11 +156,17 @@ function AppContent() {
       );
       setSelectedUserId(userId !== undefined && userId !== null ? userId.toString() : null);
     },
-    [],
+    [user, loading],
   );
 
+  // Gate admin pages for non-admin users (derived during render to avoid cascading setState)
+  const activePage: Page =
+    !loading && ADMIN_PAGES.includes(currentPage) && user?.role !== 'admin'
+      ? 'dashboard'
+      : currentPage;
+
   useWebMcpTools({
-    currentPage,
+    currentPage: activePage,
     vehicles,
     maintenanceRecords,
     reminderTypes,
@@ -199,7 +207,7 @@ function AppContent() {
   };
 
   // Determine if we should show the bottom nav (not on landing page)
-  const showBottomNav = currentPage !== 'landing';
+  const showBottomNav = activePage !== 'landing';
 
   return (
     <div className="app">
@@ -215,85 +223,83 @@ function AppContent() {
       {showFeedbackModal && <FeedbackModal onClose={() => setShowFeedbackModal(false)} />}
 
       {/* Page Content */}
-      {currentPage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
-      {currentPage === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
-      {currentPage === 'vehicle-detail' && selectedVehicleId && (
+      {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
+      {activePage === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
+      {activePage === 'vehicle-detail' && selectedVehicleId && (
         <VehicleDetail
           vehicleId={selectedVehicleId}
           onNavigate={handleNavigate}
           initialReminderTypeId={selectedReminderTypeId || undefined}
         />
       )}
-      {currentPage === 'add-vehicle' && <AddVehicle onNavigate={handleNavigate} />}
-      {(currentPage === 'add-oil-change' || currentPage === 'add-maintenance-record') &&
+      {activePage === 'add-vehicle' && <AddVehicle onNavigate={handleNavigate} />}
+      {(activePage === 'add-oil-change' || activePage === 'add-maintenance-record') &&
         selectedVehicleId && (
           <AddMaintenanceRecord
             vehicleId={selectedVehicleId}
             reminderTypeId={selectedReminderTypeId || undefined}
             onNavigate={handleNavigate}
-            fromPage={currentPage}
+            fromPage={activePage}
           />
         )}
-      {currentPage === 'edit-vehicle' && selectedVehicleId && (
+      {activePage === 'edit-vehicle' && selectedVehicleId && (
         <EditVehicle vehicleId={selectedVehicleId} onNavigate={handleNavigate} />
       )}
-      {currentPage === 'view-maintenance-record' && selectedVehicleId && selectedOilChangeId && (
+      {activePage === 'view-maintenance-record' && selectedVehicleId && selectedOilChangeId && (
         <ViewMaintenanceRecord
           vehicleId={selectedVehicleId}
           oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
         />
       )}
-      {currentPage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
+      {activePage === 'edit-oil-change' && selectedVehicleId && selectedOilChangeId && (
         <EditMaintenanceRecord
           vehicleId={selectedVehicleId}
           oilChangeId={selectedOilChangeId}
           onNavigate={handleNavigate}
         />
       )}
-      {currentPage === 'vehicle-settings' && selectedVehicleId && (
+      {activePage === 'vehicle-settings' && selectedVehicleId && (
         <VehicleSettings vehicleId={selectedVehicleId} onNavigate={handleNavigate} />
       )}
-      {currentPage === 'notification-settings' && (
+      {activePage === 'notification-settings' && (
         <NotificationSettings onNavigate={handleNavigate} />
       )}
-      {currentPage === 'data-export' && <DataExport onNavigate={handleNavigate} />}
-      {currentPage === 'manage-reminder-types' && (
+      {activePage === 'data-export' && <DataExport onNavigate={handleNavigate} />}
+      {activePage === 'manage-reminder-types' && (
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
-      {currentPage === 'admin-dashboard' && user?.role === 'admin' && (
+      {activePage === 'admin-dashboard' && user?.role === 'admin' && (
         <AdminDashboard onNavigate={handleNavigate} />
       )}
-      {currentPage === 'admin-user-detail' && user?.role === 'admin' && selectedUserId && (
+      {activePage === 'admin-user-detail' && user?.role === 'admin' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
-      {currentPage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}
-      {currentPage === 'tco-dashboard' && (
+      {activePage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}
+      {activePage === 'tco-dashboard' && (
         <TCODashboard
           onNavigate={handleNavigate}
           initialVehicleId={selectedVehicleId || undefined}
         />
       )}
-      {currentPage === 'calendar' && <CalendarView onNavigate={handleNavigate} />}
-      {currentPage === 'inspection-checklist' && (
-        <InspectionChecklist onNavigate={handleNavigate} />
-      )}
-      {currentPage === 'maintenance-templates' && (
+      {activePage === 'calendar' && <CalendarView onNavigate={handleNavigate} />}
+      {activePage === 'inspection-checklist' && <InspectionChecklist onNavigate={handleNavigate} />}
+      {activePage === 'maintenance-templates' && (
         <MaintenanceTemplates
           onNavigate={handleNavigate}
           initialVehicleId={selectedVehicleId || undefined}
         />
       )}
-      {currentPage === 'warranty-center' && <WarrantyCenter onNavigate={handleNavigate} />}
-      {currentPage === 'service-providers' && <ServiceProviders onNavigate={handleNavigate} />}
-      {currentPage === 'fuel-tracker' && <FuelTracker onNavigate={handleNavigate} />}
-      {currentPage === 'parts-inventory' && <PartsInventory onNavigate={handleNavigate} />}
-      {currentPage === 'vehicle-documents' && <VehicleDocuments onNavigate={handleNavigate} />}
+      {activePage === 'warranty-center' && <WarrantyCenter onNavigate={handleNavigate} />}
+      {activePage === 'service-providers' && <ServiceProviders onNavigate={handleNavigate} />}
+      {activePage === 'fuel-tracker' && <FuelTracker onNavigate={handleNavigate} />}
+      {activePage === 'parts-inventory' && <PartsInventory onNavigate={handleNavigate} />}
+      {activePage === 'vehicle-documents' && <VehicleDocuments onNavigate={handleNavigate} />}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}
       {showBottomNav && (
         <BottomNav
-          currentPage={currentPage}
+          currentPage={activePage}
           onNavigate={handleNavigate}
           onFeedback={() => setShowFeedbackModal(true)}
           onSignOut={handleSignOut}
