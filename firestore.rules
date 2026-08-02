@@ -80,6 +80,13 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
 
+    // ========== VEHICLE DOCUMENTS COLLECTION ==========
+    match /vehicleDocuments/{docId} {
+      allow create: if isOwnerNew();
+      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
+    }
+
     // ========== FEEDBACK COLLECTION ==========
     match /feedback/{feedbackId} {
       allow create: if request.auth != null;
