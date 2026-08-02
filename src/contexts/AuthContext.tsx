@@ -59,8 +59,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
     const userData = userDoc.data();
 
-    console.log('userData?.role', userData?.role);
-
     return {
       uid: firebaseUser.uid,
       email: firebaseUser.email,

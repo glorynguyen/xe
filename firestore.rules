@@ -29,9 +29,12 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Allow individual users to read/write their own data
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
-      // Allow admin to read any individual user document
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow create: if isAuthenticated() && request.auth.uid == userId
+                       && request.resource.data.get('role', 'user') == 'user';
+      allow update: if isAuthenticated() && request.auth.uid == userId
+                       && request.resource.data.get('role', 'user') == resource.data.get('role', 'user');
+      allow delete: if isAuthenticated() && request.auth.uid == userId;
       allow read: if isAdmin();
     }
 
