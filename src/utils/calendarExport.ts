@@ -1,4 +1,6 @@
 import { ScheduledMaintenanceReminder } from '../services/maintenanceSchedule';
+import type { DistanceUnit } from './distance';
+import { formatDistance } from './distance';
 
 function padDatePart(value: number): string {
   return String(value).padStart(2, '0');
@@ -70,6 +72,7 @@ function buildUid(reminder: ScheduledMaintenanceReminder): string {
 export function generateMaintenanceCalendarIcs(
   reminders: ScheduledMaintenanceReminder[],
   generatedAt: Date = new Date(),
+  unit: DistanceUnit = 'km',
 ): string {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -83,13 +86,13 @@ export function generateMaintenanceCalendarIcs(
 
   reminders.forEach((reminder) => {
     const summary = `${reminder.vehicle.nickname}: ${reminder.reminderType.name}`;
-    const targetOdometer = `${reminder.nextOdometer.toLocaleString('en-US')} km`;
+    const targetOdometer = formatDistance(reminder.nextOdometer, unit);
     const description = [
       `Vehicle: ${reminder.vehicle.nickname}`,
       `Maintenance: ${reminder.reminderType.name}`,
       `Status: ${getReminderStatus(reminder)}`,
       `Target odometer: ${targetOdometer}`,
-      `Remaining distance: ${reminder.kmRemaining.toLocaleString('en-US')} km`,
+      `Remaining distance: ${formatDistance(reminder.kmRemaining, unit)}`,
     ].join('\n');
 
     lines.push(

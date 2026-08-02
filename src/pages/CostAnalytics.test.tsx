@@ -28,6 +28,10 @@ vi.mock('../hooks/useCurrency', () => ({
   useCurrency: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('CostAnalytics Page', () => {
   const mockNavigate = vi.fn();
 

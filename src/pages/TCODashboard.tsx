@@ -6,7 +6,7 @@ import { useParts } from '../hooks/useParts';
 import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatCurrency } from '../utils/formatting';
-import { formatOdometerReading } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page, Vehicle } from '../types';
 import toast from 'react-hot-toast';
@@ -53,6 +53,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
   const { parts, loading: partsLoading } = useParts();
   const { documents, loading: docsLoading } = useVehicleDocuments();
   const { currency } = useCurrency();
+  const { formatDistance, distanceLabel, toDisplay } = useFormatDistance();
 
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(initialVehicleId || 'all');
 
@@ -274,8 +275,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
       });
     }
 
-    const costPerKm = totalKmDriven > 0 ? totalOperationalCost / totalKmDriven : 0;
-    const tcoCostPerKm = totalKmDriven > 0 ? netTCO / totalKmDriven : 0;
+    const displayDistance = toDisplay(totalKmDriven);
+    const costPerKm = displayDistance > 0 ? totalOperationalCost / displayDistance : 0;
+    const tcoCostPerKm = displayDistance > 0 ? netTCO / displayDistance : 0;
     const costPerMonth = totalMonthsOwned > 0 ? totalTCO / totalMonthsOwned : 0;
 
     return {
@@ -302,6 +304,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
     filteredDocs,
     activeVehiclesList,
     selectedVehicleId,
+    toDisplay,
   ]);
 
   // Donut & Breakdown Data
@@ -497,9 +500,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
       `- Loan & Financing: ${formatCurrency(financialSummary.totalFinancingCost, currency)}`,
       ``,
       `EFFICIENCY METRICS:`,
-      `- Total Distance Driven: ${formatOdometerReading(financialSummary.totalKmDriven)}`,
-      `- Operational Cost / km: ${formatCurrency(financialSummary.costPerKm, currency)} / km`,
-      `- Net TCO / km: ${formatCurrency(financialSummary.tcoCostPerKm, currency)} / km`,
+      `- Total Distance Driven: ${formatDistance(financialSummary.totalKmDriven)}`,
+      `- Operational Cost / ${distanceLabel}: ${formatCurrency(financialSummary.costPerKm, currency)} / ${distanceLabel}`,
+      `- Net TCO / ${distanceLabel}: ${formatCurrency(financialSummary.tcoCostPerKm, currency)} / ${distanceLabel}`,
       `- Average Monthly TCO: ${formatCurrency(financialSummary.costPerMonth, currency)} / month`,
       `==========================================`,
     ];
@@ -610,12 +613,12 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
         <div className="tco-kpi-card">
           <div className="kpi-icon">🛣️</div>
           <div className="kpi-content">
-            <span className="kpi-label">Operational Cost / km</span>
+            <span className="kpi-label">Operational Cost / {distanceLabel}</span>
             <span className="kpi-value text-indigo">
-              {formatCurrency(financialSummary.costPerKm, currency)} / km
+              {formatCurrency(financialSummary.costPerKm, currency)} / {distanceLabel}
             </span>
             <span className="kpi-hint">
-              {formatOdometerReading(financialSummary.totalKmDriven)} driven
+              {formatDistance(financialSummary.totalKmDriven)} driven
             </span>
           </div>
         </div>
@@ -732,7 +735,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                   <th>Current Odo</th>
                   <th>Purchase Price</th>
                   <th>Total Spent</th>
-                  <th>Cost / km</th>
+                  <th>Cost / {distanceLabel}</th>
                   <th>Est. Resale</th>
                   <th>Action</th>
                 </tr>
@@ -744,7 +747,8 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                   const vTotalSpend = (v.purchasePrice || 0) + vTotalOperational;
 
                   const deltaKm = Math.max(0, (v.currentOdometer || 0) - (v.purchaseOdometer || 0));
-                  const vCostPerKm = deltaKm > 0 ? vTotalOperational / deltaKm : 0;
+                  const deltaDisplay = toDisplay(deltaKm);
+                  const vCostPerKm = deltaDisplay > 0 ? vTotalOperational / deltaDisplay : 0;
 
                   return (
                     <tr key={v.id}>
@@ -752,10 +756,12 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                         {v.nickname}
                         {v.model ? <small className="text-muted"> ({v.model})</small> : ''}
                       </td>
-                      <td>{formatOdometerReading(v.currentOdometer || 0)}</td>
+                      <td>{formatDistance(v.currentOdometer || 0)}</td>
                       <td>{formatCurrency(v.purchasePrice || 0, currency)}</td>
                       <td className="font-semibold">{formatCurrency(vTotalSpend, currency)}</td>
-                      <td>{formatCurrency(vCostPerKm, currency)}/km</td>
+                      <td>
+                        {formatCurrency(vCostPerKm, currency)}/{distanceLabel}
+                      </td>
                       <td className="text-emerald">
                         {formatCurrency(v.estimatedResaleValue || 0, currency)}
                       </td>
@@ -828,7 +834,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="purchaseOdometer">Purchase Odometer (km)</label>
+                  <label htmlFor="purchaseOdometer">Purchase Odometer ({distanceLabel})</label>
                   <input
                     type="number"
                     id="purchaseOdometer"

@@ -43,6 +43,7 @@ import {
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './contexts/ThemeProvider';
 import { CurrencyProvider } from './contexts/CurrencyProvider';
+import { DistanceUnitProvider } from './contexts/DistanceUnitProvider';
 import { ADMIN_PAGES, Page } from './types';
 import './App.css';
 
@@ -314,24 +315,26 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <CurrencyProvider>
-          <SplashScreen />
-          <Toaster
-            position="top-center"
-            toastOptions={{
-              duration: 5000,
-              style: {
-                background: '#333',
-                color: '#fff',
-              },
-              success: {
-                style: { background: '#28a745' },
-              },
-              error: {
-                style: { background: '#dc3545' },
-              },
-            }}
-          />
-          <AppContent />
+          <DistanceUnitProvider>
+            <SplashScreen />
+            <Toaster
+              position="top-center"
+              toastOptions={{
+                duration: 5000,
+                style: {
+                  background: '#333',
+                  color: '#fff',
+                },
+                success: {
+                  style: { background: '#28a745' },
+                },
+                error: {
+                  style: { background: '#dc3545' },
+                },
+              }}
+            />
+            <AppContent />
+          </DistanceUnitProvider>
         </CurrencyProvider>
       </AuthProvider>
     </ThemeProvider>

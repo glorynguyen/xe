@@ -10,6 +10,10 @@ vi.mock('react-hot-toast', () => ({
   },
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('OdometerEditor', () => {
   const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -150,6 +154,29 @@ describe('OdometerEditor', () => {
       expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to update odometer:', updateError);
       expect(toast.error).toHaveBeenCalledWith('Failed to update odometer');
       expect(screen.getByLabelText('New odometer reading')).toBeInTheDocument();
+    });
+  });
+
+  test('skips write when displayed value is unchanged to prevent rounding drift', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <OdometerEditor
+        vehicleId="v6"
+        vehicleName="Corolla"
+        odometer={10000}
+        onUpdate={onUpdate}
+        variant="quick"
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('Update Odometer for Corolla'));
+    // Submit without changing the prefilled value
+    fireEvent.click(screen.getByText('✓'));
+
+    await waitFor(() => {
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText('New odometer reading')).not.toBeInTheDocument();
     });
   });
 });

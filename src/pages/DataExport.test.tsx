@@ -36,6 +36,10 @@ vi.mock('react-hot-toast', () => ({
   },
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('DataExport Page', () => {
   const mockNavigate = vi.fn();
   const mockAddVehicle = vi.fn();

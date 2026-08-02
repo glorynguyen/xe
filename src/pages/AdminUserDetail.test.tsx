@@ -7,6 +7,10 @@ import { adminService } from '../services/adminService';
 vi.mock('../contexts/AuthContext');
 vi.mock('../services/adminService');
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('AdminUserDetail', () => {
   const mockOnNavigate = vi.fn();
 

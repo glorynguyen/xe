@@ -5,6 +5,7 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatDateShort } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import {
   buildServiceProviderEntries,
   saveServiceProviderDraft,
@@ -227,6 +228,7 @@ function ProviderDetail({
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.address)}`
     : undefined;
   const primaryVehicleId = provider.lastRecord.vehicleId.toString();
+  const { formatDistance } = useFormatDistance();
 
   return (
     <section className="provider-detail" aria-label={`${provider.name} details`}>
@@ -309,7 +311,7 @@ function ProviderDetail({
                 {record.cost !== undefined && (
                   <strong>{formatCurrency(record.cost, record.currency || currency)}</strong>
                 )}
-                <span>{record.odometer.toLocaleString()} km</span>
+                <span>{formatDistance(record.odometer)}</span>
               </div>
             </button>
           ))}

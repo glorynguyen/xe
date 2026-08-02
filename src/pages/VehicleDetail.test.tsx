@@ -46,6 +46,10 @@ vi.mock('../services/maintenance', async (importOriginal) => {
   };
 });
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('VehicleDetail Page', () => {
   const mockNavigate = vi.fn();
   const mockDeleteVehicle = vi.fn();

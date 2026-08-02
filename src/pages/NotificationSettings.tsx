@@ -8,6 +8,7 @@ import {
   loadNotificationPreferences,
   saveNotificationPreferences,
 } from '../utils/notificationPreferences';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -23,6 +24,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   const [loading, setLoading] = useState(false);
   const [savingTiming, setSavingTiming] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
+  const { distanceLabel, toStorage, toDisplay } = useFormatDistance();
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [reminderPreferences, setReminderPreferences] = useState(loadNotificationPreferences);
@@ -303,17 +305,21 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             </div>
 
             <div className="form-group">
-              <label htmlFor="km-before-reminder">Kilometers before due</label>
+              <label htmlFor="km-before-reminder">
+                {distanceLabel === 'km' ? 'Kilometers' : 'Miles'} before due
+              </label>
               <input
                 id="km-before-reminder"
                 type="number"
                 min="0"
                 max="10000"
                 step="50"
-                value={reminderPreferences.kmBeforeReminder}
-                onChange={(event) =>
-                  handleReminderTimingChange('kmBeforeReminder', event.target.value)
-                }
+                value={Math.round(toDisplay(reminderPreferences.kmBeforeReminder))}
+                onChange={(event) => {
+                  const displayValue = Number(event.target.value);
+                  const kmValue = Number.isFinite(displayValue) ? toStorage(displayValue) : 0;
+                  setReminderPreferences((prev) => ({ ...prev, kmBeforeReminder: kmValue }));
+                }}
               />
             </div>
 

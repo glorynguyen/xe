@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import toast from 'react-hot-toast';
-import { formatOdometerReading } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { Vehicle } from '../types';
 
 type OdometerUpdate = Pick<Vehicle, 'currentOdometer' | 'currentOdometerUpdatedAt'>;
@@ -24,6 +24,8 @@ export default function OdometerEditor({
 }: OdometerEditorProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [tempOdometer, setTempOdometer] = useState('');
+  const [initialDisplayValue, setInitialDisplayValue] = useState('');
+  const { formatDistance, toStorage, toDisplay } = useFormatDistance();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -34,9 +36,15 @@ export default function OdometerEditor({
       return;
     }
 
+    // Skip write if displayed value is unchanged to avoid rounding drift
+    if (tempOdometer === initialDisplayValue) {
+      setIsEditing(false);
+      return;
+    }
+
     try {
       await onUpdate(vehicleId, {
-        currentOdometer: nextOdometer,
+        currentOdometer: Math.round(toStorage(nextOdometer)),
         currentOdometerUpdatedAt: new Date(),
       });
       toast.success('Odometer updated!');
@@ -48,8 +56,10 @@ export default function OdometerEditor({
   };
 
   const handleStartEditing = () => {
+    const displayValue = odometer > 0 ? Math.round(toDisplay(odometer)).toString() : '';
     setIsEditing(true);
-    setTempOdometer(odometer > 0 ? odometer.toString() : '');
+    setTempOdometer(displayValue);
+    setInitialDisplayValue(displayValue);
   };
 
   if (isEditing) {
@@ -81,7 +91,7 @@ export default function OdometerEditor({
   return (
     <div className={`odo-${variant}-display`}>
       {showLabel && <span className="odo-label">Odometer: </span>}
-      <span className={showLabel ? 'odo-value' : undefined}>{formatOdometerReading(odometer)}</span>
+      <span className={showLabel ? 'odo-value' : undefined}>{formatDistance(odometer)}</span>
       <button
         className={`odo-${variant}-edit-btn`}
         onClick={handleStartEditing}

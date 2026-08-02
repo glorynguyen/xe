@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
-import { formatDateShort, formatOdometerReading } from '../services/maintenance';
+import { formatDateShort } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { getWarrantyStatus, WarrantyStatus } from '../utils/warranty';
 import { MaintenanceRecord, Page, ReminderType, Vehicle } from '../types';
@@ -32,6 +33,7 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const [activeGroup, setActiveGroup] = useState<WarrantyGroup | 'all'>('all');
+  const { formatDistance } = useFormatDistance();
 
   const entries = useMemo(() => {
     const now = new Date();
@@ -200,12 +202,12 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                     {entry.record.warrantyUntilOdometer && (
                       <div>
                         <label>Odometer</label>
-                        <span>{formatOdometerReading(entry.record.warrantyUntilOdometer)}</span>
+                        <span>{formatDistance(entry.record.warrantyUntilOdometer)}</span>
                       </div>
                     )}
                     <div>
                       <label>Remaining</label>
-                      <span>{formatRemaining(entry)}</span>
+                      <span>{formatRemaining(entry, formatDistance)}</span>
                     </div>
                   </div>
                 </button>
@@ -235,7 +237,7 @@ function WarrantyStat({
   );
 }
 
-function formatRemaining(entry: WarrantyEntry) {
+function formatRemaining(entry: WarrantyEntry, formatter: (km: number) => string) {
   if (entry.status === 'expired') return 'Expired';
 
   const parts: string[] = [];
@@ -243,7 +245,7 @@ function formatRemaining(entry: WarrantyEntry) {
     parts.push(`${Math.max(entry.daysRemaining, 0)} days`);
   }
   if (entry.kmRemaining !== undefined) {
-    parts.push(formatOdometerReading(Math.max(entry.kmRemaining, 0)));
+    parts.push(formatter(Math.max(entry.kmRemaining, 0)));
   }
   return parts.length > 0 ? parts.join(' / ') : 'Active';
 }

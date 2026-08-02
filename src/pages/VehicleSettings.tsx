@@ -6,6 +6,7 @@ import { calculateAverageWeeklyKm } from '../services/maintenance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/Form.css';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface VehicleSettingsProps {
   vehicleId: string;
@@ -18,6 +19,7 @@ interface VehicleSettingsProps {
 }
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
+  const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
   const { vehicles, updateVehicle } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { maintenanceRecords } = useMaintenanceRecords(vehicleId);
@@ -42,13 +44,38 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
     });
     return initialIntervals;
   });
+  const [intervalKmDisplay, setIntervalKmDisplay] = useState<Record<string, string>>(() => {
+    if (!currentVehicle) return {};
+    const display: Record<string, string> = {};
+    reminderTypes.forEach((type) => {
+      const km = currentVehicle.reminderIntervals?.[type.id]?.km || type.defaultIntervalKm;
+      display[type.id] = km ? Math.round(toDisplay(km)).toString() : '';
+    });
+    return display;
+  });
+  const [initialKmDisplay, setInitialKmDisplay] = useState<Record<string, string>>(() => {
+    if (!currentVehicle) return {};
+    const display: Record<string, string> = {};
+    reminderTypes.forEach((type) => {
+      const km = currentVehicle.reminderIntervals?.[type.id]?.km || type.defaultIntervalKm;
+      display[type.id] = km ? Math.round(toDisplay(km)).toString() : '';
+    });
+    return display;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAverageWeeklyKmManual, setIsAverageWeeklyKmManual] = useState(
     () => currentVehicle?.isAverageWeeklyKmManual ?? false,
   );
-  const [averageWeeklyKm, setAverageWeeklyKm] = useState(
-    () => currentVehicle?.averageWeeklyKm?.toString() || '',
+  const [averageWeeklyKm, setAverageWeeklyKm] = useState(() =>
+    currentVehicle?.averageWeeklyKm
+      ? Math.round(toDisplay(currentVehicle.averageWeeklyKm)).toString()
+      : '',
+  );
+  const [initialAvgWeeklyKmDisplay, setInitialAvgWeeklyKmDisplay] = useState(() =>
+    currentVehicle?.averageWeeklyKm
+      ? Math.round(toDisplay(currentVehicle.averageWeeklyKm)).toString()
+      : '',
   );
 
   // Sync state during render to avoid extra effects/renders
@@ -73,25 +100,57 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       };
     });
     setIntervals(newIntervals);
-    setAverageWeeklyKm(currentVehicle.averageWeeklyKm?.toString() || '');
+    const newKmDisplay: Record<string, string> = {};
+    reminderTypes.forEach((type) => {
+      const km = newIntervals[type.id]?.km;
+      newKmDisplay[type.id] = km ? Math.round(toDisplay(km)).toString() : '';
+    });
+    setIntervalKmDisplay(newKmDisplay);
+    setInitialKmDisplay(newKmDisplay);
+    const avgDisplay = currentVehicle.averageWeeklyKm
+      ? Math.round(toDisplay(currentVehicle.averageWeeklyKm)).toString()
+      : '';
+    setAverageWeeklyKm(avgDisplay);
+    setInitialAvgWeeklyKmDisplay(avgDisplay);
     setIsAverageWeeklyKmManual(currentVehicle.isAverageWeeklyKmManual ?? false);
   }
 
   const handleIntervalChange = (typeId: string, field: 'km' | 'days', value: string) => {
-    setIntervals((prev) => ({
-      ...prev,
-      [typeId]: {
-        ...prev[typeId],
-        [field]: value ? parseInt(value, 10) : undefined,
-      },
-    }));
+    if (field === 'km') {
+      setIntervalKmDisplay((prev) => ({ ...prev, [typeId]: value }));
+    } else {
+      const parsed = value ? parseInt(value, 10) : undefined;
+      setIntervals((prev) => ({
+        ...prev,
+        [typeId]: {
+          ...prev[typeId],
+          [field]: parsed,
+        },
+      }));
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
+    // Convert km display strings to storage values
+    const resolvedIntervals: Record<string, { km?: number; days?: number }> = {};
+    for (const [typeId, interval] of Object.entries(intervals)) {
+      const kmStr = intervalKmDisplay[typeId];
+      const kmParsed = kmStr ? parseInt(kmStr, 10) : undefined;
+      const unchanged = kmStr === initialKmDisplay[typeId] && interval.km !== undefined;
+      resolvedIntervals[typeId] = {
+        km: unchanged
+          ? interval.km
+          : kmParsed !== undefined
+            ? Math.round(toStorage(kmParsed))
+            : undefined,
+        days: interval.days,
+      };
+    }
+
     // Validate all intervals
-    for (const [_typeId, interval] of Object.entries(intervals)) {
+    for (const [_typeId, interval] of Object.entries(resolvedIntervals)) {
       if (interval.km && interval.km <= 0) {
         setError('All kilometer intervals must be positive');
         return;
@@ -107,8 +166,12 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
       setError(null);
 
       await updateVehicle(vehicleId, {
-        reminderIntervals: intervals,
-        averageWeeklyKm: averageWeeklyKm ? parseInt(averageWeeklyKm, 10) : undefined,
+        reminderIntervals: resolvedIntervals,
+        averageWeeklyKm: averageWeeklyKm
+          ? averageWeeklyKm === initialAvgWeeklyKmDisplay && currentVehicle?.averageWeeklyKm
+            ? currentVehicle.averageWeeklyKm
+            : Math.round(toStorage(parseInt(averageWeeklyKm, 10)))
+          : undefined,
         isAverageWeeklyKmManual,
       });
 
@@ -151,13 +214,13 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             </h3>
 
             <div className="form-group">
-              <label htmlFor={`${type.id}-km`}>Every (km)</label>
+              <label htmlFor={`${type.id}-km`}>Every ({distanceLabel})</label>
               <input
                 type="number"
                 id={`${type.id}-km`}
-                value={intervals[type.id]?.km || ''}
+                value={intervalKmDisplay[type.id] ?? ''}
                 onChange={(e) => handleIntervalChange(type.id, 'km', e.target.value)}
-                placeholder={`Default: ${type.defaultIntervalKm || 'N/A'}`}
+                placeholder={`Default: ${type.defaultIntervalKm ? Math.round(toDisplay(type.defaultIntervalKm)).toLocaleString() : 'N/A'}`}
                 min="100"
                 step="100"
               />
@@ -181,7 +244,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             <div className="form-group">
               <div className="settings-km-header">
                 <label htmlFor="averageWeeklyKm">
-                  How many km do you drive per week on average?
+                  How many {distanceLabel} do you drive per week on average?
                 </label>
                 <span
                   className={`settings-km-badge ${isAverageWeeklyKmManual ? 'manual' : 'auto'}`}
@@ -192,7 +255,13 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
               <input
                 type="number"
                 id="averageWeeklyKm"
-                value={isAverageWeeklyKmManual ? averageWeeklyKm : autoCalculatedWeeklyKm || ''}
+                value={
+                  isAverageWeeklyKmManual
+                    ? averageWeeklyKm
+                    : autoCalculatedWeeklyKm
+                      ? Math.round(toDisplay(autoCalculatedWeeklyKm))
+                      : ''
+                }
                 onChange={(e) => {
                   setAverageWeeklyKm(e.target.value);
                   setIsAverageWeeklyKmManual(true);

@@ -4,7 +4,8 @@ import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
-import { formatDateShort, formatOdometerReading } from '../services/maintenance';
+import { formatDateShort } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { formatCurrency } from '../utils/formatting';
 import { FuelRecord, MaintenanceRecord, Page, VehicleDocument } from '../types';
 import '../styles/VehicleTimeline.css';
@@ -39,6 +40,7 @@ export default function VehicleTimeline({ vehicleId, onNavigate }: VehicleTimeli
   const { documents, loading: loadingDocs } = useVehicleDocuments(vehicleId);
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency: defaultCurrency } = useCurrency();
+  const { formatDistance } = useFormatDistance();
 
   const [filter, setFilter] = useState<'all' | TimelineItemType>('all');
 
@@ -174,9 +176,7 @@ export default function VehicleTimeline({ vehicleId, onNavigate }: VehicleTimeli
                 {item.subtitle && <div className="timeline-subtitle">{item.subtitle}</div>}
                 <div className="timeline-details">
                   {item.odometer !== undefined && (
-                    <span className="timeline-odometer">
-                      {formatOdometerReading(item.odometer)}
-                    </span>
+                    <span className="timeline-odometer">{formatDistance(item.odometer)}</span>
                   )}
                   {item.cost !== undefined && (
                     <span className="timeline-cost">

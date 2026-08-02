@@ -12,6 +12,7 @@ import {
 import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
+import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import '../styles/Calendar.css';
 
 interface CalendarViewProps {
@@ -23,6 +24,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const { documents } = useVehicleDocuments();
+  const { distanceUnit } = useDistanceUnit();
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
@@ -135,7 +137,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
     }
 
     try {
-      const icsContent = generateMaintenanceCalendarIcs(allReminders);
+      const icsContent = generateMaintenanceCalendarIcs(allReminders, new Date(), distanceUnit);
       const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');

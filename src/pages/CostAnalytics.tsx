@@ -5,7 +5,7 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatCurrency } from '../utils/formatting';
-import { formatOdometerReading } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/CostAnalytics.css';
@@ -30,6 +30,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const { fuelRecords, loading: fuelLoading } = useFuelRecords();
   const { currency } = useCurrency();
+  const { formatDistance, distanceLabel, toDisplay } = useFormatDistance();
 
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('all');
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
@@ -102,8 +103,9 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       if (vehicleExpenses.length >= 2) {
         const sorted = [...vehicleExpenses].sort((a, b) => a.date.getTime() - b.date.getTime());
         const odometerDelta = sorted[sorted.length - 1].odometer - sorted[0].odometer;
-        if (odometerDelta > 0) {
-          costPerKm = totalSpend / odometerDelta;
+        const displayDelta = toDisplay(odometerDelta);
+        if (displayDelta > 0) {
+          costPerKm = totalSpend / displayDelta;
         }
       }
     }
@@ -115,7 +117,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       maxExpenseType,
       costPerKm,
     };
-  }, [expenseEntries, selectedVehicleId]);
+  }, [expenseEntries, selectedVehicleId, toDisplay]);
 
   // Spend by category for donut chart
   const categorySpend = useMemo(() => {
@@ -283,10 +285,10 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
 
             {selectedVehicleId !== 'all' && stats.costPerKm > 0 && (
               <div className="stat-card">
-                <h3>Cost per Kilometer</h3>
+                <h3>Cost per {distanceLabel === 'mi' ? 'Mile' : 'Kilometer'}</h3>
                 <div className="stat-value">
                   {formatCurrency(stats.costPerKm, currency)}
-                  <span className="unit-label">/km</span>
+                  <span className="unit-label">/{distanceLabel}</span>
                 </div>
                 <p className="stat-sub">Based on logged odometer history</p>
               </div>
@@ -447,7 +449,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                           })}
                         </td>
                         <td className="font-semibold">{entry.categoryName}</td>
-                        <td className="text-muted">{formatOdometerReading(entry.odometer)}</td>
+                        <td className="text-muted">{formatDistance(entry.odometer)}</td>
                         <td className="text-right font-bold">
                           {formatCurrency(entry.amount, currency)}
                         </td>

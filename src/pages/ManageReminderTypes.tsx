@@ -3,6 +3,7 @@ import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useVehicles } from '../hooks/useVehicles';
 import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface ManageReminderTypesProps {
   onNavigate: (
@@ -17,6 +18,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   const { reminderTypes, loading, createCustomType, updateReminderType, deleteReminderType } =
     useReminderTypes();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { distanceLabel, formatDistance, toStorage, toDisplay } = useFormatDistance();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingType, setEditingType] = useState<ReminderType | null>(null);
   const [deletingType, setDeletingType] = useState<ReminderType | null>(null);
@@ -25,6 +27,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('🔧');
   const [kmInterval, setKmInterval] = useState('');
+  const [initialKmIntervalDisplay, setInitialKmIntervalDisplay] = useState('');
   const [daysInterval, setDaysInterval] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
 
@@ -40,7 +43,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     if (!name.trim()) return;
 
     await createCustomType(name, icon, {
-      km: kmInterval ? parseInt(kmInterval) : undefined,
+      km: kmInterval ? Math.round(toStorage(parseInt(kmInterval))) : undefined,
       days: daysInterval ? parseInt(daysInterval) : undefined,
       vehicleId: selectedVehicleId || undefined,
     });
@@ -56,7 +59,11 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
       name,
       icon,
       vehicleId: selectedVehicleId || undefined,
-      defaultIntervalKm: kmInterval ? parseInt(kmInterval) : undefined,
+      defaultIntervalKm: kmInterval
+        ? kmInterval === initialKmIntervalDisplay && editingType.defaultIntervalKm
+          ? editingType.defaultIntervalKm
+          : Math.round(toStorage(parseInt(kmInterval)))
+        : undefined,
       defaultIntervalDays: daysInterval ? parseInt(daysInterval) : undefined,
     });
 
@@ -74,7 +81,11 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     setEditingType(type);
     setName(type.name);
     setIcon(type.icon || '🔧');
-    setKmInterval(type.defaultIntervalKm?.toString() || '');
+    const kmDisplay = type.defaultIntervalKm
+      ? Math.round(toDisplay(type.defaultIntervalKm)).toString()
+      : '';
+    setKmInterval(kmDisplay);
+    setInitialKmIntervalDisplay(kmDisplay);
     setDaysInterval(type.defaultIntervalDays?.toString() || '');
     setSelectedVehicleId(type.vehicleId || '');
   };
@@ -118,8 +129,8 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
               </div>
               <div className="type-intervals">
                 {type.defaultIntervalKm
-                  ? `${type.defaultIntervalKm.toLocaleString()} km`
-                  : 'No km interval'}
+                  ? formatDistance(type.defaultIntervalKm)
+                  : `No ${distanceLabel} interval`}
                 {' / '}
                 {type.defaultIntervalDays ? `${type.defaultIntervalDays} days` : 'No day interval'}
               </div>
@@ -197,7 +208,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
 
             <div className="form-grid">
               <div className="form-group">
-                <label htmlFor="intervalKm">Default KM</label>
+                <label htmlFor="intervalKm">Default {distanceLabel.toUpperCase()}</label>
                 <input
                   type="number"
                   id="intervalKm"

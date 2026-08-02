@@ -3,7 +3,8 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useCurrency } from '../hooks/useCurrency';
-import { formatDateShort, formatOdometerReading } from '../services/maintenance';
+import { formatDateShort } from '../services/maintenance';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { formatCurrency } from '../utils/formatting';
 import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import { idsMatch } from '../utils/id';
@@ -31,6 +32,7 @@ export default function ViewMaintenanceRecord({
   const { vehicles } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
+  const { formatDistance } = useFormatDistance();
 
   const record = useMemo(() => {
     return maintenanceRecords.find((r) => idsMatch(r.id, recordId));
@@ -111,7 +113,7 @@ export default function ViewMaintenanceRecord({
           >
             Odometer Reading
           </label>
-          <div style={{ fontSize: '1.125rem' }}>{formatOdometerReading(record.odometer)}</div>
+          <div style={{ fontSize: '1.125rem' }}>{formatDistance(record.odometer)}</div>
         </div>
 
         {record.cost !== undefined && (
@@ -175,7 +177,7 @@ export default function ViewMaintenanceRecord({
             {record.warrantyUntilOdometer && (
               <div className="view-field">
                 <label>Warranty Until Odometer</label>
-                <div>{formatOdometerReading(record.warrantyUntilOdometer)}</div>
+                <div>{formatDistance(record.warrantyUntilOdometer)}</div>
               </div>
             )}
           </div>

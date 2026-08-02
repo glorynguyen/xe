@@ -33,6 +33,10 @@ vi.mock('../hooks/useCurrency', () => ({
   useCurrency: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('TCODashboard Page', () => {
   const mockNavigate = vi.fn();
   const mockUpdateVehicle = vi.fn();

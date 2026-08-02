@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserDetail } from '../services/adminService';
 import { MaintenanceRecord, Page, Vehicle } from '../types';
 import '../styles/AdminUserDetail.css';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AdminUserDetailProps {
   userId: string;
@@ -26,6 +27,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
   const [deleting, setDeleting] = useState(false);
+  const { formatDistance } = useFormatDistance();
 
   useEffect(() => {
     async function load() {
@@ -116,7 +118,8 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
             <h3>{vehicle.nickname}</h3>
             <p className="user-vehicle-sub">
               {[vehicle.model, vehicle.year].filter(Boolean).join(' · ') || 'No model info'}
-              {vehicle.currentOdometer !== undefined && ` · ${vehicle.currentOdometer} km`}
+              {vehicle.currentOdometer !== undefined &&
+                ` · ${formatDistance(vehicle.currentOdometer)}`}
             </p>
           </div>
           <button
@@ -143,7 +146,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                       {type?.name || record.reminderTypeId}
                     </span>
                     <span className="user-record-meta">
-                      {formatDate(record.date)} · {record.odometer} km
+                      {formatDate(record.date)} · {formatDistance(record.odometer)}
                       {record.cost !== undefined &&
                         ` · ${record.cost} ${record.currency || ''}`.trimEnd()}
                     </span>

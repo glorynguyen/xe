@@ -3,8 +3,9 @@ import toast from 'react-hot-toast';
 import { useCurrency } from '../hooks/useCurrency';
 import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useVehicles } from '../hooks/useVehicles';
-import { formatDateShort, formatOdometerReading } from '../services/maintenance';
-import { buildFuelEntries, formatFuelEfficiency, summarizeFuelRecords } from '../utils/fuel';
+import { formatDateShort } from '../services/maintenance';
+import { buildFuelEntries, summarizeFuelRecords } from '../utils/fuel';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { formatCurrency } from '../utils/formatting';
 import { validateCost, validateDate, validateOdometer, ValidationError } from '../utils/validation';
 import { Page } from '../types';
@@ -20,6 +21,7 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { fuelRecords, loading: fuelLoading, addFuelRecord, deleteFuelRecord } = useFuelRecords();
   const { currency } = useCurrency();
+  const { formatDistance, formatEfficiency } = useFormatDistance();
   const [selectedVehicleId, setSelectedVehicleId] = useState('all');
   const [formVehicleId, setFormVehicleId] = useState('');
   const [date, setDate] = useState(todayValue);
@@ -133,7 +135,7 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
           <section className="fuel-summary" aria-label="Fuel summary">
             <FuelStat label="Fill-ups" value={summary.fillUpCount.toString()} />
             <FuelStat label="Fuel Used" value={`${summary.totalLiters.toFixed(1)} L`} />
-            <FuelStat label="Average" value={formatFuelEfficiency(summary.averageKmPerLiter)} />
+            <FuelStat label="Average" value={formatEfficiency(summary.averageKmPerLiter)} />
             <FuelStat label="Spend" value={formatCurrency(summary.totalCost, currency, true)} />
           </section>
 
@@ -232,7 +234,7 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
               <div className="fuel-history-header">
                 <h2>Fuel History</h2>
                 {summary.lastOdometer !== undefined && (
-                  <span>{formatOdometerReading(summary.lastOdometer)}</span>
+                  <span>{formatDistance(summary.lastOdometer)}</span>
                 )}
               </div>
 
@@ -247,7 +249,7 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
                       <div>
                         <h3>{vehicleName(entry.vehicleId)}</h3>
                         <p>
-                          {formatDateShort(entry.date)} · {formatOdometerReading(entry.odometer)}
+                          {formatDateShort(entry.date)} · {formatDistance(entry.odometer)}
                         </p>
                         {entry.notes && <p className="fuel-notes">{entry.notes}</p>}
                       </div>
@@ -258,7 +260,7 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
                             ? formatCurrency(entry.totalCost, currency)
                             : 'No cost'}
                         </span>
-                        <span>{formatFuelEfficiency(entry.kmPerLiter)}</span>
+                        <span>{formatEfficiency(entry.kmPerLiter)}</span>
                       </div>
                       <button
                         type="button"

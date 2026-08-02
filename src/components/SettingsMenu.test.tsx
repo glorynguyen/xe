@@ -17,6 +17,10 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('SettingsMenu', () => {
   const mockOnNavigate = vi.fn();
   const mockOnFeedback = vi.fn();

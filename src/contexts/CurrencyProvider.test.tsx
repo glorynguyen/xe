@@ -145,4 +145,43 @@ describe('CurrencyProvider', () => {
     expect(updateDoc).not.toHaveBeenCalled();
     expect(screen.getByTestId('currency').textContent).toBe('GBP');
   });
+
+  test('does not roll back to stale currency on concurrent toggles', async () => {
+    let rejectFirst!: (err: Error) => void;
+    vi.mocked(updateDoc)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined as never);
+
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'user1', currency: 'USD' },
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    // First toggle: USD → EUR (will fail)
+    await act(async () => {
+      screen.getByText('Set EUR').click();
+    });
+    // Second toggle: EUR → GBP (succeeds)
+    await act(async () => {
+      screen.getByText('Set GBP').click();
+    });
+
+    // Now reject the first call — should NOT roll back to 'USD'
+    await act(async () => {
+      rejectFirst(new Error('slow failure'));
+    });
+
+    expect(screen.getByTestId('currency').textContent).toBe('GBP');
+    expect(localStorage.getItem('currency')).toBe('GBP');
+  });
 });

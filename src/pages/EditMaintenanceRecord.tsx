@@ -11,6 +11,7 @@ import ReceiptPhotoUploader from '../components/ReceiptPhotoUploader';
 import ReceiptCapModal from '../components/ReceiptCapModal';
 import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface EditMaintenanceRecordProps {
   vehicleId: string;
@@ -32,6 +33,7 @@ export default function EditMaintenanceRecord({
   const { vehicles } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
+  const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
   const currencySymbol = SUPPORTED_CURRENCIES.find((c) => c.code === currency)?.symbol || '$';
 
   const currentRecord = useMemo(
@@ -44,9 +46,19 @@ export default function EditMaintenanceRecord({
 
   // Sync local state from the record on mount and if it changes after load.
   const [prevRecordId, setPrevRecordId] = useState<string | null>(null);
+  const [initialOdometerDisplay, setInitialOdometerDisplay] = useState('');
+  const [initialWarrantyOdometerDisplay, setInitialWarrantyOdometerDisplay] = useState('');
   if (currentRecord && (!prevRecordId || !idsMatch(currentRecord.id, prevRecordId))) {
     setPrevRecordId(currentRecord.id.toString());
     form.applyRecord(currentRecord);
+    const odometerDisplay = Math.round(toDisplay(currentRecord.odometer)).toString();
+    form.setOdometer(odometerDisplay);
+    setInitialOdometerDisplay(odometerDisplay);
+    if (currentRecord.warrantyUntilOdometer) {
+      const warrantyDisplay = Math.round(toDisplay(currentRecord.warrantyUntilOdometer)).toString();
+      form.setWarrantyUntilOdometer(warrantyDisplay);
+      setInitialWarrantyOdometerDisplay(warrantyDisplay);
+    }
   }
 
   const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
@@ -56,16 +68,32 @@ export default function EditMaintenanceRecord({
 
     try {
       const validated = form.validate();
+      // Skip re-conversion when the displayed value is unchanged to avoid rounding drift
+      const odometerKm =
+        form.odometer === initialOdometerDisplay && currentRecord
+          ? currentRecord.odometer
+          : Math.round(toStorage(validated.odometer));
+
+      const warrantyOdometerKm =
+        validated.warrantyUntilOdometer !== undefined
+          ? form.warrantyUntilOdometer === initialWarrantyOdometerDisplay &&
+            currentRecord?.warrantyUntilOdometer
+            ? currentRecord.warrantyUntilOdometer
+            : Math.round(toStorage(validated.warrantyUntilOdometer))
+          : undefined;
 
       form.setLoading(true);
       form.setError(null);
 
       await updateMaintenanceRecord(
         recordId,
-        form.buildPayload(validated, {
-          currency: currentRecord?.currency || currency,
-          receiptPhotos: 'always',
-        }),
+        form.buildPayload(
+          { ...validated, odometer: odometerKm, warrantyUntilOdometer: warrantyOdometerKm },
+          {
+            currency: currentRecord?.currency || currency,
+            receiptPhotos: 'always',
+          },
+        ),
       );
 
       onNavigate('vehicle-detail', vehicleId, undefined, validated.reminderTypeId);
@@ -136,7 +164,7 @@ export default function EditMaintenanceRecord({
 
         <div className="form-group">
           <label htmlFor="odometer">
-            Odometer Reading (km) <span className="required">*</span>
+            Odometer Reading ({distanceLabel}) <span className="required">*</span>
           </label>
           <input
             type="number"
@@ -148,7 +176,9 @@ export default function EditMaintenanceRecord({
             min="0"
             step="1"
           />
-          <small>Enter the current odometer reading in kilometers</small>
+          <small>
+            Enter the current odometer reading in {distanceLabel === 'km' ? 'kilometers' : 'miles'}
+          </small>
         </div>
 
         <div className="form-group">
@@ -221,7 +251,9 @@ export default function EditMaintenanceRecord({
             </div>
 
             <div className="form-group">
-              <label htmlFor="warranty-odometer">Warranty Until Odometer (optional)</label>
+              <label htmlFor="warranty-odometer">
+                Warranty Until Odometer ({distanceLabel}) (optional)
+              </label>
               <input
                 type="number"
                 id="warranty-odometer"

@@ -21,6 +21,10 @@ vi.mock('firebase/firestore', () => ({
   getFirestore: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('NotificationSettings Page', () => {
   const mockNavigate = vi.fn();
   const mockUser = { uid: 'u1', email: 'test@example.com' };

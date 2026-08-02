@@ -215,6 +215,7 @@ export interface User {
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
   currency?: string; // ISO 4217 currency code, default 'USD'
+  distanceUnit?: 'km' | 'mi';
   role?: UserRole;
   createdAt?: Date;
   lastActiveAt?: Date;

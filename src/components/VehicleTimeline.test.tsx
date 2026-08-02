@@ -14,6 +14,10 @@ vi.mock('../hooks/useCurrency', () => ({
   useCurrency: () => ({ currency: 'USD' }),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('VehicleTimeline', () => {
   const mockOnNavigate = vi.fn();
 

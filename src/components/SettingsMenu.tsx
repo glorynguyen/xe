@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { useCurrency } from '../hooks/useCurrency';
+import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { Page } from '../types';
 import '../styles/SettingsMenu.css';
@@ -17,6 +18,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
   const [isOpen, setIsOpen] = useState(false);
   const { theme, setTheme } = useTheme();
   const { currency, setCurrency } = useCurrency();
+  const { distanceUnit, setDistanceUnit } = useDistanceUnit();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,6 +84,14 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
     return found ? found.label : currency;
   };
 
+  const cycleDistanceUnit = () => {
+    setDistanceUnit(distanceUnit === 'km' ? 'mi' : 'km');
+  };
+
+  const getDistanceUnitLabel = () => {
+    return distanceUnit === 'km' ? 'Kilometers' : 'Miles';
+  };
+
   return (
     <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
       <button
@@ -111,6 +121,18 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
             💲
           </span>
           <span>Currency: {getCurrencyLabel()}</span>
+        </button>
+
+        <button
+          className="menu-item"
+          onClick={cycleDistanceUnit}
+          aria-label={`Change distance unit, currently ${getDistanceUnitLabel()}`}
+          data-testid="distance-unit-btn"
+        >
+          <span aria-hidden="true" className="menu-icon">
+            📏
+          </span>
+          <span>Distance: {getDistanceUnitLabel()}</span>
         </button>
 
         <div className="menu-divider"></div>

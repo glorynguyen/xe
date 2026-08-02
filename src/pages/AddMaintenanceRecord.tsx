@@ -12,6 +12,7 @@ import { consumeServiceProviderDraft } from '../utils/serviceProviders';
 import { MaintenanceRecord, Page } from '../types';
 import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
@@ -53,6 +54,7 @@ export default function AddMaintenanceRecord({
 
   const form = useMaintenanceForm(initialForm);
   const [selectedProviderKey, setSelectedProviderKey] = useState('');
+  const { formatDistance, distanceLabel, toStorage } = useFormatDistance();
 
   const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
 
@@ -171,18 +173,27 @@ export default function AddMaintenanceRecord({
         (max, record) => Math.max(max, record.odometer),
         0,
       );
-      if (validated.odometer < maxOdometer) {
+      const odometerKm = Math.round(toStorage(validated.odometer));
+      if (odometerKm < maxOdometer) {
         throw new ValidationError(
-          `Odometer reading cannot be lower than previous record (${maxOdometer} km)`,
+          `Odometer reading cannot be lower than previous record (${formatDistance(maxOdometer)})`,
         );
       }
+
+      const warrantyOdometerKm =
+        validated.warrantyUntilOdometer !== undefined
+          ? Math.round(toStorage(validated.warrantyUntilOdometer))
+          : undefined;
 
       form.setLoading(true);
       form.setError(null);
 
       await addMaintenanceRecord({
         vehicleId,
-        ...form.buildPayload(validated, { currency, receiptPhotos: 'whenPresent' }),
+        ...form.buildPayload(
+          { ...validated, odometer: odometerKm, warrantyUntilOdometer: warrantyOdometerKm },
+          { currency, receiptPhotos: 'whenPresent' },
+        ),
       });
 
       if (fromPage === 'add-maintenance-record') {
@@ -257,7 +268,7 @@ export default function AddMaintenanceRecord({
 
         <div className="form-group">
           <label htmlFor="odometer">
-            Odometer Reading (km) <span className="required">*</span>
+            Odometer Reading ({distanceLabel}) <span className="required">*</span>
           </label>
           <input
             type="number"
@@ -269,7 +280,9 @@ export default function AddMaintenanceRecord({
             min="0"
             step="1"
           />
-          <small>Enter the current odometer reading in kilometers</small>
+          <small>
+            Enter the current odometer reading in {distanceLabel === 'km' ? 'kilometers' : 'miles'}
+          </small>
         </div>
 
         <div className="form-group">
@@ -387,7 +400,9 @@ export default function AddMaintenanceRecord({
             </div>
 
             <div className="form-group">
-              <label htmlFor="warranty-odometer">Warranty Until Odometer (optional)</label>
+              <label htmlFor="warranty-odometer">
+                Warranty Until Odometer ({distanceLabel}) (optional)
+              </label>
               <input
                 type="number"
                 id="warranty-odometer"

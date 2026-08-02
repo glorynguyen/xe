@@ -4,7 +4,6 @@ import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import {
   formatDateShort,
-  formatOdometerReading,
   calculateAverageWeeklyKm,
   calculateNextMaintenance,
   isMaintenanceDue,
@@ -12,6 +11,7 @@ import {
 } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useCurrency } from '../hooks/useCurrency';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
@@ -19,7 +19,7 @@ import VehicleTimeline from '../components/VehicleTimeline';
 import { Page } from '../types';
 import { getWarrantyStatus } from '../utils/warranty';
 import { useFuelRecords } from '../hooks/useFuelRecords';
-import { getRecentFuelTrend, summarizeFuelRecords, formatFuelEfficiency } from '../utils/fuel';
+import { getRecentFuelTrend, summarizeFuelRecords } from '../utils/fuel';
 import '../styles/VehicalDetail.css';
 
 interface VehicleDetailProps {
@@ -41,6 +41,7 @@ export default function VehicleDetail({
   } = useMaintenanceRecords(vehicleId);
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
+  const { formatDistance, distanceLabel, formatEfficiency, toDisplay } = useFormatDistance();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
   const { fuelRecords } = useFuelRecords(vehicleId);
 
@@ -234,7 +235,11 @@ export default function VehicleDetail({
           </div>
           <div className="info-item">
             <label>Avg. Weekly Mileage:</label>
-            <span>{averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}</span>
+            <span>
+              {averageWeeklyKm
+                ? `${Math.round(toDisplay(averageWeeklyKm))} ${distanceLabel}`
+                : 'N/A'}
+            </span>
           </div>
           <div className="info-item">
             <label>Estimated Odometer:</label>
@@ -258,7 +263,7 @@ export default function VehicleDetail({
           <div className="fuel-stats">
             <h3>⛽ Fuel Insights</h3>
             <p>
-              Recent Efficiency: <strong>{formatFuelEfficiency(fuelTrend.economyValue)}</strong>{' '}
+              Recent Efficiency: <strong>{formatEfficiency(fuelTrend.economyValue)}</strong>{' '}
               {fuelTrend.trendDirection === 'improving' && (
                 <span className="fuel-trend improving">↗</span>
               )}
@@ -336,7 +341,7 @@ export default function VehicleDetail({
                     </div>
                     <div className="prediction-item">
                       <label>Scheduled Odometer:</label>
-                      <span>{formatOdometerReading(activeReminder.nextChangeOdometer)}</span>
+                      <span>{formatDistance(activeReminder.nextChangeOdometer)}</span>
                     </div>
                     {activeReminder.estimatedNextMaintenanceDate && (
                       <div className="prediction-item highlighted">
@@ -348,7 +353,7 @@ export default function VehicleDetail({
                     )}
                     <div className="prediction-item">
                       <label>Distance Remaining:</label>
-                      <span>{formatOdometerReading(activeReminder.kmRemaining)}</span>
+                      <span>{formatDistance(activeReminder.kmRemaining)}</span>
                     </div>
                   </div>
                 </div>
@@ -388,9 +393,7 @@ export default function VehicleDetail({
                             <div className="record-date">
                               <strong>{formatDateShort(record.date)}</strong>
                             </div>
-                            <div className="record-odometer">
-                              {formatOdometerReading(record.odometer)}
-                            </div>
+                            <div className="record-odometer">{formatDistance(record.odometer)}</div>
                             {record.cost !== undefined && (
                               <div className="record-cost">
                                 {formatCurrency(record.cost, record.currency || currency)}
@@ -496,11 +499,13 @@ export default function VehicleDetail({
           <tbody>
             <tr>
               <td>
-                <strong>Estimated Odometer:</strong> {formatOdometerReading(estimatedOdometer)}
+                <strong>Estimated Odometer:</strong> {formatDistance(estimatedOdometer)}
               </td>
               <td>
                 <strong>Avg. Weekly Mileage:</strong>{' '}
-                {averageWeeklyKm ? `${averageWeeklyKm} km` : 'N/A'}
+                {averageWeeklyKm
+                  ? `${Math.round(toDisplay(averageWeeklyKm))} ${distanceLabel}`
+                  : 'N/A'}
               </td>
               <td>
                 <strong>Total Spend:</strong> {formatCurrency(totalSpend, currency)}
@@ -538,7 +543,7 @@ export default function VehicleDetail({
                     <td>
                       <strong>{category}</strong>
                     </td>
-                    <td>{formatOdometerReading(record.odometer)}</td>
+                    <td>{formatDistance(record.odometer)}</td>
                     <td>
                       {record.cost ? formatCurrency(record.cost, record.currency || currency) : '-'}
                     </td>

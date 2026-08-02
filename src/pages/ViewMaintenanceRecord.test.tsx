@@ -26,6 +26,10 @@ vi.mock('../components/ReceiptPhotoUploader', () => ({
   default: () => <div data-testid="photo-uploader" />,
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('ViewMaintenanceRecord Page', () => {
   const mockNavigate = vi.fn();
   const mockVehicleId = 'v1';

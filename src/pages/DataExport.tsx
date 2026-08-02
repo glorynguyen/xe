@@ -11,6 +11,7 @@ import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface DataExportProps {
   onNavigate: (
@@ -46,6 +47,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const [importing, setImporting] = useState(false);
   const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[] | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const { formatDistance, distanceUnit } = useFormatDistance();
 
   const effectiveSelectedVehicleIds = selectedVehicleIds ?? vehicles.map((v) => v.id.toString());
 
@@ -138,7 +140,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             vehicle.nickname,
             vehicle.model,
             vehicle.year,
-            vehicle.currentOdometer,
+            vehicle.currentOdometer ?? '',
             formatDateShort(vehicle.createdAt),
           ]
             .map(csvCell)
@@ -184,7 +186,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             record.serviceProviderPhone,
             record.serviceProviderAddress,
             formatOptionalDate(record.warrantyUntilDate),
-            record.warrantyUntilOdometer,
+            record.warrantyUntilOdometer ?? '',
             record.receiptPhotos?.length ?? 0,
             record.notes,
           ]
@@ -406,7 +408,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             <td><strong>${vehicle.nickname}</strong></td>
             <td>${vehicle.model || '-'}</td>
             <td>${vehicle.year || '-'}</td>
-            <td>${vehicle.currentOdometer ? `${vehicle.currentOdometer.toLocaleString()} km` : '-'}</td>
+            <td>${vehicle.currentOdometer ? formatDistance(vehicle.currentOdometer) : '-'}</td>
           </tr>
         `;
       });
@@ -443,7 +445,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         const typeName = getReminderTypeName(record.reminderTypeId);
         const warranty = [
           formatOptionalDate(record.warrantyUntilDate),
-          record.warrantyUntilOdometer ? `${record.warrantyUntilOdometer.toLocaleString()} km` : '',
+          record.warrantyUntilOdometer ? formatDistance(record.warrantyUntilOdometer) : '',
         ]
           .filter(Boolean)
           .join(' / ');
@@ -451,7 +453,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <tr>
             <td><strong>${vehicle?.nickname || 'Unknown'}</strong></td>
             <td>${formatDateShort(record.date)}</td>
-            <td>${record.odometer.toLocaleString()} km</td>
+            <td>${formatDistance(record.odometer)}</td>
             <td>${typeName}</td>
             <td>${record.cost !== undefined ? `${record.cost.toLocaleString()} ${record.currency || ''}`.trim() : '-'}</td>
             <td>${record.serviceProviderName || '-'}</td>
@@ -532,7 +534,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
       return null;
     }
 
-    return generateMaintenanceCalendarIcs(reminders);
+    return generateMaintenanceCalendarIcs(reminders, new Date(), distanceUnit);
   };
 
   const handleExport = async () => {

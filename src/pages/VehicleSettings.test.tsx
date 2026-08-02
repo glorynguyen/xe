@@ -17,6 +17,10 @@ vi.mock('../hooks/useMaintenanceRecords', () => ({
   useMaintenanceRecords: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('VehicleSettings Page', () => {
   const mockNavigate = vi.fn();
   const mockUpdateVehicle = vi.fn();

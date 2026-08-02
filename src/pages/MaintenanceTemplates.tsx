@@ -9,6 +9,7 @@ import { validateDate, validateOdometer, validateCost, ValidationError } from '.
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
 import '../styles/MaintenanceTemplates.css';
+import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface MaintenanceTemplatesProps {
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
@@ -57,6 +58,7 @@ export default function MaintenanceTemplates({
   const { maintenanceRecords, addMaintenanceRecord } = useMaintenanceRecords(activeVehicleId);
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes(activeVehicleId);
   const { currency } = useCurrency();
+  const { formatDistance, distanceLabel, toStorage } = useFormatDistance();
   const currencySymbol = SUPPORTED_CURRENCIES.find((c) => c.code === currency)?.symbol || '$';
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(MAINTENANCE_TEMPLATES[0].id);
@@ -126,13 +128,14 @@ export default function MaintenanceTemplates({
       const dateValue = validateDate(date);
       const costValue = validateCost(totalCost);
 
+      const odometerKm = Math.round(toStorage(odometerValue));
       const maxOdometer = maintenanceRecords.reduce(
         (max, record) => Math.max(max, record.odometer),
         0,
       );
-      if (odometerValue < maxOdometer) {
+      if (odometerKm < maxOdometer) {
         throw new ValidationError(
-          `Odometer reading cannot be lower than previous record (${maxOdometer} km)`,
+          `Odometer reading cannot be lower than previous record (${formatDistance(maxOdometer)})`,
         );
       }
 
@@ -151,7 +154,7 @@ export default function MaintenanceTemplates({
           vehicleId: activeVehicleId,
           reminderTypeId: item.id,
           date: dateValue,
-          odometer: odometerValue,
+          odometer: odometerKm,
           ...(costPerItem !== undefined && { cost: costPerItem, currency }),
           notes: recordNote,
         });
@@ -301,7 +304,7 @@ export default function MaintenanceTemplates({
 
             <div className="form-group">
               <label htmlFor="template-odometer">
-                Odometer (km) <span className="required">*</span>
+                Odometer ({distanceLabel}) <span className="required">*</span>
               </label>
               <input
                 id="template-odometer"

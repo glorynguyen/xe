@@ -18,6 +18,10 @@ vi.mock('../hooks/useReminderTypes', () => ({
   useReminderTypes: vi.fn(),
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('WarrantyCenter Page', () => {
   const mockNavigate = vi.fn();
 

@@ -69,6 +69,10 @@ vi.mock('../services/maintenance', async (importOriginal) => {
   };
 });
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('Dashboard Page', () => {
   const mockNavigate = vi.fn();
   const mockSignIn = vi.fn();

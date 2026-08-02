@@ -30,6 +30,10 @@ vi.mock('react-hot-toast', () => ({
   },
 }));
 
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
 describe('CalendarView Page', () => {
   const mockNavigate = vi.fn();
   const mockAddVehicle = vi.fn(async () => undefined);
