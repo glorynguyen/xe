@@ -255,6 +255,15 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           </button>
         )}
 
+        <button
+          className="menu-item"
+          onClick={() => window.open('https://ko-fi.com/nguyenbavinh', '_blank', 'noopener')}
+          data-testid="nav-kofi-btn"
+        >
+          <span className="menu-icon">☕</span>
+          <span>Support Development</span>
+        </button>
+
         <button className="menu-item" onClick={() => handleMenuClick(onFeedback)}>
           <span className="menu-icon">💬</span>
           <span>Send Feedback</span>
