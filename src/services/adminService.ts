@@ -9,7 +9,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { MaintenanceRecord, ReminderType, User, Vehicle } from '../types';
+import { Feedback, MaintenanceRecord, ReminderType, User, Vehicle } from '../types';
 import { DEFAULT_REMINDER_TYPES } from './defaults';
 
 /** Everything an admin needs to inspect a single user, mirroring their own view. */
@@ -21,9 +21,36 @@ export interface UserDetail {
 }
 
 const toDate = (value: unknown): Date | undefined =>
-  value instanceof Timestamp ? value.toDate() : undefined;
+  value instanceof Timestamp ? value.toDate() : value instanceof Date ? value : undefined;
+
+const toString = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value.trim() ? value : fallback;
+
+const toOptionalString = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value : null;
 
 export const adminService = {
+  /** Fetches feedback submissions for the admin feedback inbox. */
+  async getAllFeedback(): Promise<Feedback[]> {
+    const feedbackSnapshot = await getDocs(collection(db, 'feedback'));
+
+    return feedbackSnapshot.docs
+      .map((feedbackDoc) => {
+        // Firestore data is untrusted at runtime. Normalize every value before it can be searched
+        // or rendered so a malformed document cannot take down the admin feedback page.
+        const data = feedbackDoc.data() as Record<string, unknown>;
+        return {
+          id: feedbackDoc.id,
+          userId: toString(data.userId, 'anonymous'),
+          title: toString(data.title, 'Untitled feedback'),
+          description: toString(data.description, ''),
+          email: toOptionalString(data.email),
+          timestamp: toDate(data.timestamp),
+        };
+      })
+      .sort((a, b) => (b.timestamp?.getTime() || 0) - (a.timestamp?.getTime() || 0));
+  },
+
   /**
    * Fetches all users from the Firestore collection.
    * Only accessible by admin users due to Firestore Security Rules.

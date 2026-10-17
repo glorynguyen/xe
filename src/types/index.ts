@@ -17,6 +17,7 @@ export type Page =
   | 'data-export'
   | 'manage-reminder-types'
   | 'admin-dashboard'
+  | 'admin-feedback'
   | 'admin-user-detail'
   | 'cost-analytics'
   | 'tco-dashboard'
@@ -29,7 +30,20 @@ export type Page =
   | 'parts-inventory'
   | 'vehicle-documents';
 
-export const ADMIN_PAGES: readonly Page[] = ['admin-dashboard', 'admin-user-detail'] as const;
+export const ADMIN_PAGES: readonly Page[] = [
+  'admin-dashboard',
+  'admin-feedback',
+  'admin-user-detail',
+] as const;
+
+export interface Feedback {
+  id: string;
+  userId: string;
+  title: string;
+  description: string;
+  email: string | null;
+  timestamp?: Date;
+}
 
 export interface Vehicle {
   id: string;

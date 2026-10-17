@@ -14,6 +14,7 @@ import InstallPrompt from './pages/InstallPrompt';
 import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
+import AdminFeedback from './pages/AdminFeedback';
 import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
 import TCODashboard from './pages/TCODashboard';
@@ -272,6 +273,9 @@ function AppContent() {
       )}
       {activePage === 'admin-dashboard' && user?.role === 'admin' && (
         <AdminDashboard onNavigate={handleNavigate} />
+      )}
+      {activePage === 'admin-feedback' && user?.role === 'admin' && (
+        <AdminFeedback onNavigate={handleNavigate} />
       )}
       {activePage === 'admin-user-detail' && user?.role === 'admin' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />

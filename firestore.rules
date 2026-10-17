@@ -22,6 +22,19 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
     }
 
+    function isValidFeedback() {
+      return request.resource.data.keys().hasOnly(['userId', 'title', 'description', 'email', 'timestamp'])
+             && request.resource.data.keys().hasAll(['userId', 'title', 'description', 'timestamp'])
+             && request.resource.data.userId is string
+             && request.resource.data.userId == request.auth.uid
+             && request.resource.data.title is string
+             && request.resource.data.description is string
+             && (!request.resource.data.keys().hasAll(['email'])
+                 || request.resource.data.email == null
+                 || request.resource.data.email is string)
+             && request.resource.data.timestamp is timestamp;
+    }
+
     // ========== USERS COLLECTION ==========
     match /users {
       // Allow admin to list all users
@@ -89,8 +102,8 @@ service cloud.firestore {
 
     // ========== FEEDBACK COLLECTION ==========
     match /feedback/{feedbackId} {
-      allow create: if request.auth != null;
-      allow read: if false;
+      allow create: if isAuthenticated() && isValidFeedback();
+      allow read: if isAdmin();
     }
   }
 }

@@ -54,6 +54,13 @@ describe('FeedbackModal', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
 
     await waitFor(() => expect(addDoc).toHaveBeenCalled());
+    expect((addDoc as any).mock.calls[0][1]).toMatchObject({
+      userId: 'u1',
+      title: 'Test Title',
+      description: 'Test Description',
+      email: 'test@example.com',
+    });
+    expect((addDoc as any).mock.calls[0][1].timestamp).toBeDefined();
     expect(toast.success).toHaveBeenCalledWith('Thank you for your feedback! 🚀');
     expect(mockOnClose).toHaveBeenCalled();
   });
@@ -82,6 +89,16 @@ describe('FeedbackModal', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
 
     expect(screen.getByText('Please fill in title and description')).toBeInTheDocument();
+    expect(addDoc).not.toHaveBeenCalled();
+  });
+
+  test('does not try to submit feedback in local mode', () => {
+    (useAuth as any).mockReturnValue({ user: null });
+    render(<FeedbackModal onClose={mockOnClose} />);
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
+
+    expect(screen.getByText('Please sign in to submit feedback.')).toBeInTheDocument();
     expect(addDoc).not.toHaveBeenCalled();
   });
 

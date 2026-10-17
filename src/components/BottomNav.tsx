@@ -25,6 +25,7 @@ export default function BottomNav({
   const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
   const isOnMorePage = [
     'admin-dashboard',
+    'admin-feedback',
     'calendar',
     'inspection-checklist',
     'notification-settings',

@@ -17,6 +17,32 @@
   font-size: 1.5rem;
 }
 
+.admin-feedback-link {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--primary-color, #2196f3);
+  border-radius: var(--border-radius-sm, 6px);
+  background: transparent;
+  color: var(--primary-color, #2196f3);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-feedback-link:hover {
+  background: var(--surface-elevated, rgba(33, 150, 243, 0.08));
+}
+
+.admin-feedback-link:focus-visible,
+.back-button:focus-visible,
+.admin-search-input:focus-visible,
+.pagination-button:focus-visible {
+  outline: 3px solid var(--primary-color, #2196f3);
+  outline-offset: 2px;
+}
+
 .back-button {
   background: none;
   border: none;
@@ -282,6 +308,10 @@
   .admin-list-header {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .admin-feedback-link {
+    margin-left: 0;
   }
 
   .search-box {

@@ -18,6 +18,10 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      setError('Please sign in to submit feedback.');
+      return;
+    }
     if (!title.trim() || !description.trim()) {
       setError('Please fill in title and description');
       return;
@@ -28,7 +32,7 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
 
     try {
       await addDoc(collection(db, 'feedback'), {
-        userId: user?.uid || 'anonymous',
+        userId: user.uid,
         title: title.trim(),
         description: description.trim(),
         email: email.trim() || null,

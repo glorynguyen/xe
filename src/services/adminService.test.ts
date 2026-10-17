@@ -148,6 +148,76 @@ describe('adminService', () => {
     });
   });
 
+  describe('getAllFeedback', () => {
+    test('maps feedback fields and returns the newest submissions first', async () => {
+      const older = new Date('2024-01-01T12:00:00Z');
+      const newer = new Date('2024-02-01T12:00:00Z');
+      (getDocs as any).mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'older-feedback',
+            data: () => ({
+              userId: 'user-1',
+              title: 'Older idea',
+              description: 'A useful suggestion',
+              email: 'user@example.com',
+              timestamp: new Timestamp(older.getTime() / 1000, 0),
+            }),
+          },
+          {
+            id: 'newer-feedback',
+            data: () => ({
+              title: 'Latest issue',
+              timestamp: new Timestamp(newer.getTime() / 1000, 0),
+            }),
+          },
+        ],
+      });
+
+      const feedback = await adminService.getAllFeedback();
+
+      expect(collection).toHaveBeenCalledWith(expect.anything(), 'feedback');
+      expect(feedback).toEqual([
+        expect.objectContaining({
+          id: 'newer-feedback',
+          userId: 'anonymous',
+          title: 'Latest issue',
+          description: '',
+          email: null,
+        }),
+        expect.objectContaining({ id: 'older-feedback', title: 'Older idea' }),
+      ]);
+    });
+
+    test('normalizes malformed feedback so filtering and rendering stay safe', async () => {
+      (getDocs as any).mockResolvedValueOnce({
+        docs: [
+          {
+            id: 'invalid-feedback',
+            data: () => ({
+              userId: ['not', 'a', 'string'],
+              title: 123,
+              description: { message: 'not a string' },
+              email: false,
+              timestamp: 'not a timestamp',
+            }),
+          },
+        ],
+      });
+
+      await expect(adminService.getAllFeedback()).resolves.toEqual([
+        {
+          id: 'invalid-feedback',
+          userId: 'anonymous',
+          title: 'Untitled feedback',
+          description: '',
+          email: null,
+          timestamp: undefined,
+        },
+      ]);
+    });
+  });
+
   describe('getGrowthMetrics', () => {
     test('should calculate correct metrics', () => {
       const now = new Date();
