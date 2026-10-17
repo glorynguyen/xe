@@ -12,6 +12,13 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov'],
+      // Regression floor: raise these as coverage improves, never lower them.
+      thresholds: {
+        statements: 87,
+        branches: 77,
+        functions: 84,
+        lines: 88,
+      },
       exclude: [
         'node_modules/',
         'src/test/setup.ts',
