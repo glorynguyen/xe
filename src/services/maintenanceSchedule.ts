@@ -32,7 +32,9 @@ export function getScheduledMaintenanceReminders(
     const calculatedWeeklyKm = calculateAverageWeeklyKm(vehicleRecords);
     const effectiveVehicle = {
       ...vehicle,
-      averageWeeklyKm: vehicle.averageWeeklyKm || calculatedWeeklyKm,
+      averageWeeklyKm: vehicle.isAverageWeeklyKmManual
+        ? vehicle.averageWeeklyKm
+        : calculatedWeeklyKm,
     };
 
     const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
