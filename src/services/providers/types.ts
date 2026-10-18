@@ -44,9 +44,9 @@ export interface IVehicleProvider {
   /**
    * Adds a new vehicle to the data source.
    * @param vehicleData The data for the new vehicle.
-   * @returns A promise that resolves when the vehicle has been added.
+   * @returns A promise that resolves with the new vehicle's ID.
    */
-  addVehicle(vehicleData: VehicleData): Promise<void>;
+  addVehicle(vehicleData: VehicleData): Promise<string>;
 
   /**
    * Updates an existing vehicle.

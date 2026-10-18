@@ -48,8 +48,8 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
     return unsubscribe;
   }
 
-  public async addVehicle(vehicleData: VehicleData): Promise<void> {
-    await addDoc(
+  public async addVehicle(vehicleData: VehicleData): Promise<string> {
+    const docRef = await addDoc(
       collection(db, 'vehicles'),
       cleanData({
         ...vehicleData,
@@ -58,6 +58,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
         updatedAt: Timestamp.now(),
       }),
     );
+    return docRef.id;
   }
 
   public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {

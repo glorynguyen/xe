@@ -37,7 +37,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   const { user } = useAuth();
   const { vehicles, addVehicle } = useVehicles();
   const { maintenanceRecords, addMaintenanceRecord } = useMaintenanceRecords();
-  const { reminderTypes } = useReminderTypes();
+  const { reminderTypes, createCustomType } = useReminderTypes();
   const { documents, addDocument } = useVehicleDocuments();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -642,6 +642,15 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           throw new Error('Invalid data format');
         }
 
+        // `vehicles` is a render-time snapshot, so vehicles created below must be tracked here
+        // for records/documents to resolve against them.
+        const vehicleIdByName = new Map<string, string>();
+        for (const v of vehicles) {
+          if (!vehicleIdByName.has(v.nickname)) vehicleIdByName.set(v.nickname, v.id);
+        }
+        const findVehicleId = (name: unknown) =>
+          typeof name === 'string' ? vehicleIdByName.get(name) : undefined;
+
         // Import vehicles
         if (data.vehicles && Array.isArray(data.vehicles)) {
           const posInt = (val: unknown, max: number) =>
@@ -650,7 +659,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             if (!v || typeof v !== 'object') continue;
             const nickname = typeof v.nickname === 'string' ? v.nickname.slice(0, 50) : '';
             if (!nickname) continue;
-            await addVehicle({
+            const newVehicleId = await addVehicle({
               nickname,
               model: typeof v.model === 'string' ? v.model.slice(0, 100) : undefined,
               year:
@@ -664,19 +673,40 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                 : undefined,
               reminderIntervals: v.reminderIntervals,
             });
+            if (newVehicleId && !vehicleIdByName.has(nickname)) {
+              vehicleIdByName.set(nickname, newVehicleId);
+            }
           }
         }
 
         // Import records
         if (data.maintenanceRecords && Array.isArray(data.maintenanceRecords)) {
-          for (const r of data.maintenanceRecords) {
-            const vehicleName = r.vehicleName;
-            const vehicle = vehicles.find((v) => v.nickname === vehicleName);
+          const createdTypeIds = new Map<string, string>();
+          const resolveReminderTypeId = async (record: {
+            reminderTypeId?: string;
+            reminderTypeName?: unknown;
+          }): Promise<string> => {
+            const name =
+              typeof record.reminderTypeName === 'string' ? record.reminderTypeName.trim() : '';
+            if (record.reminderTypeId || !name) {
+              return record.reminderTypeId as string;
+            }
+            const key = name.toLowerCase();
+            let id = createdTypeIds.get(key);
+            if (!id) {
+              id = await createCustomType(name, '🔧');
+              createdTypeIds.set(key, id);
+            }
+            return id;
+          };
 
-            if (vehicle) {
+          for (const r of data.maintenanceRecords) {
+            const vehicleId = findVehicleId(r.vehicleName);
+
+            if (vehicleId) {
               await addMaintenanceRecord({
-                vehicleId: vehicle.id,
-                reminderTypeId: r.reminderTypeId,
+                vehicleId,
+                reminderTypeId: await resolveReminderTypeId(r),
                 date: new Date(r.date),
                 odometer: r.odometer,
                 cost: r.cost,
@@ -696,12 +726,11 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         // Import documents
         if (data.vehicleDocuments && Array.isArray(data.vehicleDocuments)) {
           for (const d of data.vehicleDocuments) {
-            const vehicleName = d.vehicleName;
-            const vehicle = vehicles.find((v) => v.nickname === vehicleName);
+            const vehicleId = findVehicleId(d.vehicleName);
 
-            if (vehicle) {
+            if (vehicleId) {
               await addDocument({
-                vehicleId: vehicle.id,
+                vehicleId,
                 type: d.type,
                 title: d.title,
                 provider: d.provider,

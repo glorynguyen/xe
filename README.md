@@ -109,7 +109,7 @@ The application follows a decoupled **Repository and Provider pattern** to handl
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/xe.git
+   git clone https://github.com/glorynguyen/xe.git
    cd xe
    ```
 

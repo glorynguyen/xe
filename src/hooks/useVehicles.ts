@@ -36,8 +36,8 @@ export function useVehicles() {
     return () => unsubscribe();
   }, [vehicleProvider]);
 
-  const addVehicle = async (vehicleData: VehicleData) => {
-    await vehicleProvider.addVehicle(vehicleData);
+  const addVehicle = async (vehicleData: VehicleData): Promise<string> => {
+    return vehicleProvider.addVehicle(vehicleData);
   };
 
   const updateVehicle = async (vehicleId: string, updates: VehicleUpdateData) => {

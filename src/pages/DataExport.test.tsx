@@ -966,6 +966,34 @@ describe('DataExport Page', () => {
       consoleError.mockRestore();
     });
 
+    test('links imported records to vehicles created in the same import', async () => {
+      mockAddVehicle.mockResolvedValueOnce('new-vehicle-id');
+      render(<DataExport onNavigate={mockNavigate} />);
+
+      setupFileReaderMock(
+        JSON.stringify({
+          vehicles: [{ nickname: 'New Car' }],
+          maintenanceRecords: [
+            {
+              vehicleName: 'New Car',
+              reminderTypeId: 'type1',
+              date: '2023-07-12T00:00:00.000Z',
+              odometer: 1000,
+            },
+          ],
+        }),
+      );
+      importFile();
+      clickImport();
+
+      await waitFor(() => expect(mockAddMaintenanceRecord).toHaveBeenCalledTimes(1));
+      expect(mockAddMaintenanceRecord.mock.calls[0][0]).toMatchObject({
+        vehicleId: 'new-vehicle-id',
+        reminderTypeId: 'type1',
+        odometer: 1000,
+      });
+    });
+
     describe('CSV column format', () => {
       const VEHICLE_HEADER = '"Nickname","Model","Year","Current Odometer (km)","Created Date"';
       const RECORD_HEADER =
@@ -1141,17 +1169,78 @@ describe('DataExport Page', () => {
         );
       });
 
-      test('rejects a service type that does not match any reminder type', async () => {
+      test('creates a missing custom service type once and links imported records to it', async () => {
+        const mockCreateCustomType = vi.fn().mockResolvedValue('custom-wash');
+        vi.mocked(useReminderTypes).mockReturnValue({
+          reminderTypes: mockReminderTypes,
+          loading: false,
+          createCustomType: mockCreateCustomType,
+          updateReminderType: vi.fn(),
+          deleteReminderType: vi.fn(),
+        });
         render(<DataExport onNavigate={mockNavigate} />);
         setupFileReaderMock(
           buildCsv(
             '"MAINTENANCE HISTORY"',
             RECORD_HEADER,
-            VALID_RECORD_ROW.replace('"Oil Change"', '"Maintenance"'),
+            VALID_RECORD_ROW.replace('"Oil Change"', '"Car Wash"'),
+            VALID_RECORD_ROW.replace('"Oil Change"', '"car wash"'),
+            VALID_RECORD_ROW,
           ),
         );
         importFile('export.csv');
-        await expectErrorToast('Unknown service type "Maintenance" in MAINTENANCE HISTORY row 3.');
+        clickImport();
+
+        await waitFor(() =>
+          expect(toast.success).toHaveBeenCalledWith('Data imported successfully'),
+        );
+        expect(mockCreateCustomType).toHaveBeenCalledTimes(1);
+        expect(mockCreateCustomType).toHaveBeenCalledWith('Car Wash', '🔧');
+        expect(mockAddMaintenanceRecord.mock.calls.map(([r]) => r.reminderTypeId)).toEqual([
+          'custom-wash',
+          'custom-wash',
+          'type1',
+        ]);
+      });
+
+      test('does not create a custom service type for records whose vehicle is not found', async () => {
+        const mockCreateCustomType = vi.fn();
+        vi.mocked(useReminderTypes).mockReturnValue({
+          reminderTypes: mockReminderTypes,
+          loading: false,
+          createCustomType: mockCreateCustomType,
+          updateReminderType: vi.fn(),
+          deleteReminderType: vi.fn(),
+        });
+        render(<DataExport onNavigate={mockNavigate} />);
+        setupFileReaderMock(
+          buildCsv(
+            '"MAINTENANCE HISTORY"',
+            RECORD_HEADER,
+            VALID_RECORD_ROW.replace('"Oil Change"', '"Car Wash"').replace('"Civic"', '"Ghost"'),
+          ),
+        );
+        importFile('export.csv');
+        clickImport();
+
+        await waitFor(() =>
+          expect(toast.success).toHaveBeenCalledWith('Data imported successfully'),
+        );
+        expect(mockCreateCustomType).not.toHaveBeenCalled();
+        expect(mockAddMaintenanceRecord).not.toHaveBeenCalled();
+      });
+
+      test('rejects a maintenance row with an empty service type', async () => {
+        render(<DataExport onNavigate={mockNavigate} />);
+        setupFileReaderMock(
+          buildCsv(
+            '"MAINTENANCE HISTORY"',
+            RECORD_HEADER,
+            VALID_RECORD_ROW.replace('"Oil Change"', '""'),
+          ),
+        );
+        importFile('export.csv');
+        await expectErrorToast('Missing Type in MAINTENANCE HISTORY row 3.');
 
         expect(mockAddMaintenanceRecord).not.toHaveBeenCalled();
       });

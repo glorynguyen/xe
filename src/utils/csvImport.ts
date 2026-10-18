@@ -196,17 +196,17 @@ export const parseExportCsv = (text: string, reminderTypes: ReminderType[]): Par
         });
       } else if (title === 'MAINTENANCE HISTORY') {
         const typeName = valueOf(cells, 'Type');
+        if (!typeName) {
+          throw new CsvImportError(`Missing Type in ${title} row ${lineNumber}.`);
+        }
         const reminderType = reminderTypes.find(
           (type) => type.name.trim().toLowerCase() === typeName.toLowerCase(),
         );
-        if (!reminderType) {
-          throw new CsvImportError(
-            `Unknown service type "${typeName}" in ${title} row ${lineNumber}.`,
-          );
-        }
         result.maintenanceRecords.push({
           vehicleName: valueOf(cells, 'Vehicle'),
-          reminderTypeId: reminderType.id,
+          // Custom types are per-user, so an unknown name is kept for the importer to create.
+          reminderTypeId: reminderType?.id,
+          reminderTypeName: typeName,
           date: parseDate(valueOf(cells, 'Date'), 'Date', lineNumber, true),
           odometer: parseOptionalNumber(
             valueOf(cells, 'Odometer (km)'),

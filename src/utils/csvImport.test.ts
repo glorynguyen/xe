@@ -111,6 +111,26 @@ describe('parseExportCsv', () => {
     expect(result.maintenanceRecords).toEqual([]);
   });
 
+  it('keeps the name of a service type that does not exist yet instead of rejecting it', () => {
+    const csv = [
+      'MAINTENANCE HISTORY',
+      'Vehicle,Date,Odometer (km),Type,Cost,Currency,Service Provider,Provider Phone,Provider Address,Warranty Until Date,Warranty Until Odometer,Receipt Photos,Notes',
+      'Civic,2023-07-12,18000, Car Wash ,,,,,,,,0,',
+      'Civic,2023-08-12,19000,oil change,,,,,,,,0,',
+    ].join('\n');
+
+    const result = parseExportCsv(csv, reminderTypes);
+
+    expect(result.maintenanceRecords[0]).toMatchObject({
+      reminderTypeId: undefined,
+      reminderTypeName: 'Car Wash',
+    });
+    expect(result.maintenanceRecords[1]).toMatchObject({
+      reminderTypeId: 'type1',
+      reminderTypeName: 'oil change',
+    });
+  });
+
   it('still rejects a row whose first cell is a section name but has other content', () => {
     expect(() => parseExportCsv('VEHICLES,extra\nNickname,Model', reminderTypes)).toThrow(
       'No VEHICLES, MAINTENANCE HISTORY or VEHICLE DOCUMENTS section found',

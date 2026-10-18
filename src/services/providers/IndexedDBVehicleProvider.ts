@@ -26,7 +26,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     return () => subscription.unsubscribe();
   }
 
-  public async addVehicle(vehicleData: VehicleData): Promise<void> {
+  public async addVehicle(vehicleData: VehicleData): Promise<string> {
     const now = new Date();
 
     // IMPORTANT: Generate a UUID instead of relying on auto-increment.
@@ -37,7 +37,8 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       updatedAt: now,
     };
 
-    await vehiclesTable.add(newVehicle as unknown as LocalVehicle);
+    const id = await vehiclesTable.add(newVehicle as unknown as LocalVehicle);
+    return String(id);
   }
 
   public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {

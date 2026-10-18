@@ -68,7 +68,7 @@ vi.mock('../hooks/useDistanceUnit', () => ({
 
 describe('CalendarView Page', () => {
   const mockNavigate = vi.fn();
-  const mockAddVehicle = vi.fn(async () => undefined);
+  const mockAddVehicle = vi.fn(async () => 'new-vehicle-id');
   const mockUpdateVehicle = vi.fn(async () => undefined);
   const mockDeleteVehicle = vi.fn(async () => undefined);
   const mockAddMaintenanceRecord = vi.fn(async () => undefined);
@@ -342,9 +342,7 @@ describe('CalendarView Page', () => {
 
     expect(screen.getByRole('button', { name: 'Export Calendar' })).toBeDisabled();
     expect(screen.getByText('Due in May 2026')).toBeInTheDocument();
-    expect(
-      screen.getByText('No maintenance items scheduled for this month.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('No maintenance items scheduled for this month.')).toBeInTheDocument();
   });
 
   test('disables export while loading records or reminder types', () => {
@@ -611,9 +609,7 @@ describe('CalendarView Page', () => {
     test('renders document badges on calendar cells', () => {
       render(<CalendarView onNavigate={mockNavigate} />);
 
-      const expiredBadge = screen
-        .getByLabelText('Day 12, 0 reminders')
-        .querySelector('.day-badge');
+      const expiredBadge = screen.getByLabelText('Day 12, 0 reminders').querySelector('.day-badge');
       expect(expiredBadge).toHaveClass('status-overdue');
       expect(expiredBadge).toHaveAttribute('title', 'Civic: Old Registration expires');
       expect(expiredBadge).toHaveTextContent('📄');
