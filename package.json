@@ -18,7 +18,8 @@
     "test:pw:ui": "playwright test --ui",
     "test:pw:report": "playwright show-report",
     "test:unit": "vitest run",
-    "test:unit:coverage": "vitest run --coverage"
+    "test:unit:coverage": "vitest run --coverage",
+    "coverage:badge": "node scripts/coverage-badge.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,css,json}": "prettier --write"

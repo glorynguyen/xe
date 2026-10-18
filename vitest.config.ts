@@ -16,7 +16,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html', 'lcov'],
+      reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
       // Regression floor: raise these as coverage improves, never lower them.
       thresholds: {
         statements: 87,

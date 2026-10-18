@@ -1,5 +1,7 @@
 # 🛢️ Maintenance Tracker – Progressive Web App
 
+[![Coverage](https://img.shields.io/endpoint?url=https://oil-change-reminder-999f4.web.app/coverage/badge.json)](https://github.com/glorynguyen/xe/actions/workflows/deploy-to-firebase.yml)
+
 A comprehensive vehicle maintenance tracking application built with React, Firebase, and IndexedDB. Track multiple vehicles, manage maintenance schedules, and never miss a service reminder again.
 
 ![Dashboard](screenshots/dashboard_with_demo_car_1764915958809.png)
@@ -157,7 +159,13 @@ npm run test:pw:ui
 
 # Run coverage report
 npm run test:unit:coverage
+
+# Write the shields.io badge JSON (defaults to dist/coverage/badge.json)
+npm run coverage:badge
 ```
+
+### Coverage Badge
+CI publishes only `coverage/badge.json` (the line-coverage percentage) to Firebase Hosting for the README badge. The full HTML report contains source code, so it is uploaded as the private `coverage-report` workflow artifact and summarized in the job summary instead of being hosted.
 
 ### Pre-commit Hook
 Husky automatically runs linting and basic checks before each commit.

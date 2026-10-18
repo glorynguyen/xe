@@ -33,8 +33,27 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Run Unit Tests
-        run: yarn test:unit
+      - name: Run Unit Tests with coverage
+        run: yarn test:unit:coverage
+
+      - name: Coverage job summary
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        run: |
+          node -e '
+            const { total } = require("./coverage/coverage-summary.json");
+            const rows = ["lines", "statements", "functions", "branches"]
+              .map((k) => `| ${k} | ${total[k].pct}% | ${total[k].covered}/${total[k].total} |`);
+            console.log(["## Unit test coverage", "", "| Metric | % | Covered |", "|---|---|---|", ...rows].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      # Full HTML report contains source code: keep it private as a workflow artifact.
+      - name: Upload coverage report
+        if: always() && hashFiles('coverage/index.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
 
       - name: Type check
         run: yarn tsc -b
@@ -56,6 +75,10 @@ jobs:
           VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
           VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
         run: yarn build
+
+      # Publishes only the coverage percentage (no source code) for the README badge.
+      - name: Generate coverage badge
+        run: yarn coverage:badge dist/coverage/badge.json
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3

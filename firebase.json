@@ -27,6 +27,13 @@
       {
         "source": "/@(sw.js|version.json|index.html)",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/coverage/badge.json",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" },
+          { "key": "Access-Control-Allow-Origin", "value": "*" }
+        ]
       }
     ],
     "rewrites": [
