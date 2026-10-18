@@ -33,7 +33,11 @@ describe('SettingsMenu', () => {
     vi.clearAllMocks();
     (useTheme as any).mockReturnValue({ theme: 'light', setTheme: mockSetTheme });
     (useCurrency as any).mockReturnValue({ currency: 'USD', setCurrency: mockSetCurrency });
-    (useAuth as any).mockReturnValue({ user: { role: 'user' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'user' },
+      profileStatus: 'ready',
+    });
   });
 
   test('shows the app version', () => {
@@ -208,7 +212,11 @@ describe('SettingsMenu', () => {
   });
 
   test('shows Admin Dashboard and handles click for admin users', () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(
       <SettingsMenu
         onNavigate={mockOnNavigate}

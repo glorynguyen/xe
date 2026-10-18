@@ -1,4 +1,4 @@
-import { MaintenanceRecord, User } from '../../types';
+import { MaintenanceRecord, AuthUser } from '../../types';
 import {
   IMaintenanceRecordProvider,
   MaintenanceRecordData,
@@ -10,7 +10,7 @@ import { FirestoreMaintenanceRecordProvider } from './FirestoreMaintenanceRecord
 const localProvider = new IndexedDBMaintenanceRecordProvider();
 
 export function getMaintenanceRecordProvider(
-  user: User | null,
+  user: AuthUser | null,
   isOffline: boolean,
 ): IMaintenanceRecordProvider {
   if (user && !isOffline) {

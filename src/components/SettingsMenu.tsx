@@ -12,7 +12,8 @@ interface SettingsMenuProps {
 }
 
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
-  const { user } = useAuth();
+  const { profile, profileStatus } = useAuth();
+  const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -177,7 +178,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           <span>Export Data</span>
         </button>
 
-        {user?.role === 'admin' && (
+        {isAdmin && (
           <button
             className="menu-item admin-item"
             onClick={() => handleMenuClick(() => onNavigate('admin-dashboard'))}

@@ -1,4 +1,4 @@
-import { User } from '../../types';
+import { AuthUser } from '../../types';
 import { IVehicleDocumentProvider } from './types';
 import { IndexedDBVehicleDocumentProvider } from './IndexedDBVehicleDocumentProvider';
 import { FirestoreVehicleDocumentProvider } from './FirestoreVehicleDocumentProvider';
@@ -6,7 +6,7 @@ import { FirestoreVehicleDocumentProvider } from './FirestoreVehicleDocumentProv
 const localProvider = new IndexedDBVehicleDocumentProvider();
 
 export function getVehicleDocumentProvider(
-  user: User | null,
+  user: AuthUser | null,
   isOffline: boolean,
 ): IVehicleDocumentProvider {
   if (user && !isOffline) {

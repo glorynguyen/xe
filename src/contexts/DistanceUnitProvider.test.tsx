@@ -85,7 +85,9 @@ describe('DistanceUnitProvider', () => {
 
   test('syncs unit from user profile on login', async () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', distanceUnit: 'mi' },
+      user: { uid: 'user1' },
+      profile: { distanceUnit: 'mi' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -102,7 +104,9 @@ describe('DistanceUnitProvider', () => {
 
   test('persists unit to Firestore when user is logged in', async () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', distanceUnit: 'km' },
+      user: { uid: 'user1' },
+      profile: { distanceUnit: 'km' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -121,7 +125,9 @@ describe('DistanceUnitProvider', () => {
   test('rolls back unit on Firestore failure', async () => {
     vi.mocked(updateDoc).mockRejectedValueOnce(new Error('Network error'));
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', distanceUnit: 'km' },
+      user: { uid: 'user1' },
+      profile: { distanceUnit: 'km' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -164,7 +170,9 @@ describe('DistanceUnitProvider', () => {
       .mockResolvedValueOnce(undefined as never);
 
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', distanceUnit: 'km' },
+      user: { uid: 'user1' },
+      profile: { distanceUnit: 'km' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(

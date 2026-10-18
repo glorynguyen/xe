@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { SyncService } from '../services/syncService';
-import { User } from '../types';
+import { AuthUser } from '../types';
 
 interface DataSyncModalProps {
-  user: User;
+  user: AuthUser;
   onComplete: () => void;
   onCancel: () => void;
 }

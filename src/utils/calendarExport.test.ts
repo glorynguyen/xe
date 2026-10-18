@@ -24,6 +24,8 @@ describe('Calendar Export Utilities', () => {
     kmRemaining: 5000,
   };
 
+  const unfoldIcs = (ics: string) => ics.replace(/\r\n /g, '');
+
   test('formats all-day dates for ICS', () => {
     expect(formatIcsDate(new Date(2026, 5, 9))).toBe('20260609');
   });
@@ -50,5 +52,19 @@ describe('Calendar Export Utilities', () => {
     expect(ics).toContain('END:VCALENDAR');
 
     vi.useRealTimers();
+  });
+
+  test('describes overdue reminders with the number of days overdue', () => {
+    const ics = generateMaintenanceCalendarIcs([
+      { ...reminder, daysRemaining: -3, isOverdue: true },
+    ]);
+
+    expect(unfoldIcs(ics)).toContain('Status: Overdue by 3 days');
+  });
+
+  test('describes reminders due today', () => {
+    const ics = generateMaintenanceCalendarIcs([{ ...reminder, daysRemaining: 0 }]);
+
+    expect(unfoldIcs(ics)).toContain('Status: Due today');
   });
 });

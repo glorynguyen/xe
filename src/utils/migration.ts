@@ -56,6 +56,11 @@ export async function migrateFirestoreOilChangesToMaintenanceRecords(userId: str
   error?: string;
 }> {
   try {
+    const doneKey = `firestore_oil_migration_done_${userId}`;
+    if (localStorage.getItem(doneKey) === 'true') {
+      return { success: true, migrated: 0, skipped: 0 };
+    }
+
     console.log(`[Firebase Migration] Starting migration for user: ${userId}`);
 
     // 1. Get all oilChanges for this user
@@ -64,6 +69,7 @@ export async function migrateFirestoreOilChangesToMaintenanceRecords(userId: str
 
     if (oilChangesSnapshot.empty) {
       console.log('[Firebase Migration] No oilChanges found to migrate');
+      localStorage.setItem(doneKey, 'true');
       return { success: true, migrated: 0, skipped: 0 };
     }
 
@@ -126,6 +132,7 @@ export async function migrateFirestoreOilChangesToMaintenanceRecords(userId: str
       `[Firebase Migration] Complete: ${migrated} migrated, ${skipped} skipped (already existed)`,
     );
 
+    localStorage.setItem(doneKey, 'true');
     return { success: true, migrated, skipped };
   } catch (error) {
     console.error('[Firebase Migration] Error:', error);

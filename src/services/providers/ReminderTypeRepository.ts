@@ -1,4 +1,4 @@
-import { ReminderType, User } from '../../types';
+import { ReminderType, AuthUser } from '../../types';
 import { IReminderTypeProvider, ReminderTypeData } from './types';
 import { DEFAULT_REMINDER_TYPES } from '../defaults';
 import { IndexedDBReminderTypeProvider } from './IndexedDBReminderTypeProvider';
@@ -7,7 +7,7 @@ import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
 const localProvider = new IndexedDBReminderTypeProvider();
 
 export function getReminderTypeProvider(
-  user: User | null,
+  user: AuthUser | null,
   isOffline: boolean,
 ): IReminderTypeProvider {
   if (user && !isOffline) {

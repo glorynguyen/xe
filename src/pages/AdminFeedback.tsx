@@ -19,7 +19,8 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
-  const { user } = useAuth();
+  const { profile, profileStatus } = useAuth();
+  const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,10 +31,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
 
   useEffect(() => {
     async function loadFeedback() {
-      if (user?.role !== 'admin') {
-        setLoading(false);
-        return;
-      }
+      if (!isAdmin) return;
 
       try {
         setFeedback(await adminService.getAllFeedback());
@@ -46,7 +44,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     }
 
     loadFeedback();
-  }, [user]);
+  }, [isAdmin]);
 
   useEffect(() => {
     const dialog = detailDialogRef.current;
@@ -77,11 +75,23 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     return filteredFeedback.slice(start, start + ITEMS_PER_PAGE);
   }, [currentPage, filteredFeedback]);
 
-  if (loading) {
-    return <div className="admin-container loading">Loading feedback...</div>;
+  if (profileStatus === 'loading') {
+    return <div className="admin-container loading">Loading...</div>;
   }
 
-  if (user?.role !== 'admin') {
+  if (profileStatus === 'error') {
+    return (
+      <div className="admin-container error-state">
+        <h2>Couldn&apos;t load your profile</h2>
+        <p>Check your connection and reload the page to try again.</p>
+        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return (
       <div className="admin-container error-state">
         <h2>Access Denied</h2>
@@ -91,6 +101,10 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
         </button>
       </div>
     );
+  }
+
+  if (loading) {
+    return <div className="admin-container loading">Loading feedback...</div>;
   }
 
   return (

@@ -51,7 +51,12 @@ import { ADMIN_PAGES, Page } from './types';
 import './App.css';
 
 function AppContent() {
-  const { user, loading, signOut } = useAuth();
+  const { user, profile, profileStatus, loading, signOut } = useAuth();
+  // Only redirect away from admin pages once we know the user isn't an admin; while the profile
+  // is loading or failed, the admin page itself shows a spinner or an error.
+  const deniesAdmin =
+    !loading &&
+    (profileStatus === 'idle' || (profileStatus === 'ready' && profile?.role !== 'admin'));
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
@@ -148,8 +153,7 @@ function AppContent() {
       reminderTypeId?: string | number,
       userId?: string | number,
     ) => {
-      const target =
-        !loading && ADMIN_PAGES.includes(page) && user?.role !== 'admin' ? 'dashboard' : page;
+      const target = deniesAdmin && ADMIN_PAGES.includes(page) ? 'dashboard' : page;
       setRecordReturnPage(
         target === 'add-maintenance-record' && currentPage === 'today' ? 'today' : null,
       );
@@ -165,14 +169,12 @@ function AppContent() {
       );
       setSelectedUserId(userId !== undefined && userId !== null ? userId.toString() : null);
     },
-    [user, loading, currentPage],
+    [deniesAdmin, currentPage],
   );
 
   // Gate admin pages for non-admin users (derived during render to avoid cascading setState)
   const activePage: Page =
-    !loading && ADMIN_PAGES.includes(currentPage) && user?.role !== 'admin'
-      ? 'dashboard'
-      : currentPage;
+    deniesAdmin && ADMIN_PAGES.includes(currentPage) ? 'dashboard' : currentPage;
 
   useWebMcpTools({
     currentPage: activePage,
@@ -280,13 +282,9 @@ function AppContent() {
       {activePage === 'manage-reminder-types' && (
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
-      {activePage === 'admin-dashboard' && user?.role === 'admin' && (
-        <AdminDashboard onNavigate={handleNavigate} />
-      )}
-      {activePage === 'admin-feedback' && user?.role === 'admin' && (
-        <AdminFeedback onNavigate={handleNavigate} />
-      )}
-      {activePage === 'admin-user-detail' && user?.role === 'admin' && selectedUserId && (
+      {activePage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
+      {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}
+      {activePage === 'admin-user-detail' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
       {activePage === 'cost-analytics' && <CostAnalytics onNavigate={handleNavigate} />}

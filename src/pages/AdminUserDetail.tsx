@@ -21,7 +21,8 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
-  const { user } = useAuth();
+  const { profile, profileStatus } = useAuth();
+  const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,10 +32,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
 
   useEffect(() => {
     async function load() {
-      if (user?.role !== 'admin') {
-        setLoading(false);
-        return;
-      }
+      if (!isAdmin) return;
       try {
         const result = await adminService.getUserDetail(userId);
         setDetail(result);
@@ -46,7 +44,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
       }
     }
     load();
-  }, [user, userId]);
+  }, [isAdmin, userId]);
 
   const reminderTypeMap = useMemo(() => {
     const map = new Map<string, { name: string; icon?: string }>();
@@ -93,11 +91,23 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
     }
   };
 
-  if (loading) {
+  if (profileStatus === 'loading') {
     return <div className="admin-container loading">Loading...</div>;
   }
 
-  if (user?.role !== 'admin') {
+  if (profileStatus === 'error') {
+    return (
+      <div className="admin-container error-state">
+        <h2>Couldn&apos;t load your profile</h2>
+        <p>Check your connection and reload the page to try again.</p>
+        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return (
       <div className="admin-container error-state">
         <h2>Access Denied</h2>
@@ -107,6 +117,10 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
         </button>
       </div>
     );
+  }
+
+  if (loading) {
+    return <div className="admin-container loading">Loading...</div>;
   }
 
   const renderVehicleSection = (vehicle: Vehicle) => {

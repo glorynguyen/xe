@@ -15,7 +15,8 @@ interface AdminDashboardProps {
 }
 
 export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
-  const { user } = useAuth();
+  const { profile, profileStatus } = useAuth();
+  const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +30,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   useEffect(() => {
     async function loadData() {
-      if (user?.role !== 'admin') {
-        setLoading(false);
-        return;
-      }
+      if (!isAdmin) return;
 
       try {
         const allUsers = await adminService.getAllUsers();
@@ -46,7 +44,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     }
 
     loadData();
-  }, [user]);
+  }, [isAdmin]);
 
   const metrics = useMemo(() => adminService.getGrowthMetrics(users), [users]);
 
@@ -93,11 +91,23 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return filteredUsers.slice(start, start + itemsPerPage);
   }, [filteredUsers, currentPage]);
 
-  if (loading) {
+  if (profileStatus === 'loading') {
     return <div className="admin-container loading">Loading...</div>;
   }
 
-  if (user?.role !== 'admin') {
+  if (profileStatus === 'error') {
+    return (
+      <div className="admin-container error-state">
+        <h2>Couldn&apos;t load your profile</h2>
+        <p>Check your connection and reload the page to try again.</p>
+        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return (
       <div className="admin-container error-state">
         <h2>Access Denied</h2>
@@ -107,6 +117,10 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         </button>
       </div>
     );
+  }
+
+  if (loading) {
+    return <div className="admin-container loading">Loading...</div>;
   }
 
   const formatToYYYYMMDD = (date: Date) => {

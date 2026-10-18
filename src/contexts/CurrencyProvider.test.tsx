@@ -77,7 +77,9 @@ describe('CurrencyProvider', () => {
 
   test('syncs currency from user profile on login', () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', currency: 'JPY' },
+      user: { uid: 'user1' },
+      profile: { currency: 'JPY' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -90,9 +92,30 @@ describe('CurrencyProvider', () => {
     expect(localStorage.getItem('currency')).toBe('JPY');
   });
 
+  test('does not sync currency until the profile is ready', () => {
+    localStorage.setItem('currency', 'CAD');
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'user1' },
+      profile: { currency: 'JPY' },
+      profileStatus: 'loading',
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <CurrencyProvider>
+        <TestConsumer />
+      </CurrencyProvider>,
+    );
+
+    expect(screen.getByTestId('currency').textContent).toBe('CAD');
+    expect(localStorage.getItem('currency')).toBe('CAD');
+    expect(updateDoc).not.toHaveBeenCalled();
+  });
+
   test('persists currency to Firestore when user is logged in', async () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', currency: 'USD' },
+      user: { uid: 'user1' },
+      profile: { currency: 'USD' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -111,7 +134,9 @@ describe('CurrencyProvider', () => {
   test('rolls back currency on Firestore failure', async () => {
     vi.mocked(updateDoc).mockRejectedValueOnce(new Error('Network error'));
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', currency: 'USD' },
+      user: { uid: 'user1' },
+      profile: { currency: 'USD' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(
@@ -158,7 +183,9 @@ describe('CurrencyProvider', () => {
       .mockResolvedValueOnce(undefined as never);
 
     vi.mocked(useAuth).mockReturnValue({
-      user: { uid: 'user1', currency: 'USD' },
+      user: { uid: 'user1' },
+      profile: { currency: 'USD' },
+      profileStatus: 'ready',
     } as unknown as ReturnType<typeof useAuth>);
 
     render(

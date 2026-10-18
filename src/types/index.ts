@@ -222,21 +222,41 @@ export interface MaintenanceReminder {
   estimatedNextMaintenanceDate?: Date;
 }
 
-export interface User {
+/**
+ * Firebase Auth identity of the signed-in user, as exposed by AuthContext.
+ * Deliberately excludes `users/{uid}` document fields: read those from `UserProfile`.
+ */
+export interface AuthUser {
   uid: string;
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+}
+
+/** The signed-in user's own `users/{uid}` document, as exposed by AuthContext. */
+export interface UserProfile {
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
   currency?: string; // ISO 4217 currency code, default 'USD'
   distanceUnit?: 'km' | 'mi';
   role?: UserRole;
   createdAt?: Date;
+}
+
+/** A full user record (identity + profile + aggregates), as loaded by the admin views. */
+export interface User extends AuthUser, UserProfile {
   lastActiveAt?: Date;
   vehicleCount?: number;
   maintenanceRecordCount?: number;
 }
+
+/**
+ * - `idle`: no signed-in user.
+ * - `loading`: waiting for an authoritative copy of the profile (server, or a cached document).
+ * - `ready`: `profile` reflects the stored document (or defaults for a confirmed new user).
+ * - `error`: the profile listener failed (e.g. permission-denied) and will not retry.
+ */
+export type ProfileStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface NotificationSettings {
   enabled: boolean;

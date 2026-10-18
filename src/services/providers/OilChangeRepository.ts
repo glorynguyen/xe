@@ -1,4 +1,4 @@
-import { User } from '../../types';
+import { AuthUser } from '../../types';
 import { IOilChangeProvider } from './types';
 import { IndexedDBOilChangeProvider } from './IndexedDBOilChangeProvider';
 import { FirestoreOilChangeProvider } from './FirestoreOilChangeProvider';
@@ -12,7 +12,10 @@ const localProvider = new IndexedDBOilChangeProvider();
  * @param isOffline The current network status.
  * @returns An implementation of IOilChangeProvider.
  */
-export function getOilChangeProvider(user: User | null, isOffline: boolean): IOilChangeProvider {
+export function getOilChangeProvider(
+  user: AuthUser | null,
+  isOffline: boolean,
+): IOilChangeProvider {
   if (user && !isOffline) {
     // For online, authenticated users, use Firestore
     return new FirestoreOilChangeProvider(user.uid);

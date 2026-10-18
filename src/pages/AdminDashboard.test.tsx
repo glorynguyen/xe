@@ -39,7 +39,11 @@ describe('AdminDashboard', () => {
   });
 
   test('shows access denied for non-admin users', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'user' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'user' },
+      profileStatus: 'ready',
+    });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
@@ -47,8 +51,59 @@ describe('AdminDashboard', () => {
     expect(mockOnNavigate).toHaveBeenCalledWith('dashboard');
   });
 
+  test('shows a spinner and does not deny access while the profile is loading', () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: null,
+      profileStatus: 'loading',
+    });
+    render(<AdminDashboard onNavigate={mockOnNavigate} />);
+
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(adminService.getAllUsers).not.toHaveBeenCalled();
+  });
+
+  test('shows a profile error instead of denying access when the profile fails to load', () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: null,
+      profileStatus: 'error',
+    });
+    render(<AdminDashboard onNavigate={mockOnNavigate} />);
+
+    expect(screen.getByText("Couldn't load your profile")).toBeInTheDocument();
+    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(adminService.getAllUsers).not.toHaveBeenCalled();
+  });
+
+  test('loads admin data once the profile resolves to admin', async () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: null,
+      profileStatus: 'loading',
+    });
+    const { rerender } = render(<AdminDashboard onNavigate={mockOnNavigate} />);
+
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+    rerender(<AdminDashboard onNavigate={mockOnNavigate} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument();
+    });
+    expect(adminService.getAllUsers).toHaveBeenCalledTimes(1);
+  });
+
   test('renders admin dashboard for admin user', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     await waitFor(() => {
@@ -60,7 +115,11 @@ describe('AdminDashboard', () => {
   });
 
   test('filters users by search query', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     await waitFor(() => {
@@ -75,7 +134,11 @@ describe('AdminDashboard', () => {
   });
 
   test('sorts users by vehicle count', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     await waitFor(() => {

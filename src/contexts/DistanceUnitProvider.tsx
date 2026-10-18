@@ -13,7 +13,8 @@ function isValidUnit(value: unknown): value is DistanceUnit {
 }
 
 export function DistanceUnitProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
+  const profileUnit = profileStatus === 'ready' ? profile?.distanceUnit : undefined;
 
   const [distanceUnit, setDistanceUnitState] = useState<DistanceUnit>(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -23,10 +24,10 @@ export function DistanceUnitProvider({ children }: { children: ReactNode }) {
   const latestUnitRef = useRef(distanceUnit);
 
   const [prevUserUnit, setPrevUserUnit] = useState<string | null>(null);
-  if (user?.distanceUnit && user.distanceUnit !== prevUserUnit) {
-    setPrevUserUnit(user.distanceUnit);
-    if (isValidUnit(user.distanceUnit) && user.distanceUnit !== distanceUnit) {
-      setDistanceUnitState(user.distanceUnit);
+  if (profileUnit && profileUnit !== prevUserUnit) {
+    setPrevUserUnit(profileUnit);
+    if (isValidUnit(profileUnit) && profileUnit !== distanceUnit) {
+      setDistanceUnitState(profileUnit);
     }
   }
 

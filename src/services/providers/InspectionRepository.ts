@@ -1,11 +1,14 @@
-import { InspectionChecklistState, InspectionLog, User } from '../../types';
+import { InspectionChecklistState, InspectionLog, AuthUser } from '../../types';
 import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
 import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
 import { IInspectionProvider, InspectionLogData } from './types';
 
 const localProvider = new IndexedDBInspectionProvider();
 
-export function getInspectionProvider(user: User | null, isOffline: boolean): IInspectionProvider {
+export function getInspectionProvider(
+  user: AuthUser | null,
+  isOffline: boolean,
+): IInspectionProvider {
   if (user && !isOffline) {
     return new FirestoreInspectionProvider(user.uid);
   }

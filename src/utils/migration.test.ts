@@ -45,6 +45,7 @@ import { getDocs, addDoc } from 'firebase/firestore';
 describe('Migration Utility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   describe('migrateOilChangesToMaintenanceRecords', () => {
@@ -129,6 +130,24 @@ describe('Migration Utility', () => {
 
       expect(result.success).toBe(true);
       expect(result.migrated).toBe(0);
+    });
+
+    test('should skip Firestore queries once migration has completed', async () => {
+      (getDocs as any).mockResolvedValueOnce({ empty: true });
+      await migrateFirestoreOilChangesToMaintenanceRecords(userId);
+      expect(getDocs).toHaveBeenCalledTimes(1);
+
+      const result = await migrateFirestoreOilChangesToMaintenanceRecords(userId);
+
+      expect(result).toEqual({ success: true, migrated: 0, skipped: 0 });
+      expect(getDocs).toHaveBeenCalledTimes(1);
+    });
+
+    test('should not mark migration done when it fails', async () => {
+      (getDocs as any).mockRejectedValueOnce(new Error('offline'));
+      await migrateFirestoreOilChangesToMaintenanceRecords(userId);
+
+      expect(localStorage.getItem(`firestore_oil_migration_done_${userId}`)).toBeNull();
     });
 
     test('should migrate oil changes if not already present', async () => {

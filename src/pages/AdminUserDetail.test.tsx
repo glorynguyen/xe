@@ -48,7 +48,11 @@ describe('AdminUserDetail', () => {
   });
 
   test('shows access denied for non-admin users', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'user' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'user' },
+      profileStatus: 'ready',
+    });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
 
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
@@ -57,7 +61,11 @@ describe('AdminUserDetail', () => {
   });
 
   test('renders the user, vehicles and records', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
 
     await waitFor(() => expect(screen.getByText('User One')).toBeInTheDocument());
@@ -69,7 +77,11 @@ describe('AdminUserDetail', () => {
   });
 
   test('back button returns to the admin dashboard', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
 
     await waitFor(() => expect(screen.getByText('User One')).toBeInTheDocument());
@@ -78,7 +90,11 @@ describe('AdminUserDetail', () => {
   });
 
   test('deletes a maintenance record after confirmation', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     (adminService.deleteMaintenanceRecord as any).mockResolvedValue(undefined);
 
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
@@ -94,7 +110,11 @@ describe('AdminUserDetail', () => {
   });
 
   test('cancelling the confirmation keeps the record', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
     await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
 

@@ -7,7 +7,8 @@ import { CurrencyContext } from './CurrencyContext';
 const DEFAULT_CURRENCY = 'USD';
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
+  const profileCurrency = profileStatus === 'ready' ? profile?.currency : undefined;
 
   const [currency, setCurrencyState] = useState<string>(() => {
     const saved = localStorage.getItem('currency');
@@ -18,11 +19,11 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 
   // Sync currency from user profile on login during render
   const [prevUserCurrency, setPrevUserCurrency] = useState<string | null>(null);
-  if (user?.currency && user.currency !== prevUserCurrency) {
-    setPrevUserCurrency(user.currency);
-    if (user.currency !== currency) {
-      setCurrencyState(user.currency);
-      localStorage.setItem('currency', user.currency);
+  if (profileCurrency && profileCurrency !== prevUserCurrency) {
+    setPrevUserCurrency(profileCurrency);
+    if (profileCurrency !== currency) {
+      setCurrencyState(profileCurrency);
+      localStorage.setItem('currency', profileCurrency);
     }
   }
 

@@ -34,7 +34,11 @@ describe('AdminFeedback', () => {
   });
 
   test('shows access denied for non-admin users', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'user' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'user' },
+      profileStatus: 'ready',
+    });
     render(<AdminFeedback onNavigate={onNavigate} />);
 
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
@@ -43,7 +47,11 @@ describe('AdminFeedback', () => {
   });
 
   test('lists feedback, searches it, and opens the selected submission', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminFeedback onNavigate={onNavigate} />);
 
     await waitFor(() => expect(screen.getByText('Please add export')).toBeInTheDocument());
@@ -64,7 +72,11 @@ describe('AdminFeedback', () => {
   });
 
   test('returns to admin dashboard from the back button', async () => {
-    (useAuth as any).mockReturnValue({ user: { role: 'admin' } });
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
     render(<AdminFeedback onNavigate={onNavigate} />);
 
     await waitFor(() =>

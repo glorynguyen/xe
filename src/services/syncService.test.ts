@@ -45,6 +45,7 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
+  limit: vi.fn(),
   doc: vi.fn(() => ({ id: 'mock-id' })),
   setDoc: vi.fn(),
   Timestamp: {
@@ -390,6 +391,8 @@ describe('performUserSignInSync', () => {
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(false);
+    expect(getDocs).not.toHaveBeenCalled();
+    expect(vehiclesTable.toArray).not.toHaveBeenCalled();
   });
 
   test('should download if no local data but has cloud data', async () => {

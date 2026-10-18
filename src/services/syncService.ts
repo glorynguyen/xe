@@ -1,7 +1,7 @@
 // src/services/syncService.ts
 // Complete sync architecture for merging IndexedDB with Firebase
 
-import { User } from '../types';
+import { AuthUser } from '../types';
 import {
   vehiclesTable,
   maintenanceRecordsTable,
@@ -18,6 +18,7 @@ import {
   setDoc,
   query,
   where,
+  limit,
   Timestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -44,31 +45,41 @@ export class SyncService {
    * Step 1: Check sync status - determine what data exists where
    */
   async checkSyncStatus(): Promise<SyncStatus> {
-    const localVehicles = await vehiclesTable.toArray();
-    const localRecords = await maintenanceRecordsTable.toArray();
-    const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
-    const localInspectionStates = await inspectionChecklistStatesTable.toArray();
-    const localInspectionLogs = await inspectionLogsTable.toArray();
-    const localDocs = await vehicleDocumentsTable.toArray();
+    const [
+      localVehicles,
+      localRecords,
+      allLocalTypes,
+      localInspectionStates,
+      localInspectionLogs,
+      localDocs,
+    ] = await Promise.all([
+      vehiclesTable.toArray(),
+      maintenanceRecordsTable.toArray(),
+      reminderTypesTable.toArray(),
+      inspectionChecklistStatesTable.toArray(),
+      inspectionLogsTable.toArray(),
+      vehicleDocumentsTable.toArray(),
+    ]);
+    const localTypes = allLocalTypes.filter((t) => t.isCustom);
 
-    const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
-    );
-    const cloudRecords = await getDocs(
-      query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)),
-    );
-    const cloudTypes = await getDocs(
-      query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
-    );
-    const cloudInspectionStates = await getDocs(
-      query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)),
-    );
-    const cloudInspectionLogs = await getDocs(
-      query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
-    );
-    const cloudDocs = await getDocs(
-      query(collection(db, 'vehicleDocuments'), where('userId', '==', this.userId)),
-    );
+    // Only existence matters here, so fetch at most one doc per collection, in parallel.
+    const hasCloudDocs = (collectionName: string) =>
+      getDocs(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
+    const [
+      cloudVehicles,
+      cloudRecords,
+      cloudTypes,
+      cloudInspectionStates,
+      cloudInspectionLogs,
+      cloudDocs,
+    ] = await Promise.all([
+      hasCloudDocs('vehicles'),
+      hasCloudDocs('maintenanceRecords'),
+      hasCloudDocs('reminderTypes'),
+      hasCloudDocs('inspectionChecklistStates'),
+      hasCloudDocs('inspectionLogs'),
+      hasCloudDocs('vehicleDocuments'),
+    ]);
 
     const migrationKey = `migration_completed_${this.userId}`;
     const migrationCompleted = localStorage.getItem(migrationKey) === 'true';
@@ -387,25 +398,23 @@ export class SyncService {
    */
   async downloadCloudDataToLocal(): Promise<void> {
     try {
-      // Get all cloud data
-      const vehiclesSnapshot = await getDocs(
-        query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
-      );
-      const recordsSnapshot = await getDocs(
-        query(collection(db, 'maintenanceRecords'), where('userId', '==', this.userId)),
-      );
-      const typesSnapshot = await getDocs(
-        query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
-      );
-      const inspectionStatesSnapshot = await getDocs(
-        query(collection(db, 'inspectionChecklistStates'), where('userId', '==', this.userId)),
-      );
-      const inspectionLogsSnapshot = await getDocs(
-        query(collection(db, 'inspectionLogs'), where('userId', '==', this.userId)),
-      );
-      const docsSnapshot = await getDocs(
-        query(collection(db, 'vehicleDocuments'), where('userId', '==', this.userId)),
-      );
+      const userDocs = (collectionName: string) =>
+        getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
+      const [
+        vehiclesSnapshot,
+        recordsSnapshot,
+        typesSnapshot,
+        inspectionStatesSnapshot,
+        inspectionLogsSnapshot,
+        docsSnapshot,
+      ] = await Promise.all([
+        userDocs('vehicles'),
+        userDocs('maintenanceRecords'),
+        userDocs('reminderTypes'),
+        userDocs('inspectionChecklistStates'),
+        userDocs('inspectionLogs'),
+        userDocs('vehicleDocuments'),
+      ]);
 
       // Clear local first
       await this.clearLocalData();
@@ -622,9 +631,9 @@ export class SyncService {
 /**
  * Helper function to orchestrate the entire sync process
  */
-export async function performUserSignInSync(user: User): Promise<{
+export async function performUserSignInSync(user: AuthUser): Promise<{
   needsUserInput: boolean;
-  syncStatus: SyncStatus;
+  syncStatus?: SyncStatus;
   migrationResult?: {
     success: boolean;
     vehiclesMigrated: number;
@@ -634,19 +643,16 @@ export async function performUserSignInSync(user: User): Promise<{
     errors: string[];
   };
 }> {
+  // Case 1: Migration already done - skip all local/cloud scans so startup stays fast
+  if (localStorage.getItem(`migration_completed_${user.uid}`) === 'true') {
+    console.log('Migration already completed, using cloud data');
+    return { needsUserInput: false };
+  }
+
   const syncService = new SyncService(user.uid);
   const status = await syncService.checkSyncStatus();
 
   console.log('Sync status:', status);
-
-  // Case 1: Migration already done - just ensure we're synced
-  if (status.migrationCompleted) {
-    console.log('Migration already completed, using cloud data');
-    return {
-      needsUserInput: false,
-      syncStatus: status,
-    };
-  }
 
   // Case 2: No local data - download from cloud (if any)
   if (!status.hasLocalData) {

@@ -8,6 +8,8 @@ import { formatDateShort } from '../services/oil';
 import { getScheduledMaintenanceReminders } from '../services/maintenanceSchedule';
 import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
 import { idsMatch } from '../utils/id';
+import { CsvImportError, parseExportCsv } from '../utils/csvImport';
+import { formatCsvDate } from '../utils/csvDate';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
@@ -111,6 +113,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     return formatDateShort(date);
   };
 
+  const formatOptionalCsvDate = (date?: Date) => (date ? formatCsvDate(date) : '');
+
   const dateToIso = (date?: Date) => (date ? new Date(date).toISOString() : undefined);
 
   // Export to CSV
@@ -141,7 +145,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             vehicle.model,
             vehicle.year,
             vehicle.currentOdometer ?? '',
-            formatDateShort(vehicle.createdAt),
+            new Date(vehicle.createdAt).toISOString(),
           ]
             .map(csvCell)
             .join(',') + '\n';
@@ -177,7 +181,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         csvContent +=
           [
             vehicle?.nickname || 'Unknown',
-            formatDateShort(record.date),
+            formatCsvDate(record.date),
             record.odometer,
             typeName,
             record.cost,
@@ -185,7 +189,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             record.serviceProviderName,
             record.serviceProviderPhone,
             record.serviceProviderAddress,
-            formatOptionalDate(record.warrantyUntilDate),
+            formatOptionalCsvDate(record.warrantyUntilDate),
             record.warrantyUntilOdometer ?? '',
             record.receiptPhotos?.length ?? 0,
             record.notes,
@@ -225,8 +229,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             docObj.title,
             docObj.provider || '',
             docObj.policyNumber || '',
-            formatOptionalDate(docObj.issueDate),
-            formatDateShort(docObj.expiryDate),
+            formatOptionalCsvDate(docObj.issueDate),
+            formatCsvDate(docObj.expiryDate),
             docObj.cost,
             docObj.currency,
             docObj.notes,
@@ -627,7 +631,8 @@ export default function DataExport({ onNavigate }: DataExportProps) {
     reader.onload = async (e) => {
       try {
         const content = e.target?.result as string;
-        const data = JSON.parse(content);
+        const isCsv = selectedFile.name.toLowerCase().endsWith('.csv');
+        const data = isCsv ? parseExportCsv(content, reminderTypes) : JSON.parse(content);
 
         if (data == null || typeof data !== 'object' || Array.isArray(data)) {
           throw new Error('Invalid data format');
@@ -717,7 +722,11 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         setSelectedFile(null);
       } catch (error) {
         console.error('Import error:', error);
-        toast.error('Failed to import data. Invalid JSON format.');
+        toast.error(
+          error instanceof CsvImportError
+            ? error.message
+            : 'Failed to import data. Invalid JSON format.',
+        );
       } finally {
         setImporting(false);
       }
@@ -762,11 +771,14 @@ export default function DataExport({ onNavigate }: DataExportProps) {
         {/* Import Section */}
         <div className="export-section">
           <h3>📥 Import Data</h3>
-          <p className="section-desc">Restore data from a previously exported JSON file.</p>
+          <p className="section-desc">
+            Restore data from a previously exported JSON or CSV file. CSV files must use the column
+            names from the CSV export.
+          </p>
           <div className="import-actions">
             <input
               type="file"
-              accept=".json"
+              accept=".json,.csv"
               ref={fileInputRef}
               style={{ display: 'none' }}
               onChange={handleFileSelection}
@@ -776,14 +788,14 @@ export default function DataExport({ onNavigate }: DataExportProps) {
               onClick={() => fileInputRef.current?.click()}
               disabled={importing}
             >
-              {selectedFile ? selectedFile.name : 'Select JSON File'}
+              {selectedFile ? selectedFile.name : 'Select File'}
             </button>
 
             {/* Hidden elements for Cypress tests */}
             <div style={{ display: 'none' }}>
               <input
                 type="file"
-                accept=".json"
+                accept=".json,.csv"
                 id="import-file-test"
                 onChange={handleFileSelection}
               />

@@ -36,7 +36,8 @@ export default function BottomNav({
   onSignOut,
   contextVehicleId,
 }: BottomNavProps) {
-  const { user } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
+  const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showLogSheet, setShowLogSheet] = useState(false);
   const closeLogSheet = useCallback(() => setShowLogSheet(false), []);
@@ -96,7 +97,7 @@ export default function BottomNav({
           </div>
 
           <div className="more-menu-items">
-            {user?.role === 'admin' && (
+            {isAdmin && (
               <button
                 className="more-menu-item"
                 onClick={() => {

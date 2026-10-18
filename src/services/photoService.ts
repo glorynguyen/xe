@@ -1,5 +1,5 @@
 import { receiptPhotosTable } from './localDb';
-import { MaintenanceRecord, ReceiptPhotoRef, User } from '../types';
+import { MaintenanceRecord, ReceiptPhotoRef, AuthUser } from '../types';
 import { idsMatch } from '../utils/id';
 
 // v1 soft-cap thresholds for free users.
@@ -148,7 +148,7 @@ export function checkPhotoCap(
 // Single seam for v2 (premium tier). Today this just calls checkPhotoCap;
 // later this becomes the entitlement check (free vs premium).
 export function canUploadPhoto(
-  _user: User | null,
+  _user: AuthUser | null,
   records: MaintenanceRecord[],
   vehicleId: string,
   newPhotoBytes: number,
