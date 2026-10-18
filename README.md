@@ -162,7 +162,22 @@ npm run test:unit:coverage
 ### Pre-commit Hook
 Husky automatically runs linting and basic checks before each commit.
 
+### Commit Messages
+Commits must follow [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `feat(today): add quick-log sheet`, `fix: handle empty odometer`). A `commit-msg` hook runs commitlint and rejects anything else.
+
 ## 🏗️ Build & Deploy
+
+### Releases & Versioning
+Every push to `main` runs [semantic-release](https://semantic-release.gitbook.io/) in CI before the build. It reads the commits since the last tag and creates a `vX.Y.Z` tag plus a GitHub Release:
+
+| Commit | Release |
+|---|---|
+| `fix:` / `perf:` | patch |
+| `feat:` | minor |
+| `feat!:` or a `BREAKING CHANGE:` footer | major |
+| `docs:`, `test:`, `ci:`, `refactor:`, `chore:`, … | none (still deployed) |
+
+The app version shown in Settings and `version.json` comes from the latest tag (`git describe`), not `package.json`. Run `git fetch --tags` to get the same version in local builds.
 
 ### Production Build
 ```bash

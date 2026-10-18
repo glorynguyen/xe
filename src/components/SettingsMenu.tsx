@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import PreferencesControls from './PreferencesControls';
 import { Page } from '../types';
+import { APP_VERSION_INFO, formatVersion } from '../utils/appVersion';
 import '../styles/SettingsMenu.css';
 
 interface SettingsMenuProps {
@@ -206,6 +207,10 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           <span className="menu-icon">🚪</span>
           <span>Sign Out</span>
         </button>
+
+        <div className="menu-version" data-testid="app-version" title={APP_VERSION_INFO.buildTime}>
+          {formatVersion(APP_VERSION_INFO)}
+        </div>
       </div>
     </div>
   );

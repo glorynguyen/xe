@@ -5,6 +5,11 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify('0.0.0-test'),
+    __APP_COMMIT__: JSON.stringify('test'),
+    __APP_BUILD_TIME__: JSON.stringify('2026-01-01T00:00:00.000Z'),
+  },
   test: {
     globals: true,
     environment: 'jsdom',
@@ -22,6 +27,7 @@ export default defineConfig({
       exclude: [
         'node_modules/',
         'src/test/setup.ts',
+        'src/test/mocks/**',
         '**/*.d.ts',
         '**/*.test.ts',
         '**/*.test.tsx',
@@ -34,6 +40,7 @@ export default defineConfig({
     },
     alias: {
       '@': path.resolve(__dirname, './src'),
+      'virtual:pwa-register/react': path.resolve(__dirname, './src/test/mocks/pwaRegisterReact.ts'),
     },
     exclude: [
       '**/node_modules/**',

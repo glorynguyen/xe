@@ -31,6 +31,7 @@ import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
 import OfflineIndicator from './components/OfflineIndicator';
+import UpdatePrompt from './components/UpdatePrompt';
 import SplashScreen from './components/SplashScreen';
 import { vehiclesTable } from './services/localDb';
 import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
@@ -356,6 +357,7 @@ function App() {
                 },
               }}
             />
+            <UpdatePrompt />
             <AppContent />
           </DistanceUnitProvider>
         </CurrencyProvider>

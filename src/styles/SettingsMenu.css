@@ -151,3 +151,11 @@
 .settings-dropdown {
   min-width: 270px;
 }
+
+.menu-version {
+  padding: 0.5rem 1rem 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #888);
+  text-align: center;
+  user-select: text;
+}

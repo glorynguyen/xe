@@ -1,7 +1,7 @@
 {
   "name": "xe",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.0-development",
   "type": "module",
   "packageManager": "yarn@4.12.0",
   "scripts": {
@@ -31,6 +31,8 @@
     "react-hot-toast": "^2.6.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.2.3",
     "@eslint/js": "^9.39.1",
     "@playwright/test": "^1.59.1",
     "@testing-library/dom": "^10.4.1",
@@ -43,6 +45,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^4.1.6",
     "babel-plugin-react-compiler": "^1.0.0",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
     "eslint": "^9.39.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.0.1",
@@ -53,6 +56,7 @@
     "lint-staged": "^17.0.7",
     "prettier": "^3.8.3",
     "repomix": "^1.9.0",
+    "semantic-release": "^25.0.9",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.3",
     "vite": "^7.2.2",

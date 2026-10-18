@@ -36,6 +36,17 @@ describe('SettingsMenu', () => {
     (useAuth as any).mockReturnValue({ user: { role: 'user' } });
   });
 
+  test('shows the app version', () => {
+    render(
+      <SettingsMenu
+        onNavigate={mockOnNavigate}
+        onFeedback={mockOnFeedback}
+        onSignOut={mockOnSignOut}
+      />,
+    );
+    expect(screen.getByTestId('app-version')).toHaveTextContent('v0.0.0-test (test)');
+  });
+
   test('toggles menu open/close', () => {
     render(
       <SettingsMenu

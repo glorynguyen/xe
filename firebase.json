@@ -23,6 +23,10 @@
             "value": "max-age=63072000; includeSubDomains; preload"
           }
         ]
+      },
+      {
+        "source": "/@(sw.js|version.json|index.html)",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
     ],
     "rewrites": [

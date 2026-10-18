@@ -420,6 +420,68 @@
   font-size: 1rem;
 }
 
+/* ── Update Prompt ──────────────────────────────────────────── */
+.update-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.75rem 1rem;
+  border-radius: var(--border-radius-md);
+  background: var(--gradient-primary);
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+}
+
+.update-prompt-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.update-prompt-btn {
+  padding: 0.375rem 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: var(--border-radius-full);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.update-prompt-btn.primary {
+  background: white;
+  color: var(--primary-hover);
+  border-color: white;
+}
+
+.update-prompt-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .update-prompt {
+    animation: updatePromptIn 0.3s ease-out;
+  }
+}
+
+@keyframes updatePromptIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 1rem);
+  }
+}
+
 @keyframes slideDown {
   from {
     transform: translateY(-100%);
