@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { hapticLight } from '../utils/haptics';
 import { Page } from '../types';
+import LogSheet from './LogSheet';
+import PreferencesControls from './PreferencesControls';
 import '../styles/BottomNav.css';
 
 interface BottomNavProps {
@@ -9,20 +11,39 @@ interface BottomNavProps {
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
   onFeedback: () => void;
   onSignOut: () => void;
+  /** Vehicle currently in view, used as the default vehicle in the log sheet. */
+  contextVehicleId?: string | null;
 }
+
+const GARAGE_PAGES: Page[] = [
+  'dashboard',
+  'vehicle-detail',
+  'add-vehicle',
+  'edit-vehicle',
+  'vehicle-settings',
+  'add-oil-change',
+  'add-maintenance-record',
+  'view-maintenance-record',
+  'edit-oil-change',
+];
+
+const INSIGHTS_PAGES: Page[] = ['cost-analytics', 'tco-dashboard'];
 
 export default function BottomNav({
   currentPage,
   onNavigate,
   onFeedback,
   onSignOut,
+  contextVehicleId,
 }: BottomNavProps) {
   const { user } = useAuth();
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showLogSheet, setShowLogSheet] = useState(false);
+  const closeLogSheet = useCallback(() => setShowLogSheet(false), []);
 
-  // Determine if we're on the dashboard or a related page
-  const isOnDashboard = currentPage === 'dashboard';
-  const isOnAddPage = currentPage === 'add-vehicle' || currentPage === 'add-oil-change';
+  const isOnToday = currentPage === 'today';
+  const isOnGarage = GARAGE_PAGES.includes(currentPage);
+  const isOnInsights = INSIGHTS_PAGES.includes(currentPage);
   const isOnMorePage = [
     'admin-dashboard',
     'admin-feedback',
@@ -39,9 +60,13 @@ export default function BottomNav({
     'vehicle-documents',
   ].includes(currentPage);
 
-  const handleNavClick = (page: Page) => {
+  const handleNavClick = (page: Page, vehicleId?: string) => {
     hapticLight();
-    onNavigate(page);
+    if (vehicleId === undefined) {
+      onNavigate(page);
+    } else {
+      onNavigate(page, vehicleId);
+    }
     setShowMoreMenu(false);
   };
 
@@ -64,6 +89,10 @@ export default function BottomNav({
             >
               ×
             </button>
+          </div>
+
+          <div className="more-menu-prefs">
+            <PreferencesControls />
           </div>
 
           <div className="more-menu-items">
@@ -110,6 +139,17 @@ export default function BottomNav({
             >
               <span className="more-menu-icon">🧰</span>
               <span>Maintenance Templates</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('manage-reminder-types');
+              }}
+              data-testid="nav-reminders-btn"
+            >
+              <span className="more-menu-icon">🔁</span>
+              <span>Reminder Types</span>
             </button>
 
             <button
@@ -219,37 +259,71 @@ export default function BottomNav({
         </div>
       )}
 
-      {/* Bottom Navigation */}
-      <nav className="bottom-nav">
+      {showLogSheet && (
+        <LogSheet
+          onClose={closeLogSheet}
+          onNavigate={(page, vehicleId) => handleNavClick(page, vehicleId)}
+          contextVehicleId={contextVehicleId}
+        />
+      )}
+
+      {/* Primary navigation: bottom bar on mobile, side rail on wider screens */}
+      <nav className="bottom-nav" aria-label="Main">
         <div className="bottom-nav-container">
           <button
-            className={`nav-item ${isOnDashboard ? 'active' : ''}`}
+            className={`nav-item ${isOnToday ? 'active' : ''}`}
+            onClick={() => handleNavClick('today')}
+            aria-label="Today"
+            aria-current={isOnToday ? 'page' : undefined}
+            data-testid="nav-today-btn"
+          >
+            <span className="nav-icon" aria-hidden="true">
+              📋
+            </span>
+            <span className="nav-label">Today</span>
+          </button>
+
+          <button
+            className={`nav-item ${isOnGarage ? 'active' : ''}`}
             onClick={() => handleNavClick('dashboard')}
-            aria-label="Home"
+            aria-label="Garage"
+            aria-current={currentPage === 'dashboard' ? 'page' : undefined}
             data-testid="dashboard-btn"
           >
-            <span className="nav-icon">🏠</span>
-            <span className="nav-label">Home</span>
+            <span className="nav-icon" aria-hidden="true">
+              🚗
+            </span>
+            <span className="nav-label">Garage</span>
           </button>
 
           <button
-            className={`nav-item ${isOnAddPage ? 'active' : ''}`}
-            onClick={() => handleNavClick('add-vehicle')}
-            aria-label="Add Vehicle"
-            data-testid="add-vehicle-btn"
+            className="nav-item nav-item-log"
+            onClick={() => {
+              hapticLight();
+              setShowMoreMenu(false);
+              setShowLogSheet(true);
+            }}
+            aria-label="Log service, fuel or odometer"
+            aria-haspopup="dialog"
+            data-testid="nav-log-btn"
           >
-            <span className="nav-icon">➕</span>
-            <span className="nav-label">Add</span>
+            <span className="nav-icon" aria-hidden="true">
+              ＋
+            </span>
+            <span className="nav-label">Log</span>
           </button>
 
           <button
-            className={`nav-item ${currentPage === 'cost-analytics' ? 'active' : ''}`}
+            className={`nav-item ${isOnInsights ? 'active' : ''}`}
             onClick={() => handleNavClick('cost-analytics')}
-            aria-label="Analytics"
+            aria-label="Insights"
+            aria-current={isOnInsights ? 'page' : undefined}
             data-testid="nav-analytics-btn"
           >
-            <span className="nav-icon">📊</span>
-            <span className="nav-label">Analytics</span>
+            <span className="nav-icon" aria-hidden="true">
+              📊
+            </span>
+            <span className="nav-label">Insights</span>
           </button>
 
           <button
@@ -259,7 +333,9 @@ export default function BottomNav({
             aria-expanded={showMoreMenu}
             data-testid="settings-button"
           >
-            <span className="nav-icon">⚙️</span>
+            <span className="nav-icon" aria-hidden="true">
+              ☰
+            </span>
             <span className="nav-label">More</span>
           </button>
         </div>

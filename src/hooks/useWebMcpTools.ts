@@ -21,6 +21,7 @@ interface UseWebMcpToolsOptions {
 type MaintenanceStatus = 'all' | 'overdue' | 'upcoming' | 'up-to-date';
 
 const NAVIGABLE_PAGES = [
+  'today',
   'dashboard',
   'add-vehicle',
   'notification-settings',

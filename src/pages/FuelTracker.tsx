@@ -13,17 +13,19 @@ import '../styles/FuelTracker.css';
 
 interface FuelTrackerProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
+  /** Pre-select this vehicle in the fill-up form (e.g. from the quick-log sheet). */
+  initialVehicleId?: string;
 }
 
 const todayValue = () => new Date().toISOString().split('T')[0];
 
-export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
+export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTrackerProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { fuelRecords, loading: fuelLoading, addFuelRecord, deleteFuelRecord } = useFuelRecords();
   const { currency } = useCurrency();
   const { formatDistance, formatEfficiency } = useFormatDistance();
   const [selectedVehicleId, setSelectedVehicleId] = useState('all');
-  const [formVehicleId, setFormVehicleId] = useState('');
+  const [formVehicleId, setFormVehicleId] = useState(initialVehicleId ?? '');
   const [date, setDate] = useState(todayValue);
   const [odometer, setOdometer] = useState('');
   const [liters, setLiters] = useState('');
@@ -174,11 +176,13 @@ export default function FuelTracker({ onNavigate }: FuelTrackerProps) {
                   <input
                     id="fuel-odometer"
                     type="number"
+                    inputMode="numeric"
                     min="1"
                     max="10000000"
                     value={odometer}
                     onChange={(event) => setOdometer(event.target.value)}
                     required
+                    autoFocus={Boolean(initialVehicleId)}
                   />
                 </div>
                 <div className="form-group">

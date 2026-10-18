@@ -4,6 +4,7 @@ export type UserRole = 'admin' | 'user';
 
 export type Page =
   | 'landing'
+  | 'today'
   | 'dashboard'
   | 'vehicle-detail'
   | 'add-vehicle'

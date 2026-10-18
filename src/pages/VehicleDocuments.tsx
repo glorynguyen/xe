@@ -24,6 +24,8 @@ import '../styles/VehicleDocuments.css';
 
 interface VehicleDocumentsProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
+  /** Pre-select this vehicle in the document form (e.g. from Today or the log sheet). */
+  initialVehicleId?: string;
 }
 
 const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_META) as VehicleDocumentType[];
@@ -41,7 +43,7 @@ const emptyForm = () => ({
   notes: '',
 });
 
-export default function VehicleDocuments({ onNavigate }: VehicleDocumentsProps) {
+export default function VehicleDocuments({ onNavigate, initialVehicleId }: VehicleDocumentsProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const {
     documents,
@@ -54,7 +56,7 @@ export default function VehicleDocuments({ onNavigate }: VehicleDocumentsProps) 
 
   const [filterVehicleId, setFilterVehicleId] = useState('all');
   const [activeGroup, setActiveGroup] = useState<DocumentStatus | 'all'>('all');
-  const [formVehicleId, setFormVehicleId] = useState('');
+  const [formVehicleId, setFormVehicleId] = useState(initialVehicleId ?? '');
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<ReceiptPhotoRef[]>([]);

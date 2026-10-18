@@ -362,8 +362,35 @@
   }
 }
 
+/* ── Center "Log" action — raised primary button ── */
+.nav-item-log {
+  overflow: visible;
+}
+
+.nav-item-log .nav-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  /* Rise above the bar instead of making it taller. */
+  margin-top: -0.75rem;
+  border-radius: 16px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--gradient-primary, linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%));
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
+}
+
+.nav-item-log::before {
+  display: none;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
 /* ============================================================
-   Responsive — show on mobile only
+   Responsive — bottom bar on mobile, side rail on larger screens
    ============================================================ */
 @media (max-width: 768px) {
   .bottom-nav {
@@ -372,8 +399,76 @@
 }
 
 @media (min-width: 769px) {
-  .more-menu-backdrop,
+  .app.with-nav {
+    padding-left: 96px;
+  }
+
+  .bottom-nav {
+    display: block;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    left: 0.75rem;
+    right: auto;
+    width: 76px;
+    padding: 0.6rem 0.35rem;
+  }
+
+  .bottom-nav-container {
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 100%;
+    gap: 0.4rem;
+  }
+
+  .nav-item {
+    flex: none;
+    width: 100%;
+    min-height: 64px;
+  }
+
+  .nav-item-log .nav-icon {
+    margin-top: 0;
+  }
+
+  /* Keep "More" anchored to the bottom of the rail. */
+  .nav-item[data-testid='settings-button'] {
+    margin-top: auto;
+  }
+
+  .nav-item::before {
+    bottom: auto;
+    top: 50%;
+    left: 2px;
+    width: 3px;
+    height: 0;
+    transform: translateY(-50%);
+    background: linear-gradient(to bottom, #6366f1, #8b5cf6);
+  }
+
+  .nav-item.active::before {
+    width: 3px;
+    height: 24px;
+  }
+
   .more-menu {
+    left: 104px;
+    right: auto;
+    bottom: 0.75rem;
+    width: 340px;
+    max-height: calc(100vh - 1.5rem);
+  }
+
+  .more-menu::before {
+    display: none;
+  }
+}
+
+@media print {
+  .app.with-nav {
+    padding-left: 0;
+  }
+
+  .bottom-nav {
     display: none !important;
   }
 }
@@ -392,4 +487,10 @@
   .nav-item {
     padding: 0.4rem 0.25rem;
   }
+}
+
+/* Display preferences at the top of the "More" menu */
+.more-menu-prefs {
+  padding: 0.5rem 0.5rem 0.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
 }

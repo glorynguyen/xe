@@ -1,9 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../hooks/useTheme';
-import { useCurrency } from '../hooks/useCurrency';
-import { useDistanceUnit } from '../hooks/useDistanceUnit';
-import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import PreferencesControls from './PreferencesControls';
 import { Page } from '../types';
 import '../styles/SettingsMenu.css';
 
@@ -16,9 +13,6 @@ interface SettingsMenuProps {
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const { theme, setTheme } = useTheme();
-  const { currency, setCurrency } = useCurrency();
-  const { distanceUnit, setDistanceUnit } = useDistanceUnit();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,43 +49,6 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
     setIsOpen(false);
   };
 
-  const toggleTheme = () => {
-    if (theme === 'light') setTheme('dark');
-    else if (theme === 'dark') setTheme('system');
-    else setTheme('light');
-  };
-
-  const getThemeIcon = () => {
-    if (theme === 'light') return '☀️';
-    if (theme === 'dark') return '🌙';
-    return '🌓';
-  };
-
-  const getThemeLabel = () => {
-    if (theme === 'light') return 'Light Mode';
-    if (theme === 'dark') return 'Dark Mode';
-    return 'System Theme';
-  };
-
-  const cycleCurrency = () => {
-    const currentIndex = SUPPORTED_CURRENCIES.findIndex((c) => c.code === currency);
-    const nextIndex = (currentIndex + 1) % SUPPORTED_CURRENCIES.length;
-    setCurrency(SUPPORTED_CURRENCIES[nextIndex].code);
-  };
-
-  const getCurrencyLabel = () => {
-    const found = SUPPORTED_CURRENCIES.find((c) => c.code === currency);
-    return found ? found.label : currency;
-  };
-
-  const cycleDistanceUnit = () => {
-    setDistanceUnit(distanceUnit === 'km' ? 'mi' : 'km');
-  };
-
-  const getDistanceUnitLabel = () => {
-    return distanceUnit === 'km' ? 'Kilometers' : 'Miles';
-  };
-
   return (
     <div className={`settings-menu ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
       <button
@@ -107,43 +64,17 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
       <div className="settings-backdrop" onClick={() => setIsOpen(false)}></div>
 
       <div className="settings-dropdown">
-        <button className="menu-item" onClick={toggleTheme}>
-          <span className="menu-icon">{getThemeIcon()}</span>
-          <span>{getThemeLabel()}</span>
-        </button>
-
-        <button
-          className="menu-item"
-          onClick={cycleCurrency}
-          aria-label={`Change currency, currently ${getCurrencyLabel()}`}
-        >
-          <span aria-hidden="true" className="menu-icon">
-            💲
-          </span>
-          <span>Currency: {getCurrencyLabel()}</span>
-        </button>
-
-        <button
-          className="menu-item"
-          onClick={cycleDistanceUnit}
-          aria-label={`Change distance unit, currently ${getDistanceUnitLabel()}`}
-          data-testid="distance-unit-btn"
-        >
-          <span aria-hidden="true" className="menu-icon">
-            📏
-          </span>
-          <span>Distance: {getDistanceUnitLabel()}</span>
-        </button>
+        <PreferencesControls />
 
         <div className="menu-divider"></div>
 
         <button
           className="menu-item"
-          onClick={() => handleMenuClick(() => onNavigate('admin-dashboard'))}
+          onClick={() => handleMenuClick(() => onNavigate('today'))}
           data-testid="nav-dashboard-btn"
         >
-          <span className="menu-icon">📊</span>
-          <span>Dashboard</span>
+          <span className="menu-icon">📋</span>
+          <span>Today</span>
         </button>
 
         <button

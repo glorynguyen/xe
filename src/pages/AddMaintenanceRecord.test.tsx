@@ -107,6 +107,41 @@ describe('AddMaintenanceRecord Page', () => {
     );
   });
 
+  test('returns to the originating page after saving and on back', async () => {
+    mockAddRecord.mockResolvedValueOnce({});
+
+    render(
+      <AddMaintenanceRecord
+        vehicleId={mockVehicleId}
+        reminderTypeId="oil-change"
+        fromPage="add-maintenance-record"
+        returnTo="today"
+        onNavigate={mockNavigate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '← Back' }));
+    expect(mockNavigate).toHaveBeenCalledWith('today');
+    mockNavigate.mockClear();
+
+    fireEvent.change(screen.getByLabelText(/Odometer Reading/), { target: { value: '15000' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Save Record' }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('today'));
+  });
+
+  test('offers the estimated current odometer as a one-tap fill', () => {
+    (useVehicles as any).mockReturnValue({
+      vehicles: [{ id: mockVehicleId, nickname: 'Civic', currentOdometer: 42310 }],
+    });
+
+    render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Use estimate: 42,310 km/ }));
+    expect(screen.getByLabelText(/Odometer Reading/)).toHaveValue(42310);
+    expect(screen.queryByRole('button', { name: /Use estimate/ })).not.toBeInTheDocument();
+  });
+
   test('quick-fills reusable details from the latest matching service', () => {
     (useMaintenanceRecords as any).mockReturnValue({
       addMaintenanceRecord: mockAddRecord,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
+import Today from './pages/Today';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
 import AddMaintenanceRecord from './pages/AddMaintenanceRecord';
@@ -58,6 +59,8 @@ function AppContent() {
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [selectedReminderTypeId, setSelectedReminderTypeId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  // Where to go after finishing a record started from Today (e.g. "Mark done").
+  const [recordReturnPage, setRecordReturnPage] = useState<Page | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -72,7 +75,7 @@ function AppContent() {
 
         // If user is logged in, go straight to dashboard
         if (user) {
-          setCurrentPage('dashboard');
+          setCurrentPage('today');
           setCheckingLocalData(false);
           return;
         }
@@ -80,7 +83,7 @@ function AppContent() {
         // If no user, check if there's local data
         const localVehicles = await vehiclesTable.toArray();
         if (localVehicles.length > 0) {
-          setCurrentPage('dashboard');
+          setCurrentPage('today');
         }
       } catch (error) {
         console.error('Error checking local data:', error);
@@ -121,13 +124,13 @@ function AppContent() {
                 `${result.migrationResult.recordsMigrated} maintenance records`,
             );
           }
-          // Navigate to dashboard after sync
-          setCurrentPage('dashboard');
+          // Navigate to Today after sync
+          setCurrentPage('today');
         }
       } catch (error) {
         console.error('Sync error:', error);
-        // Even if sync fails, let user proceed to dashboard
-        setCurrentPage('dashboard');
+        // Even if sync fails, let user proceed
+        setCurrentPage('today');
       } finally {
         setSyncing(false);
       }
@@ -146,6 +149,9 @@ function AppContent() {
     ) => {
       const target =
         !loading && ADMIN_PAGES.includes(page) && user?.role !== 'admin' ? 'dashboard' : page;
+      setRecordReturnPage(
+        target === 'add-maintenance-record' && currentPage === 'today' ? 'today' : null,
+      );
       setCurrentPage(target);
       setSelectedVehicleId(
         vehicleId !== undefined && vehicleId !== null ? vehicleId.toString() : null,
@@ -158,7 +164,7 @@ function AppContent() {
       );
       setSelectedUserId(userId !== undefined && userId !== null ? userId.toString() : null);
     },
-    [user, loading],
+    [user, loading, currentPage],
   );
 
   // Gate admin pages for non-admin users (derived during render to avoid cascading setState)
@@ -189,14 +195,14 @@ function AppContent() {
 
   const handleSyncComplete = () => {
     setShowSyncModal(false);
-    setCurrentPage('dashboard');
+    setCurrentPage('today');
   };
 
   const handleSyncCancel = () => {
     setShowSyncModal(false);
     // If user cancels, we can either sign them out or let them proceed
-    // For better UX, let them proceed to dashboard with their local data
-    setCurrentPage('dashboard');
+    // For better UX, let them proceed with their local data
+    setCurrentPage('today');
   };
 
   const handleSignOut = async () => {
@@ -212,7 +218,7 @@ function AppContent() {
   const showBottomNav = activePage !== 'landing';
 
   return (
-    <div className="app">
+    <div className={`app ${showBottomNav ? 'with-nav' : ''}`}>
       <OfflineIndicator />
       <InstallPrompt />
 
@@ -226,6 +232,7 @@ function AppContent() {
 
       {/* Page Content */}
       {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
+      {activePage === 'today' && <Today onNavigate={handleNavigate} />}
       {activePage === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
       {activePage === 'vehicle-detail' && selectedVehicleId && (
         <VehicleDetail
@@ -242,6 +249,7 @@ function AppContent() {
             reminderTypeId={selectedReminderTypeId || undefined}
             onNavigate={handleNavigate}
             fromPage={activePage}
+            returnTo={recordReturnPage ?? undefined}
           />
         )}
       {activePage === 'edit-vehicle' && selectedVehicleId && (
@@ -297,9 +305,19 @@ function AppContent() {
       )}
       {activePage === 'warranty-center' && <WarrantyCenter onNavigate={handleNavigate} />}
       {activePage === 'service-providers' && <ServiceProviders onNavigate={handleNavigate} />}
-      {activePage === 'fuel-tracker' && <FuelTracker onNavigate={handleNavigate} />}
+      {activePage === 'fuel-tracker' && (
+        <FuelTracker
+          onNavigate={handleNavigate}
+          initialVehicleId={selectedVehicleId || undefined}
+        />
+      )}
       {activePage === 'parts-inventory' && <PartsInventory onNavigate={handleNavigate} />}
-      {activePage === 'vehicle-documents' && <VehicleDocuments onNavigate={handleNavigate} />}
+      {activePage === 'vehicle-documents' && (
+        <VehicleDocuments
+          onNavigate={handleNavigate}
+          initialVehicleId={selectedVehicleId || undefined}
+        />
+      )}
 
       {/* Bottom Navigation - Show on all pages except landing when logged in */}
       {showBottomNav && (
@@ -308,6 +326,7 @@ function AppContent() {
           onNavigate={handleNavigate}
           onFeedback={() => setShowFeedbackModal(true)}
           onSignOut={handleSignOut}
+          contextVehicleId={selectedVehicleId}
         />
       )}
     </div>

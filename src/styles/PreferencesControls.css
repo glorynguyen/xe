@@ -1,0 +1,66 @@
+/* ── Preferences: segmented controls & select ─────────────── */
+.preferences-controls {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.menu-pref {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.menu-pref-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+}
+
+.segmented-option {
+  flex: 1;
+  min-height: 36px;
+  padding: 0.3rem 0.5rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented-option[aria-pressed='true'] {
+  background: var(--card-bg);
+  color: var(--primary-color);
+  box-shadow: var(--shadow-xs);
+}
+
+.segmented-option:focus-visible,
+.menu-pref-select:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+.menu-pref-select {
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.95rem;
+}

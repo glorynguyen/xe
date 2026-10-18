@@ -8,6 +8,35 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock('../hooks/useTheme', () => ({
+  useTheme: () => ({ theme: 'light', setTheme: vi.fn() }),
+}));
+
+vi.mock('../hooks/useCurrency', () => ({
+  useCurrency: () => ({ currency: 'USD', setCurrency: vi.fn() }),
+}));
+
+vi.mock('../hooks/useDistanceUnit', () => ({
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+}));
+
+vi.mock('./LogSheet', () => ({
+  default: ({
+    onClose,
+    onNavigate,
+    contextVehicleId,
+  }: {
+    onClose: () => void;
+    onNavigate: (page: string, vehicleId?: string) => void;
+    contextVehicleId?: string | null;
+  }) => (
+    <div data-testid="log-sheet-mock" data-context-vehicle={contextVehicleId ?? ''}>
+      <button onClick={onClose}>Close sheet</button>
+      <button onClick={() => onNavigate('fuel-tracker', 'v1')}>Log fuel</button>
+    </div>
+  ),
+}));
+
 describe('BottomNav', () => {
   const mockNavigate = vi.fn();
   const mockFeedback = vi.fn();
@@ -28,10 +57,12 @@ describe('BottomNav', () => {
       />,
     );
 
-    expect(screen.getByTestId('dashboard-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('add-vehicle-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('nav-analytics-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-today-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-btn')).toHaveAccessibleName('Garage');
+    expect(screen.getByTestId('nav-log-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-analytics-btn')).toHaveAccessibleName('Insights');
     expect(screen.getByTestId('settings-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-vehicle-btn')).not.toBeInTheDocument();
   });
 
   test('calls onNavigate when nav items are clicked', () => {
@@ -44,8 +75,95 @@ describe('BottomNav', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('add-vehicle-btn'));
-    expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
+    fireEvent.click(screen.getByTestId('nav-today-btn'));
+    expect(mockNavigate).toHaveBeenCalledWith('today');
+
+    fireEvent.click(screen.getByTestId('dashboard-btn'));
+    expect(mockNavigate).toHaveBeenCalledWith('dashboard');
+  });
+
+  test('opens the log sheet with the current vehicle and closes it', () => {
+    render(
+      <BottomNav
+        currentPage="vehicle-detail"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+        contextVehicleId="v9"
+      />,
+    );
+
+    expect(screen.queryByTestId('log-sheet-mock')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nav-log-btn'));
+    expect(screen.getByTestId('log-sheet-mock')).toHaveAttribute('data-context-vehicle', 'v9');
+
+    fireEvent.click(screen.getByText('Close sheet'));
+    expect(screen.queryByTestId('log-sheet-mock')).not.toBeInTheDocument();
+  });
+
+  test('forwards navigation from the log sheet with the chosen vehicle', () => {
+    render(
+      <BottomNav
+        currentPage="today"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('nav-log-btn'));
+    fireEvent.click(screen.getByText('Log fuel'));
+    expect(mockNavigate).toHaveBeenCalledWith('fuel-tracker', 'v1');
+  });
+
+  test('exposes display preferences in the more menu', () => {
+    render(
+      <BottomNav
+        currentPage="today"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('settings-button'));
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD');
+  });
+
+  test('highlights the active primary tab', () => {
+    const { rerender } = render(
+      <BottomNav
+        currentPage="today"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+    expect(screen.getByTestId('nav-today-btn')).toHaveClass('active');
+    expect(screen.getByTestId('nav-today-btn')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('dashboard-btn')).not.toHaveClass('active');
+
+    rerender(
+      <BottomNav
+        currentPage="vehicle-detail"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+    expect(screen.getByTestId('dashboard-btn')).toHaveClass('active');
+    expect(screen.getByTestId('nav-today-btn')).not.toHaveClass('active');
+
+    rerender(
+      <BottomNav
+        currentPage="tco-dashboard"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+    expect(screen.getByTestId('nav-analytics-btn')).toHaveClass('active');
   });
 
   test('toggles more menu', () => {

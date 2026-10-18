@@ -13,11 +13,14 @@ import { MaintenanceRecord, Page } from '../types';
 import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
   reminderTypeId?: string;
   fromPage?: Page;
+  /** Page to return to after saving or going back (e.g. 'today'). */
+  returnTo?: Page;
   onNavigate: (
     page: Page,
     vehicleId?: string,
@@ -30,6 +33,7 @@ export default function AddMaintenanceRecord({
   vehicleId,
   reminderTypeId: propReminderTypeId,
   fromPage,
+  returnTo,
   onNavigate,
 }: AddMaintenanceRecordProps) {
   const { addMaintenanceRecord, maintenanceRecords } = useMaintenanceRecords(vehicleId);
@@ -54,9 +58,31 @@ export default function AddMaintenanceRecord({
 
   const form = useMaintenanceForm(initialForm);
   const [selectedProviderKey, setSelectedProviderKey] = useState('');
-  const { formatDistance, distanceLabel, toStorage } = useFormatDistance();
+  const { formatDistance, distanceLabel, toStorage, toDisplay } = useFormatDistance();
 
   const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
+
+  const suggestedOdometer = useMemo(() => {
+    if (!vehicle) return null;
+    const estimate = estimateCurrentOdometer(
+      {
+        ...vehicle,
+        averageWeeklyKm: vehicle.isAverageWeeklyKmManual
+          ? vehicle.averageWeeklyKm
+          : calculateAverageWeeklyKm(maintenanceRecords),
+      },
+      maintenanceRecords,
+    );
+    return estimate > 0 ? Math.round(toDisplay(estimate)) : null;
+  }, [vehicle, maintenanceRecords, toDisplay]);
+
+  const handleBack = () => {
+    if (returnTo) {
+      onNavigate(returnTo);
+    } else {
+      onNavigate('vehicle-detail', vehicleId);
+    }
+  };
 
   const providerSuggestions = useMemo(() => {
     const recordsNewestFirst = [...allMaintenanceRecords]
@@ -196,7 +222,9 @@ export default function AddMaintenanceRecord({
         ),
       });
 
-      if (fromPage === 'add-maintenance-record') {
+      if (returnTo) {
+        onNavigate(returnTo);
+      } else if (fromPage === 'add-maintenance-record') {
         onNavigate('dashboard');
       } else {
         onNavigate('vehicle-detail', vehicleId, undefined, validated.reminderTypeId);
@@ -225,7 +253,7 @@ export default function AddMaintenanceRecord({
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+        <button className="back-btn" onClick={handleBack}>
           ← Back
         </button>
         <h1>Add Maintenance Record</h1>
@@ -279,7 +307,17 @@ export default function AddMaintenanceRecord({
             required
             min="0"
             step="1"
+            inputMode="numeric"
           />
+          {suggestedOdometer !== null && form.odometer !== suggestedOdometer.toString() && (
+            <button
+              type="button"
+              className="odometer-suggestion-chip"
+              onClick={() => form.setOdometer(suggestedOdometer.toString())}
+            >
+              Use estimate: {suggestedOdometer.toLocaleString()} {distanceLabel}
+            </button>
+          )}
           <small>
             Enter the current odometer reading in {distanceLabel === 'km' ? 'kilometers' : 'miles'}
           </small>

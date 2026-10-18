@@ -115,6 +115,24 @@ describe('Dashboard Page', () => {
     expect(screen.getByText(/Want to sync across devices/)).toBeInTheDocument();
   });
 
+  test('lets guests dismiss the sync banner and remembers the choice', () => {
+    const { unmount } = render(<Dashboard onNavigate={mockNavigate} />);
+
+    fireEvent.click(screen.getByTestId('dismiss-sync-banner'));
+    expect(screen.queryByText(/Want to sync across devices/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Local Mode/)).toBeInTheDocument();
+
+    unmount();
+    render(<Dashboard onNavigate={mockNavigate} />);
+    expect(screen.queryByText(/Want to sync across devices/)).not.toBeInTheDocument();
+  });
+
+  test('shows the sync banner again once the dismissal expires', () => {
+    window.localStorage.setItem('xe.syncBannerDismissedUntil', '2000-01-01T00:00:00.000Z');
+    render(<Dashboard onNavigate={mockNavigate} />);
+    expect(screen.getByText(/Want to sync across devices/)).toBeInTheDocument();
+  });
+
   test('renders correctly for logged-in user', () => {
     (useAuth as any).mockReturnValue({
       user: { displayName: 'John Doe', photoURL: 'https://example.com/photo.jpg' },

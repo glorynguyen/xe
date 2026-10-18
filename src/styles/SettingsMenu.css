@@ -146,3 +146,8 @@
     transform: translateX(0);
   }
 }
+
+/* ── Preferences ─────────────────────────────────────────── */
+.settings-dropdown {
+  min-width: 270px;
+}

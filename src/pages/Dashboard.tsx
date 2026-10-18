@@ -50,6 +50,14 @@ type ReminderPreview =
     };
 
 const DASHBOARD_FILTERS_STORAGE_KEY = 'xe.dashboardFilters';
+export const SYNC_BANNER_DISMISSED_STORAGE_KEY = 'xe.syncBannerDismissedUntil';
+const SYNC_BANNER_SNOOZE_DAYS = 30;
+
+const isSyncBannerDismissed = () => {
+  if (typeof window === 'undefined') return false;
+  const until = Date.parse(window.localStorage.getItem(SYNC_BANNER_DISMISSED_STORAGE_KEY) ?? '');
+  return Number.isFinite(until) && until > Date.now();
+};
 const DASHBOARD_STATUS_FILTERS: DashboardStatusFilter[] = [
   'all',
   'overdue',
@@ -126,6 +134,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   );
   const [sortBy, setSortBy] = useState<DashboardSortOption>(storedFilters.sortBy ?? 'urgency');
   const [notificationPreferences] = useState(loadNotificationPreferences);
+  const [syncBannerDismissed, setSyncBannerDismissed] = useState(isSyncBannerDismissed);
+
+  const handleDismissSyncBanner = () => {
+    const until = new Date();
+    until.setDate(until.getDate() + SYNC_BANNER_SNOOZE_DAYS);
+    window.localStorage.setItem(SYNC_BANNER_DISMISSED_STORAGE_KEY, until.toISOString());
+    setSyncBannerDismissed(true);
+  };
 
   const effectiveSelectedReminderTypeId = useMemo(() => {
     if (typesLoading || selectedReminderTypeId === 'all') {
@@ -346,7 +362,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     <div className="dashboard">
       <header className="dashboard-header">
         <div className="header-content">
-          <h1>🛢️ Maintenance Tracker</h1>
+          <h1>
+            <span aria-hidden="true">🚗</span> Maintenance Tracker
+          </h1>
           <div className="user-info">
             {user ? (
               <>
@@ -381,7 +399,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       </header>
 
       <main className="dashboard-content">
-        {!user && (
+        {!user && !syncBannerDismissed && (
           <div className="sync-banner">
             <div className="banner-content">
               <span className="banner-icon">☁️</span>
@@ -391,9 +409,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   Sign in with Google to enable cloud sync and push notifications - completely free!
                 </p>
               </div>
-              <button className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
-                {signingIn ? 'Signing in...' : 'Sign In Free'}
-              </button>
+              <div className="banner-actions">
+                <button className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
+                  {signingIn ? 'Signing in...' : 'Sign In Free'}
+                </button>
+                <button
+                  type="button"
+                  className="banner-dismiss"
+                  onClick={handleDismissSyncBanner}
+                  data-testid="dismiss-sync-banner"
+                >
+                  Not now
+                </button>
+              </div>
             </div>
           </div>
         )}

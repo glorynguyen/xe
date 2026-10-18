@@ -362,3 +362,25 @@
     flex-direction: column;
   }
 }
+
+/* Odometer estimate shortcut */
+.odometer-suggestion-chip {
+  justify-self: start;
+  align-self: flex-start;
+  min-height: 36px;
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.85rem;
+  border: 1px dashed var(--primary-color);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  color: var(--primary-color);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.odometer-suggestion-chip:hover,
+.odometer-suggestion-chip:focus-visible {
+  background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+}

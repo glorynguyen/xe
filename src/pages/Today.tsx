@@ -1,0 +1,438 @@
+import { FormEvent, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { useAuth } from '../contexts/AuthContext';
+import { useVehicles } from '../hooks/useVehicles';
+import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
+import { useReminderTypes } from '../hooks/useReminderTypes';
+import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
+import { useParts } from '../hooks/useParts';
+import { useFuelRecords } from '../hooks/useFuelRecords';
+import { useFormatDistance } from '../hooks/useFormatDistance';
+import { loadNotificationPreferences } from '../utils/notificationPreferences';
+import { loadSnoozes, saveSnoozes, snoozeUntil, SnoozeMap } from '../utils/snoozes';
+import { hapticLight, hapticSuccess } from '../utils/haptics';
+import {
+  AttentionItem,
+  buildTodaySummary,
+  OdometerCheckIn,
+  STALE_ODOMETER_DAYS,
+} from '../utils/todaySummary';
+import { Page } from '../types';
+import '../styles/Today.css';
+
+interface TodayProps {
+  onNavigate: (
+    page: Page,
+    vehicleId?: string,
+    oilChangeId?: string,
+    reminderTypeId?: string,
+  ) => void;
+}
+
+const SNOOZE_OPTIONS = [
+  { label: '1 week', days: 7 },
+  { label: '1 month', days: 30 },
+];
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+function getGreeting(date: Date) {
+  const hour = date.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function Today({ onNavigate }: TodayProps) {
+  const { user } = useAuth();
+  const { vehicles, updateVehicle, loading: vehiclesLoading } = useVehicles();
+  const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
+  const { reminderTypes, loading: typesLoading } = useReminderTypes();
+  const { documents } = useVehicleDocuments();
+  const { parts } = useParts();
+  const { fuelRecords } = useFuelRecords();
+  const { formatDistance } = useFormatDistance();
+  const [snoozes, setSnoozes] = useState<SnoozeMap>(() => loadSnoozes());
+  const [preferences] = useState(loadNotificationPreferences);
+  const [openSnoozeKey, setOpenSnoozeKey] = useState<string | null>(null);
+
+  const loading = vehiclesLoading || recordsLoading || typesLoading;
+
+  const summary = useMemo(
+    () =>
+      buildTodaySummary({
+        vehicles,
+        maintenanceRecords,
+        reminderTypes,
+        documents,
+        parts,
+        fuelRecords,
+        preferences,
+        snoozes,
+      }),
+    [
+      vehicles,
+      maintenanceRecords,
+      reminderTypes,
+      documents,
+      parts,
+      fuelRecords,
+      preferences,
+      snoozes,
+    ],
+  );
+
+  const updateSnoozes = (next: SnoozeMap) => {
+    setSnoozes(next);
+    saveSnoozes(next);
+  };
+
+  const handleSnooze = (key: string, title: string, days: number, label: string) => {
+    hapticLight();
+    const previous = snoozes;
+    updateSnoozes({ ...snoozes, [key]: snoozeUntil(days).toISOString() });
+    setOpenSnoozeKey(null);
+
+    toast(
+      (t) => (
+        <span className="today-toast">
+          {title} snoozed for {label}
+          <button
+            type="button"
+            className="today-toast-undo"
+            onClick={() => {
+              updateSnoozes(previous);
+              toast.dismiss(t.id);
+            }}
+          >
+            Undo
+          </button>
+        </span>
+      ),
+      { id: `snooze-${key}` },
+    );
+  };
+
+  const handleUnsnoozeAll = () => {
+    updateSnoozes({});
+    toast.success('Snoozed items restored');
+  };
+
+  const firstName = user?.displayName?.split(' ')[0];
+  const now = new Date();
+  const attentionCount = summary.overdue.length + summary.dueSoon.length;
+
+  const describeItem = (item: AttentionItem) => {
+    if (item.kind === 'part') {
+      return item.quantity <= 0 ? 'Out of stock' : `Low stock · ${item.quantity} left`;
+    }
+
+    const days = item.daysRemaining;
+    if (item.kind === 'document') {
+      if (days < 0) return `Expired ${plural(Math.abs(days), 'day')} ago`;
+      if (days === 0) return 'Expires today';
+      return `Expires in ${plural(days, 'day')}`;
+    }
+
+    if (item.dueByDistance) return 'Mileage reached — due now';
+    if (days < 0) return `Overdue by ${plural(Math.abs(days), 'day')}`;
+    if (days === 0) return 'Due today';
+    return `Due in ${plural(days, 'day')} · ${formatDistance(item.kmRemaining)} left`;
+  };
+
+  const renderPrimaryAction = (item: AttentionItem) => {
+    if (item.kind === 'maintenance') {
+      return (
+        <button
+          type="button"
+          className="btn-primary today-action"
+          onClick={() => {
+            hapticLight();
+            onNavigate('add-maintenance-record', item.vehicleId, undefined, item.reminderTypeId);
+          }}
+          aria-label={`Mark ${item.title} done for ${item.vehicleName}`}
+        >
+          ✓ Mark done
+        </button>
+      );
+    }
+
+    if (item.kind === 'document') {
+      return (
+        <button
+          type="button"
+          className="btn-primary today-action"
+          onClick={() => onNavigate('vehicle-documents', item.vehicleId)}
+          aria-label={`Renew ${item.title}`}
+        >
+          Renew
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        className="btn-primary today-action"
+        onClick={() => onNavigate('parts-inventory')}
+        aria-label={`Restock ${item.title}`}
+      >
+        Restock
+      </button>
+    );
+  };
+
+  const renderItem = (item: AttentionItem) => {
+    const snoozeOpen = openSnoozeKey === item.key;
+    return (
+      <li key={item.key} className={`today-item ${item.severity}`} data-testid="today-item">
+        <div className="today-item-main">
+          <span className="today-item-icon" aria-hidden="true">
+            {item.icon}
+          </span>
+          <div className="today-item-text">
+            <strong className="today-item-title">{item.title}</strong>
+            {item.vehicleName && <span className="today-item-vehicle">{item.vehicleName}</span>}
+            <span className="today-item-status">{describeItem(item)}</span>
+          </div>
+        </div>
+        <div className="today-item-actions">
+          {renderPrimaryAction(item)}
+          <button
+            type="button"
+            className="btn-secondary today-action"
+            aria-expanded={snoozeOpen}
+            aria-label={`Snooze ${item.title}`}
+            onClick={() => setOpenSnoozeKey(snoozeOpen ? null : item.key)}
+          >
+            Snooze
+          </button>
+        </div>
+        {snoozeOpen && (
+          <div className="today-snooze-options" role="group" aria-label="Snooze for">
+            {SNOOZE_OPTIONS.map((option) => (
+              <button
+                key={option.days}
+                type="button"
+                className="today-chip"
+                onClick={() => handleSnooze(item.key, item.title, option.days, option.label)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  const renderSection = (
+    id: string,
+    title: string,
+    icon: string,
+    items: AttentionItem[],
+    className: string,
+  ) =>
+    items.length > 0 && (
+      <section className={`today-section ${className}`} aria-labelledby={id}>
+        <h2 id={id} className="today-section-title">
+          <span aria-hidden="true">{icon}</span> {title}
+          <span className="today-count">{items.length}</span>
+        </h2>
+        <ul className="today-list">{items.map(renderItem)}</ul>
+      </section>
+    );
+
+  return (
+    <div className="today-page" data-testid="today-page">
+      <header className="today-header">
+        <div>
+          <p className="today-date">
+            {new Intl.DateTimeFormat(undefined, {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+            }).format(now)}
+          </p>
+          <h1>
+            {getGreeting(now)}
+            {firstName ? `, ${firstName}` : ''}
+          </h1>
+        </div>
+        {!loading && attentionCount > 0 && (
+          <span className="today-badge" aria-label={`${attentionCount} items need attention`}>
+            {attentionCount} due
+          </span>
+        )}
+      </header>
+
+      <main className="today-content">
+        {loading ? (
+          <div className="loading-state">
+            <div className="spinner"></div>
+            <p>Checking what&apos;s due...</p>
+          </div>
+        ) : vehicles.length === 0 ? (
+          <div className="today-empty">
+            <div className="today-empty-icon" aria-hidden="true">
+              🚗
+            </div>
+            <h2>Let&apos;s add your first vehicle</h2>
+            <p>We&apos;ll tell you what needs doing and when — no spreadsheets required.</p>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => onNavigate('add-vehicle')}
+              data-testid="today-add-vehicle-btn"
+            >
+              + Add vehicle
+            </button>
+          </div>
+        ) : (
+          <>
+            {attentionCount === 0 && (
+              <div className="today-all-clear" role="status">
+                <span aria-hidden="true">✅</span>
+                <div>
+                  <strong>You&apos;re all caught up</strong>
+                  <p>Nothing is due right now. We&apos;ll let you know when something comes up.</p>
+                </div>
+              </div>
+            )}
+
+            {renderSection('today-overdue', 'Overdue', '🔴', summary.overdue, 'overdue')}
+            {renderSection('today-due-soon', 'Due soon', '🟠', summary.dueSoon, 'due-soon')}
+
+            {summary.odometerCheckIns.length > 0 && (
+              <section className="today-section odometer" aria-labelledby="today-odometer">
+                <h2 id="today-odometer" className="today-section-title">
+                  <span aria-hidden="true">📏</span> Odometer check-in
+                </h2>
+                <p className="today-section-hint">A fresh reading keeps your due dates accurate.</p>
+                <ul className="today-list">
+                  {summary.odometerCheckIns.map((checkIn) => (
+                    <OdometerCheckInRow
+                      key={checkIn.key}
+                      checkIn={checkIn}
+                      onSave={updateVehicle}
+                      onSkip={() =>
+                        handleSnooze(checkIn.key, `${checkIn.vehicleName} odometer`, 7, '1 week')
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <footer className="today-footer">
+              {summary.onTrackCount > 0 && (
+                <p>
+                  <span aria-hidden="true">✅</span> {plural(summary.onTrackCount, 'service')} on
+                  track
+                </p>
+              )}
+              {summary.snoozedCount > 0 && (
+                <p>
+                  {summary.snoozedCount} snoozed ·{' '}
+                  <button type="button" className="today-link" onClick={handleUnsnoozeAll}>
+                    Show again
+                  </button>
+                </p>
+              )}
+              <button type="button" className="today-link" onClick={() => onNavigate('dashboard')}>
+                Go to Garage →
+              </button>
+            </footer>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+interface OdometerCheckInRowProps {
+  checkIn: OdometerCheckIn;
+  onSave: (
+    vehicleId: string,
+    updates: { currentOdometer: number; currentOdometerUpdatedAt: Date },
+  ) => Promise<void>;
+  onSkip: () => void;
+}
+
+function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps) {
+  const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
+  const [value, setValue] = useState(() =>
+    checkIn.estimatedOdometer > 0
+      ? Math.round(toDisplay(checkIn.estimatedOdometer)).toString()
+      : '',
+  );
+  const [saving, setSaving] = useState(false);
+  const inputId = `odometer-${checkIn.vehicleId}`;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const reading = Number(value);
+    if (value.trim() === '' || !Number.isFinite(reading) || reading < 0) {
+      toast.error('Please enter a valid odometer reading');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      await onSave(checkIn.vehicleId, {
+        currentOdometer: Math.round(toStorage(reading)),
+        currentOdometerUpdatedAt: new Date(),
+      });
+      hapticSuccess();
+      toast.success(`${checkIn.vehicleName} odometer updated`);
+    } catch (error) {
+      console.error('Failed to update odometer:', error);
+      toast.error('Failed to update odometer');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <li className="today-item odometer">
+      <form className="today-odometer-form" onSubmit={handleSubmit}>
+        <label htmlFor={inputId} className="today-item-text">
+          <strong className="today-item-title">{checkIn.vehicleName}</strong>
+          <span className="today-item-status">
+            {checkIn.daysSinceReading === null
+              ? 'No reading yet'
+              : `Last reading ${plural(checkIn.daysSinceReading, 'day')} ago`}
+          </span>
+        </label>
+        <div className="today-odometer-input">
+          <input
+            id={inputId}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            step="1"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            aria-describedby={`${inputId}-unit`}
+          />
+          <span id={`${inputId}-unit`} className="today-odometer-unit">
+            {distanceLabel}
+          </span>
+        </div>
+        <div className="today-item-actions">
+          <button type="submit" className="btn-primary today-action" disabled={saving}>
+            {saving ? 'Saving…' : 'Update'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary today-action"
+            onClick={onSkip}
+            title={`Hide for a week (shown after ${STALE_ODOMETER_DAYS} days without a reading)`}
+          >
+            Skip
+          </button>
+        </div>
+      </form>
+    </li>
+  );
+}

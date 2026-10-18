@@ -17,8 +17,9 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+const { mockSetDistanceUnit } = vi.hoisted(() => ({ mockSetDistanceUnit: vi.fn() }));
 vi.mock('../hooks/useDistanceUnit', () => ({
-  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: vi.fn() }),
+  useDistanceUnit: () => ({ distanceUnit: 'km', setDistanceUnit: mockSetDistanceUnit }),
 }));
 
 describe('SettingsMenu', () => {
@@ -47,85 +48,14 @@ describe('SettingsMenu', () => {
     const button = screen.getByTestId('settings-button');
     fireEvent.click(button);
 
-    expect(screen.getByText('Light Mode')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
+    expect(document.querySelector('.settings-menu')).toHaveClass('is-open');
 
     fireEvent.click(button);
     expect(document.querySelector('.settings-menu')).not.toHaveClass('is-open');
   });
 
-  test('cycles theme through all states', () => {
-    const { rerender } = render(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-
-    fireEvent.click(screen.getByTestId('settings-button'));
-
-    // Light -> Dark
-    fireEvent.click(screen.getByText('Light Mode'));
-    expect(mockSetTheme).toHaveBeenCalledWith('dark');
-
-    // Dark -> System
-    (useTheme as any).mockReturnValue({ theme: 'dark', setTheme: mockSetTheme });
-    rerender(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-    fireEvent.click(screen.getByText('Dark Mode'));
-    expect(mockSetTheme).toHaveBeenCalledWith('system');
-
-    // System -> Light
-    (useTheme as any).mockReturnValue({ theme: 'system', setTheme: mockSetTheme });
-    rerender(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-    fireEvent.click(screen.getByText('System Theme'));
-    expect(mockSetTheme).toHaveBeenCalledWith('light');
-  });
-
-  test('displays correct icons for themes', () => {
-    const { rerender } = render(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('settings-button'));
-    expect(screen.getByText('☀️')).toBeInTheDocument();
-
-    (useTheme as any).mockReturnValue({ theme: 'dark', setTheme: mockSetTheme });
-    rerender(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-    expect(screen.getByText('🌙')).toBeInTheDocument();
-
-    (useTheme as any).mockReturnValue({ theme: 'system', setTheme: mockSetTheme });
-    rerender(
-      <SettingsMenu
-        onNavigate={mockOnNavigate}
-        onFeedback={mockOnFeedback}
-        onSignOut={mockOnSignOut}
-      />,
-    );
-    expect(screen.getByText('🌓')).toBeInTheDocument();
-  });
-
-  test('cycles currency', () => {
+  test('selects a theme directly from the segmented control', () => {
     render(
       <SettingsMenu
         onNavigate={mockOnNavigate}
@@ -135,12 +65,50 @@ describe('SettingsMenu', () => {
     );
 
     fireEvent.click(screen.getByTestId('settings-button'));
-    fireEvent.click(screen.getByText(/Currency:/));
 
-    expect(mockSetCurrency).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Light/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Dark/ })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: /Dark/ }));
+    expect(mockSetTheme).toHaveBeenCalledWith('dark');
+
+    fireEvent.click(screen.getByRole('button', { name: /Auto/ }));
+    expect(mockSetTheme).toHaveBeenCalledWith('system');
   });
 
-  test('falls back to currency code if label not found', () => {
+  test('reflects the active theme', () => {
+    (useTheme as any).mockReturnValue({ theme: 'system', setTheme: mockSetTheme });
+    render(
+      <SettingsMenu
+        onNavigate={mockOnNavigate}
+        onFeedback={mockOnFeedback}
+        onSignOut={mockOnSignOut}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('settings-button'));
+
+    expect(screen.getByRole('button', { name: /Auto/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Light/ })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('selects a currency from the picker', () => {
+    render(
+      <SettingsMenu
+        onNavigate={mockOnNavigate}
+        onFeedback={mockOnFeedback}
+        onSignOut={mockOnSignOut}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('settings-button'));
+    const select = screen.getByLabelText('Currency');
+    expect(select).toHaveValue('USD');
+
+    fireEvent.change(select, { target: { value: 'VND' } });
+    expect(mockSetCurrency).toHaveBeenCalledWith('VND');
+  });
+
+  test('keeps an unknown currency code selectable', () => {
     (useCurrency as any).mockReturnValue({ currency: 'XYZ', setCurrency: mockSetCurrency });
     render(
       <SettingsMenu
@@ -150,7 +118,23 @@ describe('SettingsMenu', () => {
       />,
     );
     fireEvent.click(screen.getByTestId('settings-button'));
-    expect(screen.getByText('Currency: XYZ')).toBeInTheDocument();
+    expect(screen.getByLabelText('Currency')).toHaveValue('XYZ');
+    expect(screen.getByRole('option', { name: 'XYZ' })).toBeInTheDocument();
+  });
+
+  test('selects a distance unit', () => {
+    render(
+      <SettingsMenu
+        onNavigate={mockOnNavigate}
+        onFeedback={mockOnFeedback}
+        onSignOut={mockOnSignOut}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('settings-button'));
+
+    expect(screen.getByRole('button', { name: 'km' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'mi' }));
+    expect(mockSetDistanceUnit).toHaveBeenCalledWith('mi');
   });
 
   test('calls onNavigate when menu items are clicked', () => {
@@ -165,7 +149,7 @@ describe('SettingsMenu', () => {
     fireEvent.click(screen.getByTestId('settings-button'));
 
     fireEvent.click(screen.getByTestId('nav-dashboard-btn'));
-    expect(mockOnNavigate).toHaveBeenCalledWith('admin-dashboard');
+    expect(mockOnNavigate).toHaveBeenCalledWith('today');
 
     fireEvent.click(screen.getByTestId('nav-reminders-btn'));
     expect(mockOnNavigate).toHaveBeenCalledWith('manage-reminder-types');

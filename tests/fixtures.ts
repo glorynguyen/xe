@@ -41,13 +41,14 @@ async function waitForSplashToStopBlocking(page: any) {
     .toPass({ timeout: 30000, intervals: [100, 250, 500, 1000] });
 }
 
-async function waitForAppEntryPoint(dashboardHeader: any, tryWithoutBtn: any) {
+async function waitForAppEntryPoint(dashboardHeader: any, tryWithoutBtn: any, todayPage: any) {
   await base
     .expect(async () => {
       const dashboardVisible = await dashboardHeader.isVisible().catch(() => false);
       const landingVisible = await tryWithoutBtn.isVisible().catch(() => false);
+      const todayVisible = await todayPage.isVisible().catch(() => false);
 
-      base.expect(dashboardVisible || landingVisible).toBe(true);
+      base.expect(dashboardVisible || landingVisible || todayVisible).toBe(true);
     })
     .toPass({ timeout: 30000, intervals: [250, 500, 1000] });
 }
@@ -65,9 +66,15 @@ export async function ensureOnDashboard(page: any) {
     .locator('.dashboard .dashboard-header h1, header.dashboard-header h1')
     .first();
   const tryWithoutBtn = page.getByTestId('try-without-account-btn');
+  const todayPage = page.getByTestId('today-page');
 
-  await waitForAppEntryPoint(dashboardHeader, tryWithoutBtn);
+  await waitForAppEntryPoint(dashboardHeader, tryWithoutBtn, todayPage);
   await waitForSplashToStopBlocking(page);
+
+  // Returning users land on "Today"; switch to the Garage (vehicle dashboard).
+  if (await todayPage.isVisible()) {
+    await page.getByTestId('dashboard-btn').filter({ visible: true }).first().click();
+  }
 
   // Handle landing page if it appears (only if we're not signed in)
   if (await tryWithoutBtn.isVisible()) {

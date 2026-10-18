@@ -1,0 +1,250 @@
+/* ============================================================
+   Log Sheet — quick-log bottom sheet (native <dialog>)
+   ============================================================ */
+
+.log-sheet {
+  width: min(100%, 560px);
+  max-width: 100%;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 0.5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+  border: 1px solid var(--border-color);
+  border-bottom: none;
+  border-radius: 24px 24px 0 0;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xl);
+}
+
+/* Keep scroll gestures from leaking to the page underneath. */
+.log-sheet:modal {
+  overscroll-behavior: contain;
+}
+
+.log-sheet::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.log-sheet[open] {
+  animation: log-sheet-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes log-sheet-in {
+  from {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-sheet[open] {
+    animation: none;
+  }
+}
+
+.log-sheet-handle {
+  width: 44px;
+  height: 4px;
+  margin: 0.25rem auto 0.5rem;
+  border-radius: 999px;
+  background: var(--border-color);
+}
+
+.log-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.log-sheet-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.log-sheet-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--bg-color);
+  color: var(--text-secondary);
+  font-size: 1.3rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.log-sheet-icon-btn:hover,
+.log-sheet-icon-btn:focus-visible {
+  color: var(--text-primary);
+  border-color: var(--primary-color);
+}
+
+.log-sheet-message {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+}
+
+.log-sheet-vehicles {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.9rem;
+  scrollbar-width: thin;
+}
+
+.log-sheet-vehicle {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.log-sheet-vehicle.selected {
+  border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 14%, var(--bg-color));
+  color: var(--primary-color);
+}
+
+.log-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.log-sheet-option {
+  display: grid;
+  justify-items: start;
+  gap: 0.2rem;
+  min-height: 104px;
+  padding: 0.9rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: 18px;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.log-sheet-option:hover,
+.log-sheet-option:focus-visible {
+  border-color: var(--primary-color);
+}
+
+.log-sheet-option:active {
+  transform: scale(0.97);
+}
+
+.log-sheet-option-icon {
+  font-size: 1.6rem;
+}
+
+.log-sheet-option-label {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.log-sheet-option-hint {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.log-sheet-link {
+  display: block;
+  min-height: 44px;
+  margin: 0.75rem auto 0;
+  padding: 0 0.5rem;
+  border: none;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.log-sheet-empty {
+  display: grid;
+  gap: 1rem;
+  padding: 0.5rem 0 0.75rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.log-sheet-odometer {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.log-sheet-odometer label {
+  font-weight: 600;
+}
+
+.log-sheet-odometer small {
+  color: var(--text-secondary);
+}
+
+.log-sheet-odometer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.log-sheet-odometer-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0.5rem 0.9rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-sheet-odometer-row input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+@media (min-width: 769px) {
+  .log-sheet {
+    margin: auto;
+    border-bottom: 1px solid var(--border-color);
+    border-radius: 24px;
+    padding-bottom: 1.25rem;
+  }
+
+  .log-sheet-handle {
+    display: none;
+  }
+
+  .log-sheet-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

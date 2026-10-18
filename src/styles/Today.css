@@ -1,0 +1,349 @@
+/* ============================================================
+   Today — "what needs my attention" feed
+   ============================================================ */
+
+.today-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem calc(110px + env(safe-area-inset-bottom));
+  color: var(--text-primary);
+}
+
+.today-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.today-date {
+  margin: 0 0 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.today-header h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  letter-spacing: -0.02em;
+}
+
+.today-badge {
+  flex-shrink: 0;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger-color) 14%, transparent);
+  color: var(--danger-color);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.today-content {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* ── Sections ─────────────────────────────────────────────── */
+.today-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.today-count {
+  margin-left: auto;
+  min-width: 1.6rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.today-section-hint {
+  margin: -0.3rem 0 0.6rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.today-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+/* ── Item card ────────────────────────────────────────────── */
+.today-item {
+  --severity-color: var(--primary-color);
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--severity-color);
+  border-radius: 14px;
+  box-shadow: var(--shadow-xs);
+}
+
+.today-item.overdue {
+  --severity-color: var(--danger-color);
+}
+
+.today-item.due-soon {
+  --severity-color: var(--warning-color);
+}
+
+.today-item-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.today-item-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 12px;
+  font-size: 1.3rem;
+  background: color-mix(in srgb, var(--severity-color) 12%, transparent);
+}
+
+.today-item-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.today-item-title {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.today-item-vehicle {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.today-item-status {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--severity-color);
+}
+
+.today-item.odometer .today-item-status {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.today-item-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.today-action {
+  flex: 1;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.95rem;
+}
+
+.today-snooze-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.today-chip {
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.today-chip:hover,
+.today-chip:focus-visible {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+/* ── Odometer check-in ────────────────────────────────────── */
+.today-odometer-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.today-odometer-form > .today-item-text {
+  grid-column: 1 / -1;
+}
+
+.today-odometer-form .today-action {
+  flex: none;
+  padding-inline: 0.8rem;
+}
+
+.today-odometer-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.today-odometer-input input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-color);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-odometer-input input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+.today-odometer-unit {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* ── States ───────────────────────────────────────────────── */
+.today-all-clear {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 16px;
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.today-all-clear > span {
+  font-size: 1.75rem;
+}
+
+.today-all-clear p {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+}
+
+.today-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 2.5rem 1.25rem;
+  text-align: center;
+  background: var(--card-bg);
+  border: 1px dashed var(--border-color);
+  border-radius: 18px;
+}
+
+.today-empty-icon {
+  font-size: 3rem;
+}
+
+.today-empty h2 {
+  margin: 0;
+}
+
+.today-empty p {
+  margin: 0 0 0.5rem;
+  color: var(--text-secondary);
+  max-width: 32ch;
+}
+
+.today-footer {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.today-footer p {
+  margin: 0;
+}
+
+.today-link {
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.today-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Toast ────────────────────────────────────────────────── */
+.today-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.today-toast-undo {
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (min-width: 600px) {
+  .today-item {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+
+  .today-snooze-options {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .today-action {
+    flex: none;
+  }
+
+  .today-odometer-form {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr minmax(140px, 200px) auto;
+  }
+
+  .today-odometer-form > .today-item-text {
+    grid-column: auto;
+  }
+}
