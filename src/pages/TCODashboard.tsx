@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, FormEvent } from 'react';
+import { useState, useMemo, FormEvent } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useFuelRecords } from '../hooks/useFuelRecords';
@@ -56,12 +56,15 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
   const { formatDistance, distanceLabel, toDisplay } = useFormatDistance();
 
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(initialVehicleId || 'all');
+  const [prevInitialVehicleId, setPrevInitialVehicleId] = useState(initialVehicleId);
 
-  useEffect(() => {
+  // Sync selection when the navigation prop changes (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+  if (initialVehicleId !== prevInitialVehicleId) {
+    setPrevInitialVehicleId(initialVehicleId);
     if (initialVehicleId) {
       setSelectedVehicleId(initialVehicleId);
     }
-  }, [initialVehicleId]);
+  }
 
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);

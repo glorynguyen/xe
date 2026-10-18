@@ -354,8 +354,8 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
             <div className="schedule-list">
               {visibleDocuments.map((doc) => {
                 const daysRemaining = getDaysRemaining(doc);
-                let statusLabel = '';
-                let statusClass = 'future';
+                let statusLabel: string;
+                let statusClass: string;
                 if (daysRemaining < 0) {
                   statusLabel = `Expired ${Math.abs(daysRemaining)} days ago`;
                   statusClass = 'overdue';
@@ -415,8 +415,8 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
               ) : (
                 (selectedDateStr ? selectedDayReminders : currentMonthReminders).map(
                   (reminder, index) => {
-                    let statusLabel = '';
-                    let statusClass = 'future';
+                    let statusLabel: string;
+                    let statusClass: string;
 
                     if (reminder.isOverdue) {
                       statusLabel = `Overdue by ${Math.abs(reminder.daysRemaining)} days`;

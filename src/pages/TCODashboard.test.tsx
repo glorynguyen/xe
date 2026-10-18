@@ -206,6 +206,22 @@ describe('TCODashboard Page', () => {
     expect(dropdown.value).toBe('v1');
   });
 
+  test('syncs selected vehicle when initialVehicleId prop changes', () => {
+    const { rerender } = render(<TCODashboard onNavigate={mockNavigate} initialVehicleId="v1" />);
+
+    const dropdown = screen.getByLabelText(/Select Vehicle:/i) as HTMLSelectElement;
+    expect(dropdown.value).toBe('v1');
+
+    fireEvent.change(dropdown, { target: { value: 'all' } });
+    expect(dropdown.value).toBe('all');
+
+    rerender(<TCODashboard onNavigate={mockNavigate} initialVehicleId="v2" />);
+    expect(dropdown.value).toBe('v2');
+
+    rerender(<TCODashboard onNavigate={mockNavigate} initialVehicleId={undefined} />);
+    expect(dropdown.value).toBe('v2');
+  });
+
   test('opens and saves valuation settings modal', async () => {
     mockUpdateVehicle.mockResolvedValue(undefined);
 
