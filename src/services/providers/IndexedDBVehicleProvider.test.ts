@@ -2,7 +2,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockTable = vi.hoisted(() => {
-  const table: Record<string, any> = {};
+  const table: Record<string, ReturnType<typeof vi.fn>> = {};
   for (const method of ['where', 'equals', 'and', 'toCollection', 'filter', 'orderBy', 'reverse']) {
     table[method] = vi.fn(() => table);
   }
