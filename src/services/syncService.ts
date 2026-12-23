@@ -513,7 +513,9 @@ export class SyncService {
       for (const docSnap of recordsSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Maintenance record ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await maintenanceRecordsTable.add({
           vehicleId: localVehicleId,
@@ -531,7 +533,9 @@ export class SyncService {
       for (const docSnap of inspectionStatesSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Inspection checklist state ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await inspectionChecklistStatesTable.put({
           vehicleId: localVehicleId.toString(),
@@ -543,7 +547,9 @@ export class SyncService {
       for (const docSnap of inspectionLogsSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Inspection log ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await inspectionLogsTable.put({
           id: docSnap.id,
@@ -571,7 +577,10 @@ export class SyncService {
 
       for (const docSnap of docsSnapshot.docs) {
         const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId) || data.vehicleId;
+        const localVehicleId = vehicleIdMap.get(data.vehicleId);
+        if (!localVehicleId) {
+          throw new Error(`Vehicle document ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
         await vehicleDocumentsTable.put({
           id: docSnap.id,
           userId: this.userId,
