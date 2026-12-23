@@ -4,8 +4,11 @@
 import { AuthUser } from '../types';
 import {
   vehiclesTable,
+  oilChangesTable,
   maintenanceRecordsTable,
   reminderTypesTable,
+  fuelRecordsTable,
+  partsTable,
   inspectionChecklistStatesTable,
   inspectionLogsTable,
   vehicleDocumentsTable,
@@ -69,7 +72,10 @@ export class SyncService {
 
     await Promise.all([
       claim(vehiclesTable),
+      claim(oilChangesTable),
       claim(maintenanceRecordsTable),
+      claim(fuelRecordsTable),
+      claim(partsTable),
       claim(inspectionChecklistStatesTable),
       claim(inspectionLogsTable),
       claim(vehicleDocumentsTable),
@@ -101,8 +107,11 @@ export class SyncService {
     const localTypes = allLocalTypes.filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
     const hasUnclaimedLocalData = [
       ...(await vehiclesTable.toArray()),
+      ...(await oilChangesTable.toArray()),
       ...(await maintenanceRecordsTable.toArray()),
       ...(await reminderTypesTable.toArray()).filter((type) => type.isCustom),
+      ...(await fuelRecordsTable.toArray()),
+      ...(await partsTable.toArray()),
       ...(await inspectionChecklistStatesTable.toArray()),
       ...(await inspectionLogsTable.toArray()),
       ...(await vehicleDocumentsTable.toArray()),
