@@ -177,6 +177,7 @@ export function reportClientError(input: ErrorReportInput): void {
 export function installGlobalErrorReporting(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('error', (event) => {
+    if (!event.error && !event.message) return;
     reportClientError({ source: 'window.error', error: event.error ?? event.message });
   });
   window.addEventListener('unhandledrejection', (event) => {
