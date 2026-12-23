@@ -16,6 +16,7 @@ import { formatCurrency } from '../utils/formatting';
 import { summarizeFuelRecords, formatFuelEfficiency } from '../utils/fuel';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import { useCurrency } from '../hooks/useCurrency';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { idsMatch } from '../utils/id';
 import './DashboardStats.css';
 
@@ -42,6 +43,7 @@ export default function DashboardStats({
   fuelRecords = [],
   loading = false,
 }: DashboardStatsProps) {
+  const { t, locale } = useLanguage();
   const { currency } = useCurrency();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
   const stats = useMemo<Stats>(() => {
@@ -117,7 +119,7 @@ export default function DashboardStats({
     // Generate last 6 months
     for (let i = 5; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      const label = d.toLocaleString('default', { month: 'short' });
+      const label = d.toLocaleString(locale, { month: 'short' });
       const year = d.getFullYear().toString().slice(-2);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       monthsData.push({ label: `${label} '${year}`, cost: 0, key });
@@ -156,7 +158,7 @@ export default function DashboardStats({
           <div className="stat-icon">🚗</div>
           <div className="stat-content">
             <span className="stat-value">{stats.totalVehicles}</span>
-            <span className="stat-label">Vehicles</span>
+            <span className="stat-label">{t('vehicles')}</span>
           </div>
         </div>
 
@@ -164,7 +166,7 @@ export default function DashboardStats({
           <div className="stat-icon">📝</div>
           <div className="stat-content">
             <span className="stat-value">{stats.totalRecords}</span>
-            <span className="stat-label">Records</span>
+            <span className="stat-label">{t('records')}</span>
           </div>
         </div>
 
@@ -172,7 +174,7 @@ export default function DashboardStats({
           <div className="stat-icon">💰</div>
           <div className="stat-content">
             <span className="stat-value">{formatCurrency(stats.totalSpend, currency, true)}</span>
-            <span className="stat-label">Total Spent</span>
+            <span className="stat-label">{t('totalSpent')}</span>
           </div>
         </div>
 
@@ -180,7 +182,7 @@ export default function DashboardStats({
           <div className="stat-icon">📅</div>
           <div className="stat-content">
             <span className="stat-value">{stats.upcomingCount}</span>
-            <span className="stat-label">Upcoming</span>
+            <span className="stat-label">{t('upcomingStat')}</span>
           </div>
         </div>
 
@@ -191,7 +193,7 @@ export default function DashboardStats({
           <div className="stat-icon">⚠️</div>
           <div className="stat-content">
             <span className="stat-value">{stats.overdueCount}</span>
-            <span className="stat-label">Overdue</span>
+            <span className="stat-label">{t('overdueStat')}</span>
           </div>
         </div>
 
@@ -203,7 +205,7 @@ export default function DashboardStats({
                 {formatCurrency(fuelSummary.totalCost, currency, true)}
               </span>
               <span className="stat-label">
-                Fuel • {formatFuelEfficiency(fuelSummary.averageKmPerLiter)}
+                {t('fuel')} • {formatFuelEfficiency(fuelSummary.averageKmPerLiter)}
               </span>
             </div>
           </div>
@@ -214,8 +216,8 @@ export default function DashboardStats({
       {stats.totalSpend > 0 && monthlySpendTrend.length > 0 && (
         <div className="stats-trend-chart animate-fade-in" data-testid="stats-trend-chart">
           <div className="chart-header">
-            <h4>6-Month Spend Trend</h4>
-            <span className="chart-info-tag">multi-currency aggregated</span>
+            <h4>{t('sixMonthSpendTrend')}</h4>
+            <span className="chart-info-tag">{t('multiCurrencyAggregated')}</span>
           </div>
           <div className="mini-bar-chart">
             {monthlySpendTrend.map((m) => (
