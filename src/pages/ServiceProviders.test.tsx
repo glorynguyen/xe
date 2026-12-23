@@ -149,7 +149,7 @@ describe('ServiceProviders Page', () => {
     expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', 'v1');
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Open Mar 15, 2026 record, Synthetic oil/i }),
+      screen.getByRole('button', { name: /View Mar 15, 2026 Maintenance record, Synthetic oil/i }),
     );
     expect(mockNavigate).toHaveBeenCalledWith('view-maintenance-record', 'v1', 'recent-honda');
   });
@@ -157,7 +157,7 @@ describe('ServiceProviders Page', () => {
   test('starts a new service record with the selected provider details', () => {
     render(<ServiceProviders onNavigate={mockNavigate} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Log Service' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log Provider' }));
 
     expect(mockNavigate).toHaveBeenCalledWith('add-maintenance-record', 'v1');
     expect(
