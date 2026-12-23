@@ -431,7 +431,7 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cv1',
-            data: () => ({ nickname: 'Cloud Car', createdAt: { toDate: () => new Date() } }),
+            data: () => ({ nickname: 'Cloud Car', reminderIntervals: { ct1: { km: 6000, days: 180 }, invalid: { km: Number.NaN } }, createdAt: { toDate: () => new Date() } }),
           },
         ],
       };
@@ -470,7 +470,10 @@ describe('SyncService', () => {
         expect.objectContaining({ reminderTypeId: '2' }),
       );
       expect(vehiclesTable.add).toHaveBeenCalledWith(
-        expect.objectContaining({ nickname: 'Cloud Car' }),
+        expect.objectContaining({
+          nickname: 'Cloud Car',
+          reminderIntervals: { '2': { km: 6000, days: 180 } },
+        }),
       );
       expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ odometer: 5000 }),
