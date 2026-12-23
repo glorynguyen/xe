@@ -10,6 +10,7 @@ import {
   calculateNextMaintenance,
   isMaintenanceDue,
   getDaysUntilDue,
+  isValidDateValue,
 } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { summarizeFuelRecords, formatFuelEfficiency } from '../utils/fuel';
@@ -63,7 +64,7 @@ export default function DashboardStats({
 
       reminderTypes.forEach((type) => {
         const lastRecord = vehicleRecords
-          .filter((r) => idsMatch(r.reminderTypeId, type.id))
+          .filter((r) => idsMatch(r.reminderTypeId, type.id) && isValidDateValue(r.date))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
         if (lastRecord) {
@@ -123,7 +124,7 @@ export default function DashboardStats({
     }
 
     maintenanceRecords.forEach((entry) => {
-      if (entry.cost === undefined || entry.cost === null) return;
+      if (entry.cost === undefined || entry.cost === null || !isValidDateValue(entry.date)) return;
       const rDate = new Date(entry.date);
       const rKey = `${rDate.getFullYear()}-${String(rDate.getMonth() + 1).padStart(2, '0')}`;
       const found = monthsData.find((m) => m.key === rKey);
