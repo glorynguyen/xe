@@ -290,7 +290,7 @@ export default function Today({ onNavigate }: TodayProps) {
               onClick={() => onNavigate('add-vehicle')}
               data-testid="today-add-vehicle-btn"
             >
-              + Add vehicle
+              {`+ ${t('addVehicle')}`}
             </button>
           </div>
         ) : (
