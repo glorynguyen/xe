@@ -211,7 +211,7 @@ const translations = {
     partsSaved: 'Đã lưu phụ tùng vào kho.',
     partsSaveFailed: 'Không thể lưu phụ tùng.',
     partsDeleteLabel: 'Xóa {name}',
-    partsUseLabel: 'Sử dụng một {name}'
+    partsUseLabel: 'Sử dụng một {name}',
     adminLoading: 'Đang tải...',
     adminAccessDenied: 'Bạn không có quyền xem trang này.',
     adminBack: 'Quay lại',
@@ -252,7 +252,7 @@ const translations = {
     adminOnline: 'Trực tuyến',
     adminYes: 'Có',
     adminNo: 'Không',
-    adminLoadReportsFailed: 'Không thể tải báo cáo lỗi. Hãy kiểm tra quyền admin và kết nối.'
+    adminLoadReportsFailed: 'Không thể tải báo cáo lỗi. Hãy kiểm tra quyền admin và kết nối.',
     notifications: 'Thông báo',
     exportData: 'Xuất dữ liệu',
     adminDashboard: 'Bảng điều khiển quản trị',
@@ -818,7 +818,7 @@ const translations = {
     partsSaved: 'Part saved to inventory.',
     partsSaveFailed: 'Could not save part.',
     partsDeleteLabel: 'Delete {name}',
-    partsUseLabel: 'Use one {name}'
+    partsUseLabel: 'Use one {name}',
     adminLoading: 'Loading...',
     adminAccessDenied: 'You do not have permission to view this page.',
     adminBack: 'Back',
@@ -859,7 +859,7 @@ const translations = {
     adminOnline: 'Online',
     adminYes: 'Yes',
     adminNo: 'No',
-    adminLoadReportsFailed: 'Could not load error reports. Check admin access and connectivity.'
+    adminLoadReportsFailed: 'Could not load error reports. Check admin access and connectivity.',
     notifications: 'Notifications',
     exportData: 'Export Data',
     adminDashboard: 'Admin Dashboard',
