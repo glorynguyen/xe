@@ -3,7 +3,6 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import GarageErrorBoundary from './components/GarageErrorBoundary';
-import AdminErrorReports from './pages/AdminErrorReports';
 import Today from './pages/Today';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
@@ -18,6 +17,7 @@ import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminFeedback from './pages/AdminFeedback';
+import AdminErrorReports from './pages/AdminErrorReports';
 import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
 import TCODashboard from './pages/TCODashboard';
@@ -56,6 +56,8 @@ import './App.css';
 
 function AppContent() {
   const { user, profile, profileStatus, loading, signOut } = useAuth();
+  // Only redirect away from admin pages once we know the user isn't an admin; while the profile
+  // is loading or failed, the admin page itself shows a spinner or an error.
   const deniesAdmin =
     !loading &&
     (profileStatus === 'idle' || (profileStatus === 'ready' && profile?.role !== 'admin'));
@@ -67,51 +69,64 @@ function AppContent() {
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
   const [selectedReminderTypeId, setSelectedReminderTypeId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  // Where to go after finishing a record started from Today (e.g. "Mark done").
   const [recordReturnPage, setRecordReturnPage] = useState<Page | null>(null);
   const [checkingLocalData, setCheckingLocalData] = useState(true);
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
-  useEffect(() => {
-    if (user) flushErrorReports();
-  }, [user]);
-
+  // Flush locally queued diagnostics after authentication becomes available.\n  useEffect(() => {\n    if (user) flushErrorReports();\n  }, [user]);\n\n  // Check local data and handle initial navigation
   useEffect(() => {
     const checkLocalData = async () => {
       try {
+        // Run migration
         await migrateOilChangesToMaintenanceRecords();
+
+        // If user is logged in, go straight to dashboard
         if (user) {
           setCurrentPage('today');
           setCheckingLocalData(false);
           return;
         }
+
+        // If no user, check if there's local data
         const localVehicles = await vehiclesTable.toArray();
-        if (localVehicles.length > 0) setCurrentPage('today');
+        if (localVehicles.length > 0) {
+          setCurrentPage('today');
+        }
       } catch (error) {
         console.error('Error checking local data:', error);
       } finally {
         setCheckingLocalData(false);
       }
     };
+
     checkLocalData();
   }, [user]);
 
+  // Handle sync when user signs in
   useEffect(() => {
     if (!user) return;
+
     const handleSignInSync = async () => {
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
+
+        // Run Firebase migration for oilChanges -> maintenanceRecords
         const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
         if (migrationResult.migrated > 0) {
           console.log(
             `[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`,
           );
         }
+
         if (result.needsUserInput) {
+          // Both local and cloud data exist - show modal for user choice
           setShowSyncModal(true);
         } else {
+          // Sync completed automatically
           console.log('Sync completed automatically:', result);
           if (result.migrationResult) {
             console.log(
@@ -119,15 +134,18 @@ function AppContent() {
                 `${result.migrationResult.recordsMigrated} maintenance records`,
             );
           }
+          // Navigate to Today after sync
           setCurrentPage('today');
         }
       } catch (error) {
         console.error('Sync error:', error);
+        // Even if sync fails, let user proceed
         setCurrentPage('today');
       } finally {
         setSyncing(false);
       }
     };
+
     handleSignInSync();
   }, [user]);
 
@@ -158,6 +176,7 @@ function AppContent() {
     [deniesAdmin, currentPage],
   );
 
+  // Gate admin pages for non-admin users (derived during render to avoid cascading setState)
   const activePage: Page =
     deniesAdmin && ADMIN_PAGES.includes(currentPage) ? 'dashboard' : currentPage;
 
@@ -171,6 +190,7 @@ function AppContent() {
     onNavigate: handleNavigate,
   });
 
+  // Show loading while checking auth and data
   if (loading || checkingLocalData || syncing) {
     return (
       <div className="loading-container">
@@ -187,6 +207,8 @@ function AppContent() {
 
   const handleSyncCancel = () => {
     setShowSyncModal(false);
+    // If user cancels, we can either sign them out or let them proceed
+    // For better UX, let them proceed with their local data
     setCurrentPage('today');
   };
 
@@ -199,16 +221,23 @@ function AppContent() {
     }
   };
 
+  // Determine if we should show the bottom nav (not on landing page)
   const showBottomNav = activePage !== 'landing';
 
   return (
     <div className={`app ${showBottomNav ? 'with-nav' : ''}`}>
       <OfflineIndicator />
       <InstallPrompt />
+
+      {/* Show sync modal when needed */}
       {showSyncModal && user && (
         <DataSyncModal user={user} onComplete={handleSyncComplete} onCancel={handleSyncCancel} />
       )}
+
+      {/* Feedback Modal */}
       {showFeedbackModal && <FeedbackModal onClose={() => setShowFeedbackModal(false)} />}
+
+      {/* Page Content */}
       {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
       {activePage === 'today' && <Today onNavigate={handleNavigate} />}
       {activePage === 'dashboard' && (
@@ -216,7 +245,6 @@ function AppContent() {
           <Dashboard onNavigate={handleNavigate} />
         </GarageErrorBoundary>
       )}
-      {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
       {activePage === 'vehicle-detail' && selectedVehicleId && (
         <VehicleDetail
           vehicleId={selectedVehicleId}
@@ -264,7 +292,7 @@ function AppContent() {
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
       {activePage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
-      {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}
+      {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}\n      {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
       {activePage === 'admin-user-detail' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
@@ -298,6 +326,8 @@ function AppContent() {
           initialVehicleId={selectedVehicleId || undefined}
         />
       )}
+
+      {/* Bottom Navigation - Show on all pages except landing when logged in */}
       {showBottomNav && (
         <BottomNav
           currentPage={activePage}
@@ -322,9 +352,16 @@ function App() {
               position="top-center"
               toastOptions={{
                 duration: 5000,
-                style: { background: '#333', color: '#fff' },
-                success: { style: { background: '#28a745' } },
-                error: { style: { background: '#dc3545' } },
+                style: {
+                  background: '#333',
+                  color: '#fff',
+                },
+                success: {
+                  style: { background: '#28a745' },
+                },
+                error: {
+                  style: { background: '#dc3545' },
+                },
               }}
             />
             <UpdatePrompt />
