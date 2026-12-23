@@ -257,8 +257,13 @@ export class SyncService {
         );
       }
 
+      // Firestore accepts at most 500 writes per batch. Leave headroom for
+      // future migration metadata and commit deterministic chunks for safe retries.
+      let batch = writeBatch(db);
+      let writesInBatch = 0;
+      const MAX_BATCH_WRITES = 450;
+
       // Migrate maintenance records with updated vehicle IDs and type IDs
-      const batch = writeBatch(db);
       for (const record of localRecords) {
         try {
           if (record.id == null) {
@@ -298,14 +303,22 @@ export class SyncService {
           );
 
           recordsMigrated++;
+          writesInBatch++;
+
+          if (writesInBatch === MAX_BATCH_WRITES) {
+            await batch.commit();
+            batch = writeBatch(db);
+            writesInBatch = 0;
+          }
         } catch (error) {
           console.error('Error migrating maintenance record:', record, error);
           errors.push(`Failed to migrate maintenance record`);
         }
       }
 
-      // Commit all records at once
-      if (recordsMigrated > 0) {
+      // Commit the final partial chunk. Earlier chunks are idempotent and
+      // will be safely overwritten if a later chunk fails and migration retries.
+      if (writesInBatch > 0) {
         await batch.commit();
       }
 
