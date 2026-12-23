@@ -217,7 +217,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
           onClick={handleExportCalendar}
           disabled={isLoading || allReminders.length === 0}
         >
-          Export Calendar
+          {t('exportCalendar')}
         </button>
       </header>
 
@@ -275,7 +275,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${t('day')} ${cell.day}, ${dayReminders.length} ${t('notifications').toLowerCase()}`}
+                    aria-label={`${t('day')} ${cell.day}, ${dayReminders.length} ${t('reminders')}`}
                   >
                     <span className="day-number">{cell.day}</span>
                     <div className="day-badges-container">
@@ -432,7 +432,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                           <div className="schedule-meta">
                             <span className="due-date-label">
                               Date:{' '}
-                              {reminder.dueDate.toLocaleDateString('en-US', {
+                              {reminder.dueDate.toLocaleDateString(locale, {
                                 month: 'short',
                                 day: 'numeric',
                                 year: 'numeric',
