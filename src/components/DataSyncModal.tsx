@@ -42,7 +42,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
       <div className="modal sync-modal">
         <div className="sync-modal-header">
           <h2>🔄 Sync Your Data</h2>
-          <p>We found data both on this device and in the cloud. How would you like to proceed?</p>
+          <p>We found data on this device. Some older records may not be linked to an account. Choose how to handle them.</p>
         </div>
 
         <div className="sync-options">
@@ -52,11 +52,11 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           >
             <div className="option-icon">📱</div>
             <div className="option-content">
-              <h3>Keep Device Data</h3>
+              <h3>Claim Device Data</h3>
               <p>
-                Upload eligible device-local data to your account. Existing cloud records are preserved.
+                Explicitly assign unclaimed legacy device data to this account and upload it. Existing cloud records are preserved.
               </p>
-              <small>✅ Best if this device has your latest information</small>
+              <small>✅ Only choose this if the device data belongs to you</small>
             </div>
             <div className="option-radio">
               <input
