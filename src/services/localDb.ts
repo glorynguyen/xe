@@ -110,6 +110,22 @@ db.version(9).stores({
   vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
 });
 
+// Version 10: Index account ownership on locally persisted fuel and parts records.
+db.version(10).stores({
+  vehicles:
+    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords:
+    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, updatedAt',
+  inspectionLogs: 'id, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
+});
+
 export interface LocalVehicle {
   id?: number;
   nickname: string;
