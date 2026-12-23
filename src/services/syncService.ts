@@ -655,12 +655,28 @@ export class SyncService {
           year: data.year,
           oilChangeIntervalKm: data.oilChangeIntervalKm,
           oilChangeIntervalDays: data.oilChangeIntervalDays,
-          reminderIntervals: Object.fromEntries(
-            Object.entries(data.reminderIntervals || {}).map(([typeId, interval]) => [
-              reminderTypeIdMap.get(typeId) || typeId,
-              interval,
-            ]),
-          ),
+          reminderIntervals: Object.entries(
+            (data.reminderIntervals || {}) as Record<string, unknown>,
+          ).reduce<Record<string, { km?: number; days?: number }>>((result, [typeId, value]) => {
+            if (!value || typeof value !== 'object') return result;
+
+            const interval = value as { km?: unknown; days?: unknown };
+            const km = typeof interval.km === 'number' && Number.isFinite(interval.km)
+              ? interval.km
+              : undefined;
+            const days = typeof interval.days === 'number' && Number.isFinite(interval.days)
+              ? interval.days
+              : undefined;
+
+            if (km !== undefined || days !== undefined) {
+              result[reminderTypeIdMap.get(typeId) || typeId] = {
+                ...(km !== undefined ? { km } : {}),
+                ...(days !== undefined ? { days } : {}),
+              };
+            }
+
+            return result;
+          }, {}),
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
