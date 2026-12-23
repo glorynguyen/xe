@@ -34,6 +34,12 @@ vi.mock('./localDb', () => ({
     clear: vi.fn(),
     put: vi.fn(),
   },
+  default: {
+    transaction: vi.fn(async (...args: unknown[]) => {
+      const callback = args[args.length - 1] as () => Promise<unknown>;
+      return callback();
+    }),
+  },
 }));
 
 vi.mock('./firebase', () => ({
@@ -218,6 +224,7 @@ describe('SyncService', () => {
       const result = await syncService.performInitialMigration();
       expect(result.success).toBe(false);
       expect(result.errors).toContain('Failed to migrate vehicle: Fail');
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
       (setDoc as any).mockImplementation(vi.fn()); // reset
     });
 
@@ -299,6 +306,9 @@ describe('SyncService', () => {
       await syncService.downloadCloudDataToLocal();
 
       expect(vehiclesTable.clear).toHaveBeenCalled();
+      // Cache replacement runs inside one Dexie read/write transaction.
+      const localDbMock = await import('./localDb');
+      expect((localDbMock.default as any).transaction).toHaveBeenCalled();
       expect(reminderTypesTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Custom' }),
       );
@@ -318,15 +328,29 @@ describe('SyncService', () => {
 
   describe('handleDataConflict', () => {
     test('should handle keep-local', async () => {
-      const spy = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({} as any);
+      const spy = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
+        success: true,
+      } as any);
       await syncService.handleDataConflict('keep-local');
       expect(spy).toHaveBeenCalled();
     });
 
-    test('should handle keep-cloud', async () => {
+    test('should handle keep-cloud and mark completion only after download succeeds', async () => {
       const spy = vi.spyOn(syncService, 'downloadCloudDataToLocal').mockResolvedValue();
       await syncService.handleDataConflict('keep-cloud');
       expect(spy).toHaveBeenCalled();
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+    });
+
+    test('should not mark keep-local complete when migration has errors', async () => {
+      vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
+        success: false,
+        errors: ['write failed'],
+      } as any);
+      await expect(syncService.handleDataConflict('keep-local')).rejects.toThrow(
+        'Local migration incomplete: write failed',
+      );
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
     });
 
     test('should handle merge', async () => {
