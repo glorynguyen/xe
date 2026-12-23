@@ -210,7 +210,7 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
         <div className="log-sheet-empty">
           <p>{t('addVehicleFirst')}</p>
           <button type="button" className="btn-primary" onClick={() => goTo('add-vehicle')}>
-            + Add vehicle
+            {`+ ${t('addVehicle')}`}
           </button>
         </div>
       ) : (
@@ -258,7 +258,7 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
                 ))}
               </div>
               <button type="button" className="log-sheet-link" onClick={() => goTo('add-vehicle')}>
-                + Add another vehicle
+                {`+ ${t('addAnotherVehicle')}`}
               </button>
             </>
           ) : (
