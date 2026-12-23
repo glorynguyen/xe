@@ -127,6 +127,41 @@ describe('SyncService', () => {
     (setDoc as any).mockResolvedValue(undefined);
   });
 
+  describe('legacy ownership recovery', () => {
+    test('does not treat device-local oil changes, fuel or parts as sync conflicts', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      (oilChangesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'local' }]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId: 'local' }]);
+      (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId: 'local' }]);
+
+      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(false);
+    });
+
+    test('recovers legacy sync data only for the sole account with a completed migration', async () => {
+      localStorage.setItem(`migration_completed_${userId}`, 'true');
+      (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'local' }]);
+
+      await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(true);
+      const predicate = (mockScopedCollection.filter as any).mock.calls[0][0];
+      expect(predicate({ userId: 'local' })).toBe(true);
+      expect(predicate({ userId: 'another-account' })).toBe(false);
+      expect(mockScopedCollection.modify).toHaveBeenCalled();
+    });
+
+    test('does not guess ownership when another account has a completed migration', async () => {
+      localStorage.setItem(`migration_completed_${userId}`, 'true');
+      localStorage.setItem('migration_completed_other-account', 'true');
+
+      await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(false);
+      expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    });
+  });
+
   describe('checkSyncStatus', () => {
     test('should return correct status', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1 }]);
