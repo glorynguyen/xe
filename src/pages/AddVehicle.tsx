@@ -26,7 +26,7 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
     e.preventDefault();
 
     if (!nickname.trim()) {
-      setError('{t('enterVehicleNickname')}');
+      setError(t('enterVehicleNickname'));
       return;
     }
 
@@ -42,7 +42,7 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
 
       onNavigate('dashboard');
     } catch (err) {
-      setError('{t('addVehicleFailed')}');
+      setError(t('addVehicleFailed'));
       console.error(err);
     } finally {
       setLoading(false);
