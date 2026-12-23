@@ -332,9 +332,15 @@ export class SyncService {
         );
       }
 
+      // Firestore accepts at most 500 writes per batch. Leave headroom for
+      // future migration metadata and commit deterministic chunks for safe retries.
+      let batch = writeBatch(db);
+      let writesInBatch = 0;
+      const MAX_BATCH_WRITES = 450;
+
       // Migrate maintenance records with updated vehicle IDs and type IDs
-      const batch = writeBatch(db);
       for (const record of localRecords) {
+        let shouldCommitBatch = false;
         try {
           if (record.id == null) {
             errors.push('Failed to migrate maintenance record without an ID');
@@ -346,7 +352,6 @@ export class SyncService {
             migrationDocumentId(this.userId, 'maintenanceRecord', record.id),
           );
 
-          // Get the new Firebase ID for this vehicle
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
           const newTypeId = typeIdMap.get(record.reminderTypeId) || record.reminderTypeId;
 
@@ -373,14 +378,23 @@ export class SyncService {
           );
 
           recordsMigrated++;
+          writesInBatch++;
+          shouldCommitBatch = writesInBatch === MAX_BATCH_WRITES;
         } catch (error) {
           console.error('Error migrating maintenance record:', record, error);
           errors.push(`Failed to migrate maintenance record`);
         }
+
+        // Commit outside the per-record catch so a failed batch aborts migration.
+        if (shouldCommitBatch) {
+          await batch.commit();
+          batch = writeBatch(db);
+          writesInBatch = 0;
+        }
       }
 
-      // Commit all records at once
-      if (recordsMigrated > 0) {
+      // Commit the final partial chunk. Deterministic IDs make retries idempotent.
+      if (writesInBatch > 0) {
         await batch.commit();
       }
 
