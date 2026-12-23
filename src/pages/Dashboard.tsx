@@ -10,6 +10,7 @@ import {
   getDaysUntilDue,
   calculateAverageWeeklyKm,
   estimateCurrentOdometer,
+  isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
 import SettingsMenu from '../components/SettingsMenu';
@@ -217,8 +218,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       const estimatedOdometer = estimateCurrentOdometer(effectiveVehicle, vehicleRecords);
 
       const reminders = reminderTypes.map((type) => {
+        // Ignore malformed legacy/imported dates for calculations without mutating stored records.
         const lastRecord = vehicleRecords
-          .filter((r) => idsMatch(r.reminderTypeId, type.id))
+          .filter((r) => idsMatch(r.reminderTypeId, type.id) && isValidDateValue(r.date))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
         if (!lastRecord) {
