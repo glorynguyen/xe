@@ -3,8 +3,6 @@ import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
 import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
 import { IInspectionProvider, InspectionLogData } from './types';
 
-const localProvider = new IndexedDBInspectionProvider();
-
 export function getInspectionProvider(
   user: AuthUser | null,
   isOffline: boolean,
@@ -13,7 +11,7 @@ export function getInspectionProvider(
     return new FirestoreInspectionProvider(user.uid);
   }
 
-  return localProvider;
+  return new IndexedDBInspectionProvider(user?.uid ?? 'local');
 }
 
 export class InspectionRepository {
