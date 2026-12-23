@@ -47,6 +47,10 @@ export class SyncService {
     this.userId = userId;
   }
 
+  private isOwnedLocalRecord(record: { userId?: string }): boolean {
+    return !record.userId || record.userId === 'local' || record.userId === this.userId;
+  }
+
   /**
    * Step 1: Check sync status - determine what data exists where
    */
@@ -59,14 +63,14 @@ export class SyncService {
       localInspectionLogs,
       localDocs,
     ] = await Promise.all([
-      vehiclesTable.toArray(),
-      maintenanceRecordsTable.toArray(),
-      reminderTypesTable.toArray(),
-      inspectionChecklistStatesTable.toArray(),
-      inspectionLogsTable.toArray(),
-      vehicleDocumentsTable.toArray(),
+      vehiclesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      maintenanceRecordsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      reminderTypesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      inspectionChecklistStatesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      inspectionLogsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      vehicleDocumentsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
     ]);
-    const localTypes = allLocalTypes.filter((t) => t.isCustom);
+    const localTypes = allLocalTypes.filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
 
     // Only existence matters here, so fetch at most one doc per collection, in parallel.
     const hasCloudDocs = (collectionName: string) =>
@@ -131,7 +135,7 @@ export class SyncService {
       // Get all local data
       const localVehicles = await vehiclesTable.toArray();
       const localRecords = await maintenanceRecordsTable.toArray();
-      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
+      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
       const localInspectionStates = await inspectionChecklistStatesTable.toArray();
       const localInspectionLogs = await inspectionLogsTable.toArray();
       const localDocs = await vehicleDocumentsTable.toArray();
@@ -429,16 +433,14 @@ export class SyncService {
    * Step 3: Clear local data after successful migration
    */
   async clearLocalData(): Promise<void> {
-    await vehiclesTable.clear();
-    await maintenanceRecordsTable.clear();
-    await inspectionChecklistStatesTable.clear();
-    await inspectionLogsTable.clear();
-    await vehicleDocumentsTable.clear();
-    const customTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
-    for (const type of customTypes) {
-      if (type.id) await reminderTypesTable.delete(type.id);
-    }
-    console.log('Local data cleared after migration');
+    const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
+    await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
+    await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
+    await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
+    await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
+    await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
+    await reminderTypesTable.toCollection().filter((type) => type.isCustom && belongsToThisAccount(type)).delete();
+    console.log('Local data cleared for the active account');
   }
 
   /**
@@ -486,6 +488,7 @@ export class SyncService {
         const data = docSnap.data();
         await reminderTypesTable.add({
           id: docSnap.id,
+          userId: this.userId,
           name: data.name,
           icon: data.icon,
           isCustom: true,
@@ -499,6 +502,7 @@ export class SyncService {
       for (const docSnap of vehiclesSnapshot.docs) {
         const data = docSnap.data();
         const localId = await vehiclesTable.add({
+          userId: this.userId,
           nickname: data.nickname,
           model: data.model,
           year: data.year,
@@ -524,6 +528,7 @@ export class SyncService {
         }
 
         await maintenanceRecordsTable.add({
+          userId: this.userId,
           vehicleId: localVehicleId,
           reminderTypeId: data.reminderTypeId,
           date: data.date?.toDate() || new Date(),
@@ -544,6 +549,7 @@ export class SyncService {
         }
 
         await inspectionChecklistStatesTable.put({
+          userId: this.userId,
           vehicleId: localVehicleId.toString(),
           checkedItems: data.checkedItems || {},
           updatedAt: data.updatedAt?.toDate() || new Date(),
@@ -559,6 +565,7 @@ export class SyncService {
 
         await inspectionLogsTable.put({
           id: docSnap.id,
+          userId: this.userId,
           vehicleId: localVehicleId.toString(),
           vehicleName: data.vehicleName,
           date: data.date?.toDate() || new Date(),
@@ -648,7 +655,7 @@ export class SyncService {
    */
   private async performSmartMerge(): Promise<void> {
     // Legacy merge logic remains largely the same but updated for maintenanceRecords
-    const localVehicles = await vehiclesTable.toArray();
+    const localVehicles = (await vehiclesTable.toArray()).filter((vehicle) => this.isOwnedLocalRecord(vehicle));
     const cloudVehicles = await getDocs(
       query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
     );
