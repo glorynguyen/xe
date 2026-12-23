@@ -15,6 +15,7 @@ import {
 import { validateCost, validateDate, ValidationError } from '../utils/validation';
 import { Page, Part } from '../types';
 import '../styles/PartsInventory.css';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface PartsInventoryProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
@@ -22,10 +23,10 @@ interface PartsInventoryProps {
 
 const todayValue = () => new Date().toISOString().split('T')[0];
 
-const parseQuantity = (value: string, fieldName: string) => {
+const parseQuantity = (value: string, fieldName: string, t: ReturnType<typeof useLanguage>['t']) => {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100000) {
-    throw new ValidationError(`${fieldName} must be a whole number between 0 and 100,000.`);
+    throw new ValidationError(t('partsQuantityInvalid').replace('{field}', fieldName));
   }
   return parsed;
 };
@@ -34,6 +35,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { parts, loading: partsLoading, addPart, adjustPartQuantity, deletePart } = useParts();
   const { currency } = useCurrency();
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('all');
   const [statusFilter, setStatusFilter] = useState<PartStatusFilter>('all');
@@ -71,11 +73,11 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
       setSaving(true);
       const trimmedName = name.trim();
       if (!trimmedName || trimmedName.length > 80) {
-        throw new ValidationError('Part name must be between 1 and 80 characters.');
+        throw new ValidationError(t('partsNameInvalid'));
       }
 
       const parsedMinQuantity = minQuantity.trim()
-        ? parseQuantity(minQuantity, 'Minimum quantity')
+        ? parseQuantity(minQuantity, t('partsLowAt'), t)
         : undefined;
       const parsedCost = validateCost(cost);
 
@@ -83,7 +85,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
         name: trimmedName,
         ...(formVehicleId !== 'general' && { vehicleId: formVehicleId }),
         ...(partNumber.trim() && { partNumber: partNumber.trim() }),
-        quantity: parseQuantity(quantity, 'Quantity'),
+        quantity: parseQuantity(quantity, t('partsQuantity'), t),
         ...(parsedMinQuantity !== undefined && { minQuantity: parsedMinQuantity }),
         ...(purchaseDate && { purchaseDate: validateDate(purchaseDate) }),
         ...(parsedCost !== undefined && { cost: parsedCost }),
@@ -91,13 +93,13 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
       });
 
       resetForm();
-      toast.success('Part saved to inventory.');
+      toast.success(t('partsSaved'));
     } catch (error) {
       if (error instanceof ValidationError) {
         toast.error(error.message);
       } else {
         console.error('Parts inventory save error:', error);
-        toast.error('Could not save part.');
+        toast.error(t('partsSaveFailed'));
       }
     } finally {
       setSaving(false);
@@ -110,36 +112,36 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('backToDashboardLower')}
         >
           ←
         </button>
         <div>
-          <h1>Parts Inventory</h1>
-          <p>Track spare parts, consumables, and low stock.</p>
+          <h1>{t('partsInventory')}</h1>
+          <p>{t('partsSubtitle')}</p>
         </div>
       </header>
 
       {isLoading ? (
         <div className="parts-state">
           <div className="spinner"></div>
-          <p>Loading parts inventory...</p>
+          <p>{t('partsLoading')}</p>
         </div>
       ) : (
         <main className="parts-content">
-          <section className="parts-summary" aria-label="Parts summary">
-            <PartStat label="Parts" value={summary.totalParts.toString()} />
-            <PartStat label="Units" value={summary.totalUnits.toString()} />
-            <PartStat label="Low Stock" value={summary.lowStockCount.toString()} />
-            <PartStat label="Value" value={formatCurrency(summary.totalValue, currency, true)} />
+          <section className="parts-summary" aria-label={t('partsSummary')}>
+            <PartStat label={t('partsCount')} value={summary.totalParts.toString()} />
+            <PartStat label={t('partsUnits')} value={summary.totalUnits.toString()} />
+            <PartStat label={t('partsLowStock')} value={summary.lowStockCount.toString()} />
+            <PartStat label={t('partsValue')} value={formatCurrency(summary.totalValue, currency, true)} />
           </section>
 
           <section className="parts-layout">
             <form className="parts-form" onSubmit={handleSubmit}>
-              <h2>Add Part</h2>
+              <h2>{t('partsAdd')}</h2>
 
               <div className="form-group">
-                <label htmlFor="part-name">Part Name</label>
+                <label htmlFor="part-name">{t('partsName')}</label>
                 <input
                   id="part-name"
                   type="text"
@@ -152,13 +154,13 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
 
               <div className="parts-form-grid">
                 <div className="form-group">
-                  <label htmlFor="part-vehicle">Vehicle</label>
+                  <label htmlFor="part-vehicle">{t('partsVehicle')}</label>
                   <select
                     id="part-vehicle"
                     value={formVehicleId}
                     onChange={(event) => setFormVehicleId(event.target.value)}
                   >
-                    <option value="general">General inventory</option>
+                    <option value="general">{t('partsGeneral')}</option>
                     {vehicles.map((vehicle) => (
                       <option key={vehicle.id} value={vehicle.id}>
                         {vehicle.nickname}
@@ -168,7 +170,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="part-number">Part Number</label>
+                  <label htmlFor="part-number">{t('partsNumber')}</label>
                   <input
                     id="part-number"
                     type="text"
@@ -179,7 +181,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="part-quantity">Quantity</label>
+                  <label htmlFor="part-quantity">{t('partsQuantity')}</label>
                   <input
                     id="part-quantity"
                     type="number"
@@ -193,7 +195,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="part-min-quantity">Low Stock At</label>
+                  <label htmlFor="part-min-quantity">{t('partsLowAt')}</label>
                   <input
                     id="part-min-quantity"
                     type="number"
@@ -206,7 +208,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="part-purchase-date">Purchase Date</label>
+                  <label htmlFor="part-purchase-date">{t('partsPurchaseDate')}</label>
                   <input
                     id="part-purchase-date"
                     type="date"
@@ -217,7 +219,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="part-cost">Unit Cost</label>
+                  <label htmlFor="part-cost">{t('partsUnitCost')}</label>
                   <input
                     id="part-cost"
                     type="number"
@@ -230,7 +232,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
               </div>
 
               <div className="form-group">
-                <label htmlFor="part-notes">Notes</label>
+                <label htmlFor="part-notes">{t('partsNotes')}</label>
                 <textarea
                   id="part-notes"
                   value={notes}
@@ -240,26 +242,26 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
               </div>
 
               <button className="btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save Part'}
+                {saving ? t('saving') : t('partsSave')}
               </button>
             </form>
 
-            <section className="parts-inventory" aria-label="Inventory list">
-              <div className="parts-tools" aria-label="Parts filters">
+            <section className="parts-inventory" aria-label={t('partsInventory')}>
+              <div className="parts-tools" aria-label={t('partsFilterStatus')}>
                 <div className="parts-search">
                   <span aria-hidden="true">⌕</span>
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search parts, numbers, vehicles, or notes"
-                    aria-label="Search parts"
+                    placeholder={t('partsSearchPlaceholder')}
+                    aria-label={t('partsSearchLabel')}
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      aria-label="Clear parts search"
+                      aria-label={t('partsClearSearch')}
                     >
                       ×
                     </button>
@@ -269,10 +271,10 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 <select
                   value={selectedVehicleId}
                   onChange={(event) => setSelectedVehicleId(event.target.value)}
-                  aria-label="Filter parts by vehicle"
+                  aria-label={t('partsFilterVehicle')}
                 >
-                  <option value="all">All Vehicles</option>
-                  <option value="general">General inventory</option>
+                  <option value="all">{t('partsAllVehicles')}</option>
+                  <option value="general">{t('partsGeneral')}</option>
                   {vehicles.map((vehicle) => (
                     <option key={vehicle.id} value={vehicle.id}>
                       {vehicle.nickname}
@@ -283,24 +285,24 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                 <select
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value as PartStatusFilter)}
-                  aria-label="Filter parts by stock status"
+                  aria-label={t('partsFilterStatus')}
                 >
-                  <option value="all">All Stock</option>
-                  <option value="stocked">In Stock</option>
-                  <option value="low">Low Stock</option>
-                  <option value="out">Out of Stock</option>
+                  <option value="all">{t('partsAllStock')}</option>
+                  <option value="stocked">{t('partsInStock')}</option>
+                  <option value="low">{t('partsLow')}</option>
+                  <option value="out">{t('partsOut')}</option>
                 </select>
               </div>
 
               {parts.length === 0 ? (
                 <div className="parts-state compact">
                   <div className="parts-empty-icon">🧩</div>
-                  <h2>No parts yet</h2>
-                  <p>Add spare parts or supplies to start tracking inventory.</p>
+                  <h2>{t('partsEmpty')}</h2>
+                  <p>{t('partsEmptyHint')}</p>
                 </div>
               ) : visibleParts.length === 0 ? (
                 <div className="parts-state compact">
-                  <p>No parts match this view.</p>
+                  <p>{t('partsNoMatch')}</p>
                   <button
                     className="btn-secondary"
                     onClick={() => {
@@ -309,7 +311,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                       setStatusFilter('all');
                     }}
                   >
-                    Clear Filters
+                    {t('partsClearFilters')}
                   </button>
                 </div>
               ) : (
@@ -322,6 +324,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                       currency={currency}
                       onUseOne={() => adjustPartQuantity(part.id, -1)}
                       onDelete={() => deletePart(part.id)}
+                      t={t}
                     />
                   ))}
                 </div>
@@ -349,16 +352,18 @@ function PartRow({
   currency,
   onUseOne,
   onDelete,
+  t,
 }: {
   part: Part;
   vehicleName: string;
   currency: string;
   onUseOne: () => void;
   onDelete: () => void;
+  t: ReturnType<typeof useLanguage>['t'];
 }) {
   const status = getPartStockStatus(part);
   const statusLabel =
-    status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock';
+    status === 'out' ? t('partsOut') : status === 'low' ? t('partsLow') : t('partsInStock');
   const totalValue = (part.cost ?? 0) * part.quantity;
 
   return (
@@ -370,7 +375,7 @@ function PartRow({
             {vehicleName}
             {part.partNumber ? ` · ${part.partNumber}` : ''}
           </p>
-          {part.purchaseDate && <p>Purchased {formatDateShort(part.purchaseDate)}</p>}
+          {part.purchaseDate && <p>{t('partsPurchased')} {formatDateShort(part.purchaseDate)}</p>}
           {part.notes && <p className="part-notes">{part.notes}</p>}
         </div>
         <span className={`part-status ${status}`}>{statusLabel}</span>
@@ -378,15 +383,15 @@ function PartRow({
 
       <div className="part-row-metrics">
         <div>
-          <span>Quantity</span>
+          <span>{t('partsQuantity')}</span>
           <strong>{part.quantity}</strong>
         </div>
         <div>
-          <span>Low at</span>
+          <span>{t('partsLowAtLabel')}</span>
           <strong>{part.minQuantity ?? '—'}</strong>
         </div>
         <div>
-          <span>Value</span>
+          <span>{t('partsValue')}</span>
           <strong>{formatCurrency(totalValue, currency, true)}</strong>
         </div>
       </div>
@@ -397,17 +402,17 @@ function PartRow({
           className="btn-secondary"
           onClick={onUseOne}
           disabled={part.quantity === 0}
-          aria-label={`Use one ${part.name}`}
+          aria-label={t('partsUseLabel').replace('{name}', part.name)}
         >
-          Use One
+          {t('partsUseOne')}
         </button>
         <button
           type="button"
           className="part-delete-btn"
           onClick={onDelete}
-          aria-label={`Delete ${part.name}`}
+          aria-label={t('partsDeleteLabel').replace('{name}', part.name)}
         >
-          Delete
+          {t('partsDelete')}
         </button>
       </div>
     </article>
