@@ -61,16 +61,16 @@ export class SyncService {
   }
 
   async hasUnclaimedLocalData(): Promise<boolean> {
+    // Only records supported by account sync require an ownership decision.
+    // Legacy oil changes, fuel records and parts are intentionally device-local
+    // and must not force returning users through the conflict screen.
     const records = await Promise.all([
       vehiclesTable.toArray(),
-      oilChangesTable.toArray(),
       maintenanceRecordsTable.toArray(),
       reminderTypesTable.toArray().then((types) => types.filter((type) => type.isCustom)),
       inspectionChecklistStatesTable.toArray(),
       inspectionLogsTable.toArray(),
       vehicleDocumentsTable.toArray(),
-      fuelRecordsTable.toArray(),
-      partsTable.toArray(),
     ]);
     return records.flat().some((record) => this.isUnclaimedLocalRecord(record));
   }
@@ -118,6 +118,58 @@ export class SyncService {
         ]);
       },
     );
+  }
+
+  /**
+   * Recover legacy rows for a returning account after schema v11 assigned
+   * unscoped rows to the device-local owner. We only do this when this account
+   * has a completed migration marker and no other account has one, which is
+   * evidence that the pre-v11 device data belonged to this account.
+   *
+   * Device-local tables (legacy oil changes, fuel and parts) are deliberately
+   * excluded and remain on this device.
+   */
+  async claimLegacyDataForReturningAccount(): Promise<boolean> {
+    const migrationKey = `migration_completed_${this.userId}`;
+    if (localStorage.getItem(migrationKey) !== 'true') return false;
+
+    const completedAccounts = Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.key(index),
+    ).filter((key): key is string => Boolean(key && key.startsWith('migration_completed_')));
+
+    if (completedAccounts.length !== 1 || completedAccounts[0] !== migrationKey) {
+      return false;
+    }
+
+    const claim = async <T extends { userId?: string }>(table: Table<T>) => {
+      await table.toCollection().filter(this.isUnclaimedLocalRecord).modify((record) => {
+        record.userId = this.userId;
+      });
+    };
+
+    await localDb.transaction(
+      'rw',
+      [
+        vehiclesTable,
+        maintenanceRecordsTable,
+        reminderTypesTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+      ],
+      async () => {
+        await Promise.all([
+          claim(vehiclesTable),
+          claim(maintenanceRecordsTable),
+          claim(reminderTypesTable as Table<{ userId?: string; isCustom?: boolean }>),
+          claim(inspectionChecklistStatesTable),
+          claim(inspectionLogsTable),
+          claim(vehicleDocumentsTable),
+        ]);
+      },
+    );
+
+    return true;
   }
 
   /**
@@ -767,8 +819,11 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
 }> {
   const syncService = new SyncService(user.uid);
 
-  // A previous version may have marked migration complete while legacy device
-  // rows remained unclaimed. Do not let that flag hide the user's local data.
+  // Schema v11 marks pre-existing rows as device-local. For a returning
+  // account with an unambiguous completed migration marker, restore ownership
+  // of its sync-supported rows before deciding whether user input is needed.
+  await syncService.claimLegacyDataForReturningAccount();
+
   if (
     localStorage.getItem(`migration_completed_${user.uid}`) === 'true' &&
     !(await syncService.hasUnclaimedLocalData())
