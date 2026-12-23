@@ -208,6 +208,7 @@ describe('IndexedDBReminderTypeProvider', () => {
 
   describe('update', () => {
     test('updates reminder type', async () => {
+      mockReminderTypesTable.get.mockResolvedValue({ id: 'custom-1', isCustom: true, userId: 'local' });
       await provider.update('custom-1', { name: 'Updated' });
       expect(mockReminderTypesTable.update).toHaveBeenCalledWith('custom-1', { name: 'Updated' });
     });
@@ -215,6 +216,7 @@ describe('IndexedDBReminderTypeProvider', () => {
 
   describe('delete', () => {
     test('deletes reminder type', async () => {
+      mockReminderTypesTable.get.mockResolvedValue({ id: 'custom-1', isCustom: true, userId: 'local' });
       await provider.delete('custom-1');
       expect(mockReminderTypesTable.delete).toHaveBeenCalledWith('custom-1');
     });
