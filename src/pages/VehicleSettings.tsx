@@ -7,6 +7,7 @@ import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import '../styles/Form.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface VehicleSettingsProps {
   vehicleId: string;
@@ -20,6 +21,7 @@ interface VehicleSettingsProps {
 
 export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettingsProps) {
   const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
+  const { t, locale } = useLanguage();
   const { vehicles, updateVehicle } = useVehicles();
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { maintenanceRecords } = useMaintenanceRecords(vehicleId);
@@ -185,24 +187,23 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
   };
 
   if (!currentVehicle) {
-    return <div className="form-page">Loading vehicle data...</div>;
+    return <div className="form-page">{t('loadingVehicleData')}</div>;
   }
 
   return (
     <div className="form-page">
       <header className="form-header">
         <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Maintenance Intervals</h1>
+        <h1>{t('maintenanceIntervals')}</h1>
         <p className="subtitle">for {currentVehicle.nickname}</p>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
         <div className="settings-info">
           <p>
-            Configure maintenance intervals for each type. The app will remind you when either
-            condition is met.
+            {t('configureMaintenanceIntervals')}
           </p>
         </div>
 
@@ -214,42 +215,42 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             </h3>
 
             <div className="form-group">
-              <label htmlFor={`${type.id}-km`}>Every ({distanceLabel})</label>
+              <label htmlFor={`${type.id}-km`}>{t('everyDistance')} ({distanceLabel})</label>
               <input
                 type="number"
                 id={`${type.id}-km`}
                 value={intervalKmDisplay[type.id] ?? ''}
                 onChange={(e) => handleIntervalChange(type.id, 'km', e.target.value)}
-                placeholder={`Default: ${type.defaultIntervalKm ? Math.round(toDisplay(type.defaultIntervalKm)).toLocaleString() : 'N/A'}`}
+                placeholder={`${t('defaultDistance')}: ${type.defaultIntervalKm ? Math.round(toDisplay(type.defaultIntervalKm)).toLocaleString(locale) : 'N/A'}`}
                 min="100"
                 step="100"
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor={`${type.id}-days`}>Or Every (days)</label>
+              <label htmlFor={`${type.id}-days`}>{t('orEveryDays')}</label>
               <input
                 type="number"
                 id={`${type.id}-days`}
                 value={intervals[type.id]?.days || ''}
                 onChange={(e) => handleIntervalChange(type.id, 'days', e.target.value)}
-                placeholder={`Default: ${type.defaultIntervalDays || 'N/A'}`}
+                placeholder={`${t('defaultDistance')}: ${type.defaultIntervalDays || 'N/A'}`}
                 min="1"
                 step="1"
               />
               {intervals[type.id]?.days && (
-                <small>About {Math.round((intervals[type.id]?.days || 0) / 30)} months</small>
+                <small>{t('aboutMonths').replace('{count}', String(Math.round((intervals[type.id]?.days || 0) / 30)))}</small>
               )}
             </div>
             <div className="form-group">
               <div className="settings-km-header">
                 <label htmlFor="averageWeeklyKm">
-                  How many {distanceLabel} do you drive per week on average?
+                  {t('weeklyMileageQuestion').replace('{unit}', distanceLabel)}
                 </label>
                 <span
                   className={`settings-km-badge ${isAverageWeeklyKmManual ? 'manual' : 'auto'}`}
                 >
-                  {isAverageWeeklyKmManual ? 'Manually set' : 'Auto-calculated'}
+                  {isAverageWeeklyKmManual ? t('manuallySet') : t('autoCalculated')}
                 </span>
               </div>
               <input
@@ -268,15 +269,15 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
                 }}
                 placeholder={
                   autoCalculatedWeeklyKm
-                    ? `Auto-calculated: ${autoCalculatedWeeklyKm}`
-                    : 'e.g., 200'
+                    ? t('autoCalculatedPlaceholder').replace('{value}', autoCalculatedWeeklyKm.toLocaleString(locale))
+                    : t('odometerWeeklyExample')
                 }
                 min="0"
                 step="10"
               />
               <div className="settings-km-footer">
                 <small>
-                  Use this for personalized due date predictions based on your driving habits
+                  {t('weeklyMileageHint')}
                 </small>
                 {isAverageWeeklyKmManual && (
                   <button
@@ -287,7 +288,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
                       setAverageWeeklyKm('');
                     }}
                   >
-                    Reset to auto-calculated
+                    {t('resetToAuto')}
                   </button>
                 )}
               </div>
@@ -304,10 +305,10 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={loading}
           >
-            Cancel
+            {t('cancel')}
           </button>
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Saving...' : 'Save Settings'}
+            {loading ? t('saving') : t('saveSettings')}
           </button>
         </div>
       </form>
