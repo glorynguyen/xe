@@ -93,15 +93,30 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       'inspectionLogs',
       'vehicleDocuments',
     ];
-    const childSnapshots = await Promise.all(childCollections.map((name) =>
-      getDocs(query(
-        collection(db, name),
-        where('userId', '==', this.userId),
-        where('vehicleId', '==', vehicleId),
-      )),
-    ));
+    // Older documents may have persisted numeric vehicle IDs while current
+    // documents use strings. Query both representations for numeric IDs.
+    const numericVehicleId = Number(vehicleId);
+    const vehicleIdValues: Array<string | number> = [vehicleId];
+    if (Number.isSafeInteger(numericVehicleId) && numericVehicleId > 0) {
+      vehicleIdValues.push(numericVehicleId);
+    }
 
-    const childRefs = childSnapshots.flatMap((snapshot) => snapshot.docs.map((item) => item.ref));
+    const childSnapshots = await Promise.all(childCollections.map(async (name) => {
+      const snapshots = await Promise.all(vehicleIdValues.map((value) =>
+        getDocs(query(
+          collection(db, name),
+          where('userId', '==', this.userId),
+          where('vehicleId', '==', value),
+        )),
+      ));
+      // A document can match only one representation in Firestore, but dedupe
+      // defensively so retries never try to delete the same reference twice.
+      const docsById = new Map<string, (typeof snapshots)[number]['docs'][number]>();
+      snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => docsById.set(item.id, item)));
+      return Array.from(docsById.values());
+    }));
+
+    const childRefs = childSnapshots.flatMap((documents) => documents.map((item) => item.ref));
     for (let offset = 0; offset < childRefs.length; offset += 450) {
       const batch = writeBatch(db);
       childRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
