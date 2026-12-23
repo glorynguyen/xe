@@ -46,7 +46,7 @@ describe('AdminDashboard', () => {
     });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
-    expect(screen.getByText('You do not have permission to view this page.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'You do not have permission to view this page.' })).toBeInTheDocument();
     fireEvent.click(screen.getByText('Back to Dashboard'));
     expect(mockOnNavigate).toHaveBeenCalledWith('dashboard');
   });
