@@ -683,7 +683,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                     </span>
                                     {maintenanceData.estimatedNextMaintenanceDate && (
                                       <span className="reminder-prediction">
-                                        {t('predicted')}{' '}
+                                        {t('predicted')}: {' '}
                                         {formatDateShort(
                                           maintenanceData.estimatedNextMaintenanceDate,
                                         )}
