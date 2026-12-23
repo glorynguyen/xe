@@ -2,6 +2,8 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockOilChangesTable = vi.hoisted(() => ({
   where: vi.fn().mockReturnThis(),
+  get: vi.fn().mockResolvedValue({ id: 3, userId: 'local', vehicleId: 5 }),
+  and: vi.fn().mockReturnThis(),
   equals: vi.fn().mockReturnThis(),
   reverse: vi.fn().mockReturnThis(),
   sortBy: vi.fn().mockResolvedValue([]),
