@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type Language = 'vi' | 'en' | 'th' | 'id';
 export type AvailableLanguage = 'vi' | 'en';
@@ -119,7 +119,7 @@ function detectLanguage(): AvailableLanguage {
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<AvailableLanguage>(detectLanguage);
 
-  const setLanguage = (nextLanguage: AvailableLanguage) => {
+  const setLanguage = useCallback((nextLanguage: AvailableLanguage) => {
     if (!AVAILABLE_LANGUAGES.includes(nextLanguage)) return;
     setLanguageState(nextLanguage);
     try {
@@ -127,7 +127,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       // Keep the in-memory selection even when storage is unavailable.
     }
-  };
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -140,7 +140,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       locale: language === 'vi' ? 'vi-VN' : 'en-US',
       t: (key) => translations[language][key],
     }),
-    [language],
+    [language, setLanguage],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
