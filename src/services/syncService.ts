@@ -468,12 +468,14 @@ export class SyncService {
       // clears and all preceding writes, preserving the previous local dataset.
       await localDb.transaction(
         'rw',
-        vehiclesTable,
-        maintenanceRecordsTable,
-        reminderTypesTable,
-        inspectionChecklistStatesTable,
-        inspectionLogsTable,
-        vehicleDocumentsTable,
+        [
+          vehiclesTable,
+          maintenanceRecordsTable,
+          reminderTypesTable,
+          inspectionChecklistStatesTable,
+          inspectionLogsTable,
+          vehicleDocumentsTable,
+        ],
         async () => {
           await this.clearLocalData();
 
@@ -506,7 +508,11 @@ export class SyncService {
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
-        vehicleIdMap.set(docSnap.id, localId);
+        const numericLocalId = Number(localId);
+        if (!Number.isSafeInteger(numericLocalId) || numericLocalId <= 0) {
+          throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);
+        }
+        vehicleIdMap.set(docSnap.id, numericLocalId);
       }
 
       // Download maintenance records
