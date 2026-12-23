@@ -4,6 +4,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   Timestamp,
   where,
@@ -71,7 +73,7 @@ export const adminService = {
 
   /** Fetches client error reports. Firestore rules restrict this to admins. */
   async getAllErrorReports(): Promise<ErrorReportRecord[]> {
-    const snapshot = await getDocs(collection(db, 'errorReports'));
+    const snapshot = await getDocs(\n      query(collection(db, 'errorReports'), orderBy('capturedAt', 'desc'), limit(100)),\n    );
     return snapshot.docs
       .map((reportDoc) => {
         const data = reportDoc.data() as Record<string, unknown>;
