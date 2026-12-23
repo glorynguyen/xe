@@ -102,7 +102,6 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
               <input type="radio" checked={false} disabled readOnly />
             </div>
           </div>
-          </div>
         </div>
 
         {error && <div className="sync-error">⚠️ {error}</div>}
@@ -173,7 +172,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           background-color: #f8f9fa;
         }
 
-        .sync-option:hover {
+        .sync-option-disabled {\n          opacity: 0.6;\n          cursor: not-allowed;\n        }\n\n        .sync-option:hover {
           border-color: #646cff;
           background-color: #fff;
         }
