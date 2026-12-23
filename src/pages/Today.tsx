@@ -18,6 +18,7 @@ import {
   STALE_ODOMETER_DAYS,
 } from '../utils/todaySummary';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/Today.css';
 
 interface TodayProps {
@@ -36,15 +37,19 @@ const SNOOZE_OPTIONS = [
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-function getGreeting(date: Date) {
+function getGreeting(
+  date: Date,
+  t: (key: 'greetingMorning' | 'greetingAfternoon' | 'greetingEvening') => string,
+) {
   const hour = date.getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 12) return t('greetingMorning');
+  if (hour < 18) return t('greetingAfternoon');
+  return t('greetingEvening');
 }
 
 export default function Today({ onNavigate }: TodayProps) {
   const { user } = useAuth();
+  const { t, locale } = useLanguage();
   const { vehicles, updateVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
@@ -248,20 +253,20 @@ export default function Today({ onNavigate }: TodayProps) {
       <header className="today-header">
         <div>
           <p className="today-date">
-            {new Intl.DateTimeFormat(undefined, {
+            {new Intl.DateTimeFormat(locale, {
               weekday: 'long',
               month: 'long',
               day: 'numeric',
             }).format(now)}
           </p>
           <h1>
-            {getGreeting(now)}
+            {getGreeting(now, t)}
             {firstName ? `, ${firstName}` : ''}
           </h1>
         </div>
         {!loading && attentionCount > 0 && (
-          <span className="today-badge" aria-label={`${attentionCount} items need attention`}>
-            {attentionCount} due
+          <span className="today-badge" aria-label={`${attentionCount} ${t('itemsNeedAttention')}`}>
+            {attentionCount} {t('due')}
           </span>
         )}
       </header>
@@ -270,15 +275,15 @@ export default function Today({ onNavigate }: TodayProps) {
         {loading ? (
           <div className="loading-state">
             <div className="spinner"></div>
-            <p>Checking what&apos;s due...</p>
+            <p>{t('checkingDue')}</p>
           </div>
         ) : vehicles.length === 0 ? (
           <div className="today-empty">
             <div className="today-empty-icon" aria-hidden="true">
               🚗
             </div>
-            <h2>Let&apos;s add your first vehicle</h2>
-            <p>We&apos;ll tell you what needs doing and when — no spreadsheets required.</p>
+            <h2>{t('addFirstVehicle')}</h2>
+            <p>{t('addVehicleHint')}</p>
             <button
               type="button"
               className="btn-primary"
@@ -294,21 +299,21 @@ export default function Today({ onNavigate }: TodayProps) {
               <div className="today-all-clear" role="status">
                 <span aria-hidden="true">✅</span>
                 <div>
-                  <strong>You&apos;re all caught up</strong>
-                  <p>Nothing is due right now. We&apos;ll let you know when something comes up.</p>
+                  <strong>{t('allCaughtUp')}</strong>
+                  <p>{t('nothingDue')}</p>
                 </div>
               </div>
             )}
 
-            {renderSection('today-overdue', 'Overdue', '🔴', summary.overdue, 'overdue')}
-            {renderSection('today-due-soon', 'Due soon', '🟠', summary.dueSoon, 'due-soon')}
+            {renderSection('today-overdue', t('overdue'), '🔴', summary.overdue, 'overdue')}
+            {renderSection('today-due-soon', t('dueSoon'), '🟠', summary.dueSoon, 'due-soon')}
 
             {summary.odometerCheckIns.length > 0 && (
               <section className="today-section odometer" aria-labelledby="today-odometer">
                 <h2 id="today-odometer" className="today-section-title">
                   <span aria-hidden="true">📏</span> Odometer check-in
                 </h2>
-                <p className="today-section-hint">A fresh reading keeps your due dates accurate.</p>
+                <p className="today-section-hint">{t('freshReadingHint')}</p>
                 <ul className="today-list">
                   {summary.odometerCheckIns.map((checkIn) => (
                     <OdometerCheckInRow
@@ -327,20 +332,19 @@ export default function Today({ onNavigate }: TodayProps) {
             <footer className="today-footer">
               {summary.onTrackCount > 0 && (
                 <p>
-                  <span aria-hidden="true">✅</span> {plural(summary.onTrackCount, 'service')} on
-                  track
+                  <span aria-hidden="true">✅</span> {plural(summary.onTrackCount, 'service')} {t('onTrack')}
                 </p>
               )}
               {summary.snoozedCount > 0 && (
                 <p>
                   {summary.snoozedCount} snoozed ·{' '}
                   <button type="button" className="today-link" onClick={handleUnsnoozeAll}>
-                    Show again
+                    {t('showAgain')}
                   </button>
                 </p>
               )}
               <button type="button" className="today-link" onClick={() => onNavigate('dashboard')}>
-                Go to Garage →
+                {t('goToGarage')} →
               </button>
             </footer>
           </>
