@@ -647,65 +647,7 @@ export class SyncService {
     }
   }
 
-  /**
-   * Step 6: Smart merge
-   */
-  private async performSmartMerge(): Promise<void> {
-    // Legacy merge logic remains largely the same but updated for maintenanceRecords
-    const localVehicles = (await vehiclesTable.toArray()).filter((vehicle) => this.isOwnedLocalRecord(vehicle));
-    const cloudVehicles = await getDocs(
-      query(collection(db, 'vehicles'), where('userId', '==', this.userId)),
-    );
 
-    const cloudVehicleMap = new Map();
-    cloudVehicles.docs.forEach((doc) => {
-      const data = doc.data();
-      cloudVehicleMap.set(data.nickname.toLowerCase().trim(), {
-        id: doc.id,
-        ...data,
-      });
-    });
-
-    for (const localVehicle of localVehicles) {
-      const key = localVehicle.nickname.toLowerCase().trim();
-
-      if (cloudVehicleMap.has(key)) {
-        const cloudVehicle = cloudVehicleMap.get(key);
-        const localUpdated = localVehicle.updatedAt.getTime();
-        const cloudUpdated = cloudVehicle.updatedAt?.toDate().getTime() || 0;
-
-        if (localUpdated > cloudUpdated) {
-          await setDoc(
-            doc(db, 'vehicles', cloudVehicle.id),
-            cleanData({
-              ...cloudVehicle,
-              ...localVehicle,
-              userId: this.userId,
-              updatedAt: new Date(),
-            }),
-          );
-        }
-      } else {
-        const vehicleRef = doc(collection(db, 'vehicles'));
-        await setDoc(
-          vehicleRef,
-          cleanData({
-            userId: this.userId,
-            nickname: localVehicle.nickname,
-            model: localVehicle.model,
-            year: localVehicle.year,
-            oilChangeIntervalKm: localVehicle.oilChangeIntervalKm,
-            oilChangeIntervalDays: localVehicle.oilChangeIntervalDays,
-            reminderIntervals: localVehicle.reminderIntervals || {},
-            createdAt: localVehicle.createdAt,
-            updatedAt: new Date(),
-          }),
-        );
-      }
-    }
-
-    console.log('Smart merge completed');
-  }
 }
 
 /**
