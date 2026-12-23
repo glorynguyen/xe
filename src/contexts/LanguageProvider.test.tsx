@@ -65,7 +65,7 @@ describe('LanguageProvider', () => {
     expect(document.documentElement.lang).toBe('vi');
   });
 
-  it('falls back to English when the browser language is unsupported', () => {
+  it('falls back to Vietnamese when the browser language is unsupported', () => {
     localStorage.clear();
     Object.defineProperty(navigator, 'languages', {
       configurable: true,
@@ -78,7 +78,7 @@ describe('LanguageProvider', () => {
       </LanguageProvider>,
     );
 
-    expect(screen.getByTestId('language')).toHaveTextContent('en');
-    expect(screen.getByTestId('today')).toHaveTextContent('Today');
+    expect(screen.getByTestId('language')).toHaveTextContent('vi');
+    expect(screen.getByTestId('today')).toHaveTextContent('Hôm nay');
   });
 });
