@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
+import GarageErrorBoundary from './components/GarageErrorBoundary';
 import Today from './pages/Today';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
@@ -237,7 +238,11 @@ function AppContent() {
       {/* Page Content */}
       {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
       {activePage === 'today' && <Today onNavigate={handleNavigate} />}
-      {activePage === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
+      {activePage === 'dashboard' && (
+        <GarageErrorBoundary>
+          <Dashboard onNavigate={handleNavigate} />
+        </GarageErrorBoundary>
+      )}
       {activePage === 'vehicle-detail' && selectedVehicleId && (
         <VehicleDetail
           vehicleId={selectedVehicleId}
