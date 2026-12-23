@@ -43,6 +43,10 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
           id: doc.id,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
+          // Firestore returns Timestamp objects; normalize this field before
+          // estimateCurrentOdometer passes it to the Date constructor.
+          currentOdometerUpdatedAt:
+            data.currentOdometerUpdatedAt?.toDate?.() ?? data.currentOdometerUpdatedAt,
         } as Vehicle;
       });
       onVehiclesUpdate(vehicleData);
