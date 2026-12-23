@@ -85,19 +85,35 @@ export class SyncService {
       });
     };
 
-    await Promise.all([
-      claim(vehiclesTable),
-      claim(oilChangesTable),
-      claim(maintenanceRecordsTable),
-      claim(fuelRecordsTable),
-      claim(partsTable),
-      claim(inspectionChecklistStatesTable),
-      claim(inspectionLogsTable),
-      claim(vehicleDocumentsTable),
-      claim(reminderTypesTable, (record: { userId?: string; isCustom?: boolean }) =>
-        Boolean(record.isCustom) && this.isUnclaimedLocalRecord(record),
-      ),
-    ]);
+    await localDb.transaction(
+      'rw',
+      [
+        vehiclesTable,
+        oilChangesTable,
+        maintenanceRecordsTable,
+        fuelRecordsTable,
+        partsTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+        reminderTypesTable,
+      ],
+      async () => {
+        await Promise.all([
+          claim(vehiclesTable),
+          claim(oilChangesTable),
+          claim(maintenanceRecordsTable),
+          claim(fuelRecordsTable),
+          claim(partsTable),
+          claim(inspectionChecklistStatesTable),
+          claim(inspectionLogsTable),
+          claim(vehicleDocumentsTable),
+          claim(reminderTypesTable, (record: { userId?: string; isCustom?: boolean }) =>
+            Boolean(record.isCustom) && this.isUnclaimedLocalRecord(record),
+          ),
+        ]);
+      },
+    );
   }
 
   /**
