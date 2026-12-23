@@ -10,6 +10,7 @@ import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface MaintenanceTemplatesProps {
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
@@ -59,6 +60,7 @@ export default function MaintenanceTemplates({
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes(activeVehicleId);
   const { currency } = useCurrency();
   const { formatDistance, distanceLabel, toStorage } = useFormatDistance();
+  const { t } = useLanguage();
   const currencySymbol = SUPPORTED_CURRENCIES.find((c) => c.code === currency)?.symbol || '$';
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(MAINTENANCE_TEMPLATES[0].id);
@@ -181,7 +183,7 @@ export default function MaintenanceTemplates({
       <div className="templates-page">
         <div className="templates-loading">
           <div className="spinner"></div>
-          <p>Loading maintenance templates...</p>
+          <p>{t('loadingMaintenanceSchedule')}</p>
         </div>
       </div>
     );
@@ -192,15 +194,15 @@ export default function MaintenanceTemplates({
       <div className="templates-page">
         <header className="templates-header">
           <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-            ← Back
+            ← {t('back')}
           </button>
-          <h1>Maintenance Templates</h1>
+          <h1>{t('maintenanceTemplates')}</h1>
         </header>
         <div className="templates-empty">
-          <h2>No vehicles yet</h2>
-          <p>Add a vehicle before creating maintenance records from a template.</p>
+          <h2>{t('noVehiclesForTemplates')}</h2>
+          <p>{t('addVehicleForTemplates')}</p>
           <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
-            Add Vehicle
+            {t('addVehicleAction')}
           </button>
         </div>
       </div>
@@ -221,7 +223,7 @@ export default function MaintenanceTemplates({
         <div>
           <h1>Maintenance Templates</h1>
           {vehicle && (
-            <p className="templates-subtitle">Create bundled records for {vehicle.nickname}</p>
+            <p className="templates-subtitle">{t('createBundledRecordsFor')} {vehicle.nickname}</p>
           )}
         </div>
       </header>
@@ -229,7 +231,7 @@ export default function MaintenanceTemplates({
       <form className="templates-layout" onSubmit={handleSubmit}>
         <section className="templates-panel">
           <div className="form-group">
-            <label htmlFor="template-vehicle">Vehicle</label>
+            <label htmlFor="template-vehicle">{t('vehicle')}</label>
             <select
               id="template-vehicle"
               value={activeVehicleId}
@@ -247,7 +249,7 @@ export default function MaintenanceTemplates({
             </select>
           </div>
 
-          <div className="template-card-grid" role="radiogroup" aria-label="Maintenance template">
+          <div className="template-card-grid" role="radiogroup" aria-label={t('maintenanceTemplate')}>
             {MAINTENANCE_TEMPLATES.map((template) => (
               <button
                 key={template.id}
@@ -258,18 +260,18 @@ export default function MaintenanceTemplates({
                 aria-checked={selectedTemplateId === template.id}
               >
                 <span className="template-card-icon">🧰</span>
-                <span className="template-card-title">{template.name}</span>
-                <span className="template-card-description">{template.description}</span>
+                <span className="template-card-title">{template.id === 'standard-service' ? t('standardService') : template.id === 'annual-check' ? t('annualCheck') : t('roadTripPrep')}</span>
+                <span className="template-card-description">{template.id === 'standard-service' ? t('standardServiceDescription') : template.id === 'annual-check' ? t('annualCheckDescription') : t('roadTripPrepDescription')}</span>
               </button>
             ))}
           </div>
         </section>
 
         <section className="templates-panel">
-          <h2>Included Items</h2>
+          <h2>{t('includedItems')}</h2>
           {availableTemplateItems.length === 0 ? (
             <div className="template-warning">
-              This template does not match any maintenance types for the selected vehicle.
+              {t('templateMismatch')}
             </div>
           ) : (
             <div className="template-items-list">
@@ -304,7 +306,7 @@ export default function MaintenanceTemplates({
 
             <div className="form-group">
               <label htmlFor="template-odometer">
-                Odometer ({distanceLabel}) <span className="required">*</span>
+                {t('odometer')} ({distanceLabel}) <span className="required">*</span>
               </label>
               <input
                 id="template-odometer"
@@ -312,7 +314,7 @@ export default function MaintenanceTemplates({
                 value={odometer}
                 min="0"
                 step="1"
-                placeholder="e.g., 25000"
+                placeholder={t('odometerExample')}
                 onChange={(event) => setOdometer(event.target.value)}
                 required
               />
@@ -320,7 +322,7 @@ export default function MaintenanceTemplates({
           </div>
 
           <div className="form-group">
-            <label htmlFor="template-cost">Total Cost (optional)</label>
+            <label htmlFor="template-cost">{t('totalCostOptional')}</label>
             <div className="input-with-prefix">
               <span className="input-prefix">{currencySymbol}</span>
               <input
@@ -333,17 +335,17 @@ export default function MaintenanceTemplates({
                 onChange={(event) => setTotalCost(event.target.value)}
               />
             </div>
-            <small>Total cost is split evenly across the created records.</small>
+            <small>{t('splitCostHint')}</small>
           </div>
 
           <div className="form-group">
-            <label htmlFor="template-notes">Notes (optional)</label>
+            <label htmlFor="template-notes">{t('notes')} ({t('optional')})</label>
             <textarea
               id="template-notes"
               value={notes}
               rows={4}
               maxLength={500}
-              placeholder="Add shared notes for every record in this template"
+              placeholder={t('sharedNotesPlaceholder')}
               onChange={(event) => setNotes(event.target.value)}
             />
             <small>{notes.length}/500 characters</small>
@@ -360,14 +362,14 @@ export default function MaintenanceTemplates({
               }
               disabled={loading}
             >
-              Cancel
+              {t('cancel')}
             </button>
             <button
               type="submit"
               className="btn-primary"
               disabled={loading || effectiveSelectedTypeIds.length === 0}
             >
-              {loading ? 'Creating...' : `Create ${effectiveSelectedTypeIds.length} Records`}
+              {loading ? t('creating') : t('createRecords').replace('{count}', String(effectiveSelectedTypeIds.length))}
             </button>
           </div>
         </section>
