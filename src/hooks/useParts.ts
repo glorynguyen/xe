@@ -14,16 +14,18 @@ const toPart = (part: LocalPart): Part => ({
 
 export function useParts(vehicleId?: string) {
   const { user } = useAuth();
+  const userId = user?.uid ?? 'local';
   const [parts, setParts] = useState<Part[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = vehicleId
-        ? await partsTable.where('vehicleId').equals(vehicleId).toArray()
-        : await partsTable.toArray();
+      const records = await partsTable.where('userId').equals(userId).toArray();
+      const scopedRecords = vehicleId
+        ? records.filter((part) => part.vehicleId === vehicleId)
+        : records;
 
-      return records
+      return scopedRecords
         .map(toPart)
         .sort(
           (a, b) => a.name.localeCompare(b.name) || b.updatedAt.getTime() - a.updatedAt.getTime(),
@@ -40,9 +42,7 @@ export function useParts(vehicleId?: string) {
     });
 
     return () => subscription.unsubscribe();
-  }, [vehicleId]);
-
-  const userId = user?.uid ?? 'local';
+  }, [vehicleId, userId]);
 
   const actions = useMemo(
     () => ({
@@ -57,6 +57,9 @@ export function useParts(vehicleId?: string) {
         });
       },
       updatePart: async (id: string, updates: PartUpdateData) => {
+        const existing = await partsTable.get(id);
+        if (existing?.userId !== userId) return;
+
         await partsTable.update(id, {
           ...updates,
           updatedAt: new Date(),
@@ -64,7 +67,7 @@ export function useParts(vehicleId?: string) {
       },
       adjustPartQuantity: async (id: string, delta: number) => {
         const existing = await partsTable.get(id);
-        if (!existing) return;
+        if (existing?.userId !== userId) return;
 
         await partsTable.update(id, {
           quantity: Math.max(0, existing.quantity + delta),
@@ -72,7 +75,10 @@ export function useParts(vehicleId?: string) {
         });
       },
       deletePart: async (id: string) => {
-        await partsTable.delete(id);
+        const existing = await partsTable.get(id);
+        if (existing?.userId === userId) {
+          await partsTable.delete(id);
+        }
       },
     }),
     [userId],
