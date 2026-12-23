@@ -112,7 +112,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   if (!isAdmin) {
     return (
       <div className="admin-container error-state">
-        <h2>{t('accessDenied')}</h2>
+        <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
         <button className="primary-button" onClick={() => onNavigate('dashboard')}>
           Back to Dashboard
