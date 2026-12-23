@@ -144,6 +144,14 @@ describe('FirestoreVehicleProvider', () => {
       expect(mockDeleteDoc).toHaveBeenCalledWith(expect.anything());
     });
 
+    test('also deletes dependent records with legacy numeric vehicle IDs', async () => {
+      await provider.deleteVehicle('123');
+
+      expect(mockGetDocs).toHaveBeenCalledTimes(12);
+      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123');
+      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
+    });
+
     test('refuses to delete a vehicle owned by another account', async () => {
       mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ userId: 'other-user' }) });
       await expect(provider.deleteVehicle('v1')).rejects.toThrow('You do not have permission');
