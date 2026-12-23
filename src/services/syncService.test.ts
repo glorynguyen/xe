@@ -254,7 +254,7 @@ describe('SyncService', () => {
     });
 
     test('should handle maintenance record migration error', async () => {
-      const localVehicles = [{ id: 1, nickname: 'Car' }];
+      const localVehicles = [{ id: 1, userId, nickname: 'Car' }];
       const localRecords = [{ id: 103, userId, vehicleId: 1, reminderTypeId: 'oil-change' }];
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
@@ -291,6 +291,46 @@ describe('SyncService', () => {
     expect(reminderTypesTable.toCollection).toHaveBeenCalled();
     expect(mockScopedCollection.filter).toHaveBeenCalled();
     expect(mockScopedCollection.delete).toHaveBeenCalledTimes(6);
+  });
+
+  test('does not treat another account\'s local records as current-account data', async () => {
+    (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'account-a' }]);
+    (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+    (reminderTypesTable.toArray as any).mockResolvedValue([]);
+    (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+    (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+    (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+    (getDocs as any).mockResolvedValue({ empty: true });
+
+    const status = await syncService.checkSyncStatus();
+
+    expect(status.hasLocalData).toBe(false);
+    expect(status.hasUnclaimedLocalData).toBe(false);
+  });
+
+  test('clears only active-account rows and preserves other-account and unclaimed rows', async () => {
+    await syncService.clearLocalData();
+
+    const vehiclePredicate = (mockScopedCollection.filter as any).mock.calls[0][0];
+    expect(vehiclePredicate({ userId })).toBe(true);
+    expect(vehiclePredicate({ userId: 'account-a' })).toBe(false);
+    expect(vehiclePredicate({ userId: 'local' })).toBe(false);
+    expect(vehiclePredicate({})).toBe(false);
+  });
+
+  test('claims unclaimed rows only after explicit keep-local choice', async () => {
+    const migration = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
+      success: true,
+    } as any);
+
+    await syncService.handleDataConflict('keep-local');
+
+    expect(mockScopedCollection.modify).toHaveBeenCalled();
+    const claim = (mockScopedCollection.modify as any).mock.calls[0][0];
+    const legacyRow = { userId: 'local' };
+    claim(legacyRow);
+    expect(legacyRow.userId).toBe(userId);
+    expect(migration).toHaveBeenCalled();
   });
 
   describe('downloadCloudDataToLocal', () => {
