@@ -527,7 +527,7 @@ const translations = {
     documentsSaveFailed: 'Could not save document.',
     documentsDeleteConfirm: 'Delete "{title}"?',
     documentsDeleted: 'Document deleted.',
-    documentsDeleteFailed: 'Could not delete document.'
+    documentsDeleteFailed: 'Could not delete document.',
     notifications: 'Notifications',
     exportData: 'Export Data',
     adminDashboard: 'Admin Dashboard',
