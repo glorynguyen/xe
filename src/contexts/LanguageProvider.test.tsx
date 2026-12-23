@@ -16,6 +16,8 @@ function LanguageProbe() {
   );
 }
 
+const originalLanguagesDescriptor = Object.getOwnPropertyDescriptor(navigator, 'languages');
+
 describe('LanguageProvider', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -23,6 +25,9 @@ describe('LanguageProvider', () => {
 
   afterEach(() => {
     document.documentElement.lang = '';
+    if (originalLanguagesDescriptor) {
+      Object.defineProperty(navigator, 'languages', originalLanguagesDescriptor);
+    }
   });
 
   it('detects Vietnamese from the browser language on first launch', () => {
