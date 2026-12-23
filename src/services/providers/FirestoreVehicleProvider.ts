@@ -9,6 +9,9 @@ import {
   onSnapshot,
   orderBy,
   Timestamp,
+  getDoc,
+  getDocs,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Vehicle } from '../../types';
@@ -73,8 +76,42 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
   }
 
   public async deleteVehicle(vehicleId: string): Promise<void> {
-    // Note: Deleting related oil changes should be handled by a Cloud Function for robustness.
-    // For now, we only delete the vehicle document.
-    await deleteDoc(doc(db, 'vehicles', vehicleId));
+    const vehicleRef = doc(db, 'vehicles', vehicleId);
+    const vehicleSnapshot = await getDoc(vehicleRef);
+    if (!vehicleSnapshot.exists()) return;
+    if (vehicleSnapshot.data().userId !== this.userId) {
+      throw new Error('You do not have permission to delete this vehicle.');
+    }
+
+    // Query only this account's dependent records. Delete children before the parent so
+    // retries remain safe if a large vehicle history spans multiple Firestore batches.
+    const childCollections = [
+      'oilChanges',
+      'maintenanceRecords',
+      'reminderTypes',
+      'inspectionChecklistStates',
+      'inspectionLogs',
+      'vehicleDocuments',
+    ];
+    const childSnapshots = await Promise.all(childCollections.map((name) =>
+      getDocs(query(
+        collection(db, name),
+        where('userId', '==', this.userId),
+        where('vehicleId', '==', vehicleId),
+      )),
+    ));
+
+    const childRefs = childSnapshots.flatMap((snapshot) => snapshot.docs.map((item) => item.ref));
+    for (let offset = 0; offset < childRefs.length; offset += 450) {
+      const batch = writeBatch(db);
+      childRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    // Re-check ownership immediately before deleting the parent.
+    const latestVehicle = await getDoc(vehicleRef);
+    if (latestVehicle.exists() && latestVehicle.data().userId === this.userId) {
+      await deleteDoc(vehicleRef);
+    }
   }
 }
