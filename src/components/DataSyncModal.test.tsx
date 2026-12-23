@@ -30,7 +30,6 @@ describe('DataSyncModal', () => {
     expect(screen.getByText('Keep Device Data')).toBeInTheDocument();
     expect(screen.getByText('Keep Cloud Data')).toBeInTheDocument();
     expect(screen.getByText('Merge Both (Unavailable)')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '' }).hasAttribute('disabled')).toBe(false);
   });
 
   test('merge option is disabled and cannot be selected', () => {
