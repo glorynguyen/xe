@@ -1,106 +1,73 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Check user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    // Check user owns the existing resource (for get/update/delete single document)
-    function isOwnerExisting() {
-      return isAuthenticated() && resource.data.userId == request.auth.uid;
-    }
-
-    // Check user owns the new resource (create)
-    function isOwnerNew() {
-      return isAuthenticated() && request.resource.data.userId == request.auth.uid;
-    }
-
-    // Check if user is an admin
+    function isAuthenticated() { return request.auth != null; }
+    function isOwnerExisting() { return isAuthenticated() && resource.data.userId == request.auth.uid; }
+    function isOwnerNew() { return isAuthenticated() && request.resource.data.userId == request.auth.uid; }
+    function isUserIdUnchanged() { return request.resource.data.userId == resource.data.userId; }
     function isAdmin() {
-      return isAuthenticated() && 
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
     }
-
     function isValidFeedback() {
       return request.resource.data.keys().hasOnly(['userId', 'title', 'description', 'email', 'timestamp'])
-             && request.resource.data.keys().hasAll(['userId', 'title', 'description', 'timestamp'])
-             && request.resource.data.userId is string
-             && request.resource.data.userId == request.auth.uid
-             && request.resource.data.title is string
-             && request.resource.data.description is string
-             && (!request.resource.data.keys().hasAll(['email'])
-                 || request.resource.data.email == null
-                 || request.resource.data.email is string)
-             && request.resource.data.timestamp is timestamp;
+        && request.resource.data.keys().hasAll(['userId', 'title', 'description', 'timestamp'])
+        && request.resource.data.userId is string
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.description is string
+        && (!request.resource.data.keys().hasAll(['email']) || request.resource.data.email == null || request.resource.data.email is string)
+        && request.resource.data.timestamp is timestamp;
     }
-
-    // ========== USERS COLLECTION ==========
-    match /users {
-      // Allow admin to list all users
-      allow list: if isAdmin();
-    }
-
+    match /users { allow list: if isAdmin(); }
     match /users/{userId} {
       allow read: if isAuthenticated() && request.auth.uid == userId;
-      allow create: if isAuthenticated() && request.auth.uid == userId
-                       && request.resource.data.get('role', 'user') == 'user';
-      allow update: if isAuthenticated() && request.auth.uid == userId
-                       && request.resource.data.get('role', 'user') == resource.data.get('role', 'user');
+      allow create: if isAuthenticated() && request.auth.uid == userId && request.resource.data.get('role', 'user') == 'user';
+      allow update: if isAuthenticated() && request.auth.uid == userId && request.resource.data.get('role', 'user') == resource.data.get('role', 'user');
       allow delete: if isAuthenticated() && request.auth.uid == userId;
       allow read: if isAdmin();
     }
-
-    // ========== VEHICLES COLLECTION ==========
     match /vehicles/{vehicleId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== OIL CHANGES COLLECTION (Legacy - backward compatibility) ==========
     match /oilChanges/{changeId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== MAINTENANCE RECORDS COLLECTION ==========
     match /maintenanceRecords/{recordId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== INSPECTION CHECKLIST STATE ==========
     match /inspectionChecklistStates/{stateId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== INSPECTION LOGS COLLECTION ==========
     match /inspectionLogs/{logId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== REMINDER TYPES COLLECTION ==========
     match /reminderTypes/{typeId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== VEHICLE DOCUMENTS COLLECTION ==========
     match /vehicleDocuments/{docId} {
       allow create: if isOwnerNew();
-      allow read, update, delete: if isOwnerExisting() || isAdmin();
+      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
-
-    // ========== FEEDBACK COLLECTION ==========
     match /feedback/{feedbackId} {
       allow create: if isAuthenticated() && isValidFeedback();
       allow read: if isAdmin();
