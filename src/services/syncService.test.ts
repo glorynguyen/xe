@@ -35,7 +35,7 @@ vi.mock('./localDb', () => ({
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
-    add: vi.fn(),
+    add: vi.fn().mockResolvedValue(2),
     delete: vi.fn(),
     update: vi.fn(),
     where: vi.fn(),
@@ -404,7 +404,7 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cr1',
-            data: () => ({ vehicleId: 'cv1', odometer: 5000, date: { toDate: () => new Date() } }),
+            data: () => ({ vehicleId: 'cv1', reminderTypeId: 'ct1', odometer: 5000, date: { toDate: () => new Date() } }),
           },
         ],
       };
@@ -428,6 +428,11 @@ describe('SyncService', () => {
       expect((localDbMock.default as any).transaction).toHaveBeenCalled();
       expect(reminderTypesTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Custom' }),
+      );
+      const importedType = (reminderTypesTable.add as any).mock.calls[0][0];
+      expect(importedType).not.toHaveProperty('id');
+      expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({ reminderTypeId: '2' }),
       );
       expect(vehiclesTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ nickname: 'Cloud Car' }),
