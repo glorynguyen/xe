@@ -2,6 +2,7 @@
 // Complete sync architecture for merging IndexedDB with Firebase
 
 import { AuthUser } from '../types';
+import type { Table } from 'dexie';
 import {
   vehiclesTable,
   oilChangesTable,
@@ -76,11 +77,14 @@ export class SyncService {
 
   /**
    * Legacy device data has no verified account owner. Claiming it is only
-   * allowed after the user explicitly chooses "Keep Device Data".
+   * allowed after the user explicitly chooses "Claim Device Data".
    */
   private async claimUnclaimedLocalData(): Promise<void> {
-    const claim = async (table: { toCollection: () => any }, predicate = this.isUnclaimedLocalRecord.bind(this)) => {
-      await table.toCollection().filter(predicate).modify((record: { userId?: string }) => {
+    const claim = async <T extends { userId?: string }>(
+      table: Table<T>,
+      predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
+    ) => {
+      await table.toCollection().filter(predicate).modify((record) => {
         record.userId = this.userId;
       });
     };
