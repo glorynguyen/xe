@@ -134,7 +134,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                   ? formatDistance(type.defaultIntervalKm)
                   : t('noDistanceInterval').replace('{unit}', distanceLabel)}
                 {' / '}
-                {type.defaultIntervalDays ? `${type.defaultIntervalDays} days` : t('noDayInterval')}
+                {type.defaultIntervalDays ? `${type.defaultIntervalDays} ${t('days')}` : t('noDayInterval')}
               </div>
             </div>
             <div className="type-actions">
