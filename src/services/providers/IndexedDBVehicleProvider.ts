@@ -75,9 +75,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       const stillReferencedPhotoIds = new Set([
         ...allMaintenance
           .filter((record) => !deletingMaintenanceIds.has(record.id))
-          .flatMap((record) => (record.userId ?? 'local') === this.userId
-            ? (record.receiptPhotos ?? []).map((photo) => photo.id)
-            : (record.receiptPhotos ?? []).map((photo) => photo.id)),
+          .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
         ...allDocuments
           .filter((record) => !deletingDocumentIds.has(record.id))
           .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
