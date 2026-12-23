@@ -198,6 +198,41 @@ describe('SyncService', () => {
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
     });
 
+    test('chunks more than 450 maintenance records into separate Firestore batches', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([
+        { id: 1, userId, nickname: 'Car 1', createdAt: new Date() },
+      ]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue(
+        Array.from({ length: 451 }, (_, index) => ({
+          id: index + 1,
+          userId,
+          vehicleId: 1,
+          reminderTypeId: 'oil-change',
+          date: new Date(),
+          odometer: index,
+          createdAt: new Date(),
+        })),
+      );
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (setDoc as any).mockResolvedValue(undefined);
+
+      const commits = [vi.fn().mockResolvedValue(undefined), vi.fn().mockResolvedValue(undefined)];
+      let batchIndex = 0;
+      (writeBatch as any).mockImplementation(() => ({
+        set: vi.fn(),
+        commit: commits[batchIndex++],
+      }));
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(result.recordsMigrated).toBe(451);
+      expect(writeBatch).toHaveBeenCalledTimes(2);
+      expect(commits[0]).toHaveBeenCalledTimes(1);
+      expect(commits[1]).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+    });
+
     test('should migrate inspection data with string local vehicle IDs', async () => {
       const inspectionDate = new Date('2026-05-01T12:00:00Z');
       (vehiclesTable.toArray as any).mockResolvedValue([
