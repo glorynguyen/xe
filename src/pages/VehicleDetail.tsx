@@ -17,6 +17,7 @@ import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
 import VehicleTimeline from '../components/VehicleTimeline';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { getWarrantyStatus } from '../utils/warranty';
 import { useFuelRecords } from '../hooks/useFuelRecords';
 import { getRecentFuelTrend, summarizeFuelRecords } from '../utils/fuel';
@@ -42,6 +43,7 @@ export default function VehicleDetail({
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
   const { formatDistance, distanceLabel, formatEfficiency, toDisplay } = useFormatDistance();
+  const { t } = useLanguage();
   const notificationPreferences = useMemo(() => loadNotificationPreferences(), []);
   const { fuelRecords } = useFuelRecords(vehicleId);
 
@@ -147,7 +149,7 @@ export default function VehicleDetail({
   if (loading && !vehicle) {
     return (
       <div className="vehicle-detail">
-        <p>Loading vehicle data...</p>
+        <p>{t('loadingVehicleData')}</p>
       </div>
     );
   }
@@ -155,8 +157,8 @@ export default function VehicleDetail({
   if (!vehicle) {
     return (
       <div className="vehicle-detail">
-        <p>Vehicle not found</p>
-        <button onClick={() => onNavigate('dashboard')}>Back to Dashboard</button>
+        <p>{t('vehicleNotFound')}</p>
+        <button onClick={() => onNavigate('dashboard')}>{t('backToDashboard')}</button>
       </div>
     );
   }
@@ -167,7 +169,7 @@ export default function VehicleDetail({
       onNavigate('dashboard');
     } catch (error) {
       console.error('Error deleting vehicle:', error);
-      alert('Failed to delete vehicle');
+      alert(t('deleteVehicleFailed'));
     }
   };
 
@@ -177,7 +179,7 @@ export default function VehicleDetail({
       setDeletingRecordId(null);
     } catch (error) {
       console.error('Error deleting record:', error);
-      alert('Failed to delete maintenance record');
+      alert(t('deleteRecordFailed'));
     }
   };
 
@@ -185,38 +187,38 @@ export default function VehicleDetail({
     <div className="vehicle-detail">
       <header className="detail-header">
         <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
+          ← {t('back')}
         </button>
         <h1>{vehicle.nickname}</h1>
         <div className="vehicle-actions">
           <button
             className="edit-btn"
             onClick={() => onNavigate('edit-vehicle', vehicleId)}
-            title="Edit Vehicle"
+            title={t('editVehicle')}
           >
             ✏️
           </button>
           <button
             className="delete-btn"
             onClick={() => setShowDeleteConfirm(true)}
-            title="Delete Vehicle"
+            title={t('deleteVehicle')}
           >
             🗑️
           </button>
-          <button className="print-btn" onClick={() => window.print()} title="Print/Export History">
+          <button className="print-btn" onClick={() => window.print()} title={t('printExportHistory')}>
             🖨️
           </button>
           <button
             className="template-btn"
             onClick={() => onNavigate('maintenance-templates', vehicleId)}
-            title="Use Maintenance Template"
+            title={t('useMaintenanceTemplate')}
           >
             🧰
           </button>
           <button
             className="settings-btn"
             onClick={() => onNavigate('vehicle-settings', vehicleId)}
-            title="Vehicle Settings"
+            title={t('vehicleSettings')}
           >
             ⚙️
           </button>
@@ -226,15 +228,15 @@ export default function VehicleDetail({
       <div className="vehicle-info-card">
         <div className="info-grid">
           <div className="info-item">
-            <label>Model:</label>
+            <label>{t('vehicleModel')}</label>
             <span>{vehicle.model || 'N/A'}</span>
           </div>
           <div className="info-item">
-            <label>Year:</label>
+            <label>{t('vehicleYear')}</label>
             <span>{vehicle.year || 'N/A'}</span>
           </div>
           <div className="info-item">
-            <label>Avg. Weekly Mileage:</label>
+            <label>{t('averageWeeklyMileage')}</label>
             <span>
               {averageWeeklyKm
                 ? `${Math.round(toDisplay(averageWeeklyKm))} ${distanceLabel}`
@@ -242,7 +244,7 @@ export default function VehicleDetail({
             </span>
           </div>
           <div className="info-item">
-            <label>Estimated Odometer:</label>
+            <label>{t('estimatedOdometer')}</label>
             <OdometerEditor
               vehicleId={vehicle.id}
               vehicleName={vehicle.nickname}
@@ -252,7 +254,7 @@ export default function VehicleDetail({
             />
           </div>
           <div className="info-item total-spend">
-            <label>Total Spend:</label>
+            <label>{t('totalSpend')}</label>
             <span className="spend-value">{formatCurrency(totalSpend, currency)}</span>
           </div>
         </div>
@@ -261,9 +263,9 @@ export default function VehicleDetail({
       {fuelSummary && fuelTrend && (
         <div className="vehicle-fuel-card">
           <div className="fuel-stats">
-            <h3>⛽ Fuel Insights</h3>
+            <h3>⛽ {t('fuelInsights')}</h3>
             <p>
-              Recent Efficiency: <strong>{formatEfficiency(fuelTrend.economyValue)}</strong>{' '}
+              {t('recentEfficiency')} <strong>{formatEfficiency(fuelTrend.economyValue)}</strong>{' '}
               {fuelTrend.trendDirection === 'improving' && (
                 <span className="fuel-trend improving">↗</span>
               )}
@@ -272,11 +274,11 @@ export default function VehicleDetail({
               )}
               {fuelTrend.trendDirection === 'stable' && '→'}
               <span className="fuel-stat-separator">|</span>
-              Total Spend: <strong>{formatCurrency(fuelSummary.totalCost, currency)}</strong>
+              {t('totalSpend')} <strong>{formatCurrency(fuelSummary.totalCost, currency)}</strong>
             </p>
           </div>
           <button className="btn-secondary" onClick={() => onNavigate('fuel-tracker', vehicleId)}>
-            Open Fuel Tracker
+            {t('openFuelTracker')}
           </button>
         </div>
       )}
@@ -289,7 +291,7 @@ export default function VehicleDetail({
               onClick={() => handleTabChange('timeline')}
             >
               <span className="tab-icon">⏳</span>
-              <span className="tab-label">Timeline</span>
+              <span className="tab-label">{t('timeline')}</span>
             </button>
             {reminderTypes.map((type) => (
               <button
@@ -304,7 +306,7 @@ export default function VehicleDetail({
             <button
               className="tab-btn add-type-btn"
               onClick={() => onNavigate('manage-reminder-types')}
-              title="Add Custom Reminder Type"
+              title={t('addCustomReminderType')}
             >
               <span className="tab-icon">+</span>
             </button>
@@ -317,42 +319,42 @@ export default function VehicleDetail({
           ) : (
             <>
               <div className="section-header">
-                <h2>{activeType?.name} History</h2>
+                <h2>{activeType?.name} {t('history')}</h2>
                 <button
                   className="btn-primary"
                   onClick={() => {
                     onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
                   }}
                 >
-                  + Add Record
+                  {`+ ${t('addRecord')}`}
                 </button>
               </div>
 
               {activeReminder && (
                 <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
                   <div className="prediction-header">
-                    <h3>Next Service Prediction</h3>
-                    {activeReminderIsDue && <span className="due-badge">Due Now</span>}
+                    <h3>{t('nextServicePrediction')}</h3>
+                    {activeReminderIsDue && <span className="due-badge">{t('dueNow')}</span>}
                   </div>
                   <div className="prediction-grid">
                     <div className="prediction-item">
-                      <label>Scheduled Date:</label>
+                      <label>{t('scheduledDate')}</label>
                       <span>{formatDateShort(activeReminder.nextChangeDate)}</span>
                     </div>
                     <div className="prediction-item">
-                      <label>Scheduled Odometer:</label>
+                      <label>{t('scheduledOdometer')}</label>
                       <span>{formatDistance(activeReminder.nextChangeOdometer)}</span>
                     </div>
                     {activeReminder.estimatedNextMaintenanceDate && (
                       <div className="prediction-item highlighted">
-                        <label>Suggested (Based on Driving):</label>
+                        <label>{t('suggestedBasedOnDriving')}</label>
                         <span className="suggested-date">
                           {formatDateShort(activeReminder.estimatedNextMaintenanceDate)}
                         </span>
                       </div>
                     )}
                     <div className="prediction-item">
-                      <label>Distance Remaining:</label>
+                      <label>{t('distanceRemaining')}</label>
                       <span>{formatDistance(activeReminder.kmRemaining)}</span>
                     </div>
                   </div>
@@ -362,18 +364,18 @@ export default function VehicleDetail({
               {recordsLoading ? (
                 <div className="loading-state">
                   <div className="spinner"></div>
-                  <p>Loading records...</p>
+                  <p>{t('loadingRecords')}</p>
                 </div>
               ) : activeRecords.length === 0 ? (
                 <div className="empty-state">
-                  <p>No records for {activeType?.name}</p>
+                  <p>{t('noRecordsFor')} {activeType?.name}</p>
                   <button
                     className="btn-primary"
                     onClick={() => {
                       onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
                     }}
                   >
-                    Add First Record
+                    {t('addFirstRecord')}
                   </button>
                 </div>
               ) : (
@@ -407,8 +409,8 @@ export default function VehicleDetail({
                                 {warrantyStatus !== 'none' && (
                                   <span className={`warranty-badge compact ${warrantyStatus}`}>
                                     {warrantyStatus === 'active'
-                                      ? 'Warranty Active'
-                                      : 'Warranty Expired'}
+                                      ? t('warrantyActive')
+                                      : t('warrantyExpired')}
                                   </span>
                                 )}
                               </div>
@@ -423,14 +425,14 @@ export default function VehicleDetail({
                             <button
                               className="btn-edit"
                               onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
-                              title="Edit Record"
+                              title={t('editRecord')}
                             >
                               ✏️
                             </button>
                             <button
                               className="btn-delete"
                               onClick={() => setDeletingRecordId(record.id)}
-                              title="Delete Record"
+                              title={t('deleteRecord')}
                             >
                               🗑️
                             </button>
@@ -449,17 +451,16 @@ export default function VehicleDetail({
       {showDeleteConfirm && (
         <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Vehicle?</h3>
+            <h3>{t('deleteVehicleConfirm')}</h3>
             <p>
-              This will permanently delete "{vehicle.nickname}" and all its records. This action
-              cannot be undone.
+              {t('deleteVehicleDescription').replace('{name}', vehicle.nickname)}
             </p>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>
-                Cancel
+                {t('cancel')}
               </button>
               <button className="btn-danger" onClick={handleDeleteVehicle}>
-                Delete
+                {t('delete')}
               </button>
             </div>
           </div>
@@ -469,8 +470,8 @@ export default function VehicleDetail({
       {deletingRecordId && (
         <div className="modal-overlay" onClick={() => setDeletingRecordId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Record?</h3>
-            <p>This action cannot be undone.</p>
+            <h3>{t('deleteRecordConfirm')}</h3>
+            <p>{t('cannotUndo')}</p>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setDeletingRecordId(null)}>
                 Cancel
@@ -486,11 +487,11 @@ export default function VehicleDetail({
       {/* Print Only Section */}
       <div className="print-only-section" aria-hidden="true">
         <div className="print-header">
-          <h1>Vehicle Maintenance Report</h1>
+          <h1>{t('vehicleMaintenanceReport')}</h1>
           <h2>{vehicle.nickname}</h2>
           {vehicle.model && (
             <p>
-              <strong>Model:</strong> {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}
+              <strong>{t('vehicleModel')}</strong> {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}
             </p>
           )}
         </div>
@@ -499,10 +500,10 @@ export default function VehicleDetail({
           <tbody>
             <tr>
               <td>
-                <strong>Estimated Odometer:</strong> {formatDistance(estimatedOdometer)}
+                <strong>{t('estimatedOdometer')}</strong> {formatDistance(estimatedOdometer)}
               </td>
               <td>
-                <strong>Avg. Weekly Mileage:</strong>{' '}
+                <strong>{t('averageWeeklyMileage')}</strong>{' '}
                 {averageWeeklyKm
                   ? `${Math.round(toDisplay(averageWeeklyKm))} ${distanceLabel}`
                   : 'N/A'}
