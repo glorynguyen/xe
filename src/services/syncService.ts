@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
+import localDb from './localDb';
 
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
   // A deterministic document ID makes retrying a partially completed migration idempotent.
@@ -395,7 +396,10 @@ export class SyncService {
       // Never mark a partial migration as complete. Deterministic IDs make retries safe.
       if (errors.length === 0) {
         localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-        localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+          },
+      );
+
+      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       }
 
       console.log(
@@ -463,8 +467,18 @@ export class SyncService {
         userDocs('vehicleDocuments'),
       ]);
 
-      // Clear local first
-      await this.clearLocalData();
+      // Replace the local cache atomically. If any write fails, Dexie rolls back the
+      // clears and all preceding writes, preserving the previous local dataset.
+      await localDb.transaction(
+        'rw',
+        vehiclesTable,
+        maintenanceRecordsTable,
+        reminderTypesTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+        async () => {
+          await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
       const typeIdMap = new Map<string, string>();
