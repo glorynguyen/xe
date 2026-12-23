@@ -10,7 +10,7 @@ interface DataSyncModalProps {
 
 export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
   const [selectedOption, setSelectedOption] = useState<
-    'keep-local' | 'keep-cloud' | 'merge' | null
+    'keep-local' | 'keep-cloud' | null
   >(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,8 +54,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             <div className="option-content">
               <h3>Keep Device Data</h3>
               <p>
-                Upload data from this device to the cloud. <strong>This will replace</strong> any
-                existing cloud data.
+                Upload eligible device-local data to your account. Existing cloud records are preserved.
               </p>
               <small>✅ Best if this device has your latest information</small>
             </div>
@@ -90,27 +89,19 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             </div>
           </div>
 
-          <div
-            className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
-            onClick={() => setSelectedOption('merge')}
-          >
+          <div className="sync-option sync-option-disabled" aria-disabled="true">
             <div className="option-icon">🔀</div>
             <div className="option-content">
-              <h3>Merge Both (Recommended)</h3>
+              <h3>Merge Both (Unavailable)</h3>
               <p>
-                Combine data from both sources.{' '}
-                <strong>Duplicates will be automatically detected</strong> and the most recent
-                version kept.
+                Merge is disabled until all related records can be reconciled safely.
               </p>
-              <small>✅ Best option if you're unsure</small>
+              <small>We will not risk silently dropping or duplicating your records.</small>
             </div>
             <div className="option-radio">
-              <input
-                type="radio"
-                checked={selectedOption === 'merge'}
-                onChange={() => setSelectedOption('merge')}
-              />
+              <input type="radio" checked={false} disabled readOnly />
             </div>
+          </div>
           </div>
         </div>
 
