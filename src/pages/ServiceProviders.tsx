@@ -6,6 +6,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { formatDateShort } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 import {
   buildServiceProviderEntries,
   saveServiceProviderDraft,
@@ -25,6 +26,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const { currency } = useCurrency();
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<ProviderSort>('recent');
   const [selectedProviderKey, setSelectedProviderKey] = useState<string | null>(null);
@@ -83,26 +85,26 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('backToDashboardLower')}
         >
           ←
         </button>
         <div>
-          <h1>Service Providers</h1>
-          <p>Review workshops and providers from your maintenance history.</p>
+          <h1>{t('serviceProviders')}</h1>
+          <p>{t('providersSubtitle')}</p>
         </div>
       </header>
 
       {isLoading ? (
         <div className="providers-state">
           <div className="spinner"></div>
-          <p>Loading service providers...</p>
+          <p>{t('providersLoading')}</p>
         </div>
       ) : providers.length === 0 ? (
         <div className="providers-state">
           <div className="providers-empty-icon">🏪</div>
-          <h2>No providers yet</h2>
-          <p>Add a workshop or provider to a maintenance record and it will appear here.</p>
+          <h2>{t('providersEmpty')}</h2>
+          <p>{t('providersEmptyHint')}</p>
           <button
             className="btn-primary"
             onClick={() => {
@@ -113,35 +115,35 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
               }
             }}
           >
-            {vehicles.length > 0 ? 'Log Provider' : 'Add Vehicle'}
+            {vehicles.length > 0 ? t('providersLog') : t('addVehicleAction')}
           </button>
         </div>
       ) : (
         <main className="providers-content">
-          <section className="providers-summary" aria-label="Provider summary">
-            <ProviderStat label="Providers" value={totals.providers.toString()} />
-            <ProviderStat label="Visits" value={totals.visits.toString()} />
+          <section className="providers-summary" aria-label={t('providersSummary')}>
+            <ProviderStat label={t('providersCount')} value={totals.providers.toString()} />
+            <ProviderStat label={t('providersVisits')} value={totals.visits.toString()} />
             <ProviderStat
-              label="Total Spend"
+              label={t('providersTotalSpend')}
               value={formatCurrency(totals.spend, currency, true)}
             />
           </section>
 
-          <section className="providers-tools" aria-label="Provider filters">
+          <section className="providers-tools" aria-label={t('providersFilters')}>
             <div className="provider-search">
               <span aria-hidden="true">⌕</span>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search providers, vehicles, or service types"
-                aria-label="Search service providers"
+                placeholder={t('providersSearchPlaceholder')}
+                aria-label={t('providersSearchLabel')}
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Clear provider search"
+                  aria-label={t('providersClearSearch')}
                 >
                   ×
                 </button>
@@ -151,31 +153,31 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
             <select
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value as ProviderSort)}
-              aria-label="Sort service providers"
+              aria-label={t('providersSort')}
             >
-              <option value="recent">Most Recent</option>
-              <option value="spend">Highest Spend</option>
-              <option value="visits">Most Visits</option>
+              <option value="recent">{t('providersRecent')}</option>
+              <option value="spend">{t('providersHighestSpend')}</option>
+              <option value="visits">{t('providersMostVisits')}</option>
             </select>
           </section>
 
           {visibleProviders.length === 0 ? (
             <div className="providers-state compact">
-              <p>No providers match your search.</p>
+              <p>{t('providersNoMatch')}</p>
               <button className="btn-secondary" onClick={() => setSearchQuery('')}>
-                Clear Search
+                {t('providersClearSearchAction')}
               </button>
             </div>
           ) : (
             <div className="providers-layout">
-              <section className="providers-list" aria-label="Service provider list">
+              <section className="providers-list" aria-label={t('providersList')}>
                 {visibleProviders.map((provider) => (
                   <button
                     key={provider.key}
                     type="button"
                     className={`provider-row ${selectedProvider?.key === provider.key ? 'active' : ''}`}
                     onClick={() => setSelectedProviderKey(provider.key)}
-                    aria-label={`${provider.name}, ${provider.recordCount} ${visitLabel(provider.recordCount)}`}
+                    aria-label={`${provider.name}, ${provider.recordCount} ${visitLabel(provider.recordCount, t)}`}
                   >
                     <div className="provider-row-main">
                       <h2>{provider.name}</h2>
@@ -184,7 +186,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
                     <div className="provider-row-meta">
                       <strong>{formatCurrency(provider.totalSpend, currency, true)}</strong>
                       <span>
-                        {provider.recordCount} {visitLabel(provider.recordCount)}
+                        {provider.recordCount} {visitLabel(provider.recordCount, t)}
                       </span>
                     </div>
                   </button>
@@ -224,6 +226,7 @@ function ProviderDetail({
   currency: string;
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
 }) {
+  const { t } = useLanguage();
   const mapsUrl = provider.address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.address)}`
     : undefined;
@@ -231,11 +234,11 @@ function ProviderDetail({
   const { formatDistance } = useFormatDistance();
 
   return (
-    <section className="provider-detail" aria-label={`${provider.name} details`}>
+    <section className="provider-detail" aria-label={t('providersDetails').replace('{provider}', provider.name)}>
       <div className="provider-detail-header">
         <div>
           <h2>{provider.name}</h2>
-          <p>Last service on {formatDateShort(provider.lastServiceDate)}</p>
+          <p>{t('providersLastService')} {formatDateShort(provider.lastServiceDate)}</p>
         </div>
         <button
           className="btn-primary"
@@ -244,22 +247,22 @@ function ProviderDetail({
             onNavigate('add-maintenance-record', primaryVehicleId);
           }}
         >
-          Log Service
+          {t('providersLog')}
         </button>
       </div>
 
       <div className="provider-contact-grid">
         <ContactField
-          label="Phone"
+          label={t('providersPhone')}
           value={provider.phone}
           href={provider.phone ? `tel:${provider.phone}` : undefined}
         />
-        <ContactField label="Address" value={provider.address} href={mapsUrl} />
+        <ContactField label={t('providersAddress')} value={provider.address} href={mapsUrl} />
       </div>
 
       <div className="provider-breakdown-grid">
         <section>
-          <h3>Vehicles</h3>
+          <h3>{t('providersVehicles')}</h3>
           <div className="provider-chip-list">
             {provider.vehicles.map((vehicle) => (
               <button
@@ -267,7 +270,7 @@ function ProviderDetail({
                 type="button"
                 className="provider-chip"
                 onClick={() => onNavigate('vehicle-detail', vehicle.id)}
-                aria-label={`${vehicle.nickname}, ${vehicle.recordCount} ${visitLabel(vehicle.recordCount)}`}
+                aria-label={`${vehicle.nickname}, ${vehicle.recordCount} ${visitLabel(vehicle.recordCount, t)}`}
               >
                 <span>{vehicle.nickname}</span>
                 <strong>{vehicle.recordCount}</strong>
@@ -277,7 +280,7 @@ function ProviderDetail({
         </section>
 
         <section>
-          <h3>Services</h3>
+          <h3>{t('providersServices')}</h3>
           <div className="provider-chip-list">
             {provider.categories.map((category) => (
               <div key={category.id} className="provider-chip static">
@@ -293,7 +296,7 @@ function ProviderDetail({
       </div>
 
       <section className="provider-records">
-        <h3>Recent Records</h3>
+        <h3>{t('providersRecentRecords')}</h3>
         <div className="provider-record-list">
           {provider.records.map((record) => (
             <button
@@ -301,7 +304,7 @@ function ProviderDetail({
               type="button"
               className="provider-record-row"
               onClick={() => onNavigate('view-maintenance-record', record.vehicleId, record.id)}
-              aria-label={`Open ${formatDateShort(record.date)} record${record.notes ? `, ${record.notes}` : ''}`}
+              aria-label={`${t('view')} ${formatDateShort(record.date)} ${t('providersMaintenanceRecord')}${record.notes ? `, ${record.notes}` : ''}`}
             >
               <div>
                 <strong>{formatDateShort(record.date)}</strong>
@@ -321,8 +324,13 @@ function ProviderDetail({
   );
 }
 
-function visitLabel(count: number) {
-  return count === 1 ? 'visit' : 'visits';
+function visitLabel(count: number, t: ReturnType<typeof useLanguage>['t']) {
+  return count === 1 ? t('providersVisit') : t('providersVisitsPlural');
+}
+
+function NotSavedLabel() {
+  const { t } = useLanguage();
+  return <>{t('providersNotSaved')}</>;
 }
 
 function ContactField({ label, value, href }: { label: string; value?: string; href?: string }) {
@@ -334,7 +342,7 @@ function ContactField({ label, value, href }: { label: string; value?: string; h
           {value}
         </a>
       ) : (
-        <strong>{value || 'Not saved'}</strong>
+        <strong>{value || <NotSavedLabel />}</strong>
       )}
     </div>
   );
