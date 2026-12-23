@@ -94,17 +94,33 @@ describe('DataSyncModal', () => {
     );
   });
 
-  test('disables controls while syncing', async () => {
+  test('disables controls while syncing and re-enables them after completion', async () => {
     let resolveSync!: () => void;
     vi.mocked(SyncService).mockImplementationOnce(
-      () => ({ handleDataConflict: vi.fn(() => new Promise<void>((resolve) => { resolveSync = resolve; })) }) as unknown as SyncService,
+      () => ({
+        handleDataConflict: vi.fn(
+          () => new Promise<void>((resolve) => { resolveSync = resolve; }),
+        ),
+      }) as unknown as SyncService,
     );
+
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
     fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(screen.getByText('Cancel')).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Syncing/ })).toBeDisabled();
+
+    // Wait for React to commit the syncing state before asserting disabled controls.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Syncing/ })).toBeDisabled();
+    });
+
     resolveSync();
+
+    // The finally block should restore the controls when the sync promise settles.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
   });
 
   test('calls onCancel when Cancel is clicked', () => {
