@@ -4,6 +4,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   Timestamp,
   where,
@@ -29,6 +31,24 @@ const toString = (value: unknown, fallback: string): string =>
 const toOptionalString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null;
 
+export interface ErrorReportRecord {
+  id: string;
+  source: string;
+  name: string;
+  message: string;
+  stack: string;
+  componentStack: string;
+  appVersion: string;
+  commit: string;
+  buildTime: string;
+  page: string;
+  platform: string;
+  language: string;
+  online: boolean;
+  fingerprint: string;
+  timestamp?: Date;
+}
+
 export const adminService = {
   /** Fetches feedback submissions for the admin feedback inbox. */
   async getAllFeedback(): Promise<Feedback[]> {
@@ -46,6 +66,35 @@ export const adminService = {
           description: toString(data.description, ''),
           email: toOptionalString(data.email),
           timestamp: toDate(data.timestamp),
+        };
+      })
+      .sort((a, b) => (b.timestamp?.getTime() || 0) - (a.timestamp?.getTime() || 0));
+  },
+
+  /** Fetches client error reports. Firestore rules restrict this to admins. */
+  async getAllErrorReports(): Promise<ErrorReportRecord[]> {
+    const snapshot = await getDocs(
+      query(collection(db, 'errorReports'), orderBy('capturedAt', 'desc'), limit(100)),
+    );
+    return snapshot.docs
+      .map((reportDoc) => {
+        const data = reportDoc.data() as Record<string, unknown>;
+        return {
+          id: reportDoc.id,
+          source: toString(data.source, 'unknown'),
+          name: toString(data.name, 'Error'),
+          message: toString(data.message, ''),
+          stack: toString(data.stack, ''),
+          componentStack: toString(data.componentStack, ''),
+          appVersion: toString(data.appVersion, 'unknown'),
+          commit: toString(data.commit, 'unknown'),
+          buildTime: toString(data.buildTime, ''),
+          page: toString(data.page, ''),
+          platform: toString(data.platform, ''),
+          language: toString(data.language, ''),
+          online: data.online === true,
+          fingerprint: toString(data.fingerprint, ''),
+          timestamp: typeof data.capturedAt === 'string' ? new Date(data.capturedAt) : undefined,
         };
       })
       .sort((a, b) => (b.timestamp?.getTime() || 0) - (a.timestamp?.getTime() || 0));

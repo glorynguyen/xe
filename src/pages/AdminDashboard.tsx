@@ -145,13 +145,14 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           ← Back
         </button>
         <h1>User Management</h1>
-        <button
-          type="button"
-          className="admin-feedback-link"
-          onClick={() => onNavigate('admin-feedback')}
-        >
-          View feedback
-        </button>
+        <div>
+          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-feedback')}>
+            View feedback
+          </button>
+          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
+            Error reports
+          </button>
+        </div>
       </header>
 
       {error && <div className="error-banner">{error}</div>}

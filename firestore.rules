@@ -18,6 +18,32 @@ service cloud.firestore {
         && (!request.resource.data.keys().hasAll(['email']) || request.resource.data.email == null || request.resource.data.email is string)
         && request.resource.data.timestamp is timestamp;
     }
+    function isValidErrorReport() {
+      return request.resource.data.keys().hasOnly([
+        'source', 'name', 'message', 'stack', 'componentStack', 'appVersion',
+        'commit', 'buildTime', 'page', 'platform', 'language', 'online',
+        'capturedAt', 'fingerprint'
+      ])
+      && request.resource.data.keys().hasAll([
+        'source', 'name', 'message', 'stack', 'componentStack', 'appVersion',
+        'commit', 'buildTime', 'page', 'platform', 'language', 'online',
+        'capturedAt', 'fingerprint'
+      ])
+      && request.resource.data.source is string && request.resource.data.source.size() <= 80
+      && request.resource.data.name is string && request.resource.data.name.size() <= 100
+      && request.resource.data.message is string && request.resource.data.message.size() <= 1000
+      && request.resource.data.stack is string && request.resource.data.stack.size() <= 2500
+      && request.resource.data.componentStack is string && request.resource.data.componentStack.size() <= 1200
+      && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 40
+      && request.resource.data.commit is string && request.resource.data.commit.size() <= 20
+      && request.resource.data.buildTime is string && request.resource.data.buildTime.size() <= 40
+      && request.resource.data.page is string && request.resource.data.page.size() <= 120
+      && request.resource.data.platform is string && request.resource.data.platform.size() <= 80
+      && request.resource.data.language is string && request.resource.data.language.size() <= 20
+      && request.resource.data.online is bool
+      && request.resource.data.capturedAt is string && request.resource.data.capturedAt.size() <= 40
+      && request.resource.data.fingerprint is string && request.resource.data.fingerprint.size() <= 16;
+    }
     match /users { allow list: if isAdmin(); }
     match /users/{userId} {
       allow read: if isAuthenticated() && request.auth.uid == userId;
@@ -71,6 +97,10 @@ service cloud.firestore {
     match /feedback/{feedbackId} {
       allow create: if isAuthenticated() && isValidFeedback();
       allow read: if isAdmin();
+    }
+    match /errorReports/{reportId} {
+      allow create: if isAuthenticated() && isValidErrorReport();
+      allow read, list: if isAdmin();
     }
   }
 }

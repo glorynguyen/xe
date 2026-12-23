@@ -17,6 +17,7 @@ import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminFeedback from './pages/AdminFeedback';
+import AdminErrorReports from './pages/AdminErrorReports';
 import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
 import TCODashboard from './pages/TCODashboard';
@@ -36,6 +37,7 @@ import OfflineIndicator from './components/OfflineIndicator';
 import UpdatePrompt from './components/UpdatePrompt';
 import SplashScreen from './components/SplashScreen';
 import { vehiclesTable } from './services/localDb';
+import { flushErrorReports } from './services/errorReporting';
 import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
 import { useReminderTypes } from './hooks/useReminderTypes';
 import { useVehicles } from './hooks/useVehicles';
@@ -73,6 +75,11 @@ function AppContent() {
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+
+  // Flush locally queued diagnostics after authentication becomes available.
+  useEffect(() => {
+    if (user) flushErrorReports();
+  }, [user]);
 
   // Check local data and handle initial navigation
   useEffect(() => {
@@ -291,6 +298,7 @@ function AppContent() {
       )}
       {activePage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
       {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}
+      {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
       {activePage === 'admin-user-detail' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}

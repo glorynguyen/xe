@@ -1,4 +1,5 @@
 import React, { type ErrorInfo, type ReactNode } from 'react';
+import { reportClientError } from '../services/errorReporting';
 import '../styles/GarageError.css';
 
 type DiagnosticEntry = {
@@ -21,8 +22,8 @@ const MAX_TEXT_LENGTH = 4000;
 
 function safeText(value: unknown, maxLength = MAX_TEXT_LENGTH): string {
   return String(value ?? 'Unknown error')
-    .replace(/([?&](?:token|access_token|id_token|api_key|key|password)=)[^&\s]*/gi, '$1[REDACTED]')
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:token|access_token|id_token|api_key|key|password)=)[^&\\s]*/gi, '$1[REDACTED]')
+    .replace(/Bearer\\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .slice(0, maxLength);
 }
 
@@ -62,8 +63,10 @@ export default class GarageErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    this.setState({ componentStack: safeText(info.componentStack ?? '', 8000) });
+    const componentStack = safeText(info.componentStack ?? '', 8000);
+    this.setState({ componentStack });
     this.addDiagnostic('react-render', error);
+    reportClientError({ source: 'react-render', error, componentStack });
     console.error('[Garage Error Boundary]', error, info.componentStack);
   }
 
