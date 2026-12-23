@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import { idsMatch } from '../utils/id';
@@ -21,15 +22,15 @@ interface LogSheetProps {
 type LogTarget = {
   id: 'service' | 'fuel' | 'odometer' | 'document';
   icon: string;
-  label: string;
-  hint: string;
+  labelKey: 'logService' | 'logFuel' | 'logOdometer' | 'logDocument';
+  hintKey: 'logServiceHint' | 'logFuelHint' | 'logOdometerHint' | 'logDocumentHint';
 };
 
 const LOG_TARGETS: LogTarget[] = [
-  { id: 'service', icon: '🔧', label: 'Service', hint: 'Oil, tires, brakes…' },
-  { id: 'fuel', icon: '⛽', label: 'Fuel', hint: 'Fill-up & cost' },
-  { id: 'odometer', icon: '📏', label: 'Odometer', hint: 'Quick reading' },
-  { id: 'document', icon: '📄', label: 'Document', hint: 'Insurance, registration' },
+  { id: 'service', icon: '🔧', labelKey: 'logService', hintKey: 'logServiceHint' },
+  { id: 'fuel', icon: '⛽', labelKey: 'logFuel', hintKey: 'logFuelHint' },
+  { id: 'odometer', icon: '📏', labelKey: 'logOdometer', hintKey: 'logOdometerHint' },
+  { id: 'document', icon: '📄', labelKey: 'logDocument', hintKey: 'logDocumentHint' },
 ];
 
 const supportsClosedBy = () =>
@@ -40,6 +41,7 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
   const { vehicles, updateVehicle, loading } = useVehicles();
   const { maintenanceRecords } = useMaintenanceRecords();
   const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
+  const { t } = useLanguage();
   const [chosenVehicleId, setChosenVehicleId] = useState<string | null>(null);
   const [step, setStep] = useState<'menu' | 'odometer'>('menu');
   const [odometerValue, setOdometerValue] = useState('');
@@ -151,7 +153,7 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
 
     const reading = Number(odometerValue);
     if (odometerValue.trim() === '' || !Number.isFinite(reading) || reading < 0) {
-      toast.error('Please enter a valid odometer reading');
+      toast.error(t('validOdometer'));
       return;
     }
 
@@ -162,11 +164,11 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
         currentOdometerUpdatedAt: new Date(),
       });
       hapticSuccess();
-      toast.success(`${vehicle.nickname} odometer updated`);
+      toast.success(t('odometerUpdated').replace('{vehicle}', vehicle.nickname));
       closeSheet();
     } catch (error) {
       console.error('Failed to update odometer:', error);
-      toast.error('Failed to update odometer');
+      toast.error(t('odometerUpdateFailed'));
     } finally {
       setSaving(false);
     }
@@ -186,27 +188,27 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
             type="button"
             className="log-sheet-icon-btn"
             onClick={() => setStep('menu')}
-            aria-label="Back to log options"
+            aria-label={t('backToLogOptions')}
           >
             ←
           </button>
         ) : null}
-        <h2 id="log-sheet-title">{step === 'odometer' ? 'Update odometer' : 'Log something'}</h2>
+        <h2 id="log-sheet-title">{step === 'odometer' ? t('updateOdometer') : t('logSomething')}</h2>
         <button
           type="button"
           className="log-sheet-icon-btn"
           onClick={closeSheet}
-          aria-label="Close"
+          aria-label={t('close')}
         >
           ×
         </button>
       </header>
 
       {loading ? (
-        <p className="log-sheet-message">Loading vehicles…</p>
+        <p className="log-sheet-message">{t('loadingVehicles')}</p>
       ) : vehicles.length === 0 ? (
         <div className="log-sheet-empty">
-          <p>Add a vehicle first, then you can log services, fuel and more.</p>
+          <p>{t('addVehicleFirst')}</p>
           <button type="button" className="btn-primary" onClick={() => goTo('add-vehicle')}>
             + Add vehicle
           </button>
@@ -250,8 +252,8 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
                     <span className="log-sheet-option-icon" aria-hidden="true">
                       {target.icon}
                     </span>
-                    <span className="log-sheet-option-label">{target.label}</span>
-                    <span className="log-sheet-option-hint">{target.hint}</span>
+                    <span className="log-sheet-option-label">{t(target.labelKey)}</span>
+                    <span className="log-sheet-option-hint">{t(target.hintKey)}</span>
                   </button>
                 ))}
               </div>
@@ -262,7 +264,7 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
           ) : (
             <form className="log-sheet-odometer" onSubmit={handleOdometerSubmit}>
               <label htmlFor="log-sheet-odometer-input">
-                Current reading for {vehicle?.nickname}
+                {t('currentReadingFor').replace('{vehicle}', vehicle?.nickname ?? '')}
               </label>
               <div className="log-sheet-odometer-row">
                 <input
@@ -278,10 +280,10 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
                 <span>{distanceLabel}</span>
               </div>
               {estimatedOdometer > 0 && (
-                <small>Pre-filled with our estimate based on your driving.</small>
+                <small>{t('estimatedReadingHint')}</small>
               )}
               <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? 'Saving…' : 'Save reading'}
+                {saving ? t('savingReading') : t('saveReading')}
               </button>
             </form>
           )}
