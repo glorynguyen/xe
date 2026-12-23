@@ -141,8 +141,11 @@ export class SyncService {
       return false;
     }
 
-    const claim = async <T extends { userId?: string }>(table: Table<T>) => {
-      await table.toCollection().filter(this.isUnclaimedLocalRecord).modify((record) => {
+    const claim = async <T extends { userId?: string }>(
+      table: Table<T>,
+      predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
+    ) => {
+      await table.toCollection().filter(predicate).modify((record) => {
         record.userId = this.userId;
       });
     };
@@ -161,7 +164,11 @@ export class SyncService {
         await Promise.all([
           claim(vehiclesTable),
           claim(maintenanceRecordsTable),
-          claim(reminderTypesTable as Table<{ userId?: string; isCustom?: boolean }>),
+          claim(
+            reminderTypesTable,
+            (record) => Boolean((record as { isCustom?: boolean }).isCustom) &&
+              this.isUnclaimedLocalRecord(record),
+          ),
           claim(inspectionChecklistStatesTable),
           claim(inspectionLogsTable),
           claim(vehicleDocumentsTable),
