@@ -27,6 +27,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
           ({
             ...c,
             id: c.id!.toString(),
+            userId: c.userId ?? 'local',
           }) as unknown as OilChange,
       );
 
