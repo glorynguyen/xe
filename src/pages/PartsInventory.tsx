@@ -247,7 +247,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
             </form>
 
             <section className="parts-inventory" aria-label={t('partsInventory')}>
-              <div className="parts-tools" aria-label={t('partsFilterStatus')}>
+              <div className="parts-tools" aria-label={t('partsFiltersLabel')}>
                 <div className="parts-search">
                   <span aria-hidden="true">⌕</span>
                   <input
