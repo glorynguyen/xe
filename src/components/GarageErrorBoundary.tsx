@@ -1,4 +1,5 @@
 import React, { type ErrorInfo, type ReactNode } from 'react';
+import '../styles/GarageError.css';
 
 type DiagnosticEntry = {
   source: string;
