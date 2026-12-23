@@ -315,7 +315,7 @@ describe('SyncService', () => {
 
       await syncService.downloadCloudDataToLocal();
 
-      expect(vehiclesTable.clear).toHaveBeenCalled();
+      expect(vehiclesTable.toCollection).toHaveBeenCalled();
       // Cache replacement runs inside one Dexie read/write transaction.
       const localDbMock = await import('./localDb');
       expect((localDbMock.default as any).transaction).toHaveBeenCalled();
@@ -439,7 +439,7 @@ describe('performUserSignInSync', () => {
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(false);
-    expect(vehiclesTable.clear).toHaveBeenCalled();
+    expect(vehiclesTable.toCollection).toHaveBeenCalled();
   });
 
   test('should migrate if local data but no cloud data', async () => {
