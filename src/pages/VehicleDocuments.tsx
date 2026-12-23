@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useCurrency } from '../hooks/useCurrency';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { useVehicleDocuments } from '../hooks/useVehicleDocuments';
 import { useVehicles } from '../hooks/useVehicles';
 import { formatDateShort } from '../services/maintenance';
@@ -53,6 +54,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
     deleteDocument,
   } = useVehicleDocuments();
   const { currency } = useCurrency();
+  const { t } = useLanguage();
 
   const [filterVehicleId, setFilterVehicleId] = useState('all');
   const [activeGroup, setActiveGroup] = useState<DocumentStatus | 'all'>('all');
@@ -67,7 +69,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
   const effectiveFormVehicleId = formVehicleId || vehicles[0]?.id || '';
 
   const vehicleName = (vehicleId: string) =>
-    vehicles.find((vehicle) => idsMatch(vehicle.id, vehicleId))?.nickname ?? 'Unknown vehicle';
+    vehicles.find((vehicle) => idsMatch(vehicle.id, vehicleId))?.nickname ?? t('documentsUnknownVehicle');
 
   // Resolve thumbnails for attached scans from the local blob store.
   useEffect(() => {
@@ -144,7 +146,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
       setPhotos((prev) => [...prev, ref]);
     } catch (error) {
       console.error('Document scan save error:', error);
-      toast.error('Could not attach scan.');
+      toast.error(t('documentsAttachScanFailed'));
     }
   };
 
@@ -160,7 +162,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!effectiveFormVehicleId) {
-      toast.error('Add a vehicle before logging documents.');
+      toast.error(t('documentsAddVehicleFirst'));
       return;
     }
 
@@ -169,14 +171,14 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
 
       const title = form.title.trim();
       if (!title) {
-        throw new ValidationError('Please enter a document title.');
+        throw new ValidationError(t('documentsTitleRequired'));
       }
       if (!form.expiryDate) {
-        throw new ValidationError('Please enter an expiry date.');
+        throw new ValidationError(t('documentsExpiryRequired'));
       }
       const expiryDate = new Date(form.expiryDate);
       if (isNaN(expiryDate.getTime())) {
-        throw new ValidationError('Please enter a valid expiry date.');
+        throw new ValidationError(t('documentsExpiryInvalid'));
       }
 
       const payload = {
@@ -197,10 +199,10 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
 
       if (editingId) {
         await updateDocument(editingId, payload);
-        toast.success('Document updated.');
+        toast.success(t('documentsUpdated'));
       } else {
         await addDocument(payload);
-        toast.success('Document saved.');
+        toast.success(t('documentsSaved'));
       }
       resetForm();
     } catch (error) {
@@ -208,7 +210,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
         toast.error(error.message);
       } else {
         console.error('Document save error:', error);
-        toast.error('Could not save document.');
+        toast.error(t('documentsSaveFailed'));
       }
     } finally {
       setSaving(false);
@@ -216,24 +218,24 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
   };
 
   const handleDelete = async (doc: VehicleDocument) => {
-    if (!window.confirm(`Delete "${doc.title}"?`)) return;
+    if (!window.confirm(t('documentsDeleteConfirm').replace('{title}', doc.title))) return;
     try {
       if (doc.receiptPhotos?.length) {
         await Promise.all(doc.receiptPhotos.map((photo) => deletePhotoLocal(photo.id)));
       }
       await deleteDocument(doc.id);
       if (editingId === doc.id) resetForm();
-      toast.success('Document deleted.');
+      toast.success(t('documentsDeleted'));
     } catch (error) {
       console.error('Document delete error:', error);
-      toast.error('Could not delete document.');
+      toast.error(t('documentsDeleteFailed'));
     }
   };
 
   const formatRemaining = (status: DocumentStatus, daysRemaining: number) => {
-    if (status === 'expired') return `Expired ${Math.abs(daysRemaining)} days ago`;
-    if (daysRemaining === 0) return 'Expires today';
-    return `${daysRemaining} days left`;
+    if (status === 'expired') return t('documentsExpiredAgo').replace('{days}', String(Math.abs(daysRemaining)));
+    if (daysRemaining === 0) return t('documentsExpiresToday');
+    return t('documentsDaysLeft').replace('{days}', String(daysRemaining));
   };
 
   return (
@@ -247,15 +249,15 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
           ←
         </button>
         <div>
-          <h1>Vehicle Documents</h1>
-          <p>Track insurance, registration, inspection and tax before they expire.</p>
+          <h1>{t('documentsTitle')}</h1>
+          <p>{t('documentsSubtitle')}</p>
         </div>
         <select
           value={filterVehicleId}
           onChange={(event) => setFilterVehicleId(event.target.value)}
-          aria-label="Filter documents by vehicle"
+          aria-label={t('documentsFilterVehicle')}
         >
-          <option value="all">All Vehicles</option>
+          <option value="all">{t('allVehicles')}</option>
           {vehicles.map((vehicle) => (
             <option key={vehicle.id} value={vehicle.id}>
               {vehicle.nickname}
@@ -267,31 +269,31 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
       {isLoading ? (
         <div className="documents-state">
           <div className="spinner"></div>
-          <p>Loading documents...</p>
+          <p>{t('documentsLoading')}</p>
         </div>
       ) : vehicles.length === 0 ? (
         <div className="documents-state">
           <div className="documents-empty-icon">📁</div>
           <h2>No vehicles yet</h2>
-          <p>Add a vehicle before recording its documents.</p>
+          <p>{t('documentsAddVehicleHint')}</p>
           <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
             Add Vehicle
           </button>
         </div>
       ) : (
         <main className="documents-content">
-          <section className="documents-summary" aria-label="Document summary">
-            <DocumentStat label="Expiring Soon" value={counts.expiring} tone="expiring" />
-            <DocumentStat label="Active" value={counts.active} tone="active" />
-            <DocumentStat label="Expired" value={counts.expired} tone="expired" />
+          <section className="documents-summary" aria-label={t('documentsSummary')}>
+            <DocumentStat label={t('documentsExpiringSoon')} value={counts.expiring} tone="expiring" />
+            <DocumentStat label={t('documentsActive')} value={counts.active} tone="active" />
+            <DocumentStat label={t('documentsExpired')} value={counts.expired} tone="expired" />
           </section>
 
           <section className="documents-layout">
             <form className="documents-form" onSubmit={handleSubmit}>
-              <h2>{editingId ? 'Edit Document' : 'Add Document'}</h2>
+              <h2>{editingId ? t('documentsEdit') : t('documentsAdd')}</h2>
 
               <div className="form-group">
-                <label htmlFor="doc-vehicle">Vehicle</label>
+                <label htmlFor="doc-vehicle">{t('vehicle')}</label>
                 <select
                   id="doc-vehicle"
                   value={effectiveFormVehicleId}
@@ -306,7 +308,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               </div>
 
               <div className="form-group">
-                <label htmlFor="doc-type">Type</label>
+                <label htmlFor="doc-type">{t('documentsType')}</label>
                 <select
                   id="doc-type"
                   value={form.type}
@@ -326,12 +328,12 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               </div>
 
               <div className="form-group">
-                <label htmlFor="doc-title">Title</label>
+                <label htmlFor="doc-title">{t('documentsTitleLabel')}</label>
                 <input
                   id="doc-title"
                   type="text"
                   maxLength={80}
-                  placeholder="e.g. Comprehensive Insurance"
+                  placeholder={t('documentsTitlePlaceholder')}
                   value={form.title}
                   onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
                   required
@@ -340,7 +342,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
 
               <div className="documents-form-grid">
                 <div className="form-group">
-                  <label htmlFor="doc-provider">Provider</label>
+                  <label htmlFor="doc-provider">{t('documentsProvider')}</label>
                   <input
                     id="doc-provider"
                     type="text"
@@ -352,7 +354,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="doc-policy">Policy / Ref #</label>
+                  <label htmlFor="doc-policy">{t('documentsPolicyReference')}</label>
                   <input
                     id="doc-policy"
                     type="text"
@@ -364,7 +366,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="doc-issue">Issue Date</label>
+                  <label htmlFor="doc-issue">{t('documentsIssueDate')}</label>
                   <input
                     id="doc-issue"
                     type="date"
@@ -376,7 +378,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="doc-expiry">Expiry Date</label>
+                  <label htmlFor="doc-expiry">{t('documentsExpiryDate')}</label>
                   <input
                     id="doc-expiry"
                     type="date"
@@ -388,7 +390,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="doc-cost">Cost</label>
+                  <label htmlFor="doc-cost">{t('documentsCost')}</label>
                   <input
                     id="doc-cost"
                     type="number"
@@ -401,7 +403,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               </div>
 
               <div className="form-group">
-                <label htmlFor="doc-notes">Notes</label>
+                <label htmlFor="doc-notes">{t('documentsNotes')}</label>
                 <textarea
                   id="doc-notes"
                   value={form.notes}
@@ -411,7 +413,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               </div>
 
               <div className="form-group">
-                <label htmlFor="doc-scan">Scan / Photo</label>
+                <label htmlFor="doc-scan">{t('documentsScanPhoto')}</label>
                 <input id="doc-scan" type="file" accept="image/*" onChange={handlePhotoChange} />
                 {photos.length > 0 && (
                   <div className="documents-photo-grid">
@@ -424,7 +426,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                           type="button"
                           className="documents-photo-remove"
                           onClick={() => removePhoto(photo.id)}
-                          aria-label="Remove scan"
+                          aria-label={t('documentsRemoveScan')}
                         >
                           ×
                         </button>
@@ -436,24 +438,24 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
 
               <div className="documents-form-actions">
                 <button className="btn-primary" type="submit" disabled={saving}>
-                  {saving ? 'Saving...' : editingId ? 'Update Document' : 'Save Document'}
+                  {saving ? t('saving') : editingId ? t('documentsUpdate') : t('documentsSave')}
                 </button>
                 {editingId && (
                   <button className="btn-secondary" type="button" onClick={resetForm}>
-                    Cancel
+                    {t('cancel')}
                   </button>
                 )}
               </div>
             </form>
 
-            <section className="documents-list-section" aria-label="Documents">
-              <div className="documents-filters" aria-label="Document filters">
+            <section className="documents-list-section" aria-label={t('documentsTitle')}>
+              <div className="documents-filters" aria-label={t('documentsFilters')}>
                 {(
                   [
-                    ['all', 'All', counts.all],
-                    ['expiring', 'Expiring Soon', counts.expiring],
-                    ['active', 'Active', counts.active],
-                    ['expired', 'Expired', counts.expired],
+                    ['all', t('all'), counts.all],
+                    ['expiring', t('documentsExpiringSoon'), counts.expiring],
+                    ['active', t('documentsActive'), counts.active],
+                    ['expired', t('documentsExpired'), counts.expired],
                   ] as const
                 ).map(([group, label, count]) => (
                   <button
@@ -473,8 +475,8 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                 <div className="documents-empty-list">
                   <p>
                     {counts.all === 0
-                      ? 'No documents logged yet. Add one to start tracking renewals.'
-                      : 'No documents in this group.'}
+                      ? t('documentsNoRecords')
+                      : t('documentsNoRecordsInGroup')}
                   </p>
                 </div>
               ) : (
@@ -494,12 +496,12 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       </div>
                       <div className="documents-row-details">
                         <div>
-                          <label>Expires</label>
+                          <label>{t('documentsExpires')}</label>
                           <span>{formatDateShort(doc.expiryDate)}</span>
                         </div>
                         {doc.cost !== undefined && (
                           <div>
-                            <label>Cost</label>
+                            <label>{t('documentsCost')}</label>
                             <span>{formatCurrency(doc.cost, doc.currency ?? currency)}</span>
                           </div>
                         )}
@@ -510,7 +512,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                           className="btn-secondary-sm"
                           onClick={() => startEdit(doc)}
                         >
-                          Edit
+                          {t('documentsEditAction')}
                         </button>
                         <button
                           type="button"
@@ -518,7 +520,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                           onClick={() => handleDelete(doc)}
                           aria-label={`Delete ${doc.title}`}
                         >
-                          Delete
+                          {t('documentsDeleteAction')}
                         </button>
                       </div>
                     </article>
