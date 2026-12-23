@@ -3,7 +3,6 @@ import toast from 'react-hot-toast';
 import { useCurrency } from '../hooks/useCurrency';
 import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useVehicles } from '../hooks/useVehicles';
-import { formatDateShort } from '../services/maintenance';
 import { buildFuelEntries, summarizeFuelRecords } from '../utils/fuel';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { formatCurrency } from '../utils/formatting';
@@ -19,13 +18,15 @@ interface FuelTrackerProps {
 }
 
 const todayValue = () => new Date().toISOString().split('T')[0];
+const formatFuelDate = (value: string, locale: string) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 
 export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTrackerProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { fuelRecords, loading: fuelLoading, addFuelRecord, deleteFuelRecord } = useFuelRecords();
   const { currency } = useCurrency();
   const { formatDistance, formatEfficiency } = useFormatDistance();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const [selectedVehicleId, setSelectedVehicleId] = useState('all');
   const [formVehicleId, setFormVehicleId] = useState(initialVehicleId ?? '');
   const [date, setDate] = useState(todayValue);
@@ -255,7 +256,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                       <div>
                         <h3>{vehicleName(entry.vehicleId)}</h3>
                         <p>
-                          {formatDateShort(entry.date)} · {formatDistance(entry.odometer)}
+                          {formatFuelDate(entry.date, locale)} · {formatDistance(entry.odometer)}
                         </p>
                         {entry.notes && <p className="fuel-notes">{entry.notes}</p>}
                       </div>
@@ -272,7 +273,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                         type="button"
                         className="fuel-delete-btn"
                         onClick={() => deleteFuelRecord(entry.id)}
-                        aria-label={t('deleteFuelRecordFor').replace('{vehicle}', vehicleName(entry.vehicleId)).replace('{date}', formatDateShort(entry.date))}
+                        aria-label={t('deleteFuelRecordFor').replace('{vehicle}', vehicleName(entry.vehicleId)).replace('{date}', formatFuelDate(entry.date, locale))}
                       >
                         {t('delete')}
                       </button>
