@@ -1,9 +1,9 @@
 import '../styles/About.css';
 import { useLanguage } from '../contexts/LanguageProvider';
 
-function formatBuildTime(value: string, locale: string): string {
+function formatBuildTime(value: string, locale: string, unavailable: string): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return t('unavailable');
+  if (Number.isNaN(date.getTime())) return unavailable;
   return new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -34,7 +34,7 @@ export default function About() {
           </div>
           <div>
             <dt>{t('built')}</dt>
-            <dd data-testid="app-build-time">{formatBuildTime(buildTime, locale)}</dd>
+            <dd data-testid="app-build-time">{formatBuildTime(buildTime, locale, t('unavailable'))}</dd>
           </div>
         </dl>
       </section>
