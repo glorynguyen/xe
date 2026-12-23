@@ -9,6 +9,11 @@ const mockCollection = vi.hoisted(() => vi.fn().mockReturnValue('collection-ref'
 const mockQuery = vi.hoisted(() => vi.fn().mockReturnValue('query-ref'));
 const mockWhere = vi.hoisted(() => vi.fn().mockReturnValue('where-constraint'));
 const mockOrderBy = vi.hoisted(() => vi.fn().mockReturnValue('orderBy-constraint'));
+const mockGetDoc = vi.hoisted(() => vi.fn().mockResolvedValue({ exists: () => true, data: () => ({ userId: 'user123' }) }));
+const mockGetDocs = vi.hoisted(() => vi.fn().mockResolvedValue({ docs: [] }));
+const mockBatchDelete = vi.hoisted(() => vi.fn());
+const mockBatchCommit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockWriteBatch = vi.hoisted(() => vi.fn(() => ({ delete: mockBatchDelete, commit: mockBatchCommit })));
 
 vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
@@ -20,6 +25,9 @@ vi.mock('firebase/firestore', () => ({
   where: (...args: unknown[]) => mockWhere(...args),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   orderBy: (...args: unknown[]) => mockOrderBy(...args),
+  getDoc: (...args: unknown[]) => mockGetDoc(...args),
+  getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  writeBatch: (...args: unknown[]) => mockWriteBatch(...args),
   Timestamp: {
     now: () => ({ seconds: 1000, nanoseconds: 0 }),
     fromDate: (d: Date) => ({ seconds: d.getTime() / 1000, nanoseconds: 0 }),
@@ -129,9 +137,18 @@ describe('FirestoreVehicleProvider', () => {
   });
 
   describe('deleteVehicle', () => {
-    test('deletes document from vehicles collection', async () => {
+    test('deletes dependent records before the owned vehicle', async () => {
       await provider.deleteVehicle('v1');
-      expect(mockDeleteDoc).toHaveBeenCalled();
+      expect(mockGetDoc).toHaveBeenCalledTimes(2);
+      expect(mockGetDocs).toHaveBeenCalledTimes(6);
+      expect(mockDeleteDoc).toHaveBeenCalledWith(expect.anything());
+    });
+
+    test('refuses to delete a vehicle owned by another account', async () => {
+      mockGetDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ userId: 'other-user' }) });
+      await expect(provider.deleteVehicle('v1')).rejects.toThrow('You do not have permission');
+      expect(mockGetDocs).not.toHaveBeenCalled();
+      expect(mockDeleteDoc).not.toHaveBeenCalled();
     });
   });
 });
