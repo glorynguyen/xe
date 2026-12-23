@@ -136,6 +136,7 @@ describe('SyncService', () => {
       const localVehicles = [{ id: 1, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
         {
+          id: 101,
           vehicleId: 1,
           reminderTypeId: 'oil-change',
           odometer: 1000,
@@ -230,7 +231,7 @@ describe('SyncService', () => {
 
     test('should handle record migration failure', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, nickname: 'Car' }]);
-      (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ vehicleId: 2 }]); // ID mismatch
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ id: 102, vehicleId: 2 }]); // ID mismatch
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
 
       const result = await syncService.performInitialMigration();
@@ -239,7 +240,7 @@ describe('SyncService', () => {
 
     test('should handle maintenance record migration error', async () => {
       const localVehicles = [{ id: 1, nickname: 'Car' }];
-      const localRecords = [{ vehicleId: 1, reminderTypeId: 'oil-change' }];
+      const localRecords = [{ id: 103, vehicleId: 1, reminderTypeId: 'oil-change' }];
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
@@ -300,6 +301,7 @@ describe('SyncService', () => {
         .mockResolvedValueOnce(mockVehiclesSnapshot)
         .mockResolvedValueOnce(mockRecordsSnapshot)
         .mockResolvedValueOnce(mockTypesSnapshot)
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] });
 
