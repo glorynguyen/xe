@@ -420,6 +420,16 @@ describe('SyncService', () => {
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
     });
 
+    test('should preserve unclaimed rows and keep the claim choice available after keep-cloud', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'local' }]);
+      const download = vi.spyOn(syncService, 'downloadCloudDataToLocal').mockResolvedValue();
+
+      await syncService.handleDataConflict('keep-cloud');
+
+      expect(download).toHaveBeenCalled();
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
+    });
+
     test('should not mark keep-local complete when migration has errors', async () => {
       vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
         success: false,
@@ -497,7 +507,8 @@ describe('performUserSignInSync', () => {
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(false);
     expect(getDocs).not.toHaveBeenCalled();
-    expect(vehiclesTable.toArray).not.toHaveBeenCalled();
+    // Check for unclaimed legacy rows before trusting the old completion flag.
+    expect(vehiclesTable.toArray).toHaveBeenCalled();
   });
 
   test('should download if no local data but has cloud data', async () => {
