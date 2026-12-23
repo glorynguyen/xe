@@ -3,8 +3,6 @@ import { IVehicleDocumentProvider } from './types';
 import { IndexedDBVehicleDocumentProvider } from './IndexedDBVehicleDocumentProvider';
 import { FirestoreVehicleDocumentProvider } from './FirestoreVehicleDocumentProvider';
 
-const localProvider = new IndexedDBVehicleDocumentProvider();
-
 export function getVehicleDocumentProvider(
   user: AuthUser | null,
   isOffline: boolean,
@@ -13,5 +11,5 @@ export function getVehicleDocumentProvider(
     return new FirestoreVehicleDocumentProvider(user.uid);
   }
 
-  return localProvider;
+  return new IndexedDBVehicleDocumentProvider(user?.uid ?? 'local');
 }
