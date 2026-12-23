@@ -301,7 +301,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
             <div className="form-group">
               <label htmlFor="km-before-reminder">
-                {distanceLabel === 'km' ? t('kilometers') : t('miles')} {t('distanceBeforeDue')}
+                {distanceLabel === 'km' ? t('kilometersBeforeDue') : t('milesBeforeDue')}
               </label>
               <input
                 id="km-before-reminder"
