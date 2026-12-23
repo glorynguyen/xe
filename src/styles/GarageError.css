@@ -1,0 +1,68 @@
+.garage-error {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--bg-color, #f5f5f7);
+  color: var(--text-primary, #213547);
+}
+
+.garage-error-card {
+  width: 100%;
+  max-width: 560px;
+  padding: 1.5rem;
+  border: 1px solid var(--border-color, #e0e0e8);
+  border-radius: var(--border-radius-lg, 16px);
+  background: var(--card-bg, #fff);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.08));
+}
+
+.garage-error-icon {
+  margin-bottom: 0.75rem;
+  font-size: 2rem;
+}
+
+.garage-error-card h1 {
+  margin-bottom: 0.75rem;
+  font-size: 1.35rem;
+}
+
+.garage-error-card > p {
+  margin-bottom: 1.25rem;
+  color: var(--text-secondary, #666);
+  line-height: 1.6;
+}
+
+.garage-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.garage-error-feedback {
+  margin-top: 0.75rem;
+  color: var(--text-secondary, #666);
+  font-size: 0.875rem;
+}
+
+.garage-error-details {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color, #e0e0e8);
+  color: var(--text-secondary, #666);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.garage-error-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.garage-error-details p {
+  margin-top: 0.5rem;
+}
