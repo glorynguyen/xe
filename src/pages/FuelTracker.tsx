@@ -18,7 +18,7 @@ interface FuelTrackerProps {
 }
 
 const todayValue = () => new Date().toISOString().split('T')[0];
-const formatFuelDate = (value: string, locale: string) =>
+const formatFuelDate = (value: Date | string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 
 export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTrackerProps) {
