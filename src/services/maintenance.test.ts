@@ -255,6 +255,11 @@ describe('Maintenance Service', () => {
       expect(formatDateShort(date)).toContain('Jan 15, 2024');
     });
 
+    test('formatDateShort should safely handle invalid or missing legacy dates', () => {
+      expect(formatDateShort(new Date('invalid'))).toBe('Date unavailable');
+      expect(formatDateShort(null as unknown as Date)).toBe('Date unavailable');
+    });
+
     test('getDaysUntilDue should return positive days for future date', () => {
       jest.setSystemTime(new Date('2024-05-20'));
       const future = new Date('2024-05-25');
