@@ -34,6 +34,7 @@ interface SyncStatus {
   lastSyncTimestamp: number;
   migrationCompleted: boolean;
   hasLocalData: boolean;
+  hasUnclaimedLocalData: boolean;
   hasCloudData: boolean;
 }
 
@@ -48,7 +49,34 @@ export class SyncService {
   }
 
   private isOwnedLocalRecord(record: { userId?: string }): boolean {
-    return !record.userId || record.userId === 'local' || record.userId === this.userId;
+    return record.userId === this.userId;
+  }
+
+  private isUnclaimedLocalRecord(record: { userId?: string }): boolean {
+    return !record.userId || record.userId === 'local';
+  }
+
+  /**
+   * Legacy device data has no verified account owner. Claiming it is only
+   * allowed after the user explicitly chooses "Keep Device Data".
+   */
+  private async claimUnclaimedLocalData(): Promise<void> {
+    const claim = async (table: { toCollection: () => any }, predicate = this.isUnclaimedLocalRecord.bind(this)) => {
+      await table.toCollection().filter(predicate).modify((record: { userId?: string }) => {
+        record.userId = this.userId;
+      });
+    };
+
+    await Promise.all([
+      claim(vehiclesTable),
+      claim(maintenanceRecordsTable),
+      claim(inspectionChecklistStatesTable),
+      claim(inspectionLogsTable),
+      claim(vehicleDocumentsTable),
+      claim(reminderTypesTable, (record: { userId?: string; isCustom?: boolean }) =>
+        Boolean(record.isCustom) && this.isUnclaimedLocalRecord(record),
+      ),
+    ]);
   }
 
   /**
@@ -71,6 +99,14 @@ export class SyncService {
       vehicleDocumentsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
     ]);
     const localTypes = allLocalTypes.filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
+    const hasUnclaimedLocalData = [
+      ...(await vehiclesTable.toArray()),
+      ...(await maintenanceRecordsTable.toArray()),
+      ...(await reminderTypesTable.toArray()).filter((type) => type.isCustom),
+      ...(await inspectionChecklistStatesTable.toArray()),
+      ...(await inspectionLogsTable.toArray()),
+      ...(await vehicleDocumentsTable.toArray()),
+    ].some((record) => this.isUnclaimedLocalRecord(record));
 
     // Only existence matters here, so fetch at most one doc per collection, in parallel.
     const hasCloudDocs = (collectionName: string) =>
@@ -105,6 +141,7 @@ export class SyncService {
         localInspectionStates.length > 0 ||
         localInspectionLogs.length > 0 ||
         localDocs.length > 0,
+      hasUnclaimedLocalData,
       hasCloudData:
         !cloudVehicles.empty ||
         !cloudRecords.empty ||
@@ -630,6 +667,7 @@ export class SyncService {
   async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
     switch (userChoice) {
       case 'keep-local': {
+        await this.claimUnclaimedLocalData();
         const result = await this.performInitialMigration();
         if (!result.success) {
           throw new Error(`Local migration incomplete: ${result.errors.join('; ')}`);
@@ -676,7 +714,13 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
 
   console.log('Sync status:', status);
 
-  // Case 2: No local data - download from cloud (if any)
+  // Unclaimed legacy rows must never be silently attributed to the current account.
+  // Ask the user even when the cloud is empty so claiming is an explicit choice.
+  if (status.hasUnclaimedLocalData) {
+    return { needsUserInput: true, syncStatus: status };
+  }
+
+  // Case 2: No account-owned local data - download from cloud (if any)
   if (!status.hasLocalData) {
     console.log('No local data, downloading from cloud');
     if (status.hasCloudData) {
