@@ -15,7 +15,6 @@ import {
   AttentionItem,
   buildTodaySummary,
   OdometerCheckIn,
-  STALE_ODOMETER_DAYS,
 } from '../utils/todaySummary';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
@@ -433,7 +432,7 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
             onClick={onSkip}
             title={t('hideForWeek')}
           >
-            Skip
+            {t('skip')}
           </button>
         </div>
       </form>
