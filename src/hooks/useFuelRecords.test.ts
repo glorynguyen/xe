@@ -69,7 +69,7 @@ describe('useFuelRecords', () => {
     mockTable.where.mockReturnValue(mockTable);
     mockTable.equals.mockImplementation((userId: string) => ({
       toArray: async () =>
-        (await mockTable.toArray()).filter((record: typeof olderRecord) =>
+        (await mockTable.toArray()).filter((record: { userId?: string }) =>
           (record.userId ?? 'local') === userId,
         ),
     }));
