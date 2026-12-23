@@ -35,7 +35,7 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
   if (!isAdmin) {
     return (
       <div className="admin-container error-state">
-        <h2>{t('accessDenied')}</h2>
+        <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
         <button className="primary-button" onClick={() => onNavigate('admin-dashboard')}>{t('adminBack')}</button>
       </div>
