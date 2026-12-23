@@ -396,10 +396,7 @@ export class SyncService {
       // Never mark a partial migration as complete. Deterministic IDs make retries safe.
       if (errors.length === 0) {
         localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-          },
-      );
-
-      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+        localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       }
 
       console.log(
@@ -598,6 +595,9 @@ export class SyncService {
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
       }
+
+        },
+      );
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       console.log('Cloud data downloaded to local cache');
