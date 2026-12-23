@@ -1,5 +1,10 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 
+const mockScopedCollection = vi.hoisted(() => ({
+  filter: vi.fn().mockReturnThis(),
+  delete: vi.fn().mockResolvedValue(0),
+}));
+
 vi.mock('./localDb', () => ({
   vehiclesTable: {
     toArray: vi.fn(),
@@ -265,14 +270,17 @@ describe('SyncService', () => {
     });
   });
 
-  test('clearLocalData should call clear on all tables', async () => {
+  test('clearLocalData deletes only records owned by the active account', async () => {
     (reminderTypesTable.toArray as any).mockResolvedValue([{ id: 'custom-1', isCustom: true }]);
     await syncService.clearLocalData();
-    expect(vehiclesTable.clear).toHaveBeenCalled();
-    expect(maintenanceRecordsTable.clear).toHaveBeenCalled();
-    expect(inspectionChecklistStatesTable.clear).toHaveBeenCalled();
-    expect(inspectionLogsTable.clear).toHaveBeenCalled();
-    expect(reminderTypesTable.delete).toHaveBeenCalledWith('custom-1');
+    expect(vehiclesTable.toCollection).toHaveBeenCalled();
+    expect(maintenanceRecordsTable.toCollection).toHaveBeenCalled();
+    expect(inspectionChecklistStatesTable.toCollection).toHaveBeenCalled();
+    expect(inspectionLogsTable.toCollection).toHaveBeenCalled();
+    expect(vehicleDocumentsTable.toCollection).toHaveBeenCalled();
+    expect(reminderTypesTable.toCollection).toHaveBeenCalled();
+    expect(mockScopedCollection.filter).toHaveBeenCalled();
+    expect(mockScopedCollection.delete).toHaveBeenCalledTimes(6);
   });
 
   describe('downloadCloudDataToLocal', () => {
@@ -355,11 +363,10 @@ describe('SyncService', () => {
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
     });
 
-    test('should handle merge', async () => {
-      (vehiclesTable.toArray as any).mockResolvedValue([]);
-      (getDocs as any).mockResolvedValue({ docs: [] });
-      await syncService.handleDataConflict('merge');
-      // Merge logic is complex, checking it doesn't crash for now
+    test('rejects merge while related records cannot be reconciled safely', async () => {
+      await expect(syncService.handleDataConflict('merge')).rejects.toThrow(
+        'Merge is unavailable until all related records can be reconciled safely.',
+      );
     });
   });
 
@@ -378,8 +385,10 @@ describe('SyncService', () => {
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (getDocs as any).mockResolvedValue(cloudVehicles);
 
-      await syncService.handleDataConflict('merge');
-      expect(setDoc).toHaveBeenCalled(); // Should update cloud with local
+      await expect(syncService.handleDataConflict('merge')).rejects.toThrow(
+        'Merge is unavailable until all related records can be reconciled safely.',
+      );
+      expect(setDoc).not.toHaveBeenCalled();
     });
 
     test('should create new cloud vehicles for unique local ones', async () => {
@@ -389,8 +398,10 @@ describe('SyncService', () => {
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (getDocs as any).mockResolvedValue(cloudVehicles);
 
-      await syncService.handleDataConflict('merge');
-      expect(setDoc).toHaveBeenCalled();
+      await expect(syncService.handleDataConflict('merge')).rejects.toThrow(
+        'Merge is unavailable until all related records can be reconciled safely.',
+      );
+      expect(setDoc).not.toHaveBeenCalled();
     });
   });
 });
