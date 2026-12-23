@@ -133,7 +133,15 @@ export function formatOdometerReading(km: number): string {
   return new Intl.NumberFormat('en-US').format(km) + ' km';
 }
 
+export function isValidDateValue(value: unknown): boolean {
+  if (value instanceof Date) return Number.isFinite(value.getTime());
+  if (typeof value !== 'string' && typeof value !== 'number') return false;
+  return Number.isFinite(new Date(value).getTime());
+}
+
 export function formatDateShort(date: Date): string {
+  if (!isValidDateValue(date)) return 'Date unavailable';
+
   return new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
     month: 'short',
