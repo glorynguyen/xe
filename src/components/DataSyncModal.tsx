@@ -75,8 +75,8 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             <div className="option-content">
               <h3>Keep Cloud Data</h3>
               <p>
-                Download data from the cloud to this device. <strong>This will replace</strong> data
-                on this device.
+                Download this account's cloud data to this device. Other accounts' data and
+                unclaimed legacy data are preserved.
               </p>
               <small>✅ Best if you've been using another device</small>
             </div>
