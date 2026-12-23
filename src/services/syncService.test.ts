@@ -4,7 +4,7 @@ vi.mock('./localDb', () => ({
   vehiclesTable: {
     toArray: vi.fn(),
     clear: vi.fn(),
-    add: vi.fn(),
+    add: vi.fn().mockResolvedValue(1),
   },
   maintenanceRecordsTable: {
     toArray: vi.fn(),
@@ -33,6 +33,12 @@ vi.mock('./localDb', () => ({
     toArray: vi.fn(),
     clear: vi.fn(),
     put: vi.fn(),
+  },
+  default: {
+    transaction: vi.fn(async (...args: unknown[]) => {
+      const callback = args[args.length - 1] as () => Promise<unknown>;
+      return callback();
+    }),
   },
 }));
 
@@ -130,6 +136,7 @@ describe('SyncService', () => {
       const localVehicles = [{ id: 1, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
         {
+          id: 101,
           vehicleId: 1,
           reminderTypeId: 'oil-change',
           odometer: 1000,
@@ -159,6 +166,41 @@ describe('SyncService', () => {
       expect(result.typesMigrated).toBe(1);
       expect(setDoc).toHaveBeenCalled();
       expect(batchCommitMock).toHaveBeenCalled();
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+    });
+
+    test('chunks more than 450 maintenance records into separate Firestore batches', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([
+        { id: 1, userId: 'user123', nickname: 'Car 1', createdAt: new Date() },
+      ]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue(
+        Array.from({ length: 451 }, (_, index) => ({
+          id: index + 1,
+          userId: 'user123',
+          vehicleId: 1,
+          reminderTypeId: 'oil-change',
+          date: new Date(),
+          odometer: index,
+          createdAt: new Date(),
+        })),
+      );
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (getDocs as any).mockResolvedValue({ docs: [] });
+
+      const commits = [vi.fn().mockResolvedValue(undefined), vi.fn().mockResolvedValue(undefined)];
+      let batchIndex = 0;
+      (writeBatch as any).mockImplementation(() => ({
+        set: vi.fn(),
+        commit: commits[batchIndex++],
+      }));
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(result.recordsMigrated).toBe(451);
+      expect(writeBatch).toHaveBeenCalledTimes(2);
+      expect(commits[0]).toHaveBeenCalledTimes(1);
+      expect(commits[1]).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
     });
 
@@ -218,12 +260,13 @@ describe('SyncService', () => {
       const result = await syncService.performInitialMigration();
       expect(result.success).toBe(false);
       expect(result.errors).toContain('Failed to migrate vehicle: Fail');
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
       (setDoc as any).mockImplementation(vi.fn()); // reset
     });
 
     test('should handle record migration failure', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, nickname: 'Car' }]);
-      (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ vehicleId: 2 }]); // ID mismatch
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ id: 102, vehicleId: 2 }]); // ID mismatch
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
 
       const result = await syncService.performInitialMigration();
@@ -232,7 +275,7 @@ describe('SyncService', () => {
 
     test('should handle maintenance record migration error', async () => {
       const localVehicles = [{ id: 1, nickname: 'Car' }];
-      const localRecords = [{ vehicleId: 1, reminderTypeId: 'oil-change' }];
+      const localRecords = [{ id: 103, vehicleId: 1, reminderTypeId: 'oil-change' }];
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
@@ -294,11 +337,15 @@ describe('SyncService', () => {
         .mockResolvedValueOnce(mockRecordsSnapshot)
         .mockResolvedValueOnce(mockTypesSnapshot)
         .mockResolvedValueOnce({ docs: [] })
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] });
 
       await syncService.downloadCloudDataToLocal();
 
       expect(vehiclesTable.clear).toHaveBeenCalled();
+      // Cache replacement runs inside one Dexie read/write transaction.
+      const localDbMock = await import('./localDb');
+      expect((localDbMock.default as any).transaction).toHaveBeenCalled();
       expect(reminderTypesTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Custom' }),
       );
@@ -318,15 +365,29 @@ describe('SyncService', () => {
 
   describe('handleDataConflict', () => {
     test('should handle keep-local', async () => {
-      const spy = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({} as any);
+      const spy = vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
+        success: true,
+      } as any);
       await syncService.handleDataConflict('keep-local');
       expect(spy).toHaveBeenCalled();
     });
 
-    test('should handle keep-cloud', async () => {
+    test('should handle keep-cloud and mark completion only after download succeeds', async () => {
       const spy = vi.spyOn(syncService, 'downloadCloudDataToLocal').mockResolvedValue();
       await syncService.handleDataConflict('keep-cloud');
       expect(spy).toHaveBeenCalled();
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
+    });
+
+    test('should not mark keep-local complete when migration has errors', async () => {
+      vi.spyOn(syncService, 'performInitialMigration').mockResolvedValue({
+        success: false,
+        errors: ['write failed'],
+      } as any);
+      await expect(syncService.handleDataConflict('keep-local')).rejects.toThrow(
+        'Local migration incomplete: write failed',
+      );
+      expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
     });
 
     test('should handle merge', async () => {

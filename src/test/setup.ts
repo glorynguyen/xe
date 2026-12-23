@@ -88,7 +88,11 @@ vi.mock('dexie', () => {
   return {
     default: class MockDexie {
       version() {
-        return { stores: () => this };
+        const version = {
+          stores: () => version,
+          upgrade: () => version,
+        };
+        return version;
       }
       table() {
         return {};

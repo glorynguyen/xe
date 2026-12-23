@@ -11,6 +11,7 @@ const { mockTable, mockUnsubscribe, liveQueryMock } = vi.hoisted(() => {
       equals: vi.fn(),
       add: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
+      get: vi.fn(),
     },
     liveQueryMock: vi.fn((fn: () => Promise<unknown>) => ({
       subscribe: (observer: { next: (v: unknown) => void; error: (e: unknown) => void }) => {
@@ -66,25 +67,40 @@ describe('useFuelRecords', () => {
     mockAuthUser(null);
     mockTable.toArray.mockResolvedValue([olderRecord, newerRecord]);
     mockTable.where.mockReturnValue(mockTable);
-    mockTable.equals.mockReturnValue(mockTable);
+    mockTable.equals.mockImplementation((userId: string) => ({
+      toArray: async () =>
+        (await mockTable.toArray()).filter((record: { userId?: string }) =>
+          (record.userId ?? 'local') === userId,
+        ),
+    }));
   });
 
-  test('loads all records sorted newest first and defaults missing userId to local', async () => {
+  test('loads only local records when signed out', async () => {
     const { result } = renderHook(() => useFuelRecords());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mockTable.where).not.toHaveBeenCalled();
-    expect(result.current.fuelRecords.map((r) => r.id)).toEqual(['f2', 'f1']);
-    expect(result.current.fuelRecords[1].userId).toBe('local');
-    expect(result.current.fuelRecords[0].userId).toBe('user-1');
+    expect(mockTable.where).toHaveBeenCalledWith('userId');
+    expect(mockTable.equals).toHaveBeenCalledWith('local');
+    expect(result.current.fuelRecords.map((r) => r.id)).toEqual(['f1']);
+    expect(result.current.fuelRecords[0].userId).toBe('local');
+  });
+
+  test('loads only records owned by the signed-in account', async () => {
+    mockAuthUser({ uid: 'user-1' });
+    const { result } = renderHook(() => useFuelRecords());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(mockTable.equals).toHaveBeenCalledWith('user-1');
+    expect(result.current.fuelRecords.map((r) => r.id)).toEqual(['f2']);
   });
 
   test('filters by vehicleId when provided', async () => {
     const { result } = renderHook(() => useFuelRecords('v1'));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mockTable.where).toHaveBeenCalledWith('vehicleId');
-    expect(mockTable.equals).toHaveBeenCalledWith('v1');
+    expect(mockTable.where).toHaveBeenCalledWith('userId');
+    expect(mockTable.equals).toHaveBeenCalledWith('local');
+    expect(result.current.fuelRecords.every((record) => record.vehicleId === 'v1')).toBe(true);
   });
 
   test('stops loading and logs when the query fails', async () => {
@@ -148,6 +164,7 @@ describe('useFuelRecords', () => {
   test('deletes a record by id', async () => {
     const { result } = renderHook(() => useFuelRecords());
     await waitFor(() => expect(result.current.loading).toBe(false));
+    mockTable.get.mockResolvedValue({ id: 'f1', userId: 'local' });
     await result.current.deleteFuelRecord('f1');
     expect(mockTable.delete).toHaveBeenCalledWith('f1');
   });

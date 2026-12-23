@@ -23,6 +23,12 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
+import localDb from './localDb';
+
+function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
+  // A deterministic document ID makes retrying a partially completed migration idempotent.
+  return `legacy_${userId}_${entity}_${encodeURIComponent(String(localId))}`;
+}
 
 interface SyncStatus {
   lastSyncTimestamp: number;
@@ -141,7 +147,15 @@ export class SyncService {
       // Migrate custom reminder types first
       for (const type of localTypes) {
         try {
-          const typeRef = doc(collection(db, 'reminderTypes'));
+          if (type.id == null) {
+            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
+            continue;
+          }
+          const typeRef = doc(
+            db,
+            'reminderTypes',
+            migrationDocumentId(this.userId, 'reminderType', type.id),
+          );
           const newTypeId = typeRef.id;
 
           // Map old vehicleId if it exists
@@ -178,7 +192,15 @@ export class SyncService {
       // Migrate vehicles next
       for (const vehicle of localVehicles) {
         try {
-          const vehicleRef = doc(collection(db, 'vehicles'));
+          if (vehicle.id == null) {
+            errors.push(`Failed to migrate vehicle without an ID: ${vehicle.nickname}`);
+            continue;
+          }
+          const vehicleRef = doc(
+            db,
+            'vehicles',
+            migrationDocumentId(this.userId, 'vehicle', vehicle.id),
+          );
           const newVehicleId = vehicleRef.id;
 
           // Map reminderIntervals to use new type IDs
@@ -217,28 +239,43 @@ export class SyncService {
         }
       }
 
-      // Second pass for custom types: fix vehicleId mapping
-      if (typesMigrated > 0) {
-        const cloudTypes = await getDocs(
-          query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
-        );
-        for (const typeDoc of cloudTypes.docs) {
-          const data = typeDoc.data();
-          if (data.vehicleId && vehicleIdMap.has(data.vehicleId)) {
-            await setDoc(
-              typeDoc.ref,
-              { vehicleId: vehicleIdMap.get(data.vehicleId) },
-              { merge: true },
-            );
-          }
+      // Second pass for custom types: update only the types from this migration.
+      for (const type of localTypes) {
+        const migratedTypeId = type.id ? typeIdMap.get(type.id) : undefined;
+        const localVehicleId = type.vehicleId;
+        if (!migratedTypeId || localVehicleId == null) continue;
+        const newVehicleId =
+          vehicleIdMap.get(localVehicleId) || vehicleIdMap.get(Number(localVehicleId));
+        if (!newVehicleId) {
+          errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
+          continue;
         }
+        await setDoc(
+          doc(db, 'reminderTypes', migratedTypeId),
+          { vehicleId: newVehicleId },
+          { merge: true },
+        );
       }
 
+      // Firestore accepts at most 500 writes per batch. Leave headroom for
+      // future migration metadata and commit deterministic chunks for safe retries.
+      let batch = writeBatch(db);
+      let writesInBatch = 0;
+      const MAX_BATCH_WRITES = 450;
+
       // Migrate maintenance records with updated vehicle IDs and type IDs
-      const batch = writeBatch(db);
       for (const record of localRecords) {
+        let shouldCommitBatch = false;
         try {
-          const recordRef = doc(collection(db, 'maintenanceRecords'));
+          if (record.id == null) {
+            errors.push('Failed to migrate maintenance record without an ID');
+            continue;
+          }
+          const recordRef = doc(
+            db,
+            'maintenanceRecords',
+            migrationDocumentId(this.userId, 'maintenanceRecord', record.id),
+          );
 
           // Get the new Firebase ID for this vehicle
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
@@ -267,21 +304,36 @@ export class SyncService {
           );
 
           recordsMigrated++;
+          writesInBatch++;
+
+          shouldCommitBatch = writesInBatch === MAX_BATCH_WRITES;
         } catch (error) {
           console.error('Error migrating maintenance record:', record, error);
           errors.push(`Failed to migrate maintenance record`);
         }
+
+        // Commit outside the per-record catch so a failed batch aborts migration
+        // instead of continuing with an invalid/oversized batch.
+        if (shouldCommitBatch) {
+          await batch.commit();
+          batch = writeBatch(db);
+          writesInBatch = 0;
+        }
       }
 
-      // Commit all records at once
-      if (recordsMigrated > 0) {
+      // Commit the final partial chunk. Earlier chunks are idempotent and
+      // will be safely overwritten if a later chunk fails and migration retries.
+      if (writesInBatch > 0) {
         await batch.commit();
       }
 
       for (const state of localInspectionStates) {
         const localVehicleId = parseInt(state.vehicleId, 10);
         const newVehicleId = vehicleIdMap.get(state.vehicleId) || vehicleIdMap.get(localVehicleId);
-        if (!newVehicleId) continue;
+        if (!newVehicleId) {
+          errors.push(`Failed to migrate inspection checklist state for vehicle ${state.vehicleId}`);
+          continue;
+        }
 
         await setDoc(
           doc(db, 'inspectionChecklistStates', `${this.userId}_${newVehicleId}`),
@@ -297,7 +349,10 @@ export class SyncService {
       for (const log of localInspectionLogs) {
         const localVehicleId = parseInt(log.vehicleId, 10);
         const newVehicleId = vehicleIdMap.get(log.vehicleId) || vehicleIdMap.get(localVehicleId);
-        if (!newVehicleId) continue;
+        if (!newVehicleId) {
+          errors.push(`Failed to migrate inspection log ${log.id}: vehicle ID not found`);
+          continue;
+        }
 
         await setDoc(
           doc(db, 'inspectionLogs', log.id),
@@ -315,8 +370,17 @@ export class SyncService {
       let docsMigrated = 0;
       for (const docObj of localDocs) {
         try {
-          const docRef = doc(collection(db, 'vehicleDocuments'));
-          const newVehicleId = vehicleIdMap.get(docObj.vehicleId) || docObj.vehicleId;
+          const newVehicleId =
+            vehicleIdMap.get(docObj.vehicleId) || vehicleIdMap.get(Number(docObj.vehicleId));
+          if (!newVehicleId) {
+            errors.push(`Failed to migrate document: vehicle ID not found (${docObj.title})`);
+            continue;
+          }
+          const docRef = doc(
+            db,
+            'vehicleDocuments',
+            migrationDocumentId(this.userId, 'vehicleDocument', docObj.id),
+          );
           await setDoc(
             docRef,
             cleanData({
@@ -347,9 +411,11 @@ export class SyncService {
         }
       }
 
-      // Mark migration as complete
-      localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      // Never mark a partial migration as complete. Deterministic IDs make retries safe.
+      if (errors.length === 0) {
+        localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      }
 
       console.log(
         `Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types, ${docsMigrated} documents`,
@@ -369,8 +435,8 @@ export class SyncService {
       return {
         success: false,
         vehiclesMigrated,
-        recordsMigrated: 0,
-        typesMigrated: 0,
+        recordsMigrated,
+        typesMigrated,
         docsMigrated: 0,
         errors,
       };
@@ -416,11 +482,22 @@ export class SyncService {
         userDocs('vehicleDocuments'),
       ]);
 
-      // Clear local first
-      await this.clearLocalData();
+      // Replace the local cache atomically. If any write fails, Dexie rolls back the
+      // clears and all preceding writes, preserving the previous local dataset.
+      await localDb.transaction(
+        'rw',
+        [
+          vehiclesTable,
+          maintenanceRecordsTable,
+          reminderTypesTable,
+          inspectionChecklistStatesTable,
+          inspectionLogsTable,
+          vehicleDocumentsTable,
+        ],
+        async () => {
+          await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
-      const typeIdMap = new Map<string, string>();
 
       // Download custom types
       for (const docSnap of typesSnapshot.docs) {
@@ -434,17 +511,12 @@ export class SyncService {
           defaultIntervalKm: data.defaultIntervalKm,
           defaultIntervalDays: data.defaultIntervalDays,
         });
-        typeIdMap.set(docSnap.id, docSnap.id);
       }
 
       // Download vehicles
       for (const docSnap of vehiclesSnapshot.docs) {
         const data = docSnap.data();
-        const localId = Date.now() + Math.floor(Math.random() * 1000);
-        vehicleIdMap.set(docSnap.id, localId);
-
-        await vehiclesTable.add({
-          id: localId,
+        const localId = await vehiclesTable.add({
           nickname: data.nickname,
           model: data.model,
           year: data.year,
@@ -454,13 +526,20 @@ export class SyncService {
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
+        const numericLocalId = Number(localId);
+        if (!Number.isSafeInteger(numericLocalId) || numericLocalId <= 0) {
+          throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);
+        }
+        vehicleIdMap.set(docSnap.id, numericLocalId);
       }
 
       // Download maintenance records
       for (const docSnap of recordsSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Maintenance record ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await maintenanceRecordsTable.add({
           vehicleId: localVehicleId,
@@ -478,7 +557,9 @@ export class SyncService {
       for (const docSnap of inspectionStatesSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Inspection checklist state ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await inspectionChecklistStatesTable.put({
           vehicleId: localVehicleId.toString(),
@@ -490,7 +571,9 @@ export class SyncService {
       for (const docSnap of inspectionLogsSnapshot.docs) {
         const data = docSnap.data();
         const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) continue;
+        if (!localVehicleId) {
+          throw new Error(`Inspection log ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
 
         await inspectionLogsTable.put({
           id: docSnap.id,
@@ -518,7 +601,10 @@ export class SyncService {
 
       for (const docSnap of docsSnapshot.docs) {
         const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId) || data.vehicleId;
+        const localVehicleId = vehicleIdMap.get(data.vehicleId);
+        if (!localVehicleId) {
+          throw new Error(`Vehicle document ${docSnap.id} references missing vehicle ${data.vehicleId}`);
+        }
         await vehicleDocumentsTable.put({
           id: docSnap.id,
           userId: this.userId,
@@ -538,6 +624,9 @@ export class SyncService {
         });
       }
 
+        },
+      );
+
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       console.log('Cloud data downloaded to local cache');
     } catch (error) {
@@ -551,20 +640,25 @@ export class SyncService {
    */
   async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
     switch (userChoice) {
-      case 'keep-local':
-        await this.performInitialMigration();
-        break;
+      case 'keep-local': {
+        const result = await this.performInitialMigration();
+        if (!result.success) {
+          throw new Error(`Local migration incomplete: ${result.errors.join('; ')}`);
+        }
+        return;
+      }
 
       case 'keep-cloud':
         await this.downloadCloudDataToLocal();
-        break;
+        localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        return;
 
       case 'merge':
+        // The current smart merge only merges vehicles, not related records.
+        // Do not mark the whole account migration as complete until that is implemented.
         await this.performSmartMerge();
-        break;
+        return;
     }
-
-    localStorage.setItem(`migration_completed_${this.userId}`, 'true');
   }
 
   /**

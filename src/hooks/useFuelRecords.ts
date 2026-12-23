@@ -13,16 +13,18 @@ const toFuelRecord = (record: LocalFuelRecord): FuelRecord => ({
 
 export function useFuelRecords(vehicleId?: string) {
   const { user } = useAuth();
+  const userId = user?.uid ?? 'local';
   const [fuelRecords, setFuelRecords] = useState<FuelRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = vehicleId
-        ? await fuelRecordsTable.where('vehicleId').equals(vehicleId).toArray()
-        : await fuelRecordsTable.toArray();
+      const records = await fuelRecordsTable.where('userId').equals(userId).toArray();
+      const scopedRecords = vehicleId
+        ? records.filter((record) => record.vehicleId === vehicleId)
+        : records;
 
-      return records
+      return scopedRecords
         .map(toFuelRecord)
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }).subscribe({
@@ -37,9 +39,7 @@ export function useFuelRecords(vehicleId?: string) {
     });
 
     return () => subscription.unsubscribe();
-  }, [vehicleId]);
-
-  const userId = user?.uid ?? 'local';
+  }, [vehicleId, userId]);
 
   const actions = useMemo(
     () => ({
@@ -52,7 +52,10 @@ export function useFuelRecords(vehicleId?: string) {
         });
       },
       deleteFuelRecord: async (id: string) => {
-        await fuelRecordsTable.delete(id);
+        const existing = await fuelRecordsTable.get(id);
+        if (existing?.userId === userId) {
+          await fuelRecordsTable.delete(id);
+        }
       },
     }),
     [userId],
