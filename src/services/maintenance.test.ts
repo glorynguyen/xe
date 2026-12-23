@@ -269,6 +269,24 @@ describe('Maintenance Service', () => {
   });
 
   describe('estimateCurrentOdometer', () => {
+    test('should ignore NaN and invalid odometer readings instead of propagating NaN', () => {
+      const vehicle: Vehicle = { ...mockVehicle, currentOdometer: Number.NaN };
+      const records = [
+        { odometer: Number.NaN } as MaintenanceRecord,
+        { odometer: Number.POSITIVE_INFINITY } as MaintenanceRecord,
+        { odometer: -1 } as MaintenanceRecord,
+        { odometer: 12500 } as MaintenanceRecord,
+      ];
+
+      expect(estimateCurrentOdometer(vehicle, records)).toBe(12500);
+      expect(
+        estimateCurrentOdometer(
+          { ...mockVehicle, currentOdometer: Number.NaN },
+          [{ odometer: Number.NaN } as MaintenanceRecord],
+        ),
+      ).toBe(0);
+    });
+
     test('should return max record odometer if currentOdometer not defined', () => {
       const vehicle = { ...mockVehicle };
       const records = [

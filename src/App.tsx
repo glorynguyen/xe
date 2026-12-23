@@ -27,6 +27,7 @@ import ServiceProviders from './pages/ServiceProviders';
 import FuelTracker from './pages/FuelTracker';
 import PartsInventory from './pages/PartsInventory';
 import VehicleDocuments from './pages/VehicleDocuments';
+import About from './pages/About';
 import DataSyncModal from './components/DataSyncModal';
 import BottomNav from './components/BottomNav';
 import FeedbackModal from './components/FeedbackModal';
@@ -275,6 +276,7 @@ function AppContent() {
       {activePage === 'vehicle-settings' && selectedVehicleId && (
         <VehicleSettings vehicleId={selectedVehicleId} onNavigate={handleNavigate} />
       )}
+      {activePage === 'about' && <About />}
       {activePage === 'notification-settings' && (
         <NotificationSettings onNavigate={handleNavigate} />
       )}

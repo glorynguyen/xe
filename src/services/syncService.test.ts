@@ -35,7 +35,7 @@ vi.mock('./localDb', () => ({
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
-    add: vi.fn(),
+    add: vi.fn().mockResolvedValue(2),
     delete: vi.fn(),
     update: vi.fn(),
     where: vi.fn(),
@@ -125,6 +125,41 @@ describe('SyncService', () => {
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
     (setDoc as any).mockResolvedValue(undefined);
+  });
+
+  describe('legacy ownership recovery', () => {
+    test('does not treat device-local oil changes, fuel or parts as sync conflicts', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      (oilChangesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'local' }]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId: 'local' }]);
+      (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId: 'local' }]);
+
+      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(false);
+    });
+
+    test('recovers legacy sync data only for the sole account with a completed migration', async () => {
+      localStorage.setItem(`migration_completed_${userId}`, 'true');
+      (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'local' }]);
+
+      await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(true);
+      const predicate = (mockScopedCollection.filter as any).mock.calls[0][0];
+      expect(predicate({ userId: 'local' })).toBe(true);
+      expect(predicate({ userId: 'another-account' })).toBe(false);
+      expect(mockScopedCollection.modify).toHaveBeenCalled();
+    });
+
+    test('does not guess ownership when another account has a completed migration', async () => {
+      localStorage.setItem(`migration_completed_${userId}`, 'true');
+      localStorage.setItem('migration_completed_other-account', 'true');
+
+      await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(false);
+      expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    });
   });
 
   describe('checkSyncStatus', () => {
@@ -396,7 +431,7 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cv1',
-            data: () => ({ nickname: 'Cloud Car', createdAt: { toDate: () => new Date() } }),
+            data: () => ({ nickname: 'Cloud Car', reminderIntervals: { ct1: { km: 6000, days: 180 }, invalid: { km: Number.NaN } }, createdAt: { toDate: () => new Date() } }),
           },
         ],
       };
@@ -404,7 +439,7 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cr1',
-            data: () => ({ vehicleId: 'cv1', odometer: 5000, date: { toDate: () => new Date() } }),
+            data: () => ({ vehicleId: 'cv1', reminderTypeId: 'ct1', odometer: 5000, date: { toDate: () => new Date() } }),
           },
         ],
       };
@@ -429,8 +464,16 @@ describe('SyncService', () => {
       expect(reminderTypesTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Custom' }),
       );
+      const importedType = (reminderTypesTable.add as any).mock.calls[0][0];
+      expect(importedType).not.toHaveProperty('id');
+      expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({ reminderTypeId: '2' }),
+      );
       expect(vehiclesTable.add).toHaveBeenCalledWith(
-        expect.objectContaining({ nickname: 'Cloud Car' }),
+        expect.objectContaining({
+          nickname: 'Cloud Car',
+          reminderIntervals: { '2': { km: 6000, days: 180 } },
+        }),
       );
       expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ odometer: 5000 }),

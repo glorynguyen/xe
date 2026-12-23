@@ -15,6 +15,7 @@ export type Page =
   | 'edit-oil-change'
   | 'vehicle-settings'
   | 'notification-settings'
+  | 'about'
   | 'data-export'
   | 'manage-reminder-types'
   | 'admin-dashboard'

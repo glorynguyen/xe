@@ -51,6 +51,7 @@ export default function BottomNav({
     'calendar',
     'inspection-checklist',
     'notification-settings',
+    'about',
     'data-export',
     'manage-reminder-types',
     'maintenance-templates',
@@ -206,6 +207,17 @@ export default function BottomNav({
             >
               <span className="more-menu-icon">📁</span>
               <span>Vehicle Documents</span>
+            </button>
+
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                handleNavClick('about');
+              }}
+              data-testid="nav-about-btn"
+            >
+              <span className="more-menu-icon">ℹ️</span>
+              <span>About OilReminder</span>
             </button>
 
             <button

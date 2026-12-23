@@ -61,16 +61,16 @@ export class SyncService {
   }
 
   async hasUnclaimedLocalData(): Promise<boolean> {
+    // Only records supported by account sync require an ownership decision.
+    // Legacy oil changes, fuel records and parts are intentionally device-local
+    // and must not force returning users through the conflict screen.
     const records = await Promise.all([
       vehiclesTable.toArray(),
-      oilChangesTable.toArray(),
       maintenanceRecordsTable.toArray(),
       reminderTypesTable.toArray().then((types) => types.filter((type) => type.isCustom)),
       inspectionChecklistStatesTable.toArray(),
       inspectionLogsTable.toArray(),
       vehicleDocumentsTable.toArray(),
-      fuelRecordsTable.toArray(),
-      partsTable.toArray(),
     ]);
     return records.flat().some((record) => this.isUnclaimedLocalRecord(record));
   }
@@ -118,6 +118,65 @@ export class SyncService {
         ]);
       },
     );
+  }
+
+  /**
+   * Recover legacy rows for a returning account after schema v11 assigned
+   * unscoped rows to the device-local owner. We only do this when this account
+   * has a completed migration marker and no other account has one, which is
+   * evidence that the pre-v11 device data belonged to this account.
+   *
+   * Device-local tables (legacy oil changes, fuel and parts) are deliberately
+   * excluded and remain on this device.
+   */
+  async claimLegacyDataForReturningAccount(): Promise<boolean> {
+    const migrationKey = `migration_completed_${this.userId}`;
+    if (localStorage.getItem(migrationKey) !== 'true') return false;
+
+    const completedAccounts = Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.key(index),
+    ).filter((key): key is string => Boolean(key && key.startsWith('migration_completed_')));
+
+    if (completedAccounts.length !== 1 || completedAccounts[0] !== migrationKey) {
+      return false;
+    }
+
+    const claim = async <T extends { userId?: string }>(
+      table: Table<T>,
+      predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
+    ) => {
+      await table.toCollection().filter(predicate).modify((record) => {
+        record.userId = this.userId;
+      });
+    };
+
+    await localDb.transaction(
+      'rw',
+      [
+        vehiclesTable,
+        maintenanceRecordsTable,
+        reminderTypesTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+      ],
+      async () => {
+        await Promise.all([
+          claim(vehiclesTable),
+          claim(maintenanceRecordsTable),
+          claim(
+            reminderTypesTable,
+            (record) => Boolean((record as { isCustom?: boolean }).isCustom) &&
+              this.isUnclaimedLocalRecord(record),
+          ),
+          claim(inspectionChecklistStatesTable),
+          claim(inspectionLogsTable),
+          claim(vehicleDocumentsTable),
+        ]);
+      },
+    );
+
+    return true;
   }
 
   /**
@@ -567,20 +626,23 @@ export class SyncService {
           await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
+      const reminderTypeIdMap = new Map<string, string>();
 
-      // Download custom types
+      // Download custom types. reminderTypes uses an auto-incrementing local
+      // primary key (++id), so a Firestore string document ID cannot be inserted
+      // as its local key. Keep a cloud-to-local map and remap references below.
       for (const docSnap of typesSnapshot.docs) {
         const data = docSnap.data();
-        await reminderTypesTable.add({
-          id: docSnap.id,
+        const localTypeId = await reminderTypesTable.add({
           userId: this.userId,
           name: data.name,
           icon: data.icon,
           isCustom: true,
-          vehicleId: data.vehicleId, // String ID from Firebase
+          vehicleId: data.vehicleId, // Remapped after vehicles are downloaded.
           defaultIntervalKm: data.defaultIntervalKm,
           defaultIntervalDays: data.defaultIntervalDays,
         });
+        reminderTypeIdMap.set(docSnap.id, String(localTypeId));
       }
 
       // Download vehicles
@@ -593,7 +655,28 @@ export class SyncService {
           year: data.year,
           oilChangeIntervalKm: data.oilChangeIntervalKm,
           oilChangeIntervalDays: data.oilChangeIntervalDays,
-          reminderIntervals: data.reminderIntervals || {},
+          reminderIntervals: Object.entries(
+            (data.reminderIntervals || {}) as Record<string, unknown>,
+          ).reduce<Record<string, { km?: number; days?: number }>>((result, [typeId, value]) => {
+            if (!value || typeof value !== 'object') return result;
+
+            const interval = value as { km?: unknown; days?: unknown };
+            const km = typeof interval.km === 'number' && Number.isFinite(interval.km)
+              ? interval.km
+              : undefined;
+            const days = typeof interval.days === 'number' && Number.isFinite(interval.days)
+              ? interval.days
+              : undefined;
+
+            if (km !== undefined || days !== undefined) {
+              result[reminderTypeIdMap.get(typeId) || typeId] = {
+                ...(km !== undefined ? { km } : {}),
+                ...(days !== undefined ? { days } : {}),
+              };
+            }
+
+            return result;
+          }, {}),
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
@@ -615,7 +698,7 @@ export class SyncService {
         await maintenanceRecordsTable.add({
           userId: this.userId,
           vehicleId: localVehicleId,
-          reminderTypeId: data.reminderTypeId,
+          reminderTypeId: reminderTypeIdMap.get(data.reminderTypeId) || data.reminderTypeId,
           date: data.date?.toDate() || new Date(),
           odometer: data.odometer,
           cost: data.cost,
@@ -759,8 +842,11 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
 }> {
   const syncService = new SyncService(user.uid);
 
-  // A previous version may have marked migration complete while legacy device
-  // rows remained unclaimed. Do not let that flag hide the user's local data.
+  // Schema v11 marks pre-existing rows as device-local. For a returning
+  // account with an unambiguous completed migration marker, restore ownership
+  // of its sync-supported rows before deciding whether user input is needed.
+  await syncService.claimLegacyDataForReturningAccount();
+
   if (
     localStorage.getItem(`migration_completed_${user.uid}`) === 'true' &&
     !(await syncService.hasUnclaimedLocalData())

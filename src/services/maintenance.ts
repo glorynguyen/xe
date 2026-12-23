@@ -148,14 +148,25 @@ export function getDaysUntilDue(dueDate: Date): number {
 }
 
 export function estimateCurrentOdometer(vehicle: Vehicle, records: MaintenanceRecord[]): number {
-  const maxOdometerFromRecords = records.reduce((max, r) => Math.max(max, r.odometer), 0);
+  // Ignore malformed legacy/imported readings. Math.max propagates NaN, which
+  // would otherwise make the dashboard render `NaN km` for the whole vehicle.
+  const maxOdometerFromRecords = records.reduce(
+    (max, record) =>
+      Number.isFinite(record.odometer) && record.odometer >= 0
+        ? Math.max(max, record.odometer)
+        : max,
+    0,
+  );
+  const currentOdometer = vehicle.currentOdometer;
+  const hasValidCurrentOdometer =
+    typeof currentOdometer === 'number' && Number.isFinite(currentOdometer) && currentOdometer >= 0;
 
-  if (vehicle.currentOdometer === undefined || vehicle.currentOdometer === null) {
+  if (!hasValidCurrentOdometer) {
     return maxOdometerFromRecords;
   }
 
   if (!vehicle.currentOdometerUpdatedAt) {
-    return Math.max(vehicle.currentOdometer, maxOdometerFromRecords);
+    return Math.max(currentOdometer, maxOdometerFromRecords);
   }
 
   const lastUpdated = new Date(vehicle.currentOdometerUpdatedAt);
@@ -163,7 +174,7 @@ export function estimateCurrentOdometer(vehicle: Vehicle, records: MaintenanceRe
   const msDiff = today.getTime() - lastUpdated.getTime();
 
   if (msDiff <= 0) {
-    return Math.max(vehicle.currentOdometer, maxOdometerFromRecords);
+    return Math.max(currentOdometer, maxOdometerFromRecords);
   }
 
   const weeksDiff = msDiff / (1000 * 60 * 60 * 24 * 7);
@@ -173,7 +184,7 @@ export function estimateCurrentOdometer(vehicle: Vehicle, records: MaintenanceRe
       : calculateAverageWeeklyKm(records)) || 0;
 
   const estimatedDistance = Math.round(weeksDiff * weeklyKm);
-  const estimatedOdometer = vehicle.currentOdometer + estimatedDistance;
+  const estimatedOdometer = currentOdometer + estimatedDistance;
 
   return Math.max(estimatedOdometer, maxOdometerFromRecords);
 }
