@@ -225,7 +225,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label={t('back')}
+          aria-label={t('backToDashboardLower')}
         >
           ←
         </button>
