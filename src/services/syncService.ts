@@ -478,7 +478,6 @@ export class SyncService {
           await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
-      const typeIdMap = new Map<string, string>();
 
       // Download custom types
       for (const docSnap of typesSnapshot.docs) {
@@ -492,17 +491,12 @@ export class SyncService {
           defaultIntervalKm: data.defaultIntervalKm,
           defaultIntervalDays: data.defaultIntervalDays,
         });
-        typeIdMap.set(docSnap.id, docSnap.id);
       }
 
       // Download vehicles
       for (const docSnap of vehiclesSnapshot.docs) {
         const data = docSnap.data();
-        const localId = Date.now() + Math.floor(Math.random() * 1000);
-        vehicleIdMap.set(docSnap.id, localId);
-
-        await vehiclesTable.add({
-          id: localId,
+        const localId = await vehiclesTable.add({
           nickname: data.nickname,
           model: data.model,
           year: data.year,
@@ -512,6 +506,7 @@ export class SyncService {
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
+        vehicleIdMap.set(docSnap.id, localId);
       }
 
       // Download maintenance records
