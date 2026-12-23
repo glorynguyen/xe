@@ -107,6 +107,10 @@ describe('SyncService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (writeBatch as any).mockImplementation(() => ({
+      set: vi.fn(),
+      commit: vi.fn().mockResolvedValue(undefined),
+    }));
     syncService = new SyncService(userId);
     localStorage.clear();
     // Setup default mock for reminderTypesTable.where
