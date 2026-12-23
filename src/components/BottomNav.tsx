@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { hapticLight } from '../utils/haptics';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import LogSheet from './LogSheet';
 import PreferencesControls from './PreferencesControls';
 import '../styles/BottomNav.css';
@@ -37,6 +38,7 @@ export default function BottomNav({
   contextVehicleId,
 }: BottomNavProps) {
   const { user, profile, profileStatus } = useAuth();
+  const { t } = useLanguage();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showLogSheet, setShowLogSheet] = useState(false);
@@ -83,11 +85,11 @@ export default function BottomNav({
       {showMoreMenu && (
         <div className="more-menu">
           <div className="more-menu-header">
-            <h3>More Options</h3>
+            <h3>{t('moreOptions')}</h3>
             <button
               className="close-more-menu"
               onClick={() => setShowMoreMenu(false)}
-              aria-label="Close menu"
+              aria-label={t('closeMenu')}
             >
               ×
             </button>
@@ -106,7 +108,7 @@ export default function BottomNav({
                 }}
               >
                 <span className="more-menu-icon">🛡️</span>
-                <span>Admin Dashboard</span>
+                <span>{t('adminDashboard')}</span>
               </button>
             )}
 
@@ -118,7 +120,7 @@ export default function BottomNav({
               data-testid="nav-calendar-btn"
             >
               <span className="more-menu-icon">📅</span>
-              <span>Schedule Calendar</span>
+              <span>{t('scheduleCalendar')}</span>
             </button>
 
             <button
@@ -129,7 +131,7 @@ export default function BottomNav({
               data-testid="nav-checklist-btn"
             >
               <span className="more-menu-icon">📋</span>
-              <span>Pre-Trip Inspection</span>
+              <span>{t('preTripInspection')}</span>
             </button>
 
             <button
@@ -140,7 +142,7 @@ export default function BottomNav({
               data-testid="nav-templates-btn"
             >
               <span className="more-menu-icon">🧰</span>
-              <span>Maintenance Templates</span>
+              <span>{t('maintenanceTemplates')}</span>
             </button>
 
             <button
@@ -151,7 +153,7 @@ export default function BottomNav({
               data-testid="nav-reminders-btn"
             >
               <span className="more-menu-icon">🔁</span>
-              <span>Reminder Types</span>
+              <span>{t('reminderTypes')}</span>
             </button>
 
             <button
@@ -162,7 +164,7 @@ export default function BottomNav({
               data-testid="nav-warranty-btn"
             >
               <span className="more-menu-icon">🧾</span>
-              <span>Warranty Center</span>
+              <span>{t('warrantyCenter')}</span>
             </button>
 
             <button
@@ -173,7 +175,7 @@ export default function BottomNav({
               data-testid="nav-providers-btn"
             >
               <span className="more-menu-icon">🏪</span>
-              <span>Service Providers</span>
+              <span>{t('serviceProviders')}</span>
             </button>
 
             <button
@@ -184,7 +186,7 @@ export default function BottomNav({
               data-testid="nav-fuel-btn"
             >
               <span className="more-menu-icon">⛽</span>
-              <span>Fuel Tracker</span>
+              <span>{t('fuelTracker')}</span>
             </button>
 
             <button
@@ -195,7 +197,7 @@ export default function BottomNav({
               data-testid="nav-parts-btn"
             >
               <span className="more-menu-icon">🧩</span>
-              <span>Parts Inventory</span>
+              <span>{t('partsInventory')}</span>
             </button>
 
             <button
@@ -206,7 +208,7 @@ export default function BottomNav({
               data-testid="nav-documents-btn"
             >
               <span className="more-menu-icon">📁</span>
-              <span>Vehicle Documents</span>
+              <span>{t('vehicleDocuments')}</span>
             </button>
 
             <button
@@ -217,7 +219,7 @@ export default function BottomNav({
               data-testid="nav-about-btn"
             >
               <span className="more-menu-icon">ℹ️</span>
-              <span>About OilReminder</span>
+              <span>{t('about')}</span>
             </button>
 
             <button
@@ -228,7 +230,7 @@ export default function BottomNav({
               data-testid="nav-notifications-btn"
             >
               <span className="more-menu-icon">🔔</span>
-              <span>Notifications</span>
+              <span>{t('notifications')}</span>
             </button>
 
             <button
@@ -239,7 +241,7 @@ export default function BottomNav({
               data-testid="nav-export-btn"
             >
               <span className="more-menu-icon">📥</span>
-              <span>Export Data</span>
+              <span>{t('exportData')}</span>
             </button>
 
             <button
@@ -250,7 +252,7 @@ export default function BottomNav({
               }}
             >
               <span className="more-menu-icon">💬</span>
-              <span>Send Feedback</span>
+              <span>{t('sendFeedback')}</span>
             </button>
 
             {user && (
@@ -264,7 +266,7 @@ export default function BottomNav({
                   }}
                 >
                   <span className="more-menu-icon">🚪</span>
-                  <span>Sign Out</span>
+                  <span>{t('signOut')}</span>
                 </button>
               </>
             )}
@@ -281,32 +283,32 @@ export default function BottomNav({
       )}
 
       {/* Primary navigation: bottom bar on mobile, side rail on wider screens */}
-      <nav className="bottom-nav" aria-label="Main">
+      <nav className="bottom-nav" aria-label={t('mainNavigation')}>
         <div className="bottom-nav-container">
           <button
             className={`nav-item ${isOnToday ? 'active' : ''}`}
             onClick={() => handleNavClick('today')}
-            aria-label="Today"
+            aria-label={t('today')}
             aria-current={isOnToday ? 'page' : undefined}
             data-testid="nav-today-btn"
           >
             <span className="nav-icon" aria-hidden="true">
               📋
             </span>
-            <span className="nav-label">Today</span>
+            <span className="nav-label">{t('today')}</span>
           </button>
 
           <button
             className={`nav-item ${isOnGarage ? 'active' : ''}`}
             onClick={() => handleNavClick('dashboard')}
-            aria-label="Garage"
+            aria-label={t('garage')}
             aria-current={currentPage === 'dashboard' ? 'page' : undefined}
             data-testid="dashboard-btn"
           >
             <span className="nav-icon" aria-hidden="true">
               🚗
             </span>
-            <span className="nav-label">Garage</span>
+            <span className="nav-label">{t('garage')}</span>
           </button>
 
           <button
@@ -329,27 +331,27 @@ export default function BottomNav({
           <button
             className={`nav-item ${isOnInsights ? 'active' : ''}`}
             onClick={() => handleNavClick('cost-analytics')}
-            aria-label="Insights"
+            aria-label={t('insights')}
             aria-current={isOnInsights ? 'page' : undefined}
             data-testid="nav-analytics-btn"
           >
             <span className="nav-icon" aria-hidden="true">
               📊
             </span>
-            <span className="nav-label">Insights</span>
+            <span className="nav-label">{t('insights')}</span>
           </button>
 
           <button
             className={`nav-item ${showMoreMenu || isOnMorePage ? 'active' : ''}`}
             onClick={() => setShowMoreMenu(!showMoreMenu)}
-            aria-label="More"
+            aria-label={t('more')}
             aria-expanded={showMoreMenu}
             data-testid="settings-button"
           >
             <span className="nav-icon" aria-hidden="true">
               ☰
             </span>
-            <span className="nav-label">More</span>
+            <span className="nav-label">{t('more')}</span>
           </button>
         </div>
       </nav>
