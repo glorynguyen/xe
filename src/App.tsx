@@ -76,7 +76,12 @@ function AppContent() {
   const [syncing, setSyncing] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
-  // Flush locally queued diagnostics after authentication becomes available.\n  useEffect(() => {\n    if (user) flushErrorReports();\n  }, [user]);\n\n  // Check local data and handle initial navigation
+  // Flush locally queued diagnostics after authentication becomes available.
+  useEffect(() => {
+    if (user) flushErrorReports();
+  }, [user]);
+
+  // Check local data and handle initial navigation
   useEffect(() => {
     const checkLocalData = async () => {
       try {
@@ -292,7 +297,8 @@ function AppContent() {
         <ManageReminderTypes onNavigate={handleNavigate} />
       )}
       {activePage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
-      {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}\n      {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
+      {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}
+      {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
       {activePage === 'admin-user-detail' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />
       )}
