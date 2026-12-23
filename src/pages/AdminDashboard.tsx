@@ -115,14 +115,14 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
         <button className="primary-button" onClick={() => onNavigate('dashboard')}>
-          Back to Dashboard
+          {t('backToDashboard')}
         </button>
       </div>
     );
   }
 
   if (loading) {
-    return <div className="admin-container loading">Loading...</div>;
+    return <div className="admin-container loading">{t('adminLoading')}</div>;
   }
 
   const formatToYYYYMMDD = (date: Date) => {
