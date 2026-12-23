@@ -776,7 +776,7 @@ const translations = {
     providersRecentRecords: 'Recent Records',
     providersMaintenanceRecord: 'Maintenance record',
     providersVisit: 'visit',
-    providersVisitsPlural: 'visits'
+    providersVisitsPlural: 'visits',
     partsSubtitle: 'Track spare parts, consumables, and low stock.',
     partsLoading: 'Loading parts inventory...',
     partsSummary: 'Parts summary',
