@@ -745,7 +745,7 @@ const translations = {
     inspectionHorn: 'Horn Function',
     inspectionHornHint: 'Give a quick honk to test sound output',
     inspectionEmergency: 'Emergency Equipment',
-    inspectionEmergencyHint: 'Check for high-vis vest, warning triangle, and first-aid kit'
+    inspectionEmergencyHint: 'Check for high-vis vest, warning triangle, and first-aid kit',
     providersSubtitle: 'Review workshops and providers from your maintenance history.',
     providersLoading: 'Loading service providers...',
     providersEmpty: 'No providers yet',
