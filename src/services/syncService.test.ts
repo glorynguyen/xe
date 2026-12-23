@@ -13,6 +13,18 @@ vi.mock('./localDb', () => ({
     clear: vi.fn(),
     add: vi.fn().mockResolvedValue(1),
   },
+  oilChangesTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
+    toArray: vi.fn().mockResolvedValue([]),
+  },
+  fuelRecordsTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
+    toArray: vi.fn().mockResolvedValue([]),
+  },
+  partsTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
+    toArray: vi.fn().mockResolvedValue([]),
+  },
   maintenanceRecordsTable: {
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
@@ -78,8 +90,11 @@ vi.mock('firebase/firestore', () => ({
 import { SyncService, performUserSignInSync } from './syncService';
 import {
   vehiclesTable,
+  oilChangesTable,
   maintenanceRecordsTable,
   reminderTypesTable,
+  fuelRecordsTable,
+  partsTable,
   inspectionChecklistStatesTable,
   inspectionLogsTable,
   vehicleDocumentsTable,
@@ -295,8 +310,11 @@ describe('SyncService', () => {
 
   test('does not treat another account\'s local records as current-account data', async () => {
     (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'account-a' }]);
+    (oilChangesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
+    (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+    (partsTable.toArray as any).mockResolvedValue([]);
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
