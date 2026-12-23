@@ -567,20 +567,23 @@ export class SyncService {
           await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
+      const reminderTypeIdMap = new Map<string, string>();
 
-      // Download custom types
+      // Download custom types. reminderTypes uses an auto-incrementing local
+      // primary key (++id), so a Firestore string document ID cannot be inserted
+      // as its local key. Keep a cloud-to-local map and remap references below.
       for (const docSnap of typesSnapshot.docs) {
         const data = docSnap.data();
-        await reminderTypesTable.add({
-          id: docSnap.id,
+        const localTypeId = await reminderTypesTable.add({
           userId: this.userId,
           name: data.name,
           icon: data.icon,
           isCustom: true,
-          vehicleId: data.vehicleId, // String ID from Firebase
+          vehicleId: data.vehicleId, // Remapped after vehicles are downloaded.
           defaultIntervalKm: data.defaultIntervalKm,
           defaultIntervalDays: data.defaultIntervalDays,
         });
+        reminderTypeIdMap.set(docSnap.id, String(localTypeId));
       }
 
       // Download vehicles
@@ -593,7 +596,12 @@ export class SyncService {
           year: data.year,
           oilChangeIntervalKm: data.oilChangeIntervalKm,
           oilChangeIntervalDays: data.oilChangeIntervalDays,
-          reminderIntervals: data.reminderIntervals || {},
+          reminderIntervals: Object.fromEntries(
+            Object.entries(data.reminderIntervals || {}).map(([typeId, interval]) => [
+              reminderTypeIdMap.get(typeId) || typeId,
+              interval,
+            ]),
+          ),
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
         });
@@ -615,7 +623,7 @@ export class SyncService {
         await maintenanceRecordsTable.add({
           userId: this.userId,
           vehicleId: localVehicleId,
-          reminderTypeId: data.reminderTypeId,
+          reminderTypeId: reminderTypeIdMap.get(data.reminderTypeId) || data.reminderTypeId,
           date: data.date?.toDate() || new Date(),
           odometer: data.odometer,
           cost: data.cost,
