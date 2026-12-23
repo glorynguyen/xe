@@ -98,7 +98,7 @@ export default function Today({ onNavigate }: TodayProps) {
     setOpenSnoozeKey(null);
 
     toast(
-      (t) => (
+      (toastInstance) => (
         <span className="today-toast">
           {t('snoozedFor').replace('{title}', title).replace('{duration}', label)}
           <button
@@ -106,7 +106,7 @@ export default function Today({ onNavigate }: TodayProps) {
             className="today-toast-undo"
             onClick={() => {
               updateSnoozes(previous);
-              toast.dismiss(t.id);
+              toast.dismiss(toastInstance.id);
             }}
           >
             Undo
@@ -206,7 +206,7 @@ export default function Today({ onNavigate }: TodayProps) {
             type="button"
             className="btn-secondary today-action"
             aria-expanded={snoozeOpen}
-            aria-label={`Snooze ${item.title}`}
+            aria-label={`${t('snooze')} ${item.title}`}
             onClick={() => setOpenSnoozeKey(snoozeOpen ? null : item.key)}
           >
             {t('snooze')}
@@ -219,7 +219,7 @@ export default function Today({ onNavigate }: TodayProps) {
                 key={option.days}
                 type="button"
                 className="today-chip"
-                onClick={() => handleSnooze(item.key, item.title, option.days, option.label)}
+                onClick={() => handleSnooze(item.key, item.title, option.days, option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`)}
               >
                 {option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`}
               </button>
@@ -364,6 +364,7 @@ interface OdometerCheckInRowProps {
 
 function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps) {
   const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
+  const { t } = useLanguage();
   const [value, setValue] = useState(() =>
     checkIn.estimatedOdometer > 0
       ? Math.round(toDisplay(checkIn.estimatedOdometer)).toString()
