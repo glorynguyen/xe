@@ -27,7 +27,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: (...args: unknown[]) => mockOrderBy(...args),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
-  writeBatch: (...args: unknown[]) => mockWriteBatch(...args),
+  writeBatch: () => mockWriteBatch(),
   Timestamp: {
     now: () => ({ seconds: 1000, nanoseconds: 0 }),
     fromDate: (d: Date) => ({ seconds: d.getTime() / 1000, nanoseconds: 0 }),
