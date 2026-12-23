@@ -54,7 +54,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             <div className="option-content">
               <h3>Claim Device Data</h3>
               <p>
-                Explicitly assign unclaimed legacy device data to this account and upload it. Existing cloud records are preserved.
+                Assign unclaimed legacy data to this account. Sync-supported records are uploaded; local-only fuel, parts and older oil-change data stay on this device.
               </p>
               <small>✅ Only choose this if the device data belongs to you</small>
             </div>
