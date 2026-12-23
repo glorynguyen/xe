@@ -7,16 +7,19 @@ const mockScopedCollection = vi.hoisted(() => ({
 
 vi.mock('./localDb', () => ({
   vehiclesTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     add: vi.fn().mockResolvedValue(1),
   },
   maintenanceRecordsTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     add: vi.fn(),
   },
   reminderTypesTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     add: vi.fn(),
@@ -25,16 +28,19 @@ vi.mock('./localDb', () => ({
     where: vi.fn(),
   },
   inspectionChecklistStatesTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     put: vi.fn(),
   },
   inspectionLogsTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     put: vi.fn(),
   },
   vehicleDocumentsTable: {
+    toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
     clear: vi.fn(),
     put: vi.fn(),
