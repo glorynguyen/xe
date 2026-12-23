@@ -207,7 +207,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label={t('back')}
+          aria-label={t('backToDashboard')}
         >
           ← {t('back')}
         </button>
