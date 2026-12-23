@@ -531,9 +531,15 @@ function detectLanguage(): AvailableLanguage {
     // Storage can be unavailable in private browsing; use the browser preference instead.
   }
 
-  const browserLanguages = typeof navigator === 'undefined' ? [] : navigator.languages;
-  const browserLanguage = browserLanguages?.[0] || (typeof navigator === 'undefined' ? '' : navigator.language);
-  return browserLanguage.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+  const browserLanguages =
+    typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language];
+  const supportedBrowserLanguage = browserLanguages.find((value) => {
+    const normalized = value.toLowerCase();
+    return normalized.startsWith('vi') || normalized.startsWith('en');
+  });
+  if (supportedBrowserLanguage?.toLowerCase().startsWith('en')) return 'en';
+  if (supportedBrowserLanguage?.toLowerCase().startsWith('vi')) return 'vi';
+  return 'vi';
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
