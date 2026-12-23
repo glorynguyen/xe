@@ -45,7 +45,7 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
   return (
     <main className="admin-container" id="content">
       <header className="admin-header">
-        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}← {t('adminBack')}</button>
+        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}>← {t('adminBack')}</button>
         <h1>{t('adminErrorReports')}</h1>
         <span>{t('adminReportsCount').replace('{count}', String(reports.length))}</span>
       </header>
