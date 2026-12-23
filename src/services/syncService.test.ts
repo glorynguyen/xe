@@ -4,7 +4,7 @@ vi.mock('./localDb', () => ({
   vehiclesTable: {
     toArray: vi.fn(),
     clear: vi.fn(),
-    add: vi.fn(),
+    add: vi.fn().mockResolvedValue(1),
   },
   maintenanceRecordsTable: {
     toArray: vi.fn(),
