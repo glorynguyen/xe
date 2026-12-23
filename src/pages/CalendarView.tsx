@@ -11,6 +11,7 @@ import {
 } from '../services/maintenanceSchedule';
 import { generateMaintenanceCalendarIcs } from '../utils/calendarExport';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import toast from 'react-hot-toast';
 import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import '../styles/Calendar.css';
@@ -25,6 +26,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const { documents } = useVehicleDocuments();
   const { distanceUnit } = useDistanceUnit();
+  const { t, locale } = useLanguage();
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
 
   const handleExportCalendar = () => {
     if (allReminders.length === 0) {
-      toast.error('No scheduled maintenance reminders to export');
+      toast.error(t('noScheduledRemindersExport'));
       return;
     }
 
@@ -150,10 +152,10 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
 
-      toast.success('Maintenance calendar exported');
+      toast.success(t('calendarExported'));
     } catch (error) {
       console.error('Calendar export error:', error);
-      toast.error('Failed to export calendar');
+      toast.error(t('calendarExportFailed'));
     }
   };
 
@@ -190,22 +192,12 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
 
   const visibleDocuments = selectedDateStr ? selectedDayDocuments : currentMonthDocuments;
 
-  const monthNames = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-
-  const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const monthNames = Array.from({ length: 12 }, (_, month) =>
+    new Intl.DateTimeFormat(locale, { month: 'long' }).format(new Date(currentYear, month, 1)),
+  );
+  const weekdayNames = Array.from({ length: 7 }, (_, day) =>
+    new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(2021, 7, 1 + day)),
+  );
 
   const isLoading = vehiclesLoading || recordsLoading || typesLoading;
 
@@ -215,11 +207,11 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to Dashboard"
+          aria-label={t('back')}
         >
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Maintenance Schedule</h1>
+        <h1>{t('maintenanceSchedule')}</h1>
         <button
           className="calendar-export-btn"
           onClick={handleExportCalendar}
@@ -230,24 +222,24 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
       </header>
 
       <div className="calendar-controls">
-        <button className="month-nav-btn" onClick={handlePrevMonth} aria-label="Previous Month">
+        <button className="month-nav-btn" onClick={handlePrevMonth} aria-label={t('previousMonth')}>
           ◀
         </button>
         <h2>
           {monthNames[currentMonth]} {currentYear}
         </h2>
-        <button className="month-nav-btn" onClick={handleNextMonth} aria-label="Next Month">
+        <button className="month-nav-btn" onClick={handleNextMonth} aria-label={t('nextMonth')}>
           ▶
         </button>
         <button className="today-btn" onClick={handleToday}>
-          Today
+          {t('today')}
         </button>
       </div>
 
       {isLoading ? (
         <div className="calendar-loading">
           <div className="spinner"></div>
-          <p>Loading maintenance schedule...</p>
+          <p>{t('loadingMaintenanceSchedule')}</p>
         </div>
       ) : (
         <>
@@ -283,7 +275,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`Day ${cell.day}, ${dayReminders.length} reminders`}
+                    aria-label={`${t('day')} ${cell.day}, ${dayReminders.length} ${t('notifications').toLowerCase()}`}
                   >
                     <span className="day-number">{cell.day}</span>
                     <div className="day-badges-container">
@@ -334,8 +326,8 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                   const displayDate = new Date(year, month - 1, day);
                   return (
                     <>
-                      Reminders for{' '}
-                      {displayDate.toLocaleDateString('en-US', {
+                      {t('remindersFor')}{' '}
+                      {displayDate.toLocaleDateString(locale, {
                         weekday: 'long',
                         month: 'long',
                         day: 'numeric',
@@ -346,7 +338,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                 })()
               ) : (
                 <>
-                  Due in {monthNames[currentMonth]} {currentYear}
+                  {t('dueIn')} {monthNames[currentMonth]} {currentYear}
                 </>
               )}
             </h3>
@@ -357,13 +349,13 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                 let statusLabel: string;
                 let statusClass: string;
                 if (daysRemaining < 0) {
-                  statusLabel = `Expired ${Math.abs(daysRemaining)} days ago`;
+                  statusLabel = t('expiredDaysAgo').replace('{days}', String(Math.abs(daysRemaining)));
                   statusClass = 'overdue';
                 } else if (daysRemaining === 0) {
-                  statusLabel = 'Expires Today';
+                  statusLabel = t('expiresToday');
                   statusClass = 'due-now';
                 } else {
-                  statusLabel = `Expires in ${daysRemaining} days`;
+                  statusLabel = t('expiresInDays').replace('{days}', String(daysRemaining));
                   statusClass = daysRemaining <= 30 ? 'upcoming' : 'future';
                 }
 
@@ -377,12 +369,12 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                     <div className="schedule-item-info">
                       <h4>{doc.title}</h4>
                       <span className="vehicle-name-label">
-                        Vehicle: <strong>{documentVehicleName(doc.vehicleId)}</strong>
+                        {t('vehicleLabel')} <strong>{documentVehicleName(doc.vehicleId)}</strong>
                       </span>
                       <div className="schedule-meta">
                         <span className="due-date-label">
-                          Expires:{' '}
-                          {new Date(doc.expiryDate).toLocaleDateString('en-US', {
+                          {t('expires')}{' '}
+                          {new Date(doc.expiryDate).toLocaleDateString(locale, {
                             month: 'short',
                             day: 'numeric',
                             year: 'numeric',
@@ -399,7 +391,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                           onNavigate('vehicle-documents', doc.vehicleId);
                         }}
                       >
-                        View
+                        {t('view')}
                       </button>
                     </div>
                   </div>
@@ -409,7 +401,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
               visibleDocuments.length === 0 ? (
                 <div className="empty-schedule">
                   <p>
-                    No maintenance items scheduled for this {selectedDateStr ? 'day' : 'month'}.
+                    {selectedDateStr ? t('noItemsScheduledDay') : t('noItemsScheduledMonth')}
                   </p>
                 </div>
               ) : (
@@ -419,13 +411,13 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                     let statusClass: string;
 
                     if (reminder.isOverdue) {
-                      statusLabel = `Overdue by ${Math.abs(reminder.daysRemaining)} days`;
+                      statusLabel = t('overdueByDays').replace('{days}', String(Math.abs(reminder.daysRemaining)));
                       statusClass = 'overdue';
                     } else if (reminder.daysRemaining === 0) {
-                      statusLabel = 'Due Today';
+                      statusLabel = t('dueToday');
                       statusClass = 'due-now';
                     } else {
-                      statusLabel = `Due in ${reminder.daysRemaining} days`;
+                      statusLabel = t('dueInDays').replace('{days}', String(reminder.daysRemaining));
                       statusClass = reminder.isUpcoming ? 'upcoming' : 'future';
                     }
 
@@ -462,7 +454,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                               );
                             }}
                           >
-                            + Record
+                            {`+ ${t('record')}`}
                           </button>
                           <button
                             className="btn-secondary-sm"
@@ -471,7 +463,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                               onNavigate('vehicle-detail', reminder.vehicle.id);
                             }}
                           >
-                            View Detail
+                            {t('viewDetail')}
                           </button>
                         </div>
                       </div>
