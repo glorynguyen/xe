@@ -171,11 +171,12 @@ describe('SyncService', () => {
 
     test('chunks more than 450 maintenance records into separate Firestore batches', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([
-        { id: 1, nickname: 'Car 1', createdAt: new Date() },
+        { id: 1, userId: 'user123', nickname: 'Car 1', createdAt: new Date() },
       ]);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue(
         Array.from({ length: 451 }, (_, index) => ({
           id: index + 1,
+          userId: 'user123',
           vehicleId: 1,
           reminderTypeId: 'oil-change',
           date: new Date(),
