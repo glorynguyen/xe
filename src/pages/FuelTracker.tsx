@@ -237,7 +237,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
               </button>
             </form>
 
-            <section className="fuel-history" aria-label={t('fuelHistory')}>
+            <section className="fuel-history" aria-label={t('fuelHistoryAria')}>
               <div className="fuel-history-header">
                 <h2>{t('fuelHistory')}</h2>
                 {summary.lastOdometer !== undefined && (
