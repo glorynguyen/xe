@@ -341,7 +341,7 @@ export class SyncService {
         }
 
         await setDoc(
-          doc(db, 'inspectionLogs', log.id),
+          doc(db, 'inspectionLogs', migrationDocumentId(this.userId, 'inspectionLog', log.id)),
           cleanData({
             userId: this.userId,
             vehicleId: newVehicleId,
@@ -575,7 +575,7 @@ export class SyncService {
       }
 
       // Fix vehicleId in local reminderTypes after downloading vehicles
-      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom);
+      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
       for (const type of localTypes) {
         if (
           type.vehicleId &&
@@ -643,10 +643,7 @@ export class SyncService {
         return;
 
       case 'merge':
-        // The current smart merge only merges vehicles, not related records.
-        // Do not mark the whole account migration as complete until that is implemented.
-        await this.performSmartMerge();
-        return;
+        throw new Error('Merge is unavailable until all related records can be reconciled safely.');
     }
   }
 
