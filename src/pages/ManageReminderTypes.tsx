@@ -4,6 +4,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface ManageReminderTypesProps {
   onNavigate: (
@@ -19,6 +20,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     useReminderTypes();
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { distanceLabel, formatDistance, toStorage, toDisplay } = useFormatDistance();
+  const { t } = useLanguage();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingType, setEditingType] = useState<ReminderType | null>(null);
   const [deletingType, setDeletingType] = useState<ReminderType | null>(null);
@@ -93,7 +95,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   if (loading || vehiclesLoading)
     return (
       <div className="manage-reminder-types">
-        <p>Loading...</p>
+        <p>{t('loading')}</p>
       </div>
     );
 
@@ -101,9 +103,9 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
     <div className="manage-reminder-types">
       <header className="page-header">
         <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Maintenance Types</h1>
+        <h1>{t('maintenanceTypes')}</h1>
         <button
           className="btn-primary"
           onClick={() => setShowAddModal(true)}
@@ -120,19 +122,19 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
             <div className="type-info">
               <div className="type-name">
                 {type.name}
-                {!type.isCustom && <span className="badge">System</span>}
+                {!type.isCustom && <span className="badge">{t('system')}</span>}
                 {type.vehicleId && (
                   <span className="badge vehicle">
-                    {vehicles.find((v) => v.id === type.vehicleId)?.nickname || 'Vehicle'}
+                    {vehicles.find((v) => v.id === type.vehicleId)?.nickname || t('vehicle')}
                   </span>
                 )}
               </div>
               <div className="type-intervals">
                 {type.defaultIntervalKm
                   ? formatDistance(type.defaultIntervalKm)
-                  : `No ${distanceLabel} interval`}
+                  : t('noDistanceInterval').replace('{unit}', distanceLabel)}
                 {' / '}
-                {type.defaultIntervalDays ? `${type.defaultIntervalDays} days` : 'No day interval'}
+                {type.defaultIntervalDays ? `${type.defaultIntervalDays} days` : t('noDayInterval')}
               </div>
             </div>
             <div className="type-actions">
@@ -164,21 +166,21 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
           }}
         >
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>{editingType ? 'Edit Type' : 'Add New Maintenance Type'}</h3>
+            <h3>{editingType ? t('editType') : t('addMaintenanceType')}</h3>
 
             <div className="form-group">
-              <label htmlFor="name">Name</label>
+              <label htmlFor="name">{t('name')}</label>
               <input
                 type="text"
                 id="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Brake Fluid"
+                placeholder={t('brakeFluidPlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="icon">Icon (Emoji)</label>
+              <label htmlFor="icon">{t('iconEmoji')}</label>
               <input
                 type="text"
                 id="icon"
@@ -189,26 +191,26 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
             </div>
 
             <div className="form-group">
-              <label htmlFor="vehicle">Specific Vehicle (Optional)</label>
+              <label htmlFor="vehicle">{t('specificVehicle')}</label>
               <select
                 id="vehicle"
                 value={selectedVehicleId}
                 onChange={(e) => setSelectedVehicleId(e.target.value)}
                 className="form-select"
               >
-                <option value="">All Vehicles (Global)</option>
+                <option value="">{t('allVehiclesGlobal')}</option>
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.nickname}
                   </option>
                 ))}
               </select>
-              <small>If selected, this type will only appear for this vehicle.</small>
+              <small>{t('typeVehicleHint')}</small>
             </div>
 
             <div className="form-grid">
               <div className="form-group">
-                <label htmlFor="intervalKm">Default {distanceLabel.toUpperCase()}</label>
+                <label htmlFor="intervalKm">{t('defaultDistance')} {distanceLabel.toUpperCase()}</label>
                 <input
                   type="number"
                   id="intervalKm"
@@ -218,7 +220,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="intervalDays">Default Days</label>
+                <label htmlFor="intervalDays">{t('defaultDays')}</label>
                 <input
                   type="number"
                   id="intervalDays"
@@ -238,10 +240,10 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                   resetForm();
                 }}
               >
-                Cancel
+                {t('cancel')}
               </button>
               <button className="btn-primary" onClick={editingType ? handleUpdate : handleAdd}>
-                {editingType ? 'Save Changes' : 'Save Type'}
+                {editingType ? t('saveChanges') : t('saveType')}
               </button>
             </div>
           </div>
@@ -252,17 +254,16 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
       {deletingType && (
         <div className="modal-overlay" onClick={() => setDeletingType(null)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete Type?</h3>
+            <h3>{t('deleteType')}</h3>
             <p>
-              Are you sure you want to delete "{deletingType.name}"? This will not delete existing
-              records but will remove the reminder type.
+              {t('deleteTypeConfirm').replace('{name}', deletingType.name)}
             </p>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setDeletingType(null)}>
                 Cancel
               </button>
               <button className="btn-danger" onClick={handleDelete}>
-                Delete
+                {t('delete')}
               </button>
             </div>
           </div>
