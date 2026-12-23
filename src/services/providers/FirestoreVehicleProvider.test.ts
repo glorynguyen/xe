@@ -82,6 +82,8 @@ describe('FirestoreVehicleProvider', () => {
                 userId: 'user123',
                 createdAt: { toDate: () => new Date('2024-01-01') },
                 updatedAt: { toDate: () => new Date('2024-01-02') },
+                currentOdometer: 15000,
+                currentOdometerUpdatedAt: { toDate: () => new Date('2024-01-03T10:00:00.000Z') },
               }),
             },
           ],
@@ -97,6 +99,8 @@ describe('FirestoreVehicleProvider', () => {
           id: 'v1',
           nickname: 'My Car',
           model: 'Toyota',
+          currentOdometer: 15000,
+          currentOdometerUpdatedAt: new Date('2024-01-03T10:00:00.000Z'),
         }),
       ]);
     });
