@@ -124,6 +124,15 @@ db.version(10).stores({
   fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
   parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
   vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
+}).upgrade(async (tx) => {
+  // Preserve pre-account-scoping data as local-only rather than exposing it to
+  // whichever account happens to sign in next.
+  await tx.table('fuelRecords').toCollection().modify((record: { userId?: string }) => {
+    if (!record.userId) record.userId = 'local';
+  });
+  await tx.table('parts').toCollection().modify((part: { userId?: string }) => {
+    if (!part.userId) part.userId = 'local';
+  });
 });
 
 export interface LocalVehicle {
