@@ -4,6 +4,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { formatDateShort } from '../services/maintenance';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { idsMatch } from '../utils/id';
 import { getWarrantyStatus, WarrantyStatus } from '../utils/warranty';
 import { MaintenanceRecord, Page, ReminderType, Vehicle } from '../types';
@@ -34,6 +35,7 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
   const { reminderTypes, loading: typesLoading } = useReminderTypes();
   const [activeGroup, setActiveGroup] = useState<WarrantyGroup | 'all'>('all');
   const { formatDistance } = useFormatDistance();
+  const { t } = useLanguage();
 
   const entries = useMemo(() => {
     const now = new Date();
@@ -95,27 +97,27 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('backToDashboardLower')}
         >
           ←
         </button>
         <div>
-          <h1>Warranty Center</h1>
-          <p>Track covered service work before time or mileage runs out.</p>
+          <h1>{t('warrantyCenter')}</h1>
+          <p>{t('warrantySubtitle')}</p>
         </div>
       </header>
 
       {isLoading ? (
         <div className="warranty-state">
           <div className="spinner"></div>
-          <p>Loading warranties...</p>
+          <p>{t('warrantyLoading')}</p>
         </div>
       ) : entries.length === 0 ? (
         <div className="warranty-state">
           <div className="warranty-empty-icon">🧾</div>
-          <h2>No warranties logged</h2>
+          <h2>{t('warrantyEmpty')}</h2>
           <p>
-            Add warranty date or odometer details to a maintenance record and they will appear here.
+            {t('warrantyEmptyHint')}
           </p>
           <button
             className="btn-primary"
@@ -127,24 +129,24 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
               }
             }}
           >
-            {vehicles.length > 0 ? 'Add Warranty Record' : 'Add Vehicle'}
+            {vehicles.length > 0 ? t('warrantyAddRecord') : t('addVehicleAction')}
           </button>
         </div>
       ) : (
         <main className="warranty-content">
-          <section className="warranty-summary" aria-label="Warranty summary">
-            <WarrantyStat label="Expiring Soon" value={counts.expiring} tone="expiring" />
-            <WarrantyStat label="Active" value={counts.active} tone="active" />
-            <WarrantyStat label="Expired" value={counts.expired} tone="expired" />
+          <section className="warranty-summary" aria-label={t('warrantySummary')}>
+            <WarrantyStat label={t('documentsExpiringSoon')} value={counts.expiring} tone="expiring" />
+            <WarrantyStat label={t('warrantyActive')} value={counts.active} tone="active" />
+            <WarrantyStat label={t('warrantyExpired')} value={counts.expired} tone="expired" />
           </section>
 
-          <div className="warranty-filters" aria-label="Warranty filters">
+          <div className="warranty-filters" aria-label={t('warrantyFilters')}>
             {(
               [
-                ['all', 'All', counts.all],
-                ['expiring', 'Expiring Soon', counts.expiring],
-                ['active', 'Active', counts.active],
-                ['expired', 'Expired', counts.expired],
+                ['all', t('all'), counts.all],
+                ['expiring', t('documentsExpiringSoon'), counts.expiring],
+                ['active', t('warrantyActive'), counts.active],
+                ['expired', t('warrantyExpired'), counts.expired],
               ] as const
             ).map(([group, label, count]) => (
               <button
@@ -162,10 +164,10 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
 
           {visibleEntries.length === 0 ? (
             <div className="warranty-state compact">
-              <p>No warranties in this group.</p>
+              <p>{t('warrantyNoItemsInGroup')}</p>
             </div>
           ) : (
-            <section className="warranty-list" aria-label="Warranty records">
+            <section className="warranty-list" aria-label={t('warrantyRecords')}>
               {visibleEntries.map((entry) => (
                 <button
                   key={entry.record.id}
@@ -179,13 +181,13 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                     <span className={`warranty-badge ${entry.status}`}>
                       {entry.status === 'active'
                         ? entry.group === 'expiring'
-                          ? 'Expiring Soon'
-                          : 'Active'
-                        : 'Expired'}
+                          ? t('documentsExpiringSoon')
+                          : t('warrantyActive')
+                        : t('warrantyExpired')}
                     </span>
-                    <h2>{entry.reminderType?.name || 'Maintenance Record'}</h2>
+                    <h2>{entry.reminderType?.name || t('warrantyMaintenanceRecord')}</h2>
                     <p>
-                      {entry.vehicle?.nickname || 'Unknown Vehicle'}
+                      {entry.vehicle?.nickname || t('warrantyUnknownVehicle')}
                       {entry.record.serviceProviderName
                         ? ` · ${entry.record.serviceProviderName}`
                         : ''}
@@ -195,19 +197,19 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                   <div className="warranty-row-details">
                     {entry.record.warrantyUntilDate && (
                       <div>
-                        <label>Date</label>
+                        <label>{t('warrantyDate')}</label>
                         <span>{formatDateShort(entry.record.warrantyUntilDate)}</span>
                       </div>
                     )}
                     {entry.record.warrantyUntilOdometer && (
                       <div>
-                        <label>Odometer</label>
+                        <label>{t('warrantyOdometer')}</label>
                         <span>{formatDistance(entry.record.warrantyUntilOdometer)}</span>
                       </div>
                     )}
                     <div>
-                      <label>Remaining</label>
-                      <span>{formatRemaining(entry, formatDistance)}</span>
+                      <label>{t('warrantyRemaining')}</label>
+                      <span>{formatRemaining(entry, formatDistance, t)}</span>
                     </div>
                   </div>
                 </button>
@@ -237,17 +239,21 @@ function WarrantyStat({
   );
 }
 
-function formatRemaining(entry: WarrantyEntry, formatter: (km: number) => string) {
-  if (entry.status === 'expired') return 'Expired';
+function formatRemaining(
+  entry: WarrantyEntry,
+  formatter: (km: number) => string,
+  t: ReturnType<typeof useLanguage>['t'],
+) {
+  if (entry.status === 'expired') return t('warrantyExpired');
 
   const parts: string[] = [];
   if (entry.daysRemaining !== undefined) {
-    parts.push(`${Math.max(entry.daysRemaining, 0)} days`);
+    parts.push(`${Math.max(entry.daysRemaining, 0)} ${t('warrantyDays')}`);
   }
   if (entry.kmRemaining !== undefined) {
     parts.push(formatter(Math.max(entry.kmRemaining, 0)));
   }
-  return parts.length > 0 ? parts.join(' / ') : 'Active';
+  return parts.length > 0 ? parts.join(' / ') : t('warrantyActive');
 }
 
 function urgencyScore(entry: WarrantyEntry) {
