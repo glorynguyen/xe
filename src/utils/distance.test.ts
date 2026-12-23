@@ -8,6 +8,13 @@ import {
 } from './distance';
 
 describe('distance utilities', () => {
+  test('formats invalid readings safely instead of displaying NaN', () => {
+    expect(formatDistance(Number.NaN, 'km')).toBe('— km');
+    expect(formatDistance(Number.POSITIVE_INFINITY, 'mi')).toBe('— mi');
+    expect(formatDistance(-1, 'km')).toBe('— km');
+  });
+
+
   describe('toDisplayUnit', () => {
     test('returns km unchanged for km unit', () => {
       expect(toDisplayUnit(100, 'km')).toBe(100);
