@@ -84,12 +84,13 @@ const translations = {
     totalCost: 'Tổng chi phí',
     notes: 'Ghi chú',
     fuelHistory: 'Lịch sử nhiên liệu',
+    fuelHistoryAria: 'Lịch sử nhiên liệu',
     noFuelRecords: 'Không có bản ghi nhiên liệu phù hợp.',
     noCost: 'Chưa có chi phí',
     delete: 'Xóa',
     fuelSummary: 'Tổng quan nhiên liệu',
     loadingFuelRecords: 'Đang tải dữ liệu nhiên liệu...',
-    fuelSaved: 'Đã lưu lần đổ nhiên liệu',
+    fuelSaved: 'Đã lưu lần đổ nhiên liệu.',
     fuelDeleted: 'Đã xóa bản ghi nhiên liệu',
     maintenanceSchedule: 'Lịch bảo dưỡng',
     exportCalendar: 'Xuất lịch',
@@ -108,7 +109,7 @@ const translations = {
     specificVehicle: 'Xe áp dụng riêng',
     allVehiclesGlobal: 'Tất cả xe (dùng chung)',
     typeVehicleHint: 'Nếu chọn, loại này chỉ xuất hiện cho xe đó.',
-    defaultDistance: 'Chu kỳ',
+    defaultDistance: 'Mặc định',
     defaultDays: 'Số ngày mặc định',
     deleteType: 'Xóa loại này?',
     deleteTypeConfirm: 'Bạn có chắc muốn xóa loại "{name}"? Các bản ghi hiện có sẽ không bị xóa, nhưng loại nhắc nhở này sẽ bị gỡ bỏ.',
@@ -444,12 +445,13 @@ const translations = {
     totalCost: 'Total Cost',
     notes: 'Notes',
     fuelHistory: 'Fuel History',
+    fuelHistoryAria: 'Fuel history',
     noFuelRecords: 'No fuel records match this view.',
     noCost: 'No cost',
     delete: 'Delete',
     fuelSummary: 'Fuel summary',
     loadingFuelRecords: 'Loading fuel records...',
-    fuelSaved: 'Fuel fill-up saved',
+    fuelSaved: 'Fuel fill-up saved.',
     fuelDeleted: 'Fuel record deleted',
     maintenanceSchedule: 'Maintenance Schedule',
     exportCalendar: 'Export Calendar',
@@ -468,7 +470,7 @@ const translations = {
     specificVehicle: 'Specific Vehicle (Optional)',
     allVehiclesGlobal: 'All Vehicles (Global)',
     typeVehicleHint: 'If selected, this type will only appear for this vehicle.',
-    defaultDistance: 'Default interval',
+    defaultDistance: 'Default',
     defaultDays: 'Default Days',
     deleteType: 'Delete Type?',
     deleteTypeConfirm: 'Are you sure you want to delete "{name}"? Existing records will remain, but this reminder type will be removed.',
@@ -754,7 +756,11 @@ function detectLanguage(): AvailableLanguage {
   }
 
   const browserLanguages =
-    typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language];
+    typeof navigator === 'undefined'
+      ? []
+      : navigator.languages?.length
+        ? navigator.languages
+        : [navigator.language];
   const supportedBrowserLanguage = browserLanguages.find((value) => {
     const normalized = value.toLowerCase();
     return normalized.startsWith('vi') || normalized.startsWith('en');
