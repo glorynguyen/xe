@@ -59,6 +59,21 @@ export class SyncService {
     return !record.userId || record.userId === 'local';
   }
 
+  async hasUnclaimedLocalData(): Promise<boolean> {
+    const records = await Promise.all([
+      vehiclesTable.toArray(),
+      oilChangesTable.toArray(),
+      maintenanceRecordsTable.toArray(),
+      reminderTypesTable.toArray().then((types) => types.filter((type) => type.isCustom)),
+      inspectionChecklistStatesTable.toArray(),
+      inspectionLogsTable.toArray(),
+      vehicleDocumentsTable.toArray(),
+      fuelRecordsTable.toArray(),
+      partsTable.toArray(),
+    ]);
+    return records.flat().some((record) => this.isUnclaimedLocalRecord(record));
+  }
+
   /**
    * Legacy device data has no verified account owner. Claiming it is only
    * allowed after the user explicitly chooses "Keep Device Data".
@@ -105,17 +120,7 @@ export class SyncService {
       vehicleDocumentsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
     ]);
     const localTypes = allLocalTypes.filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
-    const hasUnclaimedLocalData = [
-      ...(await vehiclesTable.toArray()),
-      ...(await oilChangesTable.toArray()),
-      ...(await maintenanceRecordsTable.toArray()),
-      ...(await reminderTypesTable.toArray()).filter((type) => type.isCustom),
-      ...(await fuelRecordsTable.toArray()),
-      ...(await partsTable.toArray()),
-      ...(await inspectionChecklistStatesTable.toArray()),
-      ...(await inspectionLogsTable.toArray()),
-      ...(await vehicleDocumentsTable.toArray()),
-    ].some((record) => this.isUnclaimedLocalRecord(record));
+    const hasUnclaimedLocalData = await this.hasUnclaimedLocalData();
 
     // Only existence matters here, so fetch at most one doc per collection, in parallel.
     const hasCloudDocs = (collectionName: string) =>
@@ -686,7 +691,13 @@ export class SyncService {
 
       case 'keep-cloud':
         await this.downloadCloudDataToLocal();
-        localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        // Keep the choice available on a future sign-in if legacy device rows
+        // were deliberately preserved instead of being claimed or deleted.
+        if (await this.hasUnclaimedLocalData()) {
+          localStorage.removeItem(`migration_completed_${this.userId}`);
+        } else {
+          localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        }
         return;
 
       case 'merge':
@@ -712,13 +723,17 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
     errors: string[];
   };
 }> {
-  // Case 1: Migration already done - skip all local/cloud scans so startup stays fast
-  if (localStorage.getItem(`migration_completed_${user.uid}`) === 'true') {
+  const syncService = new SyncService(user.uid);
+
+  // A previous version may have marked migration complete while legacy device
+  // rows remained unclaimed. Do not let that flag hide the user's local data.
+  if (
+    localStorage.getItem(`migration_completed_${user.uid}`) === 'true' &&
+    !(await syncService.hasUnclaimedLocalData())
+  ) {
     console.log('Migration already completed, using cloud data');
     return { needsUserInput: false };
   }
-
-  const syncService = new SyncService(user.uid);
   const status = await syncService.checkSyncStatus();
 
   console.log('Sync status:', status);
