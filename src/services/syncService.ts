@@ -133,12 +133,12 @@ export class SyncService {
 
     try {
       // Get all local data
-      const localVehicles = await vehiclesTable.toArray();
-      const localRecords = await maintenanceRecordsTable.toArray();
+      const localVehicles = (await vehiclesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
+      const localRecords = (await maintenanceRecordsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
       const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
-      const localInspectionStates = await inspectionChecklistStatesTable.toArray();
-      const localInspectionLogs = await inspectionLogsTable.toArray();
-      const localDocs = await vehicleDocumentsTable.toArray();
+      const localInspectionStates = (await inspectionChecklistStatesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
+      const localInspectionLogs = (await inspectionLogsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
+      const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
 
       console.log(
         `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
