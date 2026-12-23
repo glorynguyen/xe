@@ -46,7 +46,7 @@ describe('AdminDashboard', () => {
     });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
-    expect(screen.getByText('Access Denied')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'You do not have permission to view this page.' })).toBeInTheDocument();
     fireEvent.click(screen.getByText('Back to Dashboard'));
     expect(mockOnNavigate).toHaveBeenCalledWith('dashboard');
   });
@@ -60,7 +60,7 @@ describe('AdminDashboard', () => {
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
     expect(screen.getByText('Loading...')).toBeInTheDocument();
-    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(screen.queryByText('You do not have permission to view this page.')).not.toBeInTheDocument();
     expect(adminService.getAllUsers).not.toHaveBeenCalled();
   });
 
@@ -72,8 +72,8 @@ describe('AdminDashboard', () => {
     });
     render(<AdminDashboard onNavigate={mockOnNavigate} />);
 
-    expect(screen.getByText("Couldn't load your profile")).toBeInTheDocument();
-    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(screen.getByText('Could not load your profile')).toBeInTheDocument();
+    expect(screen.queryByText('You do not have permission to view this page.')).not.toBeInTheDocument();
     expect(adminService.getAllUsers).not.toHaveBeenCalled();
   });
 

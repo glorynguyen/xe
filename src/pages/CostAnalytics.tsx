@@ -8,6 +8,7 @@ import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/CostAnalytics.css';
 
 interface CostAnalyticsProps {
@@ -31,6 +32,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   const { fuelRecords, loading: fuelLoading } = useFuelRecords();
   const { currency } = useCurrency();
   const { formatDistance, distanceLabel, toDisplay } = useFormatDistance();
+  const { t, locale } = useLanguage();
 
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('all');
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
@@ -170,7 +172,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
     // Generate last 6 months keys
     for (let i = 5; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      const label = d.toLocaleString('default', { month: 'short' });
+      const label = d.toLocaleString(locale, { month: 'short' });
       const year = d.getFullYear().toString().slice(-2);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       monthsData.push({ label: `${label} '${year}`, cost: 0, key });
@@ -223,19 +225,19 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('backToDashboardLower')}
         >
           ←
         </button>
-        <h1>Cost Analytics</h1>
+        <h1>{t('costAnalytics')}</h1>
         <div className="vehicle-selector-wrapper">
           <select
             value={selectedVehicleId}
             onChange={(e) => setSelectedVehicleId(e.target.value)}
             className="vehicle-dropdown"
-            aria-label="Select Vehicle"
+            aria-label={t('selectVehicle')}
           >
-            <option value="all">All Vehicles</option>
+            <option value="all">{t('allVehicles')}</option>
             {vehicles.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.nickname}
@@ -248,15 +250,14 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
       {isLoading ? (
         <div className="loading-state">
           <div className="spinner"></div>
-          <p>Analyzing spends...</p>
+          <p>{t('analyzingSpending')}</p>
         </div>
       ) : expenseEntries.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon">📊</span>
-          <h2>No expenses recorded</h2>
+          <h2>{t('noExpenses')}</h2>
           <p>
-            Add maintenance costs or fuel fill-up costs to view visual spending analytics and
-            breakdowns here.
+            {t('addCostsHint')}
           </p>
           <button
             className="btn-primary"
@@ -268,7 +269,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
               }
             }}
           >
-            {vehicles.length > 0 ? 'Log Maintenance Cost' : 'Add a Vehicle'}
+            {vehicles.length > 0 ? t('logMaintenanceCost') : t('addAVehicle')}
           </button>
         </div>
       ) : (
@@ -276,27 +277,27 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
           {/* Key Stat Cards */}
           <section className="stats-grid">
             <div className="stat-card spend-summary-card">
-              <h3>Total Spending</h3>
+              <h3>{t('totalSpending')}</h3>
               <div className="stat-value highlight-value">
                 {formatCurrency(stats.totalSpend, currency)}
               </div>
-              <p className="stat-sub">{stats.expenseCount} expense entries total</p>
+              <p className="stat-sub">{stats.expenseCount} {t('expenseEntriesTotal')}</p>
             </div>
 
             {selectedVehicleId !== 'all' && stats.costPerKm > 0 && (
               <div className="stat-card">
-                <h3>Cost per {distanceLabel === 'mi' ? 'Mile' : 'Kilometer'}</h3>
+                <h3>{t('costPerDistance')} {distanceLabel === 'mi' ? t('mile') : t('kilometer')}</h3>
                 <div className="stat-value">
                   {formatCurrency(stats.costPerKm, currency)}
                   <span className="unit-label">/{distanceLabel}</span>
                 </div>
-                <p className="stat-sub">Based on logged odometer history</p>
+                <p className="stat-sub">{t('basedOnOdometer')}</p>
               </div>
             )}
 
             {stats.maxExpense > 0 && (
               <div className="stat-card">
-                <h3>Highest Expense</h3>
+                <h3>{t('highestExpense')}</h3>
                 <div className="stat-value truncate">
                   {formatCurrency(stats.maxExpense, currency)}
                 </div>
@@ -310,7 +311,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
             {/* Category Donut Chart */}
             {categorySpend.length > 0 ? (
               <div className="chart-wrapper donut-card">
-                <h3>Spend by Service Category</h3>
+                <h3>{t('spendByCategory')}</h3>
                 <div className="donut-chart-container">
                   <div className="svg-container">
                     <svg viewBox="0 0 42 42" className="donut-svg">
@@ -345,7 +346,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                       ))}
                     </svg>
                     <div className="donut-center-text">
-                      <span className="center-label">Categories</span>
+                      <span className="center-label">{t('categories')}</span>
                       <span className="center-count">{categorySpend.length}</span>
                     </div>
                   </div>
@@ -376,7 +377,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
 
             {/* Monthly Trend Bar Chart */}
             <div className="chart-wrapper trend-card">
-              <h3>Monthly Expenditures (Last 6 Months)</h3>
+              <h3>{t('monthlyExpenditures')}</h3>
               <div className="bar-chart-container">
                 <div className="bars-y-axis">
                   <span className="axis-label-max">
@@ -424,15 +425,15 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
 
           {/* Expenses Table */}
           <section className="expenses-table-card">
-            <h3>Recent Expenses List</h3>
+            <h3>{t('recentExpenses')}</h3>
             <div className="table-responsive">
               <table className="expenses-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Service Category</th>
-                    <th>Odometer</th>
-                    <th className="text-right">Cost</th>
+                    <th>{t('date')}</th>
+                    <th>{t('serviceCategory')}</th>
+                    <th>{t('odometer')}</th>
+                    <th className="text-right">{t('cost')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -442,7 +443,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
                     .map((entry) => (
                       <tr key={entry.id}>
                         <td>
-                          {entry.date.toLocaleDateString('en-US', {
+                          {entry.date.toLocaleDateString(locale, {
                             month: 'short',
                             day: 'numeric',
                             year: 'numeric',

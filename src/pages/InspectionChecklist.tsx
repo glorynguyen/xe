@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useInspectionData } from '../hooks/useInspectionData';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { InspectionLog, Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/Checklist.css';
@@ -108,6 +109,7 @@ const INSPECTION_ITEMS: InspectionItem[] = [
 
 export default function InspectionChecklist({ onNavigate }: InspectionChecklistProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { t, locale } = useLanguage();
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
   const activeVehicleId = selectedVehicleId || vehicles[0]?.id.toString() || '';
   const {
@@ -131,7 +133,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
       await saveCheckedItems(newState);
     } catch (error) {
       console.error('Error saving inspection checklist state:', error);
-      toast.error('Could not save checklist progress. Please try again.');
+      toast.error(t('inspectionSaveFailed'));
     }
   };
 
@@ -151,12 +153,12 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
   // Complete & log inspection audit
   const handleCompleteInspection = async () => {
     if (!activeVehicleId || !selectedVehicle) {
-      toast.error('Please select a vehicle to complete the inspection.');
+      toast.error(t('inspectionSelectVehicle'));
       return;
     }
 
     if (checkedItemsCount === 0) {
-      toast.error('Check at least one item before logging completion.');
+      toast.error(t('inspectionCheckOne'));
       return;
     }
 
@@ -172,20 +174,20 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
     try {
       await addInspectionLog(logData);
       await clearCheckedItems();
-      toast.success(`Inspection completed & logged for ${selectedVehicle.nickname}!`);
+      toast.success(t('inspectionCompleted').replace('{vehicle}', selectedVehicle.nickname));
     } catch (error) {
       console.error('Error completing inspection:', error);
-      toast.error('Could not log inspection. Please try again.');
+      toast.error(t('inspectionLogFailed'));
     }
   };
 
   const handleDeleteLog = async (logId: string) => {
     try {
       await deleteInspectionLog(logId);
-      toast.success('Inspection log deleted.');
+      toast.success(t('inspectionLogDeleted'));
     } catch (error) {
       console.error('Error deleting inspection log:', error);
-      toast.error('Could not delete inspection log. Please try again.');
+      toast.error(t('inspectionDeleteFailed'));
     }
   };
 
@@ -205,25 +207,25 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to Dashboard"
+          aria-label={t('backToDashboard')}
         >
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Inspection Checklist</h1>
+        <h1>{t('inspectionTitle')}</h1>
       </header>
 
       {vehiclesLoading || inspectionLoading ? (
         <div className="checklist-loading">
           <div className="spinner"></div>
-          <p>Loading inspection tools...</p>
+          <p>{t('inspectionLoading')}</p>
         </div>
       ) : vehicles.length === 0 ? (
         <div className="checklist-empty-state">
           <div className="empty-icon">🚗</div>
-          <h2>No vehicles registered</h2>
-          <p>Add a vehicle to your account to begin using safety checklist logs.</p>
+          <h2>{t('inspectionNoVehicles')}</h2>
+          <p>{t('inspectionNoVehiclesHint')}</p>
           <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
-            Add Vehicle
+            {t('addVehicleAction')}
           </button>
         </div>
       ) : (
@@ -231,7 +233,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
           {/* Controls Panel */}
           <div className="checklist-controls-card">
             <div className="form-group select-vehicle-group">
-              <label htmlFor="vehicle-select">Vehicle being inspected:</label>
+              <label htmlFor="vehicle-select">{t('inspectionVehicleLabel')}</label>
               <select
                 id="vehicle-select"
                 value={activeVehicleId}
@@ -254,9 +256,9 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                 ></div>
               </div>
               <div className="progress-stats">
-                <span className="progress-percentage">{progressPercent}% Done</span>
+                <span className="progress-percentage">{progressPercent}% {t('inspectionDone')}</span>
                 <span className="progress-fraction">
-                  {checkedItemsCount} / {totalItemsCount} checked
+                  {checkedItemsCount} / {totalItemsCount} {t('inspectionChecked')}
                 </span>
               </div>
             </div>
@@ -266,7 +268,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
               disabled={checkedItemsCount === 0}
               onClick={handleCompleteInspection}
             >
-              Complete & Log Inspection
+              {t('inspectionCompleteLog')}
             </button>
           </div>
 
@@ -274,7 +276,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
           <div className="checklist-items-container">
             {Object.entries(groupedItems).map(([category, items]) => (
               <div key={category} className="checklist-category-card">
-                <h3>{category}</h3>
+                <h3>{getCategoryLabel(category, t)}</h3>
                 <div className="checklist-group">
                   {items.map((item) => {
                     const isChecked = !!checkedItems[item.id];
@@ -291,8 +293,8 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                         />
                         <div className="checkbox-custom"></div>
                         <div className="item-text">
-                          <span className="item-label">{item.label}</span>
-                          <span className="item-desc">{item.description}</span>
+                          <span className="item-label">{getItemLabel(item.id, t)}</span>
+                          <span className="item-desc">{getItemDescription(item.id, t)}</span>
                         </div>
                       </label>
                     );
@@ -304,11 +306,11 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
 
           {/* History Panel */}
           <div className="checklist-history-panel">
-            <h2>Inspection Logs History</h2>
+            <h2>{t('inspectionHistory')}</h2>
             <div className="history-logs-list">
               {historyLogs.length === 0 ? (
                 <div className="empty-history-text">
-                  <p>No logged inspections. Complete your first vehicle checklist above!</p>
+                  <p>{t('inspectionNoHistory')}</p>
                 </div>
               ) : (
                 historyLogs.map((log) => (
@@ -317,7 +319,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                     <div className="log-details">
                       <h4>{log.vehicleName}</h4>
                       <span className="log-date">
-                        {new Date(log.date).toLocaleDateString('en-US', {
+                        {new Date(log.date).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',
@@ -326,13 +328,13 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                         })}
                       </span>
                       <div className="log-stats-badge">
-                        Checked: {log.itemCount} / {log.totalItems} items
+                        {t('inspectionCheckedLabel')} {log.itemCount} / {log.totalItems} {t('inspectionItems')}
                       </div>
                     </div>
                     <button
                       className="delete-log-btn"
                       onClick={() => handleDeleteLog(log.id)}
-                      aria-label={`Delete log for ${log.vehicleName}`}
+                      aria-label={t('inspectionDeleteLog').replace('{vehicle}', log.vehicleName)}
                     >
                       🗑️
                     </button>
@@ -345,4 +347,54 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
       )}
     </div>
   );
+}
+
+function getCategoryLabel(category: string, t: ReturnType<typeof useLanguage>['t']) {
+  switch (category) {
+    case 'Fluids': return t('inspectionFluids');
+    case 'Tires & Wheels': return t('inspectionTires');
+    case 'Lights & Visibility': return t('inspectionLights');
+    case 'Safety & Controls': return t('inspectionSafety');
+    default: return category;
+  }
+}
+
+function getItemLabel(id: string, t: ReturnType<typeof useLanguage>['t']) {
+  const keys = {
+    'oil-level': 'inspectionOil',
+    'coolant-level': 'inspectionCoolant',
+    'brake-fluid': 'inspectionBrakeFluid',
+    'washer-fluid': 'inspectionWasher',
+    'tire-pressure': 'inspectionTirePressure',
+    'tire-tread': 'inspectionTireTread',
+    'lug-nuts': 'inspectionLugNuts',
+    headlights: 'inspectionHeadlights',
+    'brake-lights': 'inspectionBrakeLights',
+    signals: 'inspectionSignals',
+    wipers: 'inspectionWipers',
+    'brakes-feel': 'inspectionBrakeFeel',
+    horn: 'inspectionHorn',
+    'emergency-kit': 'inspectionEmergency',
+  } as const;
+  return id in keys ? t(keys[id as keyof typeof keys]) : id;
+}
+
+function getItemDescription(id: string, t: ReturnType<typeof useLanguage>['t']) {
+  const keys = {
+    'oil-level': 'inspectionOilHint',
+    'coolant-level': 'inspectionCoolantHint',
+    'brake-fluid': 'inspectionBrakeFluidHint',
+    'washer-fluid': 'inspectionWasherHint',
+    'tire-pressure': 'inspectionTirePressureHint',
+    'tire-tread': 'inspectionTireTreadHint',
+    'lug-nuts': 'inspectionLugNutsHint',
+    headlights: 'inspectionHeadlightsHint',
+    'brake-lights': 'inspectionBrakeLightsHint',
+    signals: 'inspectionSignalsHint',
+    wipers: 'inspectionWipersHint',
+    'brakes-feel': 'inspectionBrakeFeelHint',
+    horn: 'inspectionHornHint',
+    'emergency-kit': 'inspectionEmergencyHint',
+  } as const;
+  return id in keys ? t(keys[id as keyof typeof keys]) : '';
 }

@@ -11,6 +11,7 @@ import { idsMatch } from '../utils/id';
 import { Page } from '../types';
 import { getWarrantyStatus } from '../utils/warranty';
 import '../styles/Form.css';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface ViewMaintenanceRecordProps {
   vehicleId: string;
@@ -33,6 +34,7 @@ export default function ViewMaintenanceRecord({
   const { reminderTypes } = useReminderTypes(vehicleId);
   const { currency } = useCurrency();
   const { formatDistance } = useFormatDistance();
+  const { t } = useLanguage();
 
   const record = useMemo(() => {
     return maintenanceRecords.find((r) => idsMatch(r.id, recordId));
@@ -43,9 +45,9 @@ export default function ViewMaintenanceRecord({
   if (!vehicle || !record) {
     return (
       <div className="form-page">
-        <p>Loading data...</p>
+        <p>{t('loadingData')}</p>
         <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          Back
+          {t('back')}
         </button>
       </div>
     );
@@ -59,9 +61,9 @@ export default function ViewMaintenanceRecord({
     <div className="form-page">
       <header className="form-header">
         <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Record Details</h1>
+        <h1>{t('recordDetails')}</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
 
@@ -75,7 +77,7 @@ export default function ViewMaintenanceRecord({
               marginBottom: '0.5rem',
             }}
           >
-            Maintenance Type
+            {t('maintenanceType')}
           </label>
           <div style={{ fontSize: '1.125rem', fontWeight: 500 }}>
             {reminderType ? (
@@ -83,7 +85,7 @@ export default function ViewMaintenanceRecord({
                 {reminderType.icon} {reminderType.name}
               </>
             ) : (
-              'Unknown'
+              t('unknown')
             )}
           </div>
         </div>
@@ -97,7 +99,7 @@ export default function ViewMaintenanceRecord({
               marginBottom: '0.5rem',
             }}
           >
-            Date
+            {t('date')}
           </label>
           <div style={{ fontSize: '1.125rem' }}>{formatDateShort(record.date)}</div>
         </div>
@@ -111,7 +113,7 @@ export default function ViewMaintenanceRecord({
               marginBottom: '0.5rem',
             }}
           >
-            Odometer Reading
+            {t('odometerReading')}
           </label>
           <div style={{ fontSize: '1.125rem' }}>{formatDistance(record.odometer)}</div>
         </div>
@@ -126,7 +128,7 @@ export default function ViewMaintenanceRecord({
                 marginBottom: '0.5rem',
               }}
             >
-              Service Cost
+              {t('serviceCostLabel')}
             </label>
             <div style={{ fontSize: '1.125rem' }}>
               {formatCurrency(record.cost, record.currency || currency)}
@@ -138,22 +140,22 @@ export default function ViewMaintenanceRecord({
           record.serviceProviderPhone ||
           record.serviceProviderAddress) && (
           <div className="form-section view-section">
-            <h2>Service Provider</h2>
+            <h2>{t('serviceProvider')}</h2>
             {record.serviceProviderName && (
               <div className="view-field">
-                <label>Workshop or Provider</label>
+                <label>{t('workshopOrProvider')}</label>
                 <div>{record.serviceProviderName}</div>
               </div>
             )}
             {record.serviceProviderPhone && (
               <div className="view-field">
-                <label>Provider Phone</label>
+                <label>{t('providerPhone')}</label>
                 <div>{record.serviceProviderPhone}</div>
               </div>
             )}
             {record.serviceProviderAddress && (
               <div className="view-field">
-                <label>Provider Address</label>
+                <label>{t('providerAddress')}</label>
                 <div>{record.serviceProviderAddress}</div>
               </div>
             )}
@@ -163,20 +165,20 @@ export default function ViewMaintenanceRecord({
         {warrantyStatus !== 'none' && (
           <div className="form-section view-section">
             <div className="section-title-row">
-              <h2>Warranty</h2>
+              <h2>{t('warranty')}</h2>
               <span className={`warranty-badge ${warrantyStatus}`}>
-                {warrantyStatus === 'active' ? 'Warranty Active' : 'Warranty Expired'}
+                {warrantyStatus === 'active' ? t('warrantyActive') : t('warrantyExpired')}
               </span>
             </div>
             {record.warrantyUntilDate && (
               <div className="view-field">
-                <label>Warranty Until Date</label>
+                <label>{t('warrantyUntilDate')}</label>
                 <div>{formatDateShort(record.warrantyUntilDate)}</div>
               </div>
             )}
             {record.warrantyUntilOdometer && (
               <div className="view-field">
-                <label>Warranty Until Odometer</label>
+                <label>{t('warrantyUntilOdometer')}</label>
                 <div>{formatDistance(record.warrantyUntilOdometer)}</div>
               </div>
             )}
@@ -193,7 +195,7 @@ export default function ViewMaintenanceRecord({
                 marginBottom: '0.5rem',
               }}
             >
-              Notes
+              {t('notes')}
             </label>
             <div
               style={{
@@ -221,7 +223,7 @@ export default function ViewMaintenanceRecord({
                 marginBottom: '0.5rem',
               }}
             >
-              Receipt Photos
+              {t('receiptPhotos')}
             </label>
             <ReceiptPhotoUploader
               vehicleId={vehicleId}
@@ -251,7 +253,7 @@ export default function ViewMaintenanceRecord({
             onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
             style={{ flex: 1 }}
           >
-            Edit Record
+            {t('editRecord')}
           </button>
         </div>
       </div>

@@ -9,6 +9,7 @@ import {
   saveNotificationPreferences,
 } from '../utils/notificationPreferences';
 import { useFormatDistance } from '../hooks/useFormatDistance';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -25,6 +26,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   const [savingTiming, setSavingTiming] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
   const { distanceLabel, toStorage, toDisplay } = useFormatDistance();
+  const { t } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [reminderPreferences, setReminderPreferences] = useState(loadNotificationPreferences);
@@ -49,7 +51,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
   const handleToggleNotifications = async () => {
     if (!user) {
-      setError('Please sign in to enable notifications');
+      setError(t('signInToEnableNotifications'));
       return;
     }
 
@@ -74,7 +76,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           notificationsEnabled: false,
         });
 
-        setSuccessMessage('Notifications disabled successfully.');
+        setSuccessMessage(t('notificationsDisabledSuccess'));
       } else {
         // User wants to enable notifications
         // Request permission and get FCM token
@@ -95,16 +97,16 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             }),
           );
           setPermissionStatus('granted');
-          setSuccessMessage('🎉 Notifications enabled! Click "Send Test Notification" to verify.');
+          setSuccessMessage(t('notificationsEnabledSuccess'));
         } else {
           // Permission denied or not available
-          setError('Unable to enable notifications. Please check your browser settings.');
+          setError(t('enableNotificationsFailed'));
           setPermissionStatus(Notification.permission);
         }
       }
     } catch (err) {
       console.error('Error toggling notifications:', err);
-      setError('Failed to update notification settings. Please try again.');
+      setError(t('updateNotificationSettingsFailed'));
     } finally {
       setLoading(false);
     }
@@ -142,10 +144,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
         });
       }
 
-      setSuccessMessage('Reminder timing saved successfully.');
+      setSuccessMessage(t('reminderTimingSaved'));
     } catch (err) {
       console.error('Error saving reminder timing:', err);
-      setError('Failed to save reminder timing. Please try again.');
+      setError(t('saveReminderTimingFailed'));
     } finally {
       setSavingTiming(false);
     }
@@ -153,12 +155,12 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
   const handleTestNotification = async () => {
     if (!('Notification' in window)) {
-      setError('Notifications are not supported on this browser');
+      setError(t('notificationsUnsupported'));
       return;
     }
 
     if (Notification.permission !== 'granted') {
-      setError('Notification permission not granted. Please enable notifications first.');
+      setError(t('notificationPermissionMissing'));
       return;
     }
 
@@ -169,7 +171,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
     try {
       // Create a test notification
       const notification = new Notification('🛢️ OilReminder Test', {
-        body: "Success! Your notifications are working perfectly. You'll receive reminders when oil changes are due.",
+        body: t('testNotificationBody'),
         icon: '/icons/manifest-icon-192.maskable.png',
         badge: '/icons/manifest-icon-192.maskable.png',
         tag: 'test-notification',
@@ -193,12 +195,12 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
       // Show success message after a short delay
       setTimeout(() => {
-        setSuccessMessage('✅ Test notification sent! Check your notification center.');
+        setSuccessMessage(t('testNotificationSent'));
         setTestingNotification(false);
       }, 500);
     } catch (err) {
       console.error('Error sending test notification:', err);
-      setError('Failed to send test notification. Please try again.');
+      setError(t('sendTestNotificationFailed'));
       setTestingNotification(false);
     }
   };
@@ -206,12 +208,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   const handleOpenSystemSettings = () => {
     if (permissionStatus === 'denied') {
       alert(
-        'Notifications are blocked in your browser settings.\n\n' +
-          'To enable:\n' +
-          '1. Click the lock icon in the address bar\n' +
-          '2. Find "Notifications" permission\n' +
-          '3. Change it to "Allow"\n' +
-          '4. Refresh this page',
+        t('notificationsBlockedAlert'),
       );
     }
   };
@@ -220,26 +217,25 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
     <div className="form-page">
       <header className="form-header">
         <button className="back-btn" onClick={() => onNavigate('dashboard')}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Notification Settings</h1>
+        <h1>{t('notificationSettings')}</h1>
       </header>
 
       <div className="form-container">
         <div className="settings-info">
-          <h3>🔔 Push Notifications</h3>
+          <h3>🔔 {t('pushNotifications')}</h3>
           <p>
-            Get timely reminders when it's time to change your vehicle's oil. Notifications work
-            even when the app is closed.
+            {t('notificationIntro')}
           </p>
         </div>
 
         <div className="notification-toggle-container">
           <div className="toggle-row">
             <div className="toggle-info">
-              <strong>Enable Push Notifications</strong>
+              <strong>{t('enablePushNotifications')}</strong>
               <p className="toggle-description">
-                Receive alerts {notificationsEnabled ? '✓ Enabled' : '✗ Disabled'}
+                {t('receiveAlerts')} {notificationsEnabled ? `✓ ${t('enabled')}` : `✗ ${t('disabled')}`}
               </p>
             </div>
             <label className="toggle-switch">
@@ -255,14 +251,14 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
           {permissionStatus === 'denied' && (
             <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
-              <strong>⚠️ Notifications Blocked</strong>
-              <p>You've blocked notifications for this site. To enable them:</p>
+              <strong>⚠️ {t('notificationsBlocked')}</strong>
+              <p>{t('blockedInstructions')}</p>
               <button
                 className="btn-secondary btn-small"
                 onClick={handleOpenSystemSettings}
                 style={{ marginTop: '0.5rem' }}
               >
-                View Instructions
+                {t('viewInstructions')}
               </button>
             </div>
           )}
@@ -282,16 +278,15 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
         <div className="reminder-timing-section">
           <div className="settings-info">
-            <h3>⏱️ Reminder Timing</h3>
+            <h3>⏱️ {t('reminderTiming')}</h3>
             <p>
-              Choose when maintenance should count as due soon across dashboard cards, summaries,
-              and notification planning.
+              {t('reminderTimingHint')}
             </p>
           </div>
 
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="days-before-reminder">Days before due date</label>
+              <label htmlFor="days-before-reminder">{t('daysBeforeDue')}</label>
               <input
                 id="days-before-reminder"
                 type="number"
@@ -306,7 +301,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
             <div className="form-group">
               <label htmlFor="km-before-reminder">
-                {distanceLabel === 'km' ? 'Kilometers' : 'Miles'} before due
+                {distanceLabel === 'km' ? t('kilometersBeforeDue') : t('milesBeforeDue')}
               </label>
               <input
                 id="km-before-reminder"
@@ -324,7 +319,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             </div>
 
             <div className="form-group">
-              <label htmlFor="document-expiry-reminder">Days before document expiry</label>
+              <label htmlFor="document-expiry-reminder">{t('daysBeforeDocumentExpiry')}</label>
               <input
                 id="document-expiry-reminder"
                 type="number"
@@ -344,24 +339,21 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             disabled={savingTiming}
             style={{ width: '100%' }}
           >
-            {savingTiming ? 'Saving...' : 'Save Reminder Timing'}
+            {savingTiming ? t('saving') : t('saveReminderTiming')}
           </button>
         </div>
 
         <div className="settings-info" style={{ marginTop: '2rem' }}>
-          <h3>📱 Platform Notes</h3>
+          <h3>📱 {t('platformNotes')}</h3>
           <ul style={{ marginLeft: '1.25rem', lineHeight: '1.8' }}>
             <li>
-              <strong>iOS Safari:</strong> Add this app to your home screen first, then enable
-              notifications
+              <strong>{t('iosSafari')}</strong> {t('iosNotificationHint')}
             </li>
             <li>
-              <strong>Android Chrome:</strong> Notifications work immediately after permission is
-              granted
+              <strong>{t('androidChrome')}</strong> {t('androidNotificationHint')}
             </li>
             <li>
-              <strong>Desktop:</strong> Make sure browser notifications are enabled in your system
-              settings
+              <strong>{t('desktop')}</strong> {t('desktopNotificationHint')}
             </li>
           </ul>
         </div>
@@ -372,10 +364,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               <div className="test-card">
                 <div className="test-card-header">
                   <span className="test-icon">🧪</span>
-                  <h3>Test Your Notifications</h3>
+                  <h3>{t('testNotifications')}</h3>
                 </div>
                 <p>
-                  Send yourself a test notification to make sure everything is working correctly.
+                  {t('testNotificationHint')}
                 </p>
                 <button
                   className="btn-primary"
@@ -386,10 +378,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   {testingNotification ? (
                     <>
                       <span className="spinner-small"></span>
-                      Sending...
+                      {t('sending')}
                     </>
                   ) : (
-                    <>🔔 Send Test Notification</>
+                    <>🔔 {t('sendTestNotification')}</>
                   )}
                 </button>
                 <p
@@ -400,7 +392,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                     textAlign: 'center',
                   }}
                 >
-                  You should see a notification appear on your device
+                  {t('notificationDeviceHint')}
                 </p>
               </div>
             </div>
@@ -409,10 +401,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               className="settings-info"
               style={{ marginTop: '2rem', backgroundColor: '#e7f5e7' }}
             >
-              <strong>✅ Notifications Active</strong>
+              <strong>✅ {t('notificationsActive')}</strong>
               <p style={{ marginTop: '0.5rem' }}>
-                You'll receive reminders when your vehicles are due for an oil change based on the
-                intervals you've set for each vehicle.
+                {t('activeNotificationsHint')}
               </p>
             </div>
           </>

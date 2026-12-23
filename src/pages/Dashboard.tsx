@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
@@ -100,6 +101,7 @@ const loadStoredDashboardFilters = (): StoredDashboardFilters => {
 };
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
+  const { t } = useLanguage();
   const { user, signOut, signInWithGoogle } = useAuth();
   const { vehicles, updateVehicle, loading: vehiclesLoading } = useVehicles();
   const { maintenanceRecords, loading: recordsLoading } = useMaintenanceRecords();
@@ -365,7 +367,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       <header className="dashboard-header">
         <div className="header-content">
           <h1>
-            <span aria-hidden="true">🚗</span> Maintenance Tracker
+            <span aria-hidden="true">🚗</span> {t('maintenanceTracker')}
           </h1>
           <div className="user-info">
             {user ? (
@@ -373,7 +375,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 {user.photoURL && (
                   <img
                     src={user.photoURL}
-                    alt={user.displayName || 'User'}
+                    alt={user.displayName || t('user')}
                     className="user-avatar"
                   />
                 )}
@@ -381,13 +383,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               </>
             ) : (
               <div className="guest-info">
-                <span className="guest-badge">📱 Local Mode</span>
+                <span className="guest-badge">📱 {t('localMode')}</span>
                 <button
                   onClick={handleSignIn}
                   className="btn-primary btn-small"
                   disabled={signingIn}
                 >
-                  {signingIn ? 'Signing in...' : 'Sign In for Cloud Sync'}
+                  {signingIn ? t('signingIn') : t('signInCloudSync')}
                 </button>
               </div>
             )}
@@ -406,14 +408,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             <div className="banner-content">
               <span className="banner-icon">☁️</span>
               <div className="banner-text">
-                <strong>Want to sync across devices?</strong>
+                <strong>{t('wantSyncDevices')}</strong>
                 <p>
-                  Sign in with Google to enable cloud sync and push notifications - completely free!
+                  {t('syncBannerDescription')}
                 </p>
               </div>
               <div className="banner-actions">
                 <button className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
-                  {signingIn ? 'Signing in...' : 'Sign In Free'}
+                  {signingIn ? t('signingIn') : t('signInFree')}
                 </button>
                 <button
                   type="button"
@@ -421,7 +423,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   onClick={handleDismissSyncBanner}
                   data-testid="dismiss-sync-banner"
                 >
-                  Not now
+                  {t('notNow')}
                 </button>
               </div>
             </div>
@@ -446,13 +448,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             <span className="renewals-banner-icon">📁</span>
             <div className="renewals-banner-text">
               <strong>
-                {documentCounts.needsAttention} document
-                {documentCounts.needsAttention === 1 ? '' : 's'} need attention
+                {t('documentAttention').replace('{count}', String(documentCounts.needsAttention))}
               </strong>
               <p>
-                {documentCounts.expired > 0 && `${documentCounts.expired} expired`}
+                {documentCounts.expired > 0 && `${t('expiredCount').replace('{count}', String(documentCounts.expired))}`}
                 {documentCounts.expired > 0 && documentCounts.expiring > 0 && ' · '}
-                {documentCounts.expiring > 0 && `${documentCounts.expiring} expiring soon`}
+                {documentCounts.expiring > 0 && `${t('expiringSoonCount').replace('{count}', String(documentCounts.expiring))}`}
               </p>
             </div>
             <span className="renewals-banner-arrow">→</span>
@@ -465,14 +466,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             onClick={() => onNavigate('add-vehicle')}
             data-testid="add-vehicle-btn"
           >
-            + Add Vehicle
+            {`+ ${t('addVehicleAction')}`}
           </button>
         </div>
 
         {loading ? (
           <div className="loading-state">
             <div className="spinner"></div>
-            <p>Loading vehicles...</p>
+            <p>{t('loadingVehicles')}</p>
           </div>
         ) : vehicles.length === 0 ? (
           <Onboarding onNavigate={onNavigate} />
@@ -484,7 +485,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <input
                   type="text"
                   className="search-bar"
-                  placeholder="Search by name, model, or year..."
+                  placeholder={t('searchVehiclesPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -492,7 +493,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <button
                     className="search-clear"
                     onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
+                    aria-label={t('clearSearch')}
                   >
                     ✕
                   </button>
@@ -506,24 +507,24 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     onClick={() => setActiveFilter(filter)}
                   >
                     {filter === 'all'
-                      ? 'All'
+                      ? t('all')
                       : filter === 'overdue'
-                        ? 'Overdue'
+                        ? t('overdue')
                         : filter === 'upcoming'
-                          ? 'Upcoming'
-                          : 'Up-to-date'}
+                          ? t('upcoming')
+                          : t('upToDate')}
                   </button>
                 ))}
               </div>
               <div className="service-type-filter">
-                <label htmlFor="reminder-type-filter">Service type</label>
+                <label htmlFor="reminder-type-filter">{t('serviceType')}</label>
                 <select
                   id="reminder-type-filter"
                   value={effectiveSelectedReminderTypeId}
                   onChange={(e) => setSelectedReminderTypeId(e.target.value)}
                   className="service-type-select"
                 >
-                  <option value="all">All maintenance types</option>
+                  <option value="all">{t('allMaintenanceTypes')}</option>
                   {reminderTypes.map((type) => (
                     <option key={type.id} value={type.id}>
                       {type.icon ? `${type.icon} ` : ''}
@@ -533,17 +534,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </select>
               </div>
               <div className="dashboard-sort-filter">
-                <label htmlFor="dashboard-sort">Sort by</label>
+                <label htmlFor="dashboard-sort">{t('sortBy')}</label>
                 <select
                   id="dashboard-sort"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as DashboardSortOption)}
                   className="dashboard-sort-select"
                 >
-                  <option value="urgency">Most urgent</option>
-                  <option value="name-asc">Name A-Z</option>
-                  <option value="year-desc">Newest year</option>
-                  <option value="odometer-desc">Highest odometer</option>
+                  <option value="urgency">{t('mostUrgent')}</option>
+                  <option value="name-asc">{t('nameAZ')}</option>
+                  <option value="year-desc">{t('newestYear')}</option>
+                  <option value="odometer-desc">{t('highestOdometer')}</option>
                 </select>
               </div>
             </div>
@@ -551,10 +552,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             {filteredVehicles.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-icon">🔍</div>
-                <h2>No results found</h2>
-                <p>Try a different search or filter</p>
+                <h2>{t('noResultsFound')}</h2>
+                <p>{t('tryDifferentSearch')}</p>
                 <button className="btn-primary" onClick={handleClearFilters}>
-                  Clear filters
+                  {t('clearFilters')}
                 </button>
               </div>
             ) : (
@@ -668,21 +669,21 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                               <div className="reminder-details">
                                 <span className="reminder-name">{reminder.reminderTypeName}</span>
                                 {!maintenanceData ? (
-                                  <span className="reminder-status">No history</span>
+                                  <span className="reminder-status">{t('noHistory')}</span>
                                 ) : isDue ? (
                                   <span className="reminder-status overdue">
                                     {daysUntil! < 0
-                                      ? `Overdue by ${Math.abs(daysUntil!)} days`
-                                      : 'Due soon'}
+                                      ? t('overdueByDays').replace('{days}', String(Math.abs(daysUntil!)))
+                                      : t('dueSoon')}
                                   </span>
                                 ) : (
                                   <div className="reminder-dates">
                                     <span className="reminder-status">
-                                      Next: {formatDateShort(maintenanceData.nextChangeDate)}
+                                      {t('next')}: {formatDateShort(maintenanceData.nextChangeDate)}
                                     </span>
                                     {maintenanceData.estimatedNextMaintenanceDate && (
                                       <span className="reminder-prediction">
-                                        Predicted:{' '}
+                                        {t('predicted')}: {' '}
                                         {formatDateShort(
                                           maintenanceData.estimatedNextMaintenanceDate,
                                         )}
@@ -702,9 +703,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                     reminder.reminderTypeId,
                                   );
                                 }}
-                                title={`Log ${reminder.reminderTypeName}`}
+                                title={`${t('log')} ${reminder.reminderTypeName}`}
                               >
-                                + Log
+                                {`+ ${t('log')}`}
                               </button>
                             </div>
                           );

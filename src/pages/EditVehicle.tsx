@@ -2,6 +2,7 @@ import { useState, FormEvent } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { idsMatch } from '../utils/id';
 import { Vehicle, Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/Form.css';
 
 interface EditVehicleProps {
@@ -16,6 +17,7 @@ interface EditVehicleProps {
 
 export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps) {
   const { vehicles, updateVehicle } = useVehicles();
+  const { t } = useLanguage();
   const [vehicle, setVehicle] = useState<Vehicle | undefined>(undefined);
   const [nickname, setNickname] = useState('');
   const [model, setModel] = useState('');
@@ -39,7 +41,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
     e.preventDefault();
 
     if (!nickname.trim()) {
-      setError('Please enter a nickname for your vehicle');
+      setError(t('enterVehicleNickname'));
       return;
     }
 
@@ -55,7 +57,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
 
       onNavigate('vehicle-detail', vehicleId);
     } catch (err) {
-      setError('Failed to update vehicle. Please try again.');
+      setError(t('updateVehicleFailed'));
       console.error(err);
     } finally {
       setLoading(false);
@@ -63,55 +65,55 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
   };
 
   if (!vehicle) {
-    return <div className="form-page">Loading vehicle data...</div>;
+    return <div className="form-page">{t('loadingVehicleData')}</div>;
   }
 
   return (
     <div className="form-page">
       <header className="form-header">
         <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Edit Vehicle</h1>
+        <h1>{t('editVehicleTitle')}</h1>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
         <div className="form-group">
           <label htmlFor="nickname">
-            Nickname <span className="required">*</span>
+            {t('nickname')} <span className="required">*</span>
           </label>
           <input
             type="text"
             id="nickname"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder="e.g., My Honda, Blue Bike"
+            placeholder={t('nicknamePlaceholder')}
             required
             maxLength={50}
           />
-          <small>Give your vehicle a memorable name</small>
+          <small>{t('nicknameHint')}</small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="model">Model (optional)</label>
+          <label htmlFor="model">{t('model')} ({t('optional')})</label>
           <input
             type="text"
             id="model"
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            placeholder="e.g., Honda Wave 110i, Toyota Camry"
+            placeholder={t('modelPlaceholder')}
             maxLength={100}
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="year">Year (optional)</label>
+          <label htmlFor="year">{t('year')} ({t('optional')})</label>
           <input
             type="number"
             id="year"
             value={year}
             onChange={(e) => setYear(e.target.value)}
-            placeholder="e.g., 2020"
+            placeholder={t('yearPlaceholder')}
             min="1900"
             max={new Date().getFullYear() + 1}
           />
@@ -126,10 +128,10 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={loading}
           >
-            Cancel
+            {t('cancel')}
           </button>
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Saving...' : 'Save Changes'}
+            {loading ? t('saving') : t('saveChanges')}
           </button>
         </div>
       </form>

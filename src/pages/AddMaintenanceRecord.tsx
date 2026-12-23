@@ -14,6 +14,7 @@ import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
@@ -59,6 +60,7 @@ export default function AddMaintenanceRecord({
   const form = useMaintenanceForm(initialForm);
   const [selectedProviderKey, setSelectedProviderKey] = useState('');
   const { formatDistance, distanceLabel, toStorage, toDisplay } = useFormatDistance();
+  const { t, locale } = useLanguage();
 
   const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
 
@@ -244,8 +246,8 @@ export default function AddMaintenanceRecord({
   if (!vehicle) {
     return (
       <div className="form-page">
-        <p>Vehicle not found</p>
-        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>Back</button>
+        <p>{t('vehicleNotFound')}</p>
+        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>{t('back')}</button>
       </div>
     );
   }
@@ -254,9 +256,9 @@ export default function AddMaintenanceRecord({
     <div className="form-page">
       <header className="form-header">
         <button className="back-btn" onClick={handleBack}>
-          ← Back
+          ← {t('back')}
         </button>
-        <h1>Add Maintenance Record</h1>
+        <h1>{t('addMaintenanceRecord')}</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
 
@@ -296,14 +298,14 @@ export default function AddMaintenanceRecord({
 
         <div className="form-group">
           <label htmlFor="odometer">
-            Odometer Reading ({distanceLabel}) <span className="required">*</span>
+            {t('odometerReading')} ({distanceLabel}) <span className="required">*</span>
           </label>
           <input
             type="number"
             id="odometer"
             value={form.odometer}
             onChange={(e) => form.setOdometer(e.target.value)}
-            placeholder="e.g., 15000"
+            placeholder={t('odometerExample')}
             required
             min="0"
             step="1"
@@ -315,16 +317,16 @@ export default function AddMaintenanceRecord({
               className="odometer-suggestion-chip"
               onClick={() => form.setOdometer(suggestedOdometer.toString())}
             >
-              Use estimate: {suggestedOdometer.toLocaleString()} {distanceLabel}
+              {t('useEstimate')}: {suggestedOdometer.toLocaleString(locale)} {distanceLabel}
             </button>
           )}
           <small>
-            Enter the current odometer reading in {distanceLabel === 'km' ? 'kilometers' : 'miles'}
+            {t('enterCurrentOdometer').replace('{unit}', distanceLabel === 'km' ? t('kilometers') : t('miles'))}
           </small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="cost">Service Cost (optional)</label>
+          <label htmlFor="cost">{t('serviceCost')} ({t('optional')})</label>
           <div className="input-with-prefix">
             <span className="input-prefix">{currencySymbol}</span>
             <input
@@ -338,48 +340,48 @@ export default function AddMaintenanceRecord({
               aria-describedby="cost-help"
             />
           </div>
-          <small id="cost-help">Enter the total cost of this service</small>
+          <small id="cost-help">{t('enterServiceCostHint')}</small>
         </div>
 
         {previousServiceDetails && (
           <div className="quick-fill-panel">
             <div className="quick-fill-copy">
-              <strong>Previous details available</strong>
-              <span>{previousServiceDetails.serviceProviderName || 'Last matching service'}</span>
+              <strong>{t('previousDetailsAvailable')}</strong>
+              <span>{previousServiceDetails.serviceProviderName || t('lastMatchingService')}</span>
             </div>
             <button
               type="button"
               className="btn-secondary quick-fill-btn"
               onClick={handleUsePreviousDetails}
             >
-              Use previous details
+              {t('usePreviousDetails')}
             </button>
           </div>
         )}
 
         <div className="form-section">
-          <h2>Service Provider</h2>
+          <h2>{t('serviceProvider')}</h2>
           {providerSuggestions.length > 0 && (
             <div className="form-group provider-suggestion-group">
-              <label htmlFor="known-provider">Known Providers</label>
+              <label htmlFor="known-provider">{t('knownProviders')}</label>
               <select
                 id="known-provider"
                 value={selectedProviderKey}
                 onChange={(e) => handleProviderSuggestionChange(e.target.value)}
               >
-                <option value="">Select a previous provider...</option>
+                <option value="">{t('selectPreviousProvider')}</option>
                 {providerSuggestions.map((provider) => (
                   <option key={provider.key} value={provider.key}>
                     {provider.name}
                   </option>
                 ))}
               </select>
-              <small>Choose a previous workshop to fill contact details.</small>
+              <small>{t('providerHint')}</small>
             </div>
           )}
 
           <div className="form-group">
-            <label htmlFor="service-provider-name">Workshop or Provider (optional)</label>
+            <label htmlFor="service-provider-name">{t('workshopOrProvider')} ({t('optional')})</label>
             <input
               type="text"
               id="service-provider-name"
@@ -388,13 +390,13 @@ export default function AddMaintenanceRecord({
                 form.setServiceProviderName(e.target.value);
                 setSelectedProviderKey('');
               }}
-              placeholder="e.g., Honda Service Center"
+              placeholder={t('workshopPlaceholder')}
               maxLength={80}
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="service-provider-phone">Provider Phone (optional)</label>
+            <label htmlFor="service-provider-phone">{t('providerPhone')} ({t('optional')})</label>
             <input
               type="tel"
               id="service-provider-phone"
@@ -403,13 +405,13 @@ export default function AddMaintenanceRecord({
                 form.setServiceProviderPhone(e.target.value);
                 setSelectedProviderKey('');
               }}
-              placeholder="e.g., +84 90 123 4567"
+              placeholder={t('phoneExample')}
               maxLength={40}
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="service-provider-address">Provider Address (optional)</label>
+            <label htmlFor="service-provider-address">{t('providerAddress')} ({t('optional')})</label>
             <textarea
               id="service-provider-address"
               value={form.serviceProviderAddress}
@@ -417,7 +419,7 @@ export default function AddMaintenanceRecord({
                 form.setServiceProviderAddress(e.target.value);
                 setSelectedProviderKey('');
               }}
-              placeholder="e.g., 123 Nguyen Trai, District 1"
+              placeholder={t('addressExample')}
               rows={2}
               maxLength={200}
             />
@@ -425,10 +427,10 @@ export default function AddMaintenanceRecord({
         </div>
 
         <div className="form-section">
-          <h2>Warranty</h2>
+          <h2>{t('warranty')}</h2>
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="warranty-date">Warranty Until Date (optional)</label>
+              <label htmlFor="warranty-date">{t('warrantyUntilDate')} ({t('optional')})</label>
               <input
                 type="date"
                 id="warranty-date"
@@ -439,14 +441,14 @@ export default function AddMaintenanceRecord({
 
             <div className="form-group">
               <label htmlFor="warranty-odometer">
-                Warranty Until Odometer ({distanceLabel}) (optional)
+                {t('warrantyUntilOdometer')} ({distanceLabel}) ({t('optional')})
               </label>
               <input
                 type="number"
                 id="warranty-odometer"
                 value={form.warrantyUntilOdometer}
                 onChange={(e) => form.setWarrantyUntilOdometer(e.target.value)}
-                placeholder="e.g., 30000"
+                placeholder={t('warrantyOdometerExample')}
                 min="0"
                 step="1"
               />
@@ -455,12 +457,12 @@ export default function AddMaintenanceRecord({
         </div>
 
         <div className="form-group">
-          <label htmlFor="notes">Notes (optional)</label>
+          <label htmlFor="notes">{t('notes')} ({t('optional')})</label>
           <textarea
             id="notes"
             value={form.notes}
             onChange={(e) => form.setNotes(e.target.value)}
-            placeholder="e.g., Changed oil filter, used synthetic oil"
+            placeholder={t('maintenanceNotesExample')}
             rows={4}
             maxLength={500}
           />
@@ -468,7 +470,7 @@ export default function AddMaintenanceRecord({
         </div>
 
         <div className="form-group">
-          <label>Receipt Photos (optional)</label>
+          <label>{t('receiptPhotos')} ({t('optional')})</label>
           <ReceiptPhotoUploader
             vehicleId={vehicleId}
             photos={form.receiptPhotos}
@@ -491,10 +493,10 @@ export default function AddMaintenanceRecord({
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={form.loading}
           >
-            Cancel
+            {t('cancel')}
           </button>
           <button type="submit" className="btn-primary" disabled={form.loading}>
-            {form.loading ? 'Saving...' : 'Save Record'}
+            {form.loading ? t('saving') : t('saveRecord')}
           </button>
         </div>
       </form>

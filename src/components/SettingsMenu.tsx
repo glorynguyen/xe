@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import PreferencesControls from './PreferencesControls';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import { APP_VERSION_INFO, formatVersion } from '../utils/appVersion';
 import '../styles/SettingsMenu.css';
 
@@ -13,6 +14,7 @@ interface SettingsMenuProps {
 
 export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: SettingsMenuProps) {
   const { profile, profileStatus } = useAuth();
+  const { t } = useLanguage();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -56,7 +58,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
       <button
         className="settings-trigger"
         onClick={() => setIsOpen(!isOpen)}
-        aria-label="Settings Menu"
+        aria-label={t('settingsMenu')}
         aria-expanded={isOpen}
         data-testid="settings-button"
       >
@@ -76,7 +78,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-dashboard-btn"
         >
           <span className="menu-icon">📋</span>
-          <span>Today</span>
+          <span>{t('today')}</span>
         </button>
 
         <button
@@ -85,7 +87,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-reminders-btn"
         >
           <span className="menu-icon">📋</span>
-          <span>Manage Reminder Types</span>
+          <span>{t('manageReminderTypes')}</span>
         </button>
 
         <button
@@ -94,7 +96,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-calendar-btn"
         >
           <span className="menu-icon">📅</span>
-          <span>Schedule Calendar</span>
+          <span>{t('scheduleCalendar')}</span>
         </button>
 
         <button
@@ -103,7 +105,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-analytics-btn"
         >
           <span className="menu-icon">📈</span>
-          <span>Cost Analytics</span>
+          <span>{t('costAnalytics')}</span>
         </button>
 
         <button
@@ -112,7 +114,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-tco-btn"
         >
           <span className="menu-icon">💰</span>
-          <span>Total Cost of Ownership</span>
+          <span>{t('totalCostOwnership')}</span>
         </button>
 
         <button
@@ -121,7 +123,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-warranty-btn"
         >
           <span className="menu-icon">🧾</span>
-          <span>Warranty Center</span>
+          <span>{t('warrantyCenter')}</span>
         </button>
 
         <button
@@ -130,7 +132,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-providers-btn"
         >
           <span className="menu-icon">🏪</span>
-          <span>Service Providers</span>
+          <span>{t('serviceProviders')}</span>
         </button>
 
         <button
@@ -139,7 +141,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-fuel-btn"
         >
           <span className="menu-icon">⛽</span>
-          <span>Fuel Tracker</span>
+          <span>{t('fuelTracker')}</span>
         </button>
 
         <button
@@ -148,7 +150,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-parts-btn"
         >
           <span className="menu-icon">🧩</span>
-          <span>Parts Inventory</span>
+          <span>{t('partsInventory')}</span>
         </button>
 
         <button
@@ -157,7 +159,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-documents-btn"
         >
           <span className="menu-icon">📁</span>
-          <span>Vehicle Documents</span>
+          <span>{t('vehicleDocuments')}</span>
         </button>
 
         <button
@@ -166,7 +168,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-notifications-btn"
         >
           <span className="menu-icon">🔔</span>
-          <span>Notifications</span>
+          <span>{t('notifications')}</span>
         </button>
 
         <button
@@ -175,7 +177,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-export-btn"
         >
           <span className="menu-icon">📥</span>
-          <span>Export Data</span>
+          <span>{t('exportData')}</span>
         </button>
 
         {isAdmin && (
@@ -184,7 +186,7 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
             onClick={() => handleMenuClick(() => onNavigate('admin-dashboard'))}
           >
             <span className="menu-icon">🛡️</span>
-            <span>Admin Dashboard</span>
+            <span>{t('adminDashboard')}</span>
           </button>
         )}
 
@@ -194,19 +196,19 @@ export default function SettingsMenu({ onNavigate, onFeedback, onSignOut }: Sett
           data-testid="nav-kofi-btn"
         >
           <span className="menu-icon">☕</span>
-          <span>Support Development</span>
+          <span>{t('supportDevelopment')}</span>
         </button>
 
         <button className="menu-item" onClick={() => handleMenuClick(onFeedback)}>
           <span className="menu-icon">💬</span>
-          <span>Send Feedback</span>
+          <span>{t('sendFeedback')}</span>
         </button>
 
         <div className="menu-divider"></div>
 
         <button className="menu-item danger" onClick={() => handleMenuClick(onSignOut)}>
           <span className="menu-icon">🚪</span>
-          <span>Sign Out</span>
+          <span>{t('signOut')}</span>
         </button>
 
         <div className="menu-version" data-testid="app-version" title={APP_VERSION_INFO.buildTime}>

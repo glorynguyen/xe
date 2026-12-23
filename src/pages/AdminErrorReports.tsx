@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { adminService, ErrorReportRecord } from '../services/adminService';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface AdminErrorReportsProps {
   onNavigate: (page: Page) => void;
 }
 
-const formatDate = (date?: Date) =>
+const formatDate = (date: Date | undefined, locale: string, t: ReturnType<typeof useLanguage>['t']) =>
   date && Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-    : 'Date unavailable';
+    ? new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    : t('adminDateUnavailable');
 
 export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps) {
   const { profile, profileStatus } = useAuth();
+  const { t, locale } = useLanguage();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [reports, setReports] = useState<ErrorReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,18 +26,18 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
     let active = true;
     adminService.getAllErrorReports()
       .then((items) => { if (active) setReports(items); })
-      .catch(() => { if (active) setError('Không thể tải báo cáo lỗi. Hãy kiểm tra quyền admin và kết nối.'); })
+      .catch(() => { if (active) setError(t('adminLoadReportsFailed')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [isAdmin]);
 
-  if (profileStatus === 'loading') return <div className="admin-container loading">Loading...</div>;
+  if (profileStatus === 'loading') return <div className="admin-container loading">{t('adminLoading')}</div>;
   if (!isAdmin) {
     return (
       <div className="admin-container error-state">
-        <h2>Access Denied</h2>
-        <p>Bạn không có quyền xem báo cáo lỗi.</p>
-        <button className="primary-button" onClick={() => onNavigate('admin-dashboard')}>Quay lại</button>
+        <h2>{t('adminAccessDenied')}</h2>
+        <p>{t('adminAccessDenied')}</p>
+        <button className="primary-button" onClick={() => onNavigate('admin-dashboard')}>{t('adminBack')}</button>
       </div>
     );
   }
@@ -43,29 +45,29 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
   return (
     <main className="admin-container" id="content">
       <header className="admin-header">
-        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}>← Back</button>
-        <h1>Error reports</h1>
-        <span>{reports.length} báo cáo</span>
+        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}>← {t('adminBack')}</button>
+        <h1>{t('adminErrorReports')}</h1>
+        <span>{t('adminReportsCount').replace('{count}', String(reports.length))}</span>
       </header>
       {error && <div className="error-banner">{error}</div>}
-      {loading ? <div className="admin-container loading">Đang tải báo cáo...</div> : (
+      {loading ? <div className="admin-container loading">{t('adminLoadingReports')}</div> : (
         <section className="admin-user-list">
-          {reports.length === 0 ? <p className="empty-state">Chưa có báo cáo lỗi nào.</p> : (
+          {reports.length === 0 ? <p className="empty-state">{t('adminNoErrorReports')}</p> : (
             <div className="table-container">
               <table className="admin-table">
-                <thead><tr><th>Thời gian</th><th>Lỗi</th><th>Nguồn</th><th>Phiên bản / commit</th></tr></thead>
+                <thead><tr><th>{t('adminTime')}</th><th>{t('adminError')}</th><th>{t('adminSource')}</th><th>{t('adminVersionCommit')}</th></tr></thead>
                 <tbody>
                   {reports.map((report) => (
                     <tr key={report.id}>
-                      <td>{formatDate(report.timestamp)}</td>
+                      <td>{formatDate(report.timestamp, locale, t)}</td>
                       <td>
                         <strong>{report.name}</strong>
                         <div>{report.message}</div>
                         <details>
-                          <summary>Chi tiết kỹ thuật</summary>
-                          <p>Trang: {report.page || '-'}</p>
-                          <p>Platform: {report.platform || '-'} · Language: {report.language || '-'}</p>
-                          <p>Online: {report.online ? 'Yes' : 'No'}</p>
+                          <summary>{t('adminTechnicalDetails')}</summary>
+                          <p>{t('adminPage')}: {report.page || '-'}</p>
+                          <p>{t('adminPlatform')}: {report.platform || '-'} · {t('adminLanguage')}: {report.language || '-'}</p>
+                          <p>{t('adminOnline')}: {report.online ? t('adminYes') : t('adminNo')}</p>
                           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '100%' }}>{report.stack}</pre>
                           {report.componentStack && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '100%' }}>{report.componentStack}</pre>}
                         </details>

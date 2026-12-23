@@ -3,12 +3,12 @@ import toast from 'react-hot-toast';
 import { useCurrency } from '../hooks/useCurrency';
 import { useFuelRecords } from '../hooks/useFuelRecords';
 import { useVehicles } from '../hooks/useVehicles';
-import { formatDateShort } from '../services/maintenance';
 import { buildFuelEntries, summarizeFuelRecords } from '../utils/fuel';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { formatCurrency } from '../utils/formatting';
 import { validateCost, validateDate, validateOdometer, ValidationError } from '../utils/validation';
 import { Page } from '../types';
+import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/FuelTracker.css';
 
 interface FuelTrackerProps {
@@ -18,12 +18,15 @@ interface FuelTrackerProps {
 }
 
 const todayValue = () => new Date().toISOString().split('T')[0];
+const formatFuelDate = (value: Date | string, locale: string) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 
 export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTrackerProps) {
   const { vehicles, loading: vehiclesLoading } = useVehicles();
   const { fuelRecords, loading: fuelLoading, addFuelRecord, deleteFuelRecord } = useFuelRecords();
   const { currency } = useCurrency();
   const { formatDistance, formatEfficiency } = useFormatDistance();
+  const { t, locale } = useLanguage();
   const [selectedVehicleId, setSelectedVehicleId] = useState('all');
   const [formVehicleId, setFormVehicleId] = useState(initialVehicleId ?? '');
   const [date, setDate] = useState(todayValue);
@@ -51,7 +54,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!effectiveFormVehicleId) {
-      toast.error('Add a vehicle before logging fuel.');
+      toast.error(t('addVehicleBeforeLoggingFuel'));
       return;
     }
 
@@ -59,7 +62,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
       setSaving(true);
       const litersValue = Number(liters);
       if (!Number.isFinite(litersValue) || litersValue <= 0 || litersValue > 10000) {
-        throw new ValidationError('Please enter a valid fuel amount.');
+        throw new ValidationError(t('validFuelAmount'));
       }
 
       await addFuelRecord({
@@ -77,13 +80,13 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
       setTotalCost('');
       setNotes('');
       setFullTank(true);
-      toast.success('Fuel fill-up saved.');
+      toast.success(t('fuelSaved'));
     } catch (error) {
       if (error instanceof ValidationError) {
         toast.error(error.message);
       } else {
         console.error('Fuel record save error:', error);
-        toast.error('Could not save fuel fill-up.');
+        toast.error(t('fuelSaveFailed'));
       }
     } finally {
       setSaving(false);
@@ -96,20 +99,20 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
         <button
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
-          aria-label="Back to dashboard"
+          aria-label={t('back')}
         >
           ←
         </button>
         <div>
-          <h1>Fuel Tracker</h1>
-          <p>Log fill-ups and watch efficiency across vehicles.</p>
+          <h1>{t('fuelTracker')}</h1>
+          <p>{t('fuelTrackerSubtitle')}</p>
         </div>
         <select
           value={selectedVehicleId}
           onChange={(event) => setSelectedVehicleId(event.target.value)}
-          aria-label="Filter fuel records by vehicle"
+          aria-label={t('filterFuelRecords')}
         >
-          <option value="all">All Vehicles</option>
+          <option value="all">{t('allVehicles')}</option>
           {vehicles.map((vehicle) => (
             <option key={vehicle.id} value={vehicle.id}>
               {vehicle.nickname}
@@ -121,31 +124,31 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
       {isLoading ? (
         <div className="fuel-state">
           <div className="spinner"></div>
-          <p>Loading fuel records...</p>
+          <p>{t('loadingFuelRecords')}</p>
         </div>
       ) : vehicles.length === 0 ? (
         <div className="fuel-state">
           <div className="fuel-empty-icon">⛽</div>
-          <h2>No vehicles yet</h2>
-          <p>Add a vehicle before recording fuel fill-ups.</p>
+          <h2>{t('noVehiclesYet')}</h2>
+          <p>{t('addVehicleBeforeFuel')}</p>
           <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
-            Add Vehicle
+            {t('addVehicleAction')}
           </button>
         </div>
       ) : (
         <main className="fuel-content">
-          <section className="fuel-summary" aria-label="Fuel summary">
-            <FuelStat label="Fill-ups" value={summary.fillUpCount.toString()} />
-            <FuelStat label="Fuel Used" value={`${summary.totalLiters.toFixed(1)} L`} />
-            <FuelStat label="Average" value={formatEfficiency(summary.averageKmPerLiter)} />
-            <FuelStat label="Spend" value={formatCurrency(summary.totalCost, currency, true)} />
+          <section className="fuel-summary" aria-label={t('fuelSummary')}>
+            <FuelStat label={t('fillUps')} value={summary.fillUpCount.toString()} />
+            <FuelStat label={t('fuelUsed')} value={`${summary.totalLiters.toFixed(1)} L`} />
+            <FuelStat label={t('average')} value={formatEfficiency(summary.averageKmPerLiter)} />
+            <FuelStat label={t('spend')} value={formatCurrency(summary.totalCost, currency, true)} />
           </section>
 
           <section className="fuel-layout">
             <form className="fuel-form" onSubmit={handleSubmit}>
-              <h2>Log Fill-up</h2>
+              <h2>{t('logFillUp')}</h2>
               <div className="form-group">
-                <label htmlFor="fuel-vehicle">Vehicle</label>
+                <label htmlFor="fuel-vehicle">{t('vehicle')}</label>
                 <select
                   id="fuel-vehicle"
                   value={effectiveFormVehicleId}
@@ -161,7 +164,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
 
               <div className="fuel-form-grid">
                 <div className="form-group">
-                  <label htmlFor="fuel-date">Date</label>
+                  <label htmlFor="fuel-date">{t('date')}</label>
                   <input
                     id="fuel-date"
                     type="date"
@@ -172,7 +175,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="fuel-odometer">Odometer</label>
+                  <label htmlFor="fuel-odometer">{t('odometer')}</label>
                   <input
                     id="fuel-odometer"
                     type="number"
@@ -186,7 +189,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="fuel-liters">Liters</label>
+                  <label htmlFor="fuel-liters">{t('liters')}</label>
                   <input
                     id="fuel-liters"
                     type="number"
@@ -198,7 +201,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="fuel-cost">Total Cost</label>
+                  <label htmlFor="fuel-cost">{t('totalCost')}</label>
                   <input
                     id="fuel-cost"
                     type="number"
@@ -216,11 +219,11 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                   checked={fullTank}
                   onChange={(event) => setFullTank(event.target.checked)}
                 />
-                Full tank
+                {t('fullTank')}
               </label>
 
               <div className="form-group">
-                <label htmlFor="fuel-notes">Notes</label>
+                <label htmlFor="fuel-notes">{t('notes')}</label>
                 <textarea
                   id="fuel-notes"
                   value={notes}
@@ -230,13 +233,13 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
               </div>
 
               <button className="btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save Fill-up'}
+                {saving ? t('addingFuel') : t('saveFillUp')}
               </button>
             </form>
 
-            <section className="fuel-history" aria-label="Fuel history">
+            <section className="fuel-history" aria-label={t('fuelHistoryAria')}>
               <div className="fuel-history-header">
-                <h2>Fuel History</h2>
+                <h2>{t('fuelHistory')}</h2>
                 {summary.lastOdometer !== undefined && (
                   <span>{formatDistance(summary.lastOdometer)}</span>
                 )}
@@ -244,7 +247,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
 
               {entries.length === 0 ? (
                 <div className="fuel-empty-list">
-                  <p>No fuel records match this view.</p>
+                  <p>{t('noFuelRecords')}</p>
                 </div>
               ) : (
                 <div className="fuel-record-list">
@@ -253,7 +256,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                       <div>
                         <h3>{vehicleName(entry.vehicleId)}</h3>
                         <p>
-                          {formatDateShort(entry.date)} · {formatDistance(entry.odometer)}
+                          {formatFuelDate(entry.date, locale)} · {formatDistance(entry.odometer)}
                         </p>
                         {entry.notes && <p className="fuel-notes">{entry.notes}</p>}
                       </div>
@@ -262,7 +265,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                         <span>
                           {entry.totalCost !== undefined
                             ? formatCurrency(entry.totalCost, currency)
-                            : 'No cost'}
+                             : t('noCost')}
                         </span>
                         <span>{formatEfficiency(entry.kmPerLiter)}</span>
                       </div>
@@ -270,9 +273,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                         type="button"
                         className="fuel-delete-btn"
                         onClick={() => deleteFuelRecord(entry.id)}
-                        aria-label={`Delete fuel record for ${vehicleName(entry.vehicleId)} on ${formatDateShort(entry.date)}`}
+                        aria-label={t('deleteFuelRecordFor').replace('{vehicle}', vehicleName(entry.vehicleId)).replace('{date}', formatFuelDate(entry.date, locale))}
                       >
-                        Delete
+                        {t('delete')}
                       </button>
                     </article>
                   ))}
