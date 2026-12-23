@@ -93,7 +93,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
   private mapToInspectionLog(local: LocalInspectionLog): InspectionLog {
     return {
       id: local.id?.toString() || '',
-      userId: 'local',
+      userId: local.userId ?? 'local',
       vehicleId: local.vehicleId,
       vehicleName: local.vehicleName,
       date: local.date,
