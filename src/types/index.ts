@@ -27,6 +27,7 @@ export type Page =
   | 'calendar'
   | 'inspection-checklist'
   | 'maintenance-templates'
+  | 'warranty-center'
   | 'service-providers'
   | 'fuel-tracker'
   | 'parts-inventory'
@@ -66,7 +67,13 @@ export interface Vehicle {
   estimatedResaleValue?: number | null;
   monthlyLoanPayment?: number | null;
   loanTermMonths?: number | null;
-  reminderIntervals?: { [reminderTypeId: string]: { km?: number; days?: number } };
+  // New: Custom intervals per reminder type
+  reminderIntervals?: {
+    [reminderTypeId: string]: {
+      km?: number;
+      days?: number;
+    };
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,31 +88,36 @@ export interface OilChange {
   createdAt: Date;
 }
 
+// New: Maintenance reminder type (preset + custom)
 export interface ReminderType {
   id: string;
-  name: string;
-  icon?: string;
-  isCustom: boolean;
-  vehicleId?: string;
+  name: string; // e.g., "Oil Change", "Tire Replacement", "Brake Pads"
+  icon?: string; // emoji or icon identifier
+  isCustom: boolean; // true for user-created types
+  vehicleId?: string; // New: null for global types, or specific vehicleId
   defaultIntervalKm?: number;
   defaultIntervalDays?: number;
 }
 
+// Reference to a receipt photo attached to a maintenance record.
+// Photos are stored as compressed webp blobs in IndexedDB (always) and
+// optionally mirrored to Firebase Storage when the user is signed in.
 export interface ReceiptPhotoRef {
-  id: string;
-  size: number;
-  uploadedAt?: Date;
+  id: string; // uuid; used as key in IndexedDB and Storage path
+  size: number; // bytes (after compression)
+  uploadedAt?: Date; // present iff successfully uploaded to Firebase Storage
 }
 
+// Replace OilChange with generic MaintenanceRecord
 export interface MaintenanceRecord {
   id: string;
   vehicleId: string;
   userId: string;
-  reminderTypeId: string;
+  reminderTypeId: string; // links to ReminderType
   date: Date;
   odometer: number;
-  cost?: number;
-  currency?: string;
+  cost?: number; // New: Optional service cost
+  currency?: string; // New: Currency code (e.g., "USD")
   serviceProviderName?: string;
   serviceProviderPhone?: string;
   serviceProviderAddress?: string;
@@ -153,20 +165,23 @@ export type VehicleDocumentType =
   | 'license'
   | 'other';
 
+// A compliance / financial document tied to a vehicle (insurance, registration,
+// inspection/MOT, emissions, road tax, driver license, etc.) with an expiry date
+// we track for renewal reminders. Stored locally in IndexedDB (offline-first).
 export interface VehicleDocument {
   id: string;
   userId: string;
   vehicleId: string;
   type: VehicleDocumentType;
-  title: string;
-  provider?: string;
+  title: string; // e.g. "Comprehensive Insurance"
+  provider?: string; // issuer / insurer
   policyNumber?: string;
   issueDate?: Date;
-  expiryDate: Date;
+  expiryDate: Date; // the deadline we track
   cost?: number;
   currency?: string;
   notes?: string;
-  receiptPhotos?: ReceiptPhotoRef[];
+  receiptPhotos?: ReceiptPhotoRef[]; // reuse existing photo storage for scans
   createdAt: Date;
   updatedAt: Date;
 }
@@ -197,6 +212,7 @@ export interface OilChangeReminder {
   kmRemaining: number;
 }
 
+// Generic reminder (replaces OilChangeReminder)
 export interface MaintenanceReminder {
   vehicleId: string;
   reminderTypeId: string;
@@ -209,6 +225,10 @@ export interface MaintenanceReminder {
   estimatedNextMaintenanceDate?: Date;
 }
 
+/**
+ * Firebase Auth identity of the signed-in user, as exposed by AuthContext.
+ * Deliberately excludes `users/{uid}` document fields: read those from `UserProfile`.
+ */
 export interface AuthUser {
   uid: string;
   email: string | null;
@@ -216,21 +236,29 @@ export interface AuthUser {
   photoURL: string | null;
 }
 
+/** The signed-in user's own `users/{uid}` document, as exposed by AuthContext. */
 export interface UserProfile {
   fcmToken?: string | null;
   notificationsEnabled?: boolean;
-  currency?: string;
+  currency?: string; // ISO 4217 currency code, default 'USD'
   distanceUnit?: 'km' | 'mi';
   role?: UserRole;
   createdAt?: Date;
 }
 
+/** A full user record (identity + profile + aggregates), as loaded by the admin views. */
 export interface User extends AuthUser, UserProfile {
   lastActiveAt?: Date;
   vehicleCount?: number;
   maintenanceRecordCount?: number;
 }
 
+/**
+ * - `idle`: no signed-in user.
+ * - `loading`: waiting for an authoritative copy of the profile (server, or a cached document).
+ * - `ready`: `profile` reflects the stored document (or defaults for a confirmed new user).
+ * - `error`: the profile listener failed (e.g. permission-denied) and will not retry.
+ */
 export type ProfileStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface NotificationSettings {
