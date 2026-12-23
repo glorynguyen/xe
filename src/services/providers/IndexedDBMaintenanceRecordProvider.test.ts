@@ -3,6 +3,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockMaintenanceRecordsTable = vi.hoisted(() => ({
   toCollection: vi.fn().mockReturnThis(),
+  get: vi.fn().mockResolvedValue({ id: 10, userId: 'local', vehicleId: 5 }),
   where: vi.fn().mockReturnThis(),
   equals: vi.fn().mockReturnThis(),
   and: vi.fn().mockReturnThis(),

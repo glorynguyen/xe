@@ -4,8 +4,6 @@ import { DEFAULT_REMINDER_TYPES } from '../defaults';
 import { IndexedDBReminderTypeProvider } from './IndexedDBReminderTypeProvider';
 import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
 
-const localProvider = new IndexedDBReminderTypeProvider();
-
 export function getReminderTypeProvider(
   user: AuthUser | null,
   isOffline: boolean,
@@ -13,7 +11,7 @@ export function getReminderTypeProvider(
   if (user && !isOffline) {
     return new FirestoreReminderTypeProvider(user.uid);
   }
-  return localProvider;
+  return new IndexedDBReminderTypeProvider(user?.uid ?? 'local');
 }
 
 export class ReminderTypeRepository {

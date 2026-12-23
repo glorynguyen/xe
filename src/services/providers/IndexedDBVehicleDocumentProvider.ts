@@ -4,6 +4,7 @@ import { VehicleDocument, VehicleDocumentType } from '../../types';
 import { IVehicleDocumentProvider, VehicleDocumentData, VehicleDocumentUpdateData } from './types';
 
 export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvider {
+  constructor(private readonly userId = 'local') {}
   public getVehicleDocuments(
     onUpdate: (data: VehicleDocument[]) => void,
     vehicleId?: string,
@@ -14,6 +15,7 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         : await vehicleDocumentsTable.toArray();
 
       return records
+        .filter((record) => (record.userId ?? 'local') === this.userId)
         .map(this.mapToVehicleDocument)
         .sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime());
     }).subscribe({
@@ -33,7 +35,7 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     await vehicleDocumentsTable.add({
       ...data,
       id: crypto.randomUUID(),
-      userId: 'local',
+      userId: this.userId,
       createdAt: now,
       updatedAt: now,
     });
@@ -43,6 +45,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     id: string,
     updates: VehicleDocumentUpdateData,
   ): Promise<void> {
+    const existing = await vehicleDocumentsTable.get(id);
+    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
     await vehicleDocumentsTable.update(id, {
       ...updates,
       updatedAt: new Date(),
@@ -50,7 +54,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
   }
 
   public async deleteVehicleDocument(id: string): Promise<void> {
-    await vehicleDocumentsTable.delete(id);
+    const existing = await vehicleDocumentsTable.get(id);
+    if (existing && (existing.userId ?? 'local') === this.userId) await vehicleDocumentsTable.delete(id);
   }
 
   private mapToVehicleDocument(doc: LocalVehicleDocument): VehicleDocument {

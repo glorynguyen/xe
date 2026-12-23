@@ -4,10 +4,11 @@ import { IReminderTypeProvider, ReminderTypeData } from './types';
 import { liveQuery } from 'dexie';
 
 export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
+  constructor(private readonly userId = 'local') {}
   getReminderTypes(onUpdate: (data: ReminderType[]) => void, vehicleId?: string): () => void {
     const subscription = liveQuery(() => reminderTypesTable.toArray()).subscribe({
       next: (localTypes) => {
-        let types = localTypes.map(this.mapToReminderType);
+        let types = localTypes.filter((t) => !t.isCustom || (t.userId ?? 'local') === this.userId).map(this.mapToReminderType);
         if (vehicleId) {
           types = types.filter(
             (t) => !t.vehicleId || t.vehicleId.toString() === vehicleId.toString(),
@@ -25,7 +26,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
 
   async getAll(vehicleId?: string): Promise<ReminderType[]> {
     const localTypes = await reminderTypesTable.toArray();
-    const types = localTypes.map(this.mapToReminderType);
+    const types = localTypes.filter((t) => !t.isCustom || (t.userId ?? 'local') === this.userId).map(this.mapToReminderType);
     if (vehicleId) {
       return types.filter((t) => !t.vehicleId || t.vehicleId.toString() === vehicleId.toString());
     }
@@ -34,7 +35,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
 
   async getById(id: string): Promise<ReminderType | null> {
     const localType = await reminderTypesTable.get(id);
-    return localType ? this.mapToReminderType(localType) : null;
+    return localType && (!localType.isCustom || (localType.userId ?? 'local') === this.userId) ? this.mapToReminderType(localType) : null;
   }
 
   async create(typeData: ReminderTypeData): Promise<string> {
@@ -52,6 +53,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
         await reminderTypesTable.add({
           id: newId,
           ...typeData,
+          userId: this.userId,
         });
         return newId;
       } else {
@@ -63,16 +65,19 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
     await reminderTypesTable.add({
       id,
       ...typeData,
+      userId: this.userId,
     });
     return id;
   }
 
   async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> {
-    await reminderTypesTable.update(id, updates);
+    const existing = await reminderTypesTable.get(id);
+    if (existing?.isCustom && (existing.userId ?? 'local') === this.userId) await reminderTypesTable.update(id, updates);
   }
 
   async delete(id: string): Promise<void> {
-    await reminderTypesTable.delete(id);
+    const existing = await reminderTypesTable.get(id);
+    if (existing?.isCustom && (existing.userId ?? 'local') === this.userId) await reminderTypesTable.delete(id);
   }
 
   private mapToReminderType(local: LocalReminderType): ReminderType {

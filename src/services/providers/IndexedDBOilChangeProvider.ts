@@ -3,6 +3,7 @@ import { oilChangesTable, LocalOilChange } from '../localDb';
 import { OilChange } from '../../types';
 
 export class IndexedDBOilChangeProvider implements IOilChangeProvider {
+  constructor(private readonly userId = 'local') {}
   private subscribers: Array<(data: OilChange[]) => void> = [];
   private currentVehicleIdFilter: string | undefined;
 
@@ -21,11 +22,12 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
       }
 
       const localChanges = await query;
-      const formattedChanges = localChanges.map(
+      const formattedChanges = localChanges.filter((c) => (c.userId ?? 'local') === this.userId).map(
         (c) =>
           ({
             ...c,
             id: c.id!.toString(),
+            userId: c.userId ?? 'local',
           }) as unknown as OilChange,
       );
 
@@ -54,7 +56,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
         query = oilChangesTable.orderBy('date').reverse().toArray();
       }
       const localChanges = await query;
-      return localChanges.map(
+      return localChanges.filter((c) => (c.userId ?? 'local') === this.userId).map(
         (c) =>
           ({
             ...c,
@@ -84,7 +86,8 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   public async addOilChange(data: OilChangeData): Promise<void> {
     const newOilChange: Omit<LocalOilChange, 'id'> = {
       ...data,
-      vehicleId: parseInt(data.vehicleId, 10), // 🔥 convert string → number
+      vehicleId: parseInt(data.vehicleId, 10), // convert string → number
+      userId: this.userId,
       createdAt: new Date(),
     };
 
@@ -96,6 +99,9 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     if (isNaN(idNum)) {
       throw new Error('Invalid oilChangeId for IndexedDB operation.');
     }
+
+    const existing = await oilChangesTable.get(idNum);
+    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
 
     // Convert updates to match LocalOilChange types
     const dataToUpdate: Partial<LocalOilChange> = {};
@@ -124,6 +130,8 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     if (isNaN(idNum)) {
       throw new Error('Invalid oilChangeId for IndexedDB operation.');
     }
+    const existing = await oilChangesTable.get(idNum);
+    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
     await oilChangesTable.delete(idNum);
 
     await this.notifySubscribers(this.currentVehicleIdFilter);
@@ -138,6 +146,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     const lastChanges = await oilChangesTable
       .where('vehicleId')
       .equals(vehicleIdNum)
+      .and((record) => (record.userId ?? 'local') === this.userId)
       .reverse()
       .sortBy('date');
     if (lastChanges.length === 0) {
@@ -148,6 +157,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     return {
       ...lastChange,
       id: lastChange.id!.toString(),
+      userId: lastChange.userId ?? 'local',
       vehicleId: lastChange.vehicleId.toString(),
     } as unknown as OilChange;
   }

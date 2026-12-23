@@ -8,6 +8,7 @@ import {
 import { liveQuery } from 'dexie';
 
 export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordProvider {
+  constructor(private readonly userId = 'local') {}
   getMaintenanceRecords(
     onUpdate: (data: MaintenanceRecord[]) => void,
     vehicleId?: string,
@@ -20,7 +21,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         collection = maintenanceRecordsTable.where('vehicleId').equals(parseInt(vehicleId));
       }
 
-      let records = await collection.reverse().sortBy('date');
+      let records = (await collection.reverse().sortBy('date')).filter((record) => (record.userId ?? 'local') === this.userId);
 
       if (reminderTypeId) {
         records = records.filter((r) => r.reminderTypeId === reminderTypeId);
@@ -48,6 +49,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
 
     await maintenanceRecordsTable.add({
       vehicleId: vehicleId,
+      userId: this.userId,
       reminderTypeId: data.reminderTypeId,
       date: data.date,
       odometer: data.odometer,
@@ -74,6 +76,9 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       throw new Error(`Invalid record ID: ${recordId}`);
     }
 
+    const existing = await maintenanceRecordsTable.get(id);
+    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+
     const { vehicleId: _, ...rest } = updates;
     const localUpdates: Record<string, unknown> = { ...rest };
 
@@ -94,7 +99,8 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     if (isNaN(id)) {
       throw new Error(`Invalid record ID: ${recordId}`);
     }
-    await maintenanceRecordsTable.delete(id);
+    const existing = await maintenanceRecordsTable.get(id);
+    if (existing && (existing.userId ?? 'local') === this.userId) await maintenanceRecordsTable.delete(id);
   }
 
   async getLastMaintenanceRecord(
@@ -104,7 +110,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     const record = await maintenanceRecordsTable
       .where('vehicleId')
       .equals(parseInt(vehicleId))
-      .and((r) => r.reminderTypeId === reminderTypeId)
+      .and((r) => (r.userId ?? 'local') === this.userId && r.reminderTypeId === reminderTypeId)
       .reverse()
       .sortBy('date')
       .then((records) => records[0]);
@@ -116,7 +122,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     return {
       id: local.id?.toString() || '',
       vehicleId: local.vehicleId.toString(),
-      userId: 'local', // Local records don't have userId
+      userId: local.userId ?? 'local',
       reminderTypeId: local.reminderTypeId,
       date: local.date,
       odometer: local.odometer,

@@ -7,7 +7,6 @@ import {
 import { IndexedDBMaintenanceRecordProvider } from './IndexedDBMaintenanceRecordProvider';
 import { FirestoreMaintenanceRecordProvider } from './FirestoreMaintenanceRecordProvider';
 
-const localProvider = new IndexedDBMaintenanceRecordProvider();
 
 export function getMaintenanceRecordProvider(
   user: AuthUser | null,
@@ -16,7 +15,7 @@ export function getMaintenanceRecordProvider(
   if (user && !isOffline) {
     return new FirestoreMaintenanceRecordProvider(user.uid);
   }
-  return localProvider;
+  return new IndexedDBMaintenanceRecordProvider(user?.uid ?? 'local');
 }
 
 export class MaintenanceRecordRepository {

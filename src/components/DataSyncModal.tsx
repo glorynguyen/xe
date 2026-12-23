@@ -10,7 +10,7 @@ interface DataSyncModalProps {
 
 export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncModalProps) {
   const [selectedOption, setSelectedOption] = useState<
-    'keep-local' | 'keep-cloud' | 'merge' | null
+    'keep-local' | 'keep-cloud' | null
   >(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
       <div className="modal sync-modal">
         <div className="sync-modal-header">
           <h2>🔄 Sync Your Data</h2>
-          <p>We found data both on this device and in the cloud. How would you like to proceed?</p>
+          <p>We found data on this device. Some older records may not be linked to an account. Choose how to handle them.</p>
         </div>
 
         <div className="sync-options">
@@ -52,12 +52,11 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           >
             <div className="option-icon">📱</div>
             <div className="option-content">
-              <h3>Keep Device Data</h3>
+              <h3>Claim Device Data</h3>
               <p>
-                Upload data from this device to the cloud. <strong>This will replace</strong> any
-                existing cloud data.
+                Assign unclaimed legacy data to this account. Sync-supported records are uploaded; local-only fuel, parts and older oil-change data stay on this device.
               </p>
-              <small>✅ Best if this device has your latest information</small>
+              <small>✅ Only choose this if the device data belongs to you</small>
             </div>
             <div className="option-radio">
               <input
@@ -76,8 +75,8 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             <div className="option-content">
               <h3>Keep Cloud Data</h3>
               <p>
-                Download data from the cloud to this device. <strong>This will replace</strong> data
-                on this device.
+                Download this account's cloud data to this device. Other accounts' data and
+                unclaimed legacy data are preserved.
               </p>
               <small>✅ Best if you've been using another device</small>
             </div>
@@ -90,26 +89,17 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
             </div>
           </div>
 
-          <div
-            className={`sync-option ${selectedOption === 'merge' ? 'selected' : ''}`}
-            onClick={() => setSelectedOption('merge')}
-          >
+          <div className="sync-option sync-option-disabled" aria-disabled="true">
             <div className="option-icon">🔀</div>
             <div className="option-content">
-              <h3>Merge Both (Recommended)</h3>
+              <h3>Merge Both (Unavailable)</h3>
               <p>
-                Combine data from both sources.{' '}
-                <strong>Duplicates will be automatically detected</strong> and the most recent
-                version kept.
+                Merge is disabled until all related records can be reconciled safely.
               </p>
-              <small>✅ Best option if you're unsure</small>
+              <small>We will not risk silently dropping or duplicating your records.</small>
             </div>
             <div className="option-radio">
-              <input
-                type="radio"
-                checked={selectedOption === 'merge'}
-                onChange={() => setSelectedOption('merge')}
-              />
+              <input type="radio" checked={false} disabled readOnly />
             </div>
           </div>
         </div>
@@ -182,7 +172,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
           background-color: #f8f9fa;
         }
 
-        .sync-option:hover {
+        .sync-option-disabled {\n          opacity: 0.6;\n          cursor: not-allowed;\n        }\n\n        .sync-option:hover {
           border-color: #646cff;
           background-color: #fff;
         }

@@ -9,6 +9,9 @@ import {
   onSnapshot,
   orderBy,
   Timestamp,
+  getDoc,
+  getDocs,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Vehicle } from '../../types';
@@ -73,8 +76,57 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
   }
 
   public async deleteVehicle(vehicleId: string): Promise<void> {
-    // Note: Deleting related oil changes should be handled by a Cloud Function for robustness.
-    // For now, we only delete the vehicle document.
-    await deleteDoc(doc(db, 'vehicles', vehicleId));
+    const vehicleRef = doc(db, 'vehicles', vehicleId);
+    const vehicleSnapshot = await getDoc(vehicleRef);
+    if (!vehicleSnapshot.exists()) return;
+    if (vehicleSnapshot.data().userId !== this.userId) {
+      throw new Error('You do not have permission to delete this vehicle.');
+    }
+
+    // Query only this account's dependent records. Delete children before the parent so
+    // retries remain safe if a large vehicle history spans multiple Firestore batches.
+    const childCollections = [
+      'oilChanges',
+      'maintenanceRecords',
+      'reminderTypes',
+      'inspectionChecklistStates',
+      'inspectionLogs',
+      'vehicleDocuments',
+    ];
+    // Older documents may have persisted numeric vehicle IDs while current
+    // documents use strings. Query both representations for numeric IDs.
+    const numericVehicleId = Number(vehicleId);
+    const vehicleIdValues: Array<string | number> = [vehicleId];
+    if (Number.isSafeInteger(numericVehicleId) && numericVehicleId > 0) {
+      vehicleIdValues.push(numericVehicleId);
+    }
+
+    const childSnapshots = await Promise.all(childCollections.map(async (name) => {
+      const snapshots = await Promise.all(vehicleIdValues.map((value) =>
+        getDocs(query(
+          collection(db, name),
+          where('userId', '==', this.userId),
+          where('vehicleId', '==', value),
+        )),
+      ));
+      // A document can match only one representation in Firestore, but dedupe
+      // defensively so retries never try to delete the same reference twice.
+      const docsById = new Map<string, (typeof snapshots)[number]['docs'][number]>();
+      snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => docsById.set(item.id, item)));
+      return Array.from(docsById.values());
+    }));
+
+    const childRefs = childSnapshots.flatMap((documents) => documents.map((item) => item.ref));
+    for (let offset = 0; offset < childRefs.length; offset += 450) {
+      const batch = writeBatch(db);
+      childRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    // Re-check ownership immediately before deleting the parent.
+    const latestVehicle = await getDoc(vehicleRef);
+    if (latestVehicle.exists() && latestVehicle.data().userId === this.userId) {
+      await deleteDoc(vehicleRef);
+    }
   }
 }

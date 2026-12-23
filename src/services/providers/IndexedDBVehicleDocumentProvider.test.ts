@@ -2,6 +2,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 const mockVehicleDocumentsTable = vi.hoisted(() => ({
   toArray: vi.fn().mockResolvedValue([]),
+  get: vi.fn().mockResolvedValue({ id: 'doc1', userId: 'local' }),
   where: vi.fn().mockReturnThis(),
   equals: vi.fn().mockReturnThis(),
   add: vi.fn().mockResolvedValue('new-uuid'),

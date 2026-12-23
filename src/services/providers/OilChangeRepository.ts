@@ -3,8 +3,6 @@ import { IOilChangeProvider } from './types';
 import { IndexedDBOilChangeProvider } from './IndexedDBOilChangeProvider';
 import { FirestoreOilChangeProvider } from './FirestoreOilChangeProvider';
 
-// Create a single instance for the local provider to maintain state if needed.
-const localProvider = new IndexedDBOilChangeProvider();
 
 /**
  * Returns the appropriate oil change data provider based on user status and connectivity.
@@ -22,5 +20,5 @@ export function getOilChangeProvider(
   }
 
   // For offline users or users without an account, use IndexedDB
-  return localProvider;
+  return new IndexedDBOilChangeProvider(user?.uid ?? 'local');
 }

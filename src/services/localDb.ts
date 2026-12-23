@@ -135,7 +135,30 @@ db.version(10).stores({
   });
 });
 
+// Version 11: Scope every local entity to an account. Legacy rows remain device-local
+// until the owner explicitly chooses to migrate them.
+db.version(11).stores({
+  vehicles: '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+}).upgrade(async (tx) => {
+  const scopedTables = ['vehicles', 'oilChanges', 'maintenanceRecords', 'reminderTypes', 'inspectionChecklistStates', 'inspectionLogs', 'fuelRecords', 'parts', 'vehicleDocuments'];
+  for (const tableName of scopedTables) {
+    await tx.table(tableName).toCollection().modify((record: { userId?: string }) => {
+      if (!record.userId) record.userId = 'local';
+    });
+  }
+});
+
 export interface LocalVehicle {
+  userId?: string;
   id?: number;
   nickname: string;
   model?: string;
@@ -161,6 +184,7 @@ export interface LocalVehicle {
 }
 
 export interface LocalOilChange {
+  userId?: string;
   id?: number;
   vehicleId: number;
   date: Date;
@@ -170,6 +194,7 @@ export interface LocalOilChange {
 }
 
 export interface LocalMaintenanceRecord {
+  userId?: string;
   id?: number;
   vehicleId: number;
   reminderTypeId: string;
@@ -195,6 +220,7 @@ export interface LocalReceiptPhoto {
 }
 
 export interface LocalReminderType {
+  userId?: string;
   id?: string; // We use string IDs for reminder types (e.g., 'oil-change')
   name: string;
   icon?: string;
@@ -205,12 +231,14 @@ export interface LocalReminderType {
 }
 
 export interface LocalInspectionChecklistState {
+  userId?: string;
   vehicleId: string;
   checkedItems: Record<string, boolean>;
   updatedAt: Date;
 }
 
 export interface LocalInspectionLog {
+  userId?: string;
   id: string;
   vehicleId: string;
   vehicleName: string;
