@@ -17,7 +17,7 @@ interface AdminDashboardProps {
 
 export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const { profile, profileStatus } = useAuth();
-  const { t, locale } = useLanguage();
+  const { t } = useLanguage();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -243,7 +243,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                     <span className="vehicle-count-badge">{u.maintenanceRecordCount || 0}</span>
                   </td>
                   <td className="text-center">
-                    {u.lastActiveAt ? formatToYYYYMMDD(u.lastActiveAt)  : t('adminNever')}
+                    {u.lastActiveAt ? formatToYYYYMMDD(u.lastActiveAt) : t('adminNever')}
                   </td>
                   <td className="text-center">
                     {u.createdAt ? formatToYYYYMMDD(u.createdAt) : '-'}
