@@ -109,7 +109,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
         <select
           value={selectedVehicleId}
           onChange={(event) => setSelectedVehicleId(event.target.value)}
-          aria-label={t('vehicle')}
+          aria-label={t('filterFuelRecords')}
         >
           <option value="all">{t('allVehicles')}</option>
           {vehicles.map((vehicle) => (
@@ -272,7 +272,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                         type="button"
                         className="fuel-delete-btn"
                         onClick={() => deleteFuelRecord(entry.id)}
-                        aria-label={`${t('delete')} ${vehicleName(entry.vehicleId)} ${formatDateShort(entry.date)}`}
+                        aria-label={t('deleteFuelRecordFor').replace('{vehicle}', vehicleName(entry.vehicleId)).replace('{date}', formatDateShort(entry.date))}
                       >
                         {t('delete')}
                       </button>
