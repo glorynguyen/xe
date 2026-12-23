@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService } from '../services/adminService';
 import { User, Page } from '../types';
 import '../styles/AdminDashboard.css';
+import { useLanguage } from '../contexts/LanguageProvider';
 
 interface AdminDashboardProps {
   onNavigate: (
@@ -16,6 +17,7 @@ interface AdminDashboardProps {
 
 export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const { profile, profileStatus } = useAuth();
+  const { t, locale } = useLanguage();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +39,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         setUsers(allUsers);
       } catch (err) {
         console.error('Error loading admin data:', err);
-        setError('Failed to load user data. You may not have permission.');
+        setError(t('adminLoadUsersFailed'));
       } finally {
         setLoading(false);
       }
@@ -92,16 +94,16 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   }, [filteredUsers, currentPage]);
 
   if (profileStatus === 'loading') {
-    return <div className="admin-container loading">Loading...</div>;
+    return <div className="admin-container loading">{t('adminLoading')}</div>;
   }
 
   if (profileStatus === 'error') {
     return (
       <div className="admin-container error-state">
-        <h2>Couldn&apos;t load your profile</h2>
-        <p>Check your connection and reload the page to try again.</p>
+        <h2>{t('adminProfileLoadError')}</h2>
+        <p>{t('adminProfileLoadHint')}</p>
         <button className="primary-button" onClick={() => onNavigate('dashboard')}>
-          Back to Dashboard
+          {t('backToDashboard')}
         </button>
       </div>
     );
@@ -110,8 +112,8 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   if (!isAdmin) {
     return (
       <div className="admin-container error-state">
-        <h2>Access Denied</h2>
-        <p>You do not have permission to view this page.</p>
+        <h2>{t('accessDenied')}</h2>
+        <p>{t('adminAccessDenied')}</p>
         <button className="primary-button" onClick={() => onNavigate('dashboard')}>
           Back to Dashboard
         </button>
@@ -144,13 +146,13 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <button className="back-button" onClick={() => onNavigate('dashboard')}>
           ← Back
         </button>
-        <h1>User Management</h1>
+        <h1>{t('adminUserManagement')}</h1>
         <div>
           <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-feedback')}>
-            View feedback
+            {t('adminViewFeedback')}
           </button>
           <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
-            Error reports
+            {t('adminErrorReports')}
           </button>
         </div>
       </header>
@@ -159,23 +161,23 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
       <section className="admin-metrics">
         <div className="metric-card">
-          <span className="metric-label">Total Users</span>
+          <span className="metric-label">{t('adminTotalUsers')}</span>
           <span className="metric-value">{metrics.totalUsers}</span>
         </div>
         <div className="metric-card highlight">
-          <span className="metric-label">Active Users (30d)</span>
+          <span className="metric-label">{t('adminActiveUsers30d')}</span>
           <span className="metric-value">{metrics.activeUsers30d}</span>
         </div>
       </section>
 
       <section className="admin-user-list">
         <div className="admin-list-header">
-          <h2>User List</h2>
+          <h2>{t('adminUserList')}</h2>
           <div className="search-box">
             <span className="search-icon">🔍</span>
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder={t('adminSearchUsers')}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -190,28 +192,28 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th className="text-center">Role</th>
+                <th>{t('adminUser')}</th>
+                <th className="text-center">{t('adminRole')}</th>
                 <th
                   className="sortable-header text-center"
                   onClick={() => handleSort('vehicleCount')}
                 >
-                  Vehicles {renderSortIcon('vehicleCount')}
+                  {t('adminVehicles')} {renderSortIcon('vehicleCount')}
                 </th>
                 <th
                   className="sortable-header text-center"
                   onClick={() => handleSort('maintenanceRecordCount')}
                 >
-                  Records {renderSortIcon('maintenanceRecordCount')}
+                  {t('adminRecords')} {renderSortIcon('maintenanceRecordCount')}
                 </th>
                 <th
                   className="sortable-header text-center"
                   onClick={() => handleSort('lastActiveAt')}
                 >
-                  Last Active {renderSortIcon('lastActiveAt')}
+                  {t('adminLastActive')} {renderSortIcon('lastActiveAt')}
                 </th>
                 <th className="sortable-header text-center" onClick={() => handleSort('createdAt')}>
-                  Joined {renderSortIcon('createdAt')}
+                  {t('adminJoined')} {renderSortIcon('createdAt')}
                 </th>
               </tr>
             </thead>
@@ -227,7 +229,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   <td className="user-cell">
                     <img src={u.photoURL || '/default-avatar.png'} alt="" className="user-avatar" />
                     <div className="user-info">
-                      <span className="user-name">{u.displayName || 'Anonymous'}</span>
+                      <span className="user-name">{u.displayName || t('adminAnonymous')}</span>
                       <span className="user-email">{u.email}</span>
                     </div>
                   </td>
@@ -241,7 +243,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                     <span className="vehicle-count-badge">{u.maintenanceRecordCount || 0}</span>
                   </td>
                   <td className="text-center">
-                    {u.lastActiveAt ? formatToYYYYMMDD(u.lastActiveAt) : 'Never'}
+                    {u.lastActiveAt ? formatToYYYYMMDD(u.lastActiveAt)  : t('adminNever')}
                   </td>
                   <td className="text-center">
                     {u.createdAt ? formatToYYYYMMDD(u.createdAt) : '-'}
@@ -251,7 +253,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               {paginatedUsers.length === 0 && (
                 <tr>
                   <td colSpan={6} className="empty-state">
-                    No users found.
+                    {t('adminNoUsers')}
                   </td>
                 </tr>
               )}
@@ -266,17 +268,17 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               onClick={() => setCurrentPage((prev) => prev - 1)}
               className="pagination-button"
             >
-              Previous
+              {t('adminPrevious')}
             </button>
             <span className="pagination-info">
-              Page {currentPage} of {totalPages}
+              {t('adminPageOf').replace('{page}', String(currentPage)).replace('{total}', String(totalPages))}
             </span>
             <button
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((prev) => prev + 1)}
               className="pagination-button"
             >
-              Next
+              {t('adminNext')}
             </button>
           </div>
         )}
