@@ -13,6 +13,7 @@ export function toStorageUnit(value: number, unit: DistanceUnit): number {
 }
 
 export function formatDistance(km: number, unit: DistanceUnit): string {
+  if (!Number.isFinite(km) || km < 0) return `— ${unit}`;
   const converted = Math.round(toDisplayUnit(km, unit));
   return `${new Intl.NumberFormat('en-US').format(converted)} ${unit}`;
 }
