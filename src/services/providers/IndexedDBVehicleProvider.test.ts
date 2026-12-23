@@ -34,6 +34,7 @@ vi.mock('../localDb', () => ({
   vehicleDocumentsTable: mockTable,
   fuelRecordsTable: mockTable,
   partsTable: mockTable,
+  receiptPhotosTable: mockTable,
   default: { transaction: mockTransaction },
 }));
 
@@ -144,6 +145,17 @@ describe('IndexedDBVehicleProvider', () => {
       expect(mockTransaction).toHaveBeenCalledWith('rw', expect.any(Array), expect.any(Function));
       expect(mockTable.where).toHaveBeenCalledWith('vehicleId');
       expect(mockTable.delete).toHaveBeenCalled();
+    });
+
+    test('deletes receipt blobs only when no remaining records reference them', async () => {
+      mockTable.get.mockResolvedValue({ id: 5, userId: 'local' });
+      mockTable.toArray.mockResolvedValue([
+        { id: 10, userId: 'local', receiptPhotos: [{ id: 'orphan-photo', size: 100 }] },
+      ]);
+
+      await provider.deleteVehicle('5');
+
+      expect(mockTable.delete).toHaveBeenCalledWith('orphan-photo');
     });
 
     test('does not delete another account vehicle', async () => {
