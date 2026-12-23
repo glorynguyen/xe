@@ -27,7 +27,7 @@ describe('DataSyncModal', () => {
   test('renders the two supported sync choices and explains merge is unavailable', () => {
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
     expect(screen.getByText(/Sync Your Data/)).toBeInTheDocument();
-    expect(screen.getByText('Keep Device Data')).toBeInTheDocument();
+    expect(screen.getByText('Claim Device Data')).toBeInTheDocument();
     expect(screen.getByText('Keep Cloud Data')).toBeInTheDocument();
     expect(screen.getByText('Merge Both (Unavailable)')).toBeInTheDocument();
   });
@@ -41,9 +41,9 @@ describe('DataSyncModal', () => {
     expect(screen.getByText('Merge Both (Unavailable)').closest('.sync-option')).toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('allows selecting Keep Device Data', () => {
+  test('allows selecting Claim Device Data', () => {
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
-    fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
+    fireEvent.click(screen.getByText('Claim Device Data').closest('.sync-option')!);
     expect(screen.getAllByRole('radio')[0]).toBeChecked();
   });
 
@@ -61,7 +61,7 @@ describe('DataSyncModal', () => {
 
   test('calls SyncService with keep-local and completes', async () => {
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
-    fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
+    fireEvent.click(screen.getByText('Claim Device Data').closest('.sync-option')!);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText(/Syncing/)).toBeInTheDocument();
     await waitFor(() => {
@@ -89,7 +89,7 @@ describe('DataSyncModal', () => {
       },
     );
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
-    fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
+    fireEvent.click(screen.getByText('Claim Device Data').closest('.sync-option')!);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() =>
       expect(screen.getByText('⚠️ Failed to sync data. Please try again.')).toBeInTheDocument(),
@@ -109,7 +109,7 @@ describe('DataSyncModal', () => {
     );
 
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
-    fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
+    fireEvent.click(screen.getByText('Claim Device Data').closest('.sync-option')!);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     // Wait for React to commit the syncing state before asserting disabled controls.
