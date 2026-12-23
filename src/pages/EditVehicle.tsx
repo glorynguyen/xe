@@ -41,7 +41,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
     e.preventDefault();
 
     if (!nickname.trim()) {
-      setError('{t('enterVehicleNickname')}');
+      setError(t('enterVehicleNickname'));
       return;
     }
 
@@ -57,7 +57,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
 
       onNavigate('vehicle-detail', vehicleId);
     } catch (err) {
-      setError('{t('updateVehicleFailed')}');
+      setError(t('updateVehicleFailed'));
       console.error(err);
     } finally {
       setLoading(false);
