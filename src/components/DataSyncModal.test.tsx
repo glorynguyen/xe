@@ -84,7 +84,9 @@ describe('DataSyncModal', () => {
 
   test('handles sync error', async () => {
     vi.mocked(SyncService).mockImplementationOnce(
-      () => ({ handleDataConflict: vi.fn().mockRejectedValue(new Error('Sync failed')) }) as unknown as SyncService,
+      function () {
+        return { handleDataConflict: vi.fn().mockRejectedValue(new Error('Sync failed')) } as unknown as SyncService;
+      },
     );
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
     fireEvent.click(screen.getByText('Keep Device Data').closest('.sync-option')!);
@@ -97,11 +99,13 @@ describe('DataSyncModal', () => {
   test('disables controls while syncing and re-enables them after completion', async () => {
     let resolveSync!: () => void;
     vi.mocked(SyncService).mockImplementationOnce(
-      () => ({
-        handleDataConflict: vi.fn(
-          () => new Promise<void>((resolve) => { resolveSync = resolve; }),
-        ),
-      }) as unknown as SyncService,
+      function () {
+        return {
+          handleDataConflict: vi.fn(
+            () => new Promise<void>((resolve) => { resolveSync = resolve; }),
+          ),
+        } as unknown as SyncService;
+      },
     );
 
     render(<DataSyncModal user={mockUser} onComplete={mockOnComplete} onCancel={mockOnCancel} />);
