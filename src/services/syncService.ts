@@ -265,6 +265,7 @@ export class SyncService {
 
       // Migrate maintenance records with updated vehicle IDs and type IDs
       for (const record of localRecords) {
+        let shouldCommitBatch = false;
         try {
           if (record.id == null) {
             errors.push('Failed to migrate maintenance record without an ID');
@@ -305,14 +306,18 @@ export class SyncService {
           recordsMigrated++;
           writesInBatch++;
 
-          if (writesInBatch === MAX_BATCH_WRITES) {
-            await batch.commit();
-            batch = writeBatch(db);
-            writesInBatch = 0;
-          }
+          shouldCommitBatch = writesInBatch === MAX_BATCH_WRITES;
         } catch (error) {
           console.error('Error migrating maintenance record:', record, error);
           errors.push(`Failed to migrate maintenance record`);
+        }
+
+        // Commit outside the per-record catch so a failed batch aborts migration
+        // instead of continuing with an invalid/oversized batch.
+        if (shouldCommitBatch) {
+          await batch.commit();
+          batch = writeBatch(db);
+          writesInBatch = 0;
         }
       }
 
