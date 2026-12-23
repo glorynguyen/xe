@@ -24,6 +24,11 @@ import {
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 
+function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
+  // A deterministic document ID makes retrying a partially completed migration idempotent.
+  return `legacy_${userId}_${entity}_${encodeURIComponent(String(localId))}`;
+}
+
 interface SyncStatus {
   lastSyncTimestamp: number;
   migrationCompleted: boolean;
@@ -141,7 +146,15 @@ export class SyncService {
       // Migrate custom reminder types first
       for (const type of localTypes) {
         try {
-          const typeRef = doc(collection(db, 'reminderTypes'));
+          if (type.id == null) {
+            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
+            continue;
+          }
+          const typeRef = doc(
+            db,
+            'reminderTypes',
+            migrationDocumentId(this.userId, 'reminderType', type.id),
+          );
           const newTypeId = typeRef.id;
 
           // Map old vehicleId if it exists
@@ -178,7 +191,15 @@ export class SyncService {
       // Migrate vehicles next
       for (const vehicle of localVehicles) {
         try {
-          const vehicleRef = doc(collection(db, 'vehicles'));
+          if (vehicle.id == null) {
+            errors.push(`Failed to migrate vehicle without an ID: ${vehicle.nickname}`);
+            continue;
+          }
+          const vehicleRef = doc(
+            db,
+            'vehicles',
+            migrationDocumentId(this.userId, 'vehicle', vehicle.id),
+          );
           const newVehicleId = vehicleRef.id;
 
           // Map reminderIntervals to use new type IDs
@@ -217,28 +238,37 @@ export class SyncService {
         }
       }
 
-      // Second pass for custom types: fix vehicleId mapping
-      if (typesMigrated > 0) {
-        const cloudTypes = await getDocs(
-          query(collection(db, 'reminderTypes'), where('userId', '==', this.userId)),
-        );
-        for (const typeDoc of cloudTypes.docs) {
-          const data = typeDoc.data();
-          if (data.vehicleId && vehicleIdMap.has(data.vehicleId)) {
-            await setDoc(
-              typeDoc.ref,
-              { vehicleId: vehicleIdMap.get(data.vehicleId) },
-              { merge: true },
-            );
-          }
+      // Second pass for custom types: update only the types from this migration.
+      for (const type of localTypes) {
+        const migratedTypeId = type.id ? typeIdMap.get(type.id) : undefined;
+        const localVehicleId = type.vehicleId;
+        if (!migratedTypeId || localVehicleId == null) continue;
+        const newVehicleId =
+          vehicleIdMap.get(localVehicleId) || vehicleIdMap.get(Number(localVehicleId));
+        if (!newVehicleId) {
+          errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
+          continue;
         }
+        await setDoc(
+          doc(db, 'reminderTypes', migratedTypeId),
+          { vehicleId: newVehicleId },
+          { merge: true },
+        );
       }
 
       // Migrate maintenance records with updated vehicle IDs and type IDs
       const batch = writeBatch(db);
       for (const record of localRecords) {
         try {
-          const recordRef = doc(collection(db, 'maintenanceRecords'));
+          if (record.id == null) {
+            errors.push('Failed to migrate maintenance record without an ID');
+            continue;
+          }
+          const recordRef = doc(
+            db,
+            'maintenanceRecords',
+            migrationDocumentId(this.userId, 'maintenanceRecord', record.id),
+          );
 
           // Get the new Firebase ID for this vehicle
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
@@ -281,7 +311,10 @@ export class SyncService {
       for (const state of localInspectionStates) {
         const localVehicleId = parseInt(state.vehicleId, 10);
         const newVehicleId = vehicleIdMap.get(state.vehicleId) || vehicleIdMap.get(localVehicleId);
-        if (!newVehicleId) continue;
+        if (!newVehicleId) {
+          errors.push(`Failed to migrate inspection checklist state for vehicle ${state.vehicleId}`);
+          continue;
+        }
 
         await setDoc(
           doc(db, 'inspectionChecklistStates', `${this.userId}_${newVehicleId}`),
@@ -297,7 +330,10 @@ export class SyncService {
       for (const log of localInspectionLogs) {
         const localVehicleId = parseInt(log.vehicleId, 10);
         const newVehicleId = vehicleIdMap.get(log.vehicleId) || vehicleIdMap.get(localVehicleId);
-        if (!newVehicleId) continue;
+        if (!newVehicleId) {
+          errors.push(`Failed to migrate inspection log ${log.id}: vehicle ID not found`);
+          continue;
+        }
 
         await setDoc(
           doc(db, 'inspectionLogs', log.id),
@@ -315,8 +351,17 @@ export class SyncService {
       let docsMigrated = 0;
       for (const docObj of localDocs) {
         try {
-          const docRef = doc(collection(db, 'vehicleDocuments'));
-          const newVehicleId = vehicleIdMap.get(docObj.vehicleId) || docObj.vehicleId;
+          const newVehicleId =
+            vehicleIdMap.get(docObj.vehicleId) || vehicleIdMap.get(Number(docObj.vehicleId));
+          if (!newVehicleId) {
+            errors.push(`Failed to migrate document: vehicle ID not found (${docObj.title})`);
+            continue;
+          }
+          const docRef = doc(
+            db,
+            'vehicleDocuments',
+            migrationDocumentId(this.userId, 'vehicleDocument', docObj.id),
+          );
           await setDoc(
             docRef,
             cleanData({
@@ -347,9 +392,11 @@ export class SyncService {
         }
       }
 
-      // Mark migration as complete
-      localStorage.setItem(`migration_completed_${this.userId}`, 'true');
-      localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      // Never mark a partial migration as complete. Deterministic IDs make retries safe.
+      if (errors.length === 0) {
+        localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
+      }
 
       console.log(
         `Migration complete: ${vehiclesMigrated} vehicles, ${recordsMigrated} records, ${typesMigrated} types, ${docsMigrated} documents`,
@@ -369,8 +416,8 @@ export class SyncService {
       return {
         success: false,
         vehiclesMigrated,
-        recordsMigrated: 0,
-        typesMigrated: 0,
+        recordsMigrated,
+        typesMigrated,
         docsMigrated: 0,
         errors,
       };
@@ -551,20 +598,25 @@ export class SyncService {
    */
   async handleDataConflict(userChoice: 'keep-local' | 'keep-cloud' | 'merge'): Promise<void> {
     switch (userChoice) {
-      case 'keep-local':
-        await this.performInitialMigration();
-        break;
+      case 'keep-local': {
+        const result = await this.performInitialMigration();
+        if (!result.success) {
+          throw new Error(`Local migration incomplete: ${result.errors.join('; ')}`);
+        }
+        return;
+      }
 
       case 'keep-cloud':
         await this.downloadCloudDataToLocal();
-        break;
+        localStorage.setItem(`migration_completed_${this.userId}`, 'true');
+        return;
 
       case 'merge':
+        // The current smart merge only merges vehicles, not related records.
+        // Do not mark the whole account migration as complete until that is implemented.
         await this.performSmartMerge();
-        break;
+        return;
     }
-
-    localStorage.setItem(`migration_completed_${this.userId}`, 'true');
   }
 
   /**
