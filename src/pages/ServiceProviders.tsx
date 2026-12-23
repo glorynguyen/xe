@@ -308,7 +308,7 @@ function ProviderDetail({
             >
               <div>
                 <strong>{formatDateShort(record.date)}</strong>
-                <span>{record.notes || 'Maintenance record'}</span>
+                <span>{record.notes || t('providersMaintenanceRecord')}</span>
               </div>
               <div className="provider-record-meta">
                 {record.cost !== undefined && (
