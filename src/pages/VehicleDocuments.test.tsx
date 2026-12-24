@@ -135,6 +135,8 @@ describe('VehicleDocuments Page', () => {
       );
     });
 
+    expect(screen.getByLabelText('Title')).toBeInTheDocument();
+    expect(screen.getByLabelText('Expiry Date')).toBeInTheDocument();
     expect(document.getElementById('doc-scan')?.parentElement).toHaveClass('form-group');
     expect(screen.getByRole('button', { name: 'Save Document' })).toHaveClass('btn-primary');
   });
