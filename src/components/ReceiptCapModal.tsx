@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Button, FormField, Modal } from './ui';
 import { useAuth } from '../contexts/AuthContext';
 import { PHOTOS_PER_VEHICLE_CAP, TOTAL_BYTES_CAP } from '../services/photoService';
+import '../styles/ReceiptCapModal.css';
 
 interface ReceiptCapModalProps {
   reason: 'vehicle-cap' | 'total-cap';
@@ -17,8 +19,8 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
       ? `${PHOTOS_PER_VEHICLE_CAP} photos per vehicle`
       : `${Math.round(TOTAL_BYTES_CAP / 1024 / 1024)} MB total storage`;
 
-  const handleWaitlist = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleWaitlist = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     // For v1 we just persist to localStorage; a future version posts to a cloud function.
     const existing: string[] = JSON.parse(localStorage.getItem('receipt_waitlist') || '[]');
     if (!existing.includes(email)) {
@@ -29,40 +31,42 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content cap-modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Storage limit reached</h2>
-        <p>
-          You've hit the free-tier limit of <strong>{limitLabel}</strong>.
-        </p>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Storage limit reached"
+      description={`You've hit the free-tier limit of ${limitLabel}.`}
+      size="md"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="receipt-cap-modal">
         <p>
           We're working on a premium tier with higher limits. Join the waitlist to get early access:
         </p>
 
         {submitted ? (
-          <p className="cap-modal-success">
+          <p className="receipt-cap-modal__success" role="status">
             ✓ You're on the list! We'll notify you at <strong>{email}</strong>.
           </p>
         ) : (
-          <form onSubmit={handleWaitlist} className="cap-modal-form">
-            <input
-              type="email"
-              placeholder="your@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="cap-modal-input"
-            />
-            <button type="submit" className="btn-primary">
-              Join waitlist
-            </button>
+          <form onSubmit={handleWaitlist} className="receipt-cap-modal__form">
+            <FormField id="receipt-waitlist-email" label="Email address" required>
+              <input
+                type="email"
+                placeholder="your@email.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </FormField>
+            <Button type="submit">Join waitlist</Button>
           </form>
         )}
-
-        <button type="button" className="btn-secondary cap-modal-close" onClick={onClose}>
-          Close
-        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

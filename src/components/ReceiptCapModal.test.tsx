@@ -19,6 +19,7 @@ describe('ReceiptCapModal', () => {
 
   test('renders vehicle-cap correctly', () => {
     render(<ReceiptCapModal reason="vehicle-cap" onClose={mockOnClose} />);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText(/50 photos per vehicle/)).toBeInTheDocument();
   });
 
@@ -30,12 +31,11 @@ describe('ReceiptCapModal', () => {
   test('submits waitlist form', () => {
     render(<ReceiptCapModal reason="vehicle-cap" onClose={mockOnClose} />);
 
-    const input = screen.getByPlaceholderText('your@email.com');
+    const input = screen.getByLabelText(/^Email address/);
     fireEvent.change(input, { target: { value: 'new@example.com' } });
+    fireEvent.submit(input.closest('form')!);
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Join waitlist' }));
-
-    expect(screen.getByText(/You're on the list!/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/You're on the list!/);
     expect(screen.getByText(/new@example.com/)).toBeInTheDocument();
 
     const waitlist = JSON.parse(localStorage.getItem('receipt_waitlist') || '[]');
@@ -44,16 +44,15 @@ describe('ReceiptCapModal', () => {
 
   test('closes when Close is clicked', () => {
     render(<ReceiptCapModal reason="vehicle-cap" onClose={mockOnClose} />);
-    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(mockOnClose).toHaveBeenCalled();
   });
 
   test('closes when backdrop is clicked', () => {
     render(<ReceiptCapModal reason="vehicle-cap" onClose={mockOnClose} />);
-    const backdrop = document.querySelector('.modal-backdrop');
-    if (backdrop) {
-      fireEvent.click(backdrop);
-    }
+    const backdrop = document.querySelector('.ui-modal-backdrop');
+    expect(backdrop).toBeInTheDocument();
+    fireEvent.mouseDown(backdrop!);
     expect(mockOnClose).toHaveBeenCalled();
   });
 });
