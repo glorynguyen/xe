@@ -8,6 +8,7 @@ import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
+import { FormField } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/CostAnalytics.css';
 
@@ -230,7 +231,11 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
           ←
         </button>
         <h1>{t('costAnalytics')}</h1>
-        <div className="vehicle-selector-wrapper">
+        <FormField
+          id="cost-analytics-vehicle-filter"
+          label={t('selectVehicle')}
+          className="vehicle-selector-wrapper"
+        >
           <select
             value={selectedVehicleId}
             onChange={(e) => setSelectedVehicleId(e.target.value)}
@@ -244,7 +249,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
               </option>
             ))}
           </select>
-        </div>
+        </FormField>
       </header>
 
       {isLoading ? (
