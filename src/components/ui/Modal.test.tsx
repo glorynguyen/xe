@@ -4,7 +4,6 @@ import Modal from './Modal';
 
 describe('Modal', () => {
   afterEach(() => {
-    document.body.innerHTML = '';
     document.body.style.overflow = '';
   });
 
