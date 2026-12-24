@@ -14,6 +14,7 @@ import {
   isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
+import { FormField } from '../components/ui';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
@@ -516,10 +517,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   </button>
                 ))}
               </div>
-              <div className="service-type-filter">
-                <label htmlFor="reminder-type-filter">{t('serviceType')}</label>
+              <FormField
+                id="reminder-type-filter"
+                label={t('serviceType')}
+                className="service-type-filter"
+              >
                 <select
-                  id="reminder-type-filter"
                   value={effectiveSelectedReminderTypeId}
                   onChange={(e) => setSelectedReminderTypeId(e.target.value)}
                   className="service-type-select"
@@ -532,11 +535,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="dashboard-sort-filter">
-                <label htmlFor="dashboard-sort">{t('sortBy')}</label>
+              </FormField>
+              <FormField
+                id="dashboard-sort"
+                label={t('sortBy')}
+                className="dashboard-sort-filter"
+              >
                 <select
-                  id="dashboard-sort"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as DashboardSortOption)}
                   className="dashboard-sort-select"
@@ -546,7 +551,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <option value="year-desc">{t('newestYear')}</option>
                   <option value="odometer-desc">{t('highestOdometer')}</option>
                 </select>
-              </div>
+              </FormField>
             </div>
 
             {filteredVehicles.length === 0 ? (
