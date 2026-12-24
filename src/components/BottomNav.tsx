@@ -44,6 +44,7 @@ export default function BottomNav({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showLogSheet, setShowLogSheet] = useState(false);
   const closeLogSheet = useCallback(() => setShowLogSheet(false), []);
+  const closeMoreMenu = useCallback(() => setShowMoreMenu(false), []);
 
   const isOnToday = currentPage === 'today';
   const isOnGarage = GARAGE_PAGES.includes(currentPage);
@@ -79,7 +80,7 @@ export default function BottomNav({
     <>
       <Modal
         isOpen={showMoreMenu}
-        onClose={() => setShowMoreMenu(false)}
+        onClose={closeMoreMenu}
         title={t('moreOptions')}
         closeLabel={t('closeMenu')}
         size="md"
