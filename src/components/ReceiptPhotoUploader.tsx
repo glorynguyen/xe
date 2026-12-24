@@ -150,8 +150,24 @@ export default function ReceiptPhotoUploader({
     <div className="receipt-uploader">
       {previewUrl && (
         <div className="photo-preview-modal" onClick={closePreview}>
-          <button className="photo-preview-close" onClick={closePreview}>
-            ✕
+          <button
+            type="button"
+            className="photo-preview-close"
+            onClick={closePreview}
+            aria-label="Close photo preview"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
 
           <div className="photo-preview-content" onClick={(e) => e.stopPropagation()}>
