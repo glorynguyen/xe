@@ -13,6 +13,7 @@ import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button, FormField } from '../components/ui';
 
 interface EditMaintenanceRecordProps {
   vehicleId: string;
@@ -115,7 +116,9 @@ export default function EditMaintenanceRecord({
     return (
       <div className="form-page">
         <p>{t('loadingData')}</p>
-        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>{t('back')}</button>
+        <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          ← {t('back')}
+        </Button>
       </div>
     );
   }
@@ -123,20 +126,16 @@ export default function EditMaintenanceRecord({
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+        <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('editMaintenanceRecord')}</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="type">
-            {t('maintenanceType')} <span className="required">*</span>
-          </label>
+        <FormField id="type" label={t('maintenanceType')} required className="form-group">
           <select
-            id="type"
             value={form.reminderTypeId}
             onChange={(e) => form.setReminderTypeId(e.target.value)}
             required
@@ -148,21 +147,17 @@ export default function EditMaintenanceRecord({
               </option>
             ))}
           </select>
-        </div>
+        </FormField>
 
-        <div className="form-group">
-          <label htmlFor="date">
-            {t('date')} <span className="required">*</span>
-          </label>
+        <FormField id="date" label={t('date')} required className="form-group">
           <input
             type="date"
-            id="date"
             value={form.date}
             onChange={(e) => form.setDate(e.target.value)}
             max={new Date().toISOString().split('T')[0]}
             required
           />
-        </div>
+        </FormField>
 
         <div className="form-group">
           <label htmlFor="odometer">
@@ -202,70 +197,58 @@ export default function EditMaintenanceRecord({
 
         <div className="form-section">
           <h2>{t('serviceProvider')}</h2>
-          <div className="form-group">
-            <label htmlFor="service-provider-name">{t('workshopOrProvider')} ({t('optional')})</label>
+          <FormField id="service-provider-name" label={`${t('workshopOrProvider')} (${t('optional')})`} className="form-group">
             <input
               type="text"
-              id="service-provider-name"
               value={form.serviceProviderName}
               onChange={(e) => form.setServiceProviderName(e.target.value)}
               placeholder={t('workshopPlaceholder')}
               maxLength={80}
             />
-          </div>
+          </FormField>
 
-          <div className="form-group">
-            <label htmlFor="service-provider-phone">{t('providerPhone')} ({t('optional')})</label>
+          <FormField id="service-provider-phone" label={`${t('providerPhone')} (${t('optional')})`} className="form-group">
             <input
               type="tel"
-              id="service-provider-phone"
               value={form.serviceProviderPhone}
               onChange={(e) => form.setServiceProviderPhone(e.target.value)}
               placeholder={t('phoneExample')}
               maxLength={40}
             />
-          </div>
+          </FormField>
 
-          <div className="form-group">
-            <label htmlFor="service-provider-address">{t('providerAddress')} ({t('optional')})</label>
+          <FormField id="service-provider-address" label={`${t('providerAddress')} (${t('optional')})`} className="form-group">
             <textarea
-              id="service-provider-address"
               value={form.serviceProviderAddress}
               onChange={(e) => form.setServiceProviderAddress(e.target.value)}
               placeholder={t('addressExample')}
               rows={2}
               maxLength={200}
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="form-section">
           <h2>{t('warranty')}</h2>
           <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="warranty-date">{t('warrantyUntilDate')} ({t('optional')})</label>
+            <FormField id="warranty-date" label={`${t('warrantyUntilDate')} (${t('optional')})`} className="form-group">
               <input
                 type="date"
-                id="warranty-date"
                 value={form.warrantyUntilDate}
                 onChange={(e) => form.setWarrantyUntilDate(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor="warranty-odometer">
-                {t('warrantyUntilOdometer')} ({distanceLabel}) ({t('optional')})
-              </label>
+            <FormField id="warranty-odometer" label={`${t('warrantyUntilOdometer')} (${distanceLabel}) (${t('optional')})`} className="form-group">
               <input
                 type="number"
-                id="warranty-odometer"
                 value={form.warrantyUntilOdometer}
                 onChange={(e) => form.setWarrantyUntilOdometer(e.target.value)}
                 placeholder={t('warrantyOdometerExample')}
                 min="0"
                 step="1"
               />
-            </div>
+            </FormField>
           </div>
         </div>
 
@@ -300,17 +283,17 @@ export default function EditMaintenanceRecord({
         {form.error && <p className="error-message">{form.error}</p>}
 
         <div className="form-actions">
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+            variant="secondary"
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={form.loading}
           >
             {t('cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={form.loading}>
+          </Button>
+          <Button type="submit" loading={form.loading}>
             {form.loading ? t('saving') : t('saveChanges')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
