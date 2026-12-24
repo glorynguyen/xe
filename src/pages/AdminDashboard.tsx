@@ -151,7 +151,8 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-feedback')}>
             {t('adminViewFeedback')}
           </button>
-          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>\n          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
+          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
+          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
             {t('adminErrorReports')}
           </button>
         </div>
