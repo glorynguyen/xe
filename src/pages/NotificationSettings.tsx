@@ -10,6 +10,7 @@ import {
 } from '../utils/notificationPreferences';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { FormField } from '../components/ui';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -285,10 +286,12 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           </div>
 
           <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="days-before-reminder">{t('daysBeforeDue')}</label>
+            <FormField
+              id="days-before-reminder"
+              label={t('daysBeforeDue')}
+              className="form-group notification-form-field"
+            >
               <input
-                id="days-before-reminder"
                 type="number"
                 min="0"
                 max="365"
@@ -297,14 +300,14 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   handleReminderTimingChange('daysBeforeReminder', event.target.value)
                 }
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor="km-before-reminder">
-                {distanceLabel === 'km' ? t('kilometersBeforeDue') : t('milesBeforeDue')}
-              </label>
+            <FormField
+              id="km-before-reminder"
+              label={distanceLabel === 'km' ? t('kilometersBeforeDue') : t('milesBeforeDue')}
+              className="form-group notification-form-field"
+            >
               <input
-                id="km-before-reminder"
                 type="number"
                 min="0"
                 max="10000"
@@ -316,12 +319,14 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   setReminderPreferences((prev) => ({ ...prev, kmBeforeReminder: kmValue }));
                 }}
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor="document-expiry-reminder">{t('daysBeforeDocumentExpiry')}</label>
+            <FormField
+              id="document-expiry-reminder"
+              label={t('daysBeforeDocumentExpiry')}
+              className="form-group notification-form-field"
+            >
               <input
-                id="document-expiry-reminder"
                 type="number"
                 min="0"
                 max="365"
@@ -330,7 +335,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   handleReminderTimingChange('documentExpiryReminderDays', event.target.value)
                 }
               />
-            </div>
+            </FormField>
           </div>
 
           <button
@@ -411,6 +416,17 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
       </div>
 
       <style>{`
+        /* Keep legacy form spacing and label typography while using FormField. */
+        .notification-form-field {
+          gap: 0;
+        }
+
+        .notification-form-field .ui-form-field__label {
+          color: var(--text-primary);
+          font-size: inherit;
+          font-weight: 500;
+        }
+
         .notification-toggle-container {
           background-color: #f8f9fa;
           padding: 1.5rem;
