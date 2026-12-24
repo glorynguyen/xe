@@ -47,7 +47,7 @@ describe('adminService', () => {
 
       await expect(
         adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatchObject({ accepted: true, historySaved: false });
 
       expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
         method: 'POST',
