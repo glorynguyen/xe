@@ -15,7 +15,6 @@ import {
   AttentionItem,
   buildTodaySummary,
   OdometerCheckIn,
-  STALE_ODOMETER_DAYS,
 } from '../utils/todaySummary';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
@@ -99,15 +98,15 @@ export default function Today({ onNavigate }: TodayProps) {
     setOpenSnoozeKey(null);
 
     toast(
-      (t) => (
+      (toastInstance) => (
         <span className="today-toast">
-          {title} snoozed for {label}
+          {t('snoozedFor').replace('{title}', title).replace('{duration}', label)}
           <button
             type="button"
             className="today-toast-undo"
             onClick={() => {
               updateSnoozes(previous);
-              toast.dismiss(t.id);
+              toast.dismiss(toastInstance.id);
             }}
           >
             Undo
@@ -120,7 +119,7 @@ export default function Today({ onNavigate }: TodayProps) {
 
   const handleUnsnoozeAll = () => {
     updateSnoozes({});
-    toast.success('Snoozed items restored');
+    toast.success(t('snoozedRestored'));
   };
 
   const firstName = user?.displayName?.split(' ')[0];
@@ -157,7 +156,7 @@ export default function Today({ onNavigate }: TodayProps) {
           }}
           aria-label={`Mark ${item.title} done for ${item.vehicleName}`}
         >
-          ✓ Mark done
+          {t('markDone')}
         </button>
       );
     }
@@ -207,22 +206,22 @@ export default function Today({ onNavigate }: TodayProps) {
             type="button"
             className="btn-secondary today-action"
             aria-expanded={snoozeOpen}
-            aria-label={`Snooze ${item.title}`}
+            aria-label={`${t('snooze')} ${item.title}`}
             onClick={() => setOpenSnoozeKey(snoozeOpen ? null : item.key)}
           >
-            Snooze
+            {t('snooze')}
           </button>
         </div>
         {snoozeOpen && (
-          <div className="today-snooze-options" role="group" aria-label="Snooze for">
+          <div className="today-snooze-options" role="group" aria-label={t('snoozeFor')}>
             {SNOOZE_OPTIONS.map((option) => (
               <button
                 key={option.days}
                 type="button"
                 className="today-chip"
-                onClick={() => handleSnooze(item.key, item.title, option.days, option.label)}
+                onClick={() => handleSnooze(item.key, item.title, option.days, option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`)}
               >
-                {option.label}
+                {option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`}
               </button>
             ))}
           </div>
@@ -365,6 +364,7 @@ interface OdometerCheckInRowProps {
 
 function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps) {
   const { distanceLabel, toDisplay, toStorage } = useFormatDistance();
+  const { t } = useLanguage();
   const [value, setValue] = useState(() =>
     checkIn.estimatedOdometer > 0
       ? Math.round(toDisplay(checkIn.estimatedOdometer)).toString()
@@ -377,7 +377,7 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
     event.preventDefault();
     const reading = Number(value);
     if (value.trim() === '' || !Number.isFinite(reading) || reading < 0) {
-      toast.error('Please enter a valid odometer reading');
+      toast.error(t('validOdometer'));
       return;
     }
 
@@ -388,10 +388,10 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
         currentOdometerUpdatedAt: new Date(),
       });
       hapticSuccess();
-      toast.success(`${checkIn.vehicleName} odometer updated`);
+      toast.success(t('odometerUpdated').replace('{vehicle}', checkIn.vehicleName));
     } catch (error) {
       console.error('Failed to update odometer:', error);
-      toast.error('Failed to update odometer');
+      toast.error(t('odometerUpdateFailed'));
     } finally {
       setSaving(false);
     }
@@ -404,8 +404,8 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
           <strong className="today-item-title">{checkIn.vehicleName}</strong>
           <span className="today-item-status">
             {checkIn.daysSinceReading === null
-              ? 'No reading yet'
-              : `Last reading ${plural(checkIn.daysSinceReading, 'day')} ago`}
+              ? t('noReadingYet')
+              : t('lastReading').replace('{duration}', `${checkIn.daysSinceReading} ${checkIn.daysSinceReading === 1 ? t('day') : t('days')}`)}
           </span>
         </label>
         <div className="today-odometer-input">
@@ -425,15 +425,15 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
         </div>
         <div className="today-item-actions">
           <button type="submit" className="btn-primary today-action" disabled={saving}>
-            {saving ? 'Saving…' : 'Update'}
+            {saving ? t('savingReading') : t('update')}
           </button>
           <button
             type="button"
             className="btn-secondary today-action"
             onClick={onSkip}
-            title={`Hide for a week (shown after ${STALE_ODOMETER_DAYS} days without a reading)`}
+            title={t('hideForWeek')}
           >
-            Skip
+            {t('skip')}
           </button>
         </div>
       </form>

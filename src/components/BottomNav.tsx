@@ -112,6 +112,7 @@ export default function BottomNav({
               </button>
             )}
 
+            <p className="more-menu-group-title">{t('groupVehicleTools')}</p>
             <button
               className="more-menu-item"
               onClick={() => {
@@ -156,6 +157,7 @@ export default function BottomNav({
               <span>{t('reminderTypes')}</span>
             </button>
 
+            <p className="more-menu-group-title">{t('groupVehicleRecords')}</p>
             <button
               className="more-menu-item"
               onClick={() => {
@@ -211,6 +213,7 @@ export default function BottomNav({
               <span>{t('vehicleDocuments')}</span>
             </button>
 
+            <p className="more-menu-group-title">{t('groupAppSettings')}</p>
             <button
               className="more-menu-item"
               onClick={() => {
