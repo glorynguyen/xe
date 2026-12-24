@@ -8,6 +8,7 @@ import { Page } from '../types';
 import '../styles/Form.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button, FormField } from '../components/ui';
 
 interface VehicleSettingsProps {
   vehicleId: string;
@@ -193,9 +194,9 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← {t('back')}
-        </button>
+        <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          <span aria-hidden="true">← </span>{t('back')}
+        </Button>
         <h1>{t('maintenanceIntervals')}</h1>
         <p className="subtitle">for {currentVehicle.nickname}</p>
       </header>
@@ -214,34 +215,38 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
               <span>{type.name}</span>
             </h3>
 
-            <div className="form-group">
-              <label htmlFor={`${type.id}-km`}>{t('everyDistance')} ({distanceLabel})</label>
+            <FormField
+              id={`${type.id}-km`}
+              label={`${t('everyDistance')} (${distanceLabel})`}
+              className="form-group"
+            >
               <input
                 type="number"
-                id={`${type.id}-km`}
                 value={intervalKmDisplay[type.id] ?? ''}
                 onChange={(e) => handleIntervalChange(type.id, 'km', e.target.value)}
                 placeholder={`${t('defaultDistance')}: ${type.defaultIntervalKm ? Math.round(toDisplay(type.defaultIntervalKm)).toLocaleString(locale) : 'N/A'}`}
                 min="100"
                 step="100"
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor={`${type.id}-days`}>{t('orEveryDays')}</label>
+            <FormField
+              id={`${type.id}-days`}
+              label={t('orEveryDays')}
+              className="form-group"
+              hint={intervals[type.id]?.days
+                ? t('aboutMonths').replace('{count}', String(Math.round((intervals[type.id]?.days || 0) / 30)))
+                : undefined}
+            >
               <input
                 type="number"
-                id={`${type.id}-days`}
                 value={intervals[type.id]?.days || ''}
                 onChange={(e) => handleIntervalChange(type.id, 'days', e.target.value)}
                 placeholder={`${t('defaultDistance')}: ${type.defaultIntervalDays || 'N/A'}`}
                 min="1"
                 step="1"
               />
-              {intervals[type.id]?.days && (
-                <small>{t('aboutMonths').replace('{count}', String(Math.round((intervals[type.id]?.days || 0) / 30)))}</small>
-              )}
-            </div>
+            </FormField>
             <div className="form-group">
               <div className="settings-km-header">
                 <label htmlFor="averageWeeklyKm">
@@ -299,17 +304,17 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
         {error && <p className="error-message">{error}</p>}
 
         <div className="form-actions">
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+            variant="secondary"
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={loading}
           >
             {t('cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={loading}>
+          </Button>
+          <Button type="submit" variant="primary" loading={loading}>
             {loading ? t('saving') : t('saveSettings')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
