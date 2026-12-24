@@ -126,7 +126,11 @@ describe('InspectionChecklist Page', () => {
   test('renders select dropdown, checklist categories, and items', () => {
     render(<InspectionChecklist onNavigate={mockNavigate} />);
 
-    expect(screen.getByLabelText('Vehicle being inspected:')).toBeInTheDocument();
+    const vehicleSelect = screen.getByLabelText('Vehicle being inspected:');
+    expect(vehicleSelect).toBeInTheDocument();
+    expect(vehicleSelect).toHaveValue('v1');
+    expect(vehicleSelect.closest('.ui-form-field')).toHaveClass('form-group', 'select-vehicle-group');
+    expect(vehicleSelect.closest('.checklist-controls-card')).toBeInTheDocument();
     expect(screen.getByText('Fluids')).toBeInTheDocument();
     expect(screen.getByText('Tires & Wheels')).toBeInTheDocument();
     expect(screen.getByText('Lights & Visibility')).toBeInTheDocument();
