@@ -45,6 +45,15 @@
   flex-shrink: 0;
 }
 
+/* Keep the shared field accessible without adding a visible header label. */
+.vehicle-selector-wrapper.ui-form-field {
+  gap: 0;
+}
+
+.vehicle-selector-wrapper .ui-form-field__label {
+  display: none;
+}
+
 .vehicle-dropdown {
   background-color: var(--input-bg, #f3f4f6);
   color: var(--text-primary);
