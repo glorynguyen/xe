@@ -91,6 +91,22 @@ describe('MaintenanceTemplates Page', () => {
     expect(screen.getByRole('button', { name: /Create 3 Records/ })).toBeInTheDocument();
   });
 
+  test('preserves legacy form styling hooks and native validation after shared field migration', () => {
+    render(<MaintenanceTemplates onNavigate={mockNavigate} initialVehicleId="v1" />);
+
+    ['template-vehicle', 'template-date', 'template-odometer', 'template-notes'].forEach((id) => {
+      const control = document.getElementById(id);
+      expect(control).toBeInTheDocument();
+      expect(control?.closest('.ui-form-field')).toHaveClass('form-group', 'templates-form-field');
+    });
+
+    expect(document.getElementById('template-date')).toBeRequired();
+    expect(document.getElementById('template-odometer')).toBeRequired();
+    expect(screen.getByLabelText('Date')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText(/Odometer/)).toHaveAttribute('type', 'number');
+    expect(screen.getByLabelText(/Notes/)).toBeInTheDocument();
+  });
+
   test('creates one maintenance record for each selected template item', async () => {
     mockAddRecord.mockResolvedValue(undefined);
 
