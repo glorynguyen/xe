@@ -326,7 +326,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                 </select>
                               </FormField>
 
-              <FormField id="doc-title" label={t('documentsTitleLabel')} className="form-group documents-form-field" required>
+              <FormField id="doc-title" label={t('documentsTitleLabel')} className="form-group documents-form-field">
                 <input
                   id="doc-title"
                   type="text"
@@ -372,7 +372,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     }
                   />
                                   </FormField>
-                <FormField id="doc-expiry" label={t('documentsExpiryDate')} className="form-group documents-form-field" required>
+                <FormField id="doc-expiry" label={t('documentsExpiryDate')} className="form-group documents-form-field">
                   <input
                     id="doc-expiry"
                     type="date"
