@@ -66,12 +66,12 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isAdmin) void loadHistory();
     else setLoading(false);
-  }, [isAdmin]);
+  }, [isAdmin, loadHistory]);
 
   const filteredRecords = useMemo(() => {
     const query = search.trim().toLowerCase();
