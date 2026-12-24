@@ -31,57 +31,93 @@ describe('AdminFeedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (adminService.getAllFeedback as any).mockResolvedValue(mockFeedback);
+    (adminService.sendFeedbackReply as any).mockResolvedValue({ accepted: true, historySaved: true });
+    (adminService.sendTestEmail as any).mockResolvedValue({ accepted: true, historySaved: true });
   });
 
-  test('shows access denied for non-admin users', async () => {
+  const mockAdmin = () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'admin-1', email: 'admin@example.com' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+  };
+
+  test('shows access denied for non-admin users', () => {
     (useAuth as any).mockReturnValue({
       user: { uid: 'me' },
       profile: { role: 'user' },
       profileStatus: 'ready',
     });
     render(<AdminFeedback onNavigate={onNavigate} />);
-
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Back to Dashboard'));
     expect(onNavigate).toHaveBeenCalledWith('dashboard');
   });
 
   test('lists feedback, searches it, and opens the selected submission', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
-    });
+    mockAdmin();
     render(<AdminFeedback onNavigate={onNavigate} />);
-
     await waitFor(() => expect(screen.getByText('Please add export')).toBeInTheDocument());
     expect(screen.getByText('Dark mode issue')).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText('Search feedback...'), {
       target: { value: 'export' },
     });
-
     expect(screen.getByText('Please add export')).toBeInTheDocument();
     expect(screen.queryByText('Dark mode issue')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'View details for Please add export' }));
-
     expect(screen.getByText('Feedback submission')).toBeInTheDocument();
     expect(screen.getAllByText('I need a CSV export for maintenance records.')).toHaveLength(2);
     expect(screen.getAllByText('driver@example.com')).toHaveLength(2);
   });
 
-  test('returns to admin dashboard from the back button', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
-    });
+  test('sends a test email to the signed-in admin account', async () => {
+    mockAdmin();
     render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Feedback inbox' })).toBeInTheDocument());
+    expect(screen.getByText(/admin@example.com/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+
+    await waitFor(() => expect(adminService.sendTestEmail).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('status')).toHaveTextContent('admin@example.com');
+  });
+
+  test('queues an email reply to the feedback submitter', async () => {
+    mockAdmin();
+    render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByText('Please add export')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'View details for Please add export' }));
+
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Export request' } });
+    fireEvent.change(screen.getByLabelText('Message', { selector: 'textarea' }), { target: { value: 'Thanks for the suggestion.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
 
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Feedback' })).toBeInTheDocument(),
+      expect(adminService.sendFeedbackReply).toHaveBeenCalledWith(
+        'feedback-1',
+        'Re: Export request',
+        'Thanks for the suggestion.',
+      ),
     );
+    expect(await screen.findByRole('status')).toHaveTextContent('Resend accepted the email request');
+  });
+
+  test('does not offer an email reply when the sender did not provide an address', async () => {
+    mockAdmin();
+    render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByText('Dark mode issue')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'View details for Dark mode issue' }));
+    expect(screen.getByText(/no email address/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send email' })).not.toBeInTheDocument();
+  });
+
+  test('returns to admin dashboard from the back button', async () => {
+    mockAdmin();
+    render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Feedback' })).toBeInTheDocument());
     fireEvent.click(screen.getByText('← Back'));
     expect(onNavigate).toHaveBeenCalledWith('admin-dashboard');
   });

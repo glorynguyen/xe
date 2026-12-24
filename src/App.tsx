@@ -17,6 +17,7 @@ import DataExport from './pages/DataExport';
 import ManageReminderTypes from './pages/ManageReminderTypes';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminFeedback from './pages/AdminFeedback';
+import AdminEmailHistory from './pages/AdminEmailHistory';
 import AdminErrorReports from './pages/AdminErrorReports';
 import AdminUserDetail from './pages/AdminUserDetail';
 import CostAnalytics from './pages/CostAnalytics';
@@ -298,6 +299,7 @@ function AppContent() {
       )}
       {activePage === 'admin-dashboard' && <AdminDashboard onNavigate={handleNavigate} />}
       {activePage === 'admin-feedback' && <AdminFeedback onNavigate={handleNavigate} />}
+      {activePage === 'admin-email-history' && <AdminEmailHistory onNavigate={handleNavigate} />}
       {activePage === 'admin-error-reports' && <AdminErrorReports onNavigate={handleNavigate} />}
       {activePage === 'admin-user-detail' && selectedUserId && (
         <AdminUserDetail userId={selectedUserId} onNavigate={handleNavigate} />

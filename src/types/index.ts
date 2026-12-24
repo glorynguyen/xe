@@ -20,6 +20,7 @@ export type Page =
   | 'manage-reminder-types'
   | 'admin-dashboard'
   | 'admin-feedback'
+  | 'admin-email-history'
   | 'admin-error-reports'
   | 'admin-user-detail'
   | 'cost-analytics'
@@ -36,6 +37,7 @@ export type Page =
 export const ADMIN_PAGES: readonly Page[] = [
   'admin-dashboard',
   'admin-feedback',
+  'admin-email-history',
   'admin-error-reports',
   'admin-user-detail',
 ] as const;

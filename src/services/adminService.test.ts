@@ -4,6 +4,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase
 
 vi.mock('./firebase', () => ({
   db: {},
+  auth: { currentUser: { email: 'admin@example.com', getIdToken: vi.fn().mockResolvedValue('firebase-id-token') } },
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -36,6 +37,59 @@ vi.mock('firebase/firestore', () => ({
 describe('adminService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('sendFeedbackReply', () => {
+    test('calls the protected email endpoint with the Firebase ID token', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ accepted: true, historySaved: true }) });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(
+        adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+      ).resolves.toMatchObject({ accepted: true, historySaved: true });
+
+      expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer firebase-id-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          feedbackId: 'feedback-1',
+          subject: 'Re: Feedback',
+          message: 'Thanks for writing.',
+        }),
+      });
+    });
+
+    test('sends a test email without accepting a recipient from the client', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ accepted: true, historySaved: true }) });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(adminService.sendTestEmail()).resolves.toMatchObject({ accepted: true, historySaved: true });
+
+      expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer firebase-id-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          mode: 'test',
+          subject: 'Oil Reminder email delivery test',
+          message: 'This is a test email from Oil Reminder. Your email delivery configuration is working if you received this message.',
+        }),
+      });
+    });
+
+    test('does not send when the endpoint is not configured', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', '');
+      await expect(
+        adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+      ).rejects.toThrow('Feedback email endpoint is not configured');
+    });
   });
 
   describe('getAllUsers', () => {

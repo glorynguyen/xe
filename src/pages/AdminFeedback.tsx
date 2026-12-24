@@ -19,7 +19,7 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
-  const { profile, profileStatus } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +27,14 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
+  const [replySubject, setReplySubject] = useState('');
+  const [replyMessage, setReplyMessage] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replyNotice, setReplyNotice] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [testEmailNotice, setTestEmailNotice] = useState<string | null>(null);
+  const [testEmailError, setTestEmailError] = useState<string | null>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -57,6 +65,45 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
       dialog.setAttribute('open', '');
     }
   }, [selectedFeedback]);
+
+  const handleSendReply = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedFeedback?.email || sendingReply) return;
+
+    setSendingReply(true);
+    setReplyError(null);
+    setReplyNotice(null);
+    try {
+      await adminService.sendFeedbackReply(
+        selectedFeedback.id,
+        replySubject.trim(),
+        replyMessage.trim(),
+      );
+      setReplyNotice('Resend accepted the email request. Delivery may take a moment.');
+      setReplyMessage('');
+    } catch (err) {
+      console.error('Error sending feedback reply:', err);
+      setReplyError('Could not send the email. Check your connection and admin permissions, then try again.');
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    if (sendingTestEmail || !user?.email) return;
+    setSendingTestEmail(true);
+    setTestEmailNotice(null);
+    setTestEmailError(null);
+    try {
+      await adminService.sendTestEmail();
+      setTestEmailNotice(`Test email accepted by Resend for ${user.email}. Check your inbox and spam folder.`);
+    } catch (err) {
+      console.error('Error sending test email:', err);
+      setTestEmailError('Could not send the test email. Check your connection and admin permissions, then try again.');
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
 
   const filteredFeedback = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -114,9 +161,27 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
           ← Back
         </button>
         <h1>Feedback</h1>
+        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+
+      <section className="feedback-test-email" aria-labelledby="feedback-test-email-heading">
+        <div>
+          <h2 id="feedback-test-email-heading">Email delivery test</h2>
+          <p>Send a test message to your admin account: <strong>{user?.email || 'No email address available'}</strong></p>
+          {testEmailNotice && <p className="feedback-reply-notice" role="status">{testEmailNotice}</p>}
+          {testEmailError && <p className="feedback-reply-error" role="alert">{testEmailError}</p>}
+        </div>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={handleSendTestEmail}
+          disabled={sendingTestEmail || !user?.email}
+        >
+          {sendingTestEmail ? 'Sending…' : 'Send test email'}
+        </button>
+      </section>
 
       <section className="feedback-list" aria-labelledby="feedback-list-heading">
         <div className="admin-list-header">
@@ -181,7 +246,13 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                       type="button"
                       className="feedback-detail-button"
                       aria-label={`View details for ${item.title}`}
-                      onClick={() => setSelectedFeedback(item)}
+                      onClick={() => {
+                        setReplySubject(`Re: ${item.title}`);
+                        setReplyMessage('');
+                        setReplyNotice(null);
+                        setReplyError(null);
+                        setSelectedFeedback(item);
+                      }}
                     >
                       <span aria-hidden="true">View</span>
                     </button>
@@ -270,6 +341,41 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
             <section className="feedback-message" aria-labelledby="feedback-message-heading">
               <h3 id="feedback-message-heading">Message</h3>
               <p>{selectedFeedback.description || 'No description provided.'}</p>
+            </section>
+
+            <section className="feedback-reply" aria-labelledby="feedback-reply-heading">
+              <h3 id="feedback-reply-heading">Reply by email</h3>
+              {selectedFeedback.email ? (
+                <>
+                  <p className="feedback-reply-recipient">To: {selectedFeedback.email}</p>
+                  <form onSubmit={handleSendReply}>
+                    <label htmlFor="feedback-reply-subject">Subject</label>
+                    <input
+                      id="feedback-reply-subject"
+                      value={replySubject}
+                      onChange={(event) => setReplySubject(event.target.value)}
+                      maxLength={200}
+                      required
+                    />
+                    <label htmlFor="feedback-reply-message">Message</label>
+                    <textarea
+                      id="feedback-reply-message"
+                      value={replyMessage}
+                      onChange={(event) => setReplyMessage(event.target.value)}
+                      rows={5}
+                      maxLength={10000}
+                      required
+                    />
+                    {replyNotice && <p className="feedback-reply-notice" role="status">{replyNotice}</p>}
+                    {replyError && <p className="feedback-reply-error" role="alert">{replyError}</p>}
+                    <button type="submit" className="primary-button" disabled={sendingReply || !replySubject.trim() || !replyMessage.trim()}>
+                      {sendingReply ? 'Sending…' : 'Send email'}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <p className="feedback-reply-unavailable">This feedback has no email address, so it cannot be replied to by email.</p>
+              )}
             </section>
 
             <form method="dialog" className="feedback-detail-actions">
