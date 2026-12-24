@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase
 
 vi.mock('./firebase', () => ({
   db: {},
-  auth: { currentUser: { getIdToken: vi.fn().mockResolvedValue('firebase-id-token') } },
+  auth: { currentUser: { email: 'admin@example.com', getIdToken: vi.fn().mockResolvedValue('firebase-id-token') } },
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -59,6 +59,27 @@ describe('adminService', () => {
           feedbackId: 'feedback-1',
           subject: 'Re: Feedback',
           message: 'Thanks for writing.',
+        }),
+      });
+    });
+
+    test('sends a test email without accepting a recipient from the client', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(adminService.sendTestEmail()).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer firebase-id-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          mode: 'test',
+          subject: 'Oil Reminder email delivery test',
+          message: 'This is a test email from Oil Reminder. Your email delivery configuration is working if you received this message.',
         }),
       });
     });
