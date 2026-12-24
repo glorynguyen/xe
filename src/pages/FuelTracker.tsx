@@ -9,6 +9,7 @@ import { formatCurrency } from '../utils/formatting';
 import { validateCost, validateDate, validateOdometer, ValidationError } from '../utils/validation';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button, FormField } from '../components/ui';
 import '../styles/FuelTracker.css';
 
 interface FuelTrackerProps {
@@ -96,13 +97,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
   return (
     <div className="fuel-tracker-page">
       <header className="fuel-header">
-        <button
-          className="back-btn"
-          onClick={() => onNavigate('dashboard')}
-          aria-label={t('back')}
-        >
+        <Button variant="ghost" onClick={() => onNavigate('dashboard')} aria-label={t('back')}>
           ←
-        </button>
+        </Button>
         <div>
           <h1>{t('fuelTracker')}</h1>
           <p>{t('fuelTrackerSubtitle')}</p>
@@ -131,9 +128,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
           <div className="fuel-empty-icon">⛽</div>
           <h2>{t('noVehiclesYet')}</h2>
           <p>{t('addVehicleBeforeFuel')}</p>
-          <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
+          <Button onClick={() => onNavigate('add-vehicle')}>
             {t('addVehicleAction')}
-          </button>
+          </Button>
         </div>
       ) : (
         <main className="fuel-content">
@@ -147,9 +144,8 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
           <section className="fuel-layout">
             <form className="fuel-form" onSubmit={handleSubmit}>
               <h2>{t('logFillUp')}</h2>
-              <div className="form-group">
-                <label htmlFor="fuel-vehicle">{t('vehicle')}</label>
-                <select
+              <FormField id="fuel-vehicle" label={t('vehicle')} className="form-group">
+<select
                   id="fuel-vehicle"
                   value={effectiveFormVehicleId}
                   onChange={(event) => setFormVehicleId(event.target.value)}
@@ -160,12 +156,11 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                     </option>
                   ))}
                 </select>
-              </div>
+              </FormField>
 
               <div className="fuel-form-grid">
-                <div className="form-group">
-                  <label htmlFor="fuel-date">{t('date')}</label>
-                  <input
+                <FormField id="fuel-date" label={t('date')} className="form-group">
+<input
                     id="fuel-date"
                     type="date"
                     max={todayValue()}
@@ -173,10 +168,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                     onChange={(event) => setDate(event.target.value)}
                     required
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="fuel-odometer">{t('odometer')}</label>
-                  <input
+                </FormField>
+                <FormField id="fuel-odometer" label={t('odometer')} className="form-group">
+<input
                     id="fuel-odometer"
                     type="number"
                     inputMode="numeric"
@@ -187,10 +181,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                     required
                     autoFocus={Boolean(initialVehicleId)}
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="fuel-liters">{t('liters')}</label>
-                  <input
+                </FormField>
+                <FormField id="fuel-liters" label={t('liters')} className="form-group">
+<input
                     id="fuel-liters"
                     type="number"
                     min="0.1"
@@ -199,10 +192,9 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                     onChange={(event) => setLiters(event.target.value)}
                     required
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="fuel-cost">{t('totalCost')}</label>
-                  <input
+                </FormField>
+                <FormField id="fuel-cost" label={t('totalCost')} className="form-group">
+<input
                     id="fuel-cost"
                     type="number"
                     min="0"
@@ -210,7 +202,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                     value={totalCost}
                     onChange={(event) => setTotalCost(event.target.value)}
                   />
-                </div>
+                </FormField>
               </div>
 
               <label className="fuel-checkbox">
@@ -222,19 +214,18 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                 {t('fullTank')}
               </label>
 
-              <div className="form-group">
-                <label htmlFor="fuel-notes">{t('notes')}</label>
-                <textarea
+              <FormField id="fuel-notes" label={t('notes')} className="form-group">
+<textarea
                   id="fuel-notes"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   maxLength={240}
                 />
-              </div>
+                </FormField>
 
-              <button className="btn-primary" type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? t('addingFuel') : t('saveFillUp')}
-              </button>
+              </Button>
             </form>
 
             <section className="fuel-history" aria-label={t('fuelHistoryAria')}>
@@ -269,14 +260,15 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                         </span>
                         <span>{formatEfficiency(entry.kmPerLiter)}</span>
                       </div>
-                      <button
+                      <Button
                         type="button"
-                        className="fuel-delete-btn"
+                        variant="danger"
+                        size="sm"
                         onClick={() => deleteFuelRecord(entry.id)}
                         aria-label={t('deleteFuelRecordFor').replace('{vehicle}', vehicleName(entry.vehicleId)).replace('{date}', formatFuelDate(entry.date, locale))}
                       >
                         {t('delete')}
-                      </button>
+                      </Button>
                     </article>
                   ))}
                 </div>
