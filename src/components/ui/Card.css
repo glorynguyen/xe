@@ -1,0 +1,43 @@
+.ui-card {
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+}
+
+.ui-card--padding-none {
+  padding: 0;
+}
+
+.ui-card--padding-sm {
+  padding: var(--space-3, 0.75rem);
+}
+
+.ui-card--padding-md {
+  padding: var(--space-4, 1rem);
+}
+
+.ui-card--padding-lg {
+  padding: var(--space-6, 1.5rem);
+}
+
+.ui-card--interactive {
+  transition:
+    border-color var(--duration-fast, 150ms) ease,
+    box-shadow var(--duration-fast, 150ms) ease,
+    transform var(--duration-fast, 150ms) ease;
+}
+
+.ui-card--interactive:hover {
+  border-color: var(--primary-color);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-card--interactive {
+    transition: none;
+  }
+}
