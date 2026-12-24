@@ -66,7 +66,8 @@ describe('NotificationSettings Page', () => {
       'notification-form-field',
     );
     expect(screen.getByLabelText('Kilometers before due')).toBeInTheDocument();
-    expect(screen.getByLabelText('Days before document expiry')).toBeInTheDocument();
+    expect(document.querySelectorAll('.notification-form-field')).toHaveLength(3);
+    expect(document.getElementById('document-expiry-reminder')).toBeInTheDocument();
 
     const toggle = screen.getByRole('checkbox');
     expect(toggle.parentElement).toHaveClass('toggle-switch');
