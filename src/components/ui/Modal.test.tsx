@@ -26,14 +26,14 @@ describe('Modal', () => {
 
   it('closes on Escape and restores body scrolling', async () => {
     const onClose = vi.fn();
-    render(<Modal isOpen onClose={onClose} title="Confirm">Body</Modal>);
+    const { rerender } = render(<Modal isOpen onClose={onClose} title="Confirm">Body</Modal>);
 
     expect(document.body.style.overflow).toBe('hidden');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.body.style.overflow).toBe('hidden');
 
-    render(<Modal isOpen={false} onClose={onClose} title="Confirm">Body</Modal>);
+    rerender(<Modal isOpen={false} onClose={onClose} title="Confirm">Body</Modal>);
     await waitFor(() => expect(document.body.style.overflow).toBe(''));
   });
 
