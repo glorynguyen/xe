@@ -233,7 +233,29 @@ describe('TCODashboard Page', () => {
     expect(screen.getByText('Vehicle Valuation & Financing')).toBeInTheDocument();
 
     const priceInput = screen.getByLabelText(/Purchase Price/i) as HTMLInputElement;
+    const purchaseDateInput = screen.getByLabelText('Purchase Date') as HTMLInputElement;
+    const purchaseOdometerInput = screen.getByLabelText(/Purchase Odometer/i) as HTMLInputElement;
+    const resaleInput = screen.getByLabelText(/Current Est. Resale Value/i) as HTMLInputElement;
+    const loanPaymentInput = screen.getByLabelText(/Monthly Financing \/ Loan/i) as HTMLInputElement;
+    const loanTermInput = screen.getByLabelText('Loan Term (months)') as HTMLInputElement;
+
+    expect(priceInput).toHaveAttribute('id', 'purchasePrice');
+    expect(purchaseDateInput).toHaveAttribute('type', 'date');
+    expect(purchaseOdometerInput).toHaveAttribute('type', 'number');
+    expect(resaleInput).toHaveAttribute('type', 'number');
+    expect(loanPaymentInput).toHaveAttribute('type', 'number');
+    expect(loanTermInput).toHaveAttribute('type', 'number');
+
+    [priceInput, purchaseDateInput, purchaseOdometerInput, resaleInput, loanPaymentInput, loanTermInput].forEach((input) => {
+      expect(input.parentElement).toHaveClass('ui-form-field', 'form-group');
+    });
+
     fireEvent.change(priceInput, { target: { value: '22000' } });
+    fireEvent.change(purchaseDateInput, { target: { value: '2022-02-03' } });
+    fireEvent.change(purchaseOdometerInput, { target: { value: '12000' } });
+    fireEvent.change(resaleInput, { target: { value: '16000' } });
+    fireEvent.change(loanPaymentInput, { target: { value: '250' } });
+    fireEvent.change(loanTermInput, { target: { value: '48' } });
 
     const saveBtn = screen.getByRole('button', { name: /Save Financial Settings/i });
     fireEvent.click(saveBtn);
@@ -243,6 +265,11 @@ describe('TCODashboard Page', () => {
         'v1',
         expect.objectContaining({
           purchasePrice: 22000,
+          purchaseDate: new Date(2022, 1, 3),
+          purchaseOdometer: 12000,
+          estimatedResaleValue: 16000,
+          monthlyLoanPayment: 250,
+          loanTermMonths: 48,
         }),
       );
     });

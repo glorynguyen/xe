@@ -10,6 +10,7 @@ import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page, Vehicle } from '../types';
 import toast from 'react-hot-toast';
+import { FormField } from '../components/ui';
 import '../styles/TCODashboard.css';
 
 interface TCODashboardProps {
@@ -812,84 +813,78 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                 kilometer.
               </p>
 
-              <div className="form-group">
-                <label htmlFor="purchasePrice">Purchase Price ({currency})</label>
+              <FormField id="purchasePrice" label={`Purchase Price (${currency})`} className="form-group">
                 <input
                   type="number"
-                  id="purchasePrice"
                   value={purchasePrice}
                   onChange={(e) => setPurchasePrice(e.target.value)}
                   placeholder="e.g. 25000"
                   min="0"
                   step="0.01"
                 />
-              </div>
+              </FormField>
 
               <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="purchaseDate">Purchase Date</label>
+                <FormField id="purchaseDate" label="Purchase Date" className="form-group">
                   <input
                     type="date"
-                    id="purchaseDate"
                     value={purchaseDate}
                     onChange={(e) => setPurchaseDate(e.target.value)}
                   />
-                </div>
+                </FormField>
 
-                <div className="form-group">
-                  <label htmlFor="purchaseOdometer">Purchase Odometer ({distanceLabel})</label>
+                <FormField id="purchaseOdometer" label={`Purchase Odometer (${distanceLabel})`} className="form-group">
                   <input
                     type="number"
-                    id="purchaseOdometer"
                     value={purchaseOdometer}
                     onChange={(e) => setPurchaseOdometer(e.target.value)}
                     placeholder="e.g. 0 or 45000"
                     min="0"
                   />
-                </div>
+                </FormField>
               </div>
 
               <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="estimatedResaleValue">
-                    Current Est. Resale Value ({currency})
-                  </label>
+                <FormField
+                  id="estimatedResaleValue"
+                  label={`Current Est. Resale Value (${currency})`}
+                  className="form-group"
+                >
                   <input
                     type="number"
-                    id="estimatedResaleValue"
                     value={estimatedResaleValue}
                     onChange={(e) => setEstimatedResaleValue(e.target.value)}
                     placeholder="e.g. 18000"
                     min="0"
                     step="0.01"
                   />
-                </div>
+                </FormField>
 
-                <div className="form-group">
-                  <label htmlFor="monthlyLoanPayment">Monthly Financing / Loan ({currency})</label>
+                <FormField
+                  id="monthlyLoanPayment"
+                  label={`Monthly Financing / Loan (${currency})`}
+                  className="form-group"
+                >
                   <input
                     type="number"
-                    id="monthlyLoanPayment"
                     value={monthlyLoanPayment}
                     onChange={(e) => setMonthlyLoanPayment(e.target.value)}
                     placeholder="e.g. 350"
                     min="0"
                     step="0.01"
                   />
-                </div>
+                </FormField>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="loanTermMonths">Loan Term (months)</label>
+              <FormField id="loanTermMonths" label="Loan Term (months)" className="form-group">
                 <input
                   type="number"
-                  id="loanTermMonths"
                   value={loanTermMonths}
                   onChange={(e) => setLoanTermMonths(e.target.value)}
                   placeholder="e.g. 36, 48, 60"
                   min="1"
                 />
-              </div>
+              </FormField>
 
               <div className="modal-actions">
                 <button

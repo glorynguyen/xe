@@ -397,6 +397,10 @@
   cursor: pointer;
 }
 
+.tco-config-modal .ui-form-field {
+  gap: 0;
+}
+
 /* Modal Styling */
 .tco-config-modal {
   max-width: 500px;
