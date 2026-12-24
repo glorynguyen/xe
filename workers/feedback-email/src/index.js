@@ -252,7 +252,7 @@ export default {
         adminEmail: firestoreValue(authenticatedUser.email || ''),
         resendId: firestoreValue(emailId),
         status: firestoreValue('accepted'),
-        sentAt: firestoreValue(sentAt),
+        sentAt: { timestampValue: sentAt },
       };
       const historyResponse = await fetch(
         `${firestoreUrl('feedbackEmailHistory')}?documentId=${encodeURIComponent(emailId)}`,
