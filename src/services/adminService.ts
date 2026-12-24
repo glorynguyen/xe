@@ -16,6 +16,7 @@ import { db } from './firebase';
 import { Feedback, MaintenanceRecord, ReminderType, User, Vehicle } from '../types';
 import { DEFAULT_REMINDER_TYPES } from './defaults';
 
+/** Everything an admin needs to inspect a single user, mirroring their own view. */
 export interface UserDetail {
   user: User;
   vehicles: Vehicle[];
@@ -51,11 +52,14 @@ export interface ErrorReportRecord {
 }
 
 export const adminService = {
+  /** Fetches feedback submissions for the admin feedback inbox. */
   async getAllFeedback(): Promise<Feedback[]> {
     const feedbackSnapshot = await getDocs(collection(db, 'feedback'));
 
     return feedbackSnapshot.docs
       .map((feedbackDoc) => {
+        // Firestore data is untrusted at runtime. Normalize every value before it can be searched
+        // or rendered so a malformed document cannot take down the admin feedback page.
         const data = feedbackDoc.data() as Record<string, unknown>;
         return {
           id: feedbackDoc.id,
@@ -90,6 +94,7 @@ export const adminService = {
     return mailDoc.id;
   },
 
+  /** Fetches client error reports. Firestore rules restrict this to admins. */
   async getAllErrorReports(): Promise<ErrorReportRecord[]> {
     const snapshot = await getDocs(
       query(collection(db, 'errorReports'), orderBy('capturedAt', 'desc'), limit(100)),
@@ -118,24 +123,38 @@ export const adminService = {
       .sort((a, b) => (b.timestamp?.getTime() || 0) - (a.timestamp?.getTime() || 0));
   },
 
+  /**
+   * Fetches all users from the Firestore collection.
+   * Only accessible by admin users due to Firestore Security Rules.
+   */
   async getAllUsers(): Promise<User[]> {
     const usersCol = collection(db, 'users');
     const usersSnapshot = await getDocs(usersCol);
+
     const vehiclesCol = collection(db, 'vehicles');
     const vehiclesSnapshot = await getDocs(vehiclesCol);
+
     const maintenanceCol = collection(db, 'maintenanceRecords');
     const maintenanceSnapshot = await getDocs(maintenanceCol);
 
+    // Count vehicles per user
     const vehicleCounts: Record<string, number> = {};
     vehiclesSnapshot.docs.forEach((doc) => {
-      const userId = doc.data().userId;
-      if (userId) vehicleCounts[userId] = (vehicleCounts[userId] || 0) + 1;
+      const vehicleData = doc.data();
+      const userId = vehicleData.userId;
+      if (userId) {
+        vehicleCounts[userId] = (vehicleCounts[userId] || 0) + 1;
+      }
     });
 
+    // Count maintenance records per user
     const maintenanceCounts: Record<string, number> = {};
     maintenanceSnapshot.docs.forEach((doc) => {
-      const userId = doc.data().userId;
-      if (userId) maintenanceCounts[userId] = (maintenanceCounts[userId] || 0) + 1;
+      const recordData = doc.data();
+      const userId = recordData.userId;
+      if (userId) {
+        maintenanceCounts[userId] = (maintenanceCounts[userId] || 0) + 1;
+      }
     });
 
     const users = usersSnapshot.docs.map((doc) => {
@@ -148,27 +167,48 @@ export const adminService = {
         photoURL: data.photoURL || null,
         role: data.role || 'user',
         createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate() : undefined,
-        lastActiveAt: data.lastActiveAt instanceof Timestamp ? data.lastActiveAt.toDate() : undefined,
+        lastActiveAt:
+          data.lastActiveAt instanceof Timestamp ? data.lastActiveAt.toDate() : undefined,
         vehicleCount: vehicleCounts[uid] || 0,
         maintenanceRecordCount: maintenanceCounts[uid] || 0,
       };
     });
 
-    return users.sort((a, b) => (b.lastActiveAt?.getTime() || 0) - (a.lastActiveAt?.getTime() || 0));
+    // Sort by lastActiveAt desc manually to handle users without the field
+    return users.sort((a, b) => {
+      const timeA = a.lastActiveAt?.getTime() || 0;
+      const timeB = b.lastActiveAt?.getTime() || 0;
+      return timeB - timeA;
+    });
   },
 
+  /**
+   * Calculates growth metrics based on the user list.
+   */
   getGrowthMetrics(users: User[]) {
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const totalUsers = users.length;
+    const activeUsers30d = users.filter(
+      (u) => u.lastActiveAt && u.lastActiveAt >= thirtyDaysAgo,
+    ).length;
+
     return {
-      totalUsers: users.length,
-      activeUsers30d: users.filter((u) => u.lastActiveAt && u.lastActiveAt >= thirtyDaysAgo).length,
+      totalUsers,
+      activeUsers30d,
     };
   },
 
+  /**
+   * Fetches a single user along with their vehicles, maintenance records,
+   * reminder types, and signed-in devices. Admin-only (enforced by rules).
+   */
   async getUserDetail(uid: string): Promise<UserDetail> {
     const userSnap = await getDoc(doc(db, 'users', uid));
-    if (!userSnap.exists()) throw new Error('User not found');
+    if (!userSnap.exists()) {
+      throw new Error('User not found');
+    }
     const data = userSnap.data();
     const user: User = {
       uid,
@@ -226,13 +266,23 @@ export const adminService = {
       } as ReminderType;
     });
 
-    return { user, vehicles, records, reminderTypes: [...DEFAULT_REMINDER_TYPES, ...customTypes] };
+    return {
+      user,
+      vehicles,
+      records,
+      reminderTypes: [...DEFAULT_REMINDER_TYPES, ...customTypes],
+    };
   },
 
+  /** Admin-only: delete a single maintenance record on a user's behalf. */
   async deleteMaintenanceRecord(recordId: string): Promise<void> {
     await deleteDoc(doc(db, 'maintenanceRecords', recordId));
   },
 
+  /**
+   * Admin-only: delete a vehicle and cascade-delete its maintenance records
+   * so no orphaned records remain.
+   */
   async deleteVehicle(vehicleId: string): Promise<void> {
     const recordsSnap = await getDocs(
       query(collection(db, 'maintenanceRecords'), where('vehicleId', '==', vehicleId)),
