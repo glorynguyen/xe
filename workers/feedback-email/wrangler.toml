@@ -4,4 +4,4 @@ compatibility_date = "2026-12-24"
 
 [[kv_namespaces]]
 binding = "EMAIL_STATUS"
-id = "REPLACE_WITH_EMAIL_STATUS_KV_NAMESPACE_ID"
+id = "b3607035295e41a6815012af95a60480"
