@@ -91,8 +91,8 @@ describe('AdminFeedback', () => {
     await waitFor(() => expect(screen.getByText('Please add export')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'View details for Please add export' }));
 
-    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Export request' } });
-    fireEvent.change(screen.getByLabelText('Message', { selector: 'textarea' }), { target: { value: 'Thanks for the suggestion.' } });
+    fireEvent.change(screen.getByLabelText(/^Subject/), { target: { value: 'Re: Export request' } });
+    fireEvent.change(screen.getByLabelText(/^Message/, { selector: 'textarea' }), { target: { value: 'Thanks for the suggestion.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
 
     await waitFor(() =>

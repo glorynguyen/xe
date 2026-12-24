@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, FormField, Modal } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { adminService } from '../services/adminService';
 import { Feedback, Page } from '../types';
@@ -35,7 +36,10 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
   const [testEmailNotice, setTestEmailNotice] = useState<string | null>(null);
   const [testEmailError, setTestEmailError] = useState<string | null>(null);
-  const detailDialogRef = useRef<HTMLDialogElement>(null);
+
+  const closeFeedbackDetails = useCallback(() => {
+    setSelectedFeedback(null);
+  }, []);
 
   useEffect(() => {
     async function loadFeedback() {
@@ -53,18 +57,6 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
 
     loadFeedback();
   }, [isAdmin]);
-
-  useEffect(() => {
-    const dialog = detailDialogRef.current;
-    if (!selectedFeedback || !dialog) return;
-
-    if (typeof dialog.showModal === 'function') {
-      dialog.showModal();
-    } else {
-      // Keeps the details usable in browsers without the dialog API.
-      dialog.setAttribute('open', '');
-    }
-  }, [selectedFeedback]);
 
   const handleSendReply = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -131,9 +123,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
       <div className="admin-container error-state">
         <h2>Couldn&apos;t load your profile</h2>
         <p>Check your connection and reload the page to try again.</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
-          Back to Dashboard
-        </button>
+        <Button onClick={() => onNavigate('dashboard')}>Back to Dashboard</Button>
       </div>
     );
   }
@@ -143,9 +133,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
       <div className="admin-container error-state">
         <h2>Access Denied</h2>
         <p>You do not have permission to view this page.</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
-          Back to Dashboard
-        </button>
+        <Button onClick={() => onNavigate('dashboard')}>Back to Dashboard</Button>
       </div>
     );
   }
@@ -198,14 +186,14 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
           {testEmailNotice && <p className="feedback-reply-notice" role="status">{testEmailNotice}</p>}
           {testEmailError && <p className="feedback-reply-error" role="alert">{testEmailError}</p>}
         </div>
-        <button
-          type="button"
-          className="primary-button"
+        <Button
+          className="feedback-test-email-button"
           onClick={handleSendTestEmail}
-          disabled={sendingTestEmail || !user?.email}
+          loading={sendingTestEmail}
+          disabled={!user?.email}
         >
-          {sendingTestEmail ? 'Sending…' : 'Send test email'}
-        </button>
+          Send test email
+        </Button>
       </section>
 
       <section className="feedback-list" aria-labelledby="feedback-list-heading">
@@ -221,9 +209,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
             <label className="visually-hidden" htmlFor="feedback-search">
               Search feedback
             </label>
-            <span className="search-icon" aria-hidden="true">
-              🔍
-            </span>
+            <span className="search-icon" aria-hidden="true">🔍</span>
             <input
               id="feedback-search"
               className="admin-search-input"
@@ -245,12 +231,8 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               <tr>
                 <th scope="col">Feedback</th>
                 <th scope="col">From</th>
-                <th scope="col" className="text-center">
-                  Submitted
-                </th>
-                <th scope="col" className="text-right">
-                  <span className="visually-hidden">Actions</span>
-                </th>
+                <th scope="col" className="text-center">Submitted</th>
+                <th scope="col" className="text-right"><span className="visually-hidden">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -258,17 +240,14 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                 <tr key={item.id}>
                   <td>
                     <span className="feedback-title">{item.title}</span>
-                    <span className="feedback-preview">
-                      {item.description || 'No description provided.'}
-                    </span>
+                    <span className="feedback-preview">{item.description || 'No description provided.'}</span>
                   </td>
-                  <td>
-                    <span className="feedback-email">{item.email || 'Anonymous'}</span>
-                  </td>
+                  <td><span className="feedback-email">{item.email || 'Anonymous'}</span></td>
                   <td className="text-center feedback-date">{formatDate(item.timestamp)}</td>
                   <td className="text-right">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       className="feedback-detail-button"
                       aria-label={`View details for ${item.title}`}
                       onClick={() => {
@@ -279,17 +258,15 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                         setSelectedFeedback(item);
                       }}
                     >
-                      <span aria-hidden="true">View</span>
-                    </button>
+                      View
+                    </Button>
                   </td>
                 </tr>
               ))}
               {paginatedFeedback.length === 0 && (
                 <tr>
                   <td colSpan={4} className="empty-state">
-                    {searchQuery
-                      ? 'No feedback matches your search.'
-                      : 'No feedback has been submitted yet.'}
+                    {searchQuery ? 'No feedback matches your search.' : 'No feedback has been submitted yet.'}
                   </td>
                 </tr>
               )}
@@ -307,9 +284,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
             >
               Previous
             </button>
-            <span className="pagination-info">
-              Page {currentPage} of {totalPages}
-            </span>
+            <span className="pagination-info">Page {currentPage} of {totalPages}</span>
             <button
               type="button"
               disabled={currentPage === totalPages}
@@ -322,30 +297,20 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
         )}
       </section>
 
-      {selectedFeedback && (
-        <dialog
-          ref={detailDialogRef}
-          className="feedback-detail-dialog"
-          aria-labelledby="feedback-detail-title"
-          onClose={() => setSelectedFeedback(null)}
-        >
-          <article>
-            <header className="feedback-detail-header">
-              <div>
-                <p className="feedback-detail-eyebrow">Feedback submission</p>
-                <h2 id="feedback-detail-title">{selectedFeedback.title}</h2>
-              </div>
-              <form method="dialog">
-                <button
-                  type="submit"
-                  className="dialog-close-button"
-                  aria-label="Close feedback details"
-                >
-                  ×
-                </button>
-              </form>
-            </header>
-
+      <Modal
+        isOpen={Boolean(selectedFeedback)}
+        onClose={closeFeedbackDetails}
+        title={selectedFeedback?.title ?? 'Feedback details'}
+        description="Feedback submission"
+        size="lg"
+        footer={(
+          <Button variant="secondary" onClick={closeFeedbackDetails}>
+            Close
+          </Button>
+        )}
+      >
+        {selectedFeedback && (
+          <div className="feedback-detail-content">
             <dl className="feedback-detail-meta">
               <div>
                 <dt>Submitted</dt>
@@ -357,9 +322,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               </div>
               <div>
                 <dt>Sender</dt>
-                <dd>
-                  {selectedFeedback.userId === 'anonymous' ? 'Anonymous' : selectedFeedback.userId}
-                </dd>
+                <dd>{selectedFeedback.userId === 'anonymous' ? 'Anonymous' : selectedFeedback.userId}</dd>
               </div>
             </dl>
 
@@ -374,43 +337,43 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                 <>
                   <p className="feedback-reply-recipient">To: {selectedFeedback.email}</p>
                   <form onSubmit={handleSendReply}>
-                    <label htmlFor="feedback-reply-subject">Subject</label>
-                    <input
-                      id="feedback-reply-subject"
-                      value={replySubject}
-                      onChange={(event) => setReplySubject(event.target.value)}
-                      maxLength={200}
-                      required
-                    />
-                    <label htmlFor="feedback-reply-message">Message</label>
-                    <textarea
-                      id="feedback-reply-message"
-                      value={replyMessage}
-                      onChange={(event) => setReplyMessage(event.target.value)}
-                      rows={5}
-                      maxLength={10000}
-                      required
-                    />
+                    <FormField id="feedback-reply-subject" label="Subject" required>
+                      <input
+                        value={replySubject}
+                        onChange={(event) => setReplySubject(event.target.value)}
+                        maxLength={200}
+                        required
+                      />
+                    </FormField>
+                    <FormField id="feedback-reply-message" label="Message" required>
+                      <textarea
+                        value={replyMessage}
+                        onChange={(event) => setReplyMessage(event.target.value)}
+                        rows={5}
+                        maxLength={10000}
+                        required
+                      />
+                    </FormField>
                     {replyNotice && <p className="feedback-reply-notice" role="status">{replyNotice}</p>}
                     {replyError && <p className="feedback-reply-error" role="alert">{replyError}</p>}
-                    <button type="submit" className="primary-button" disabled={sendingReply || !replySubject.trim() || !replyMessage.trim()}>
-                      {sendingReply ? 'Sending…' : 'Send email'}
-                    </button>
+                    <Button
+                      type="submit"
+                      loading={sendingReply}
+                      disabled={!replySubject.trim() || !replyMessage.trim()}
+                    >
+                      Send email
+                    </Button>
                   </form>
                 </>
               ) : (
-                <p className="feedback-reply-unavailable">This feedback has no email address, so it cannot be replied to by email.</p>
+                <p className="feedback-reply-unavailable">
+                  This feedback has no email address, so it cannot be replied to by email.
+                </p>
               )}
             </section>
-
-            <form method="dialog" className="feedback-detail-actions">
-              <button type="submit" className="btn-secondary">
-                Close
-              </button>
-            </form>
-          </article>
-        </dialog>
-      )}
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }
