@@ -123,10 +123,12 @@ describe('PartsInventory Page', () => {
   test('submits a validated part', async () => {
     render(<PartsInventory onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Part Name'), { target: { value: 'Air Filter' } });
+    // FormField appends a required marker to required labels; match the label text,
+    // not the exact full text content including the marker.
+    fireEvent.change(screen.getByLabelText(/^Part Name/), { target: { value: 'Air Filter' } });
     fireEvent.change(screen.getByLabelText('Vehicle'), { target: { value: 'v2' } });
     fireEvent.change(screen.getByLabelText('Part Number'), { target: { value: 'AF-100' } });
-    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/^Quantity/), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Low Stock At'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Purchase Date'), { target: { value: '2026-01-20' } });
     fireEvent.change(screen.getByLabelText('Unit Cost'), { target: { value: '12.5' } });
