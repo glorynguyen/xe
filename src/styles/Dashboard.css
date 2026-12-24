@@ -685,6 +685,11 @@
   gap: 0.75rem;
 }
 
+.service-type-filter.ui-form-field,
+.dashboard-sort-filter.ui-form-field {
+  flex-direction: row;
+}
+
 .service-type-filter label,
 .dashboard-sort-filter label {
   color: var(--text-secondary);
@@ -880,8 +885,8 @@
     gap: 0.5rem;
   }
 
-  .service-type-filter,
-  .dashboard-sort-filter {
+  .service-type-filter.ui-form-field,
+  .dashboard-sort-filter.ui-form-field {
     align-items: stretch;
     flex-direction: column;
     gap: 0.35rem;
