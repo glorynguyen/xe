@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { addDoc, collection, Timestamp } from 'firebase/firestore';
 import toast from 'react-hot-toast';
+import Button from './ui/Button';
 
 interface FeedbackModalProps {
   onClose: () => void;
@@ -92,12 +93,12 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
           </div>
           {error && <p className="error-message">{error}</p>}
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
+            <Button variant="secondary" onClick={onClose} disabled={loading}>
               Cancel
-            </button>
-            <button type="submit" className="btn-primary" disabled={loading}>
+            </Button>
+            <Button type="submit" loading={loading}>
               {loading ? 'Submitting...' : 'Submit Feedback'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
