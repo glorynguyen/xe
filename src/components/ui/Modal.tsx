@@ -58,7 +58,7 @@ export default function Modal({
       if (event.key !== 'Tab' || !dialog) return;
 
       const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-        .filter((item) => item.offsetParent !== null);
+        .filter((item) => !item.hasAttribute('hidden') && item.getAttribute('aria-hidden') !== 'true');
 
       if (items.length === 0) {
         event.preventDefault();
