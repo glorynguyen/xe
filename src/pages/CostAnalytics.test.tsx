@@ -174,6 +174,9 @@ describe('CostAnalytics Page', () => {
 
     // Change selector to v1 (Honda Civic)
     const selector = screen.getByLabelText('Select Vehicle');
+    expect(selector).toHaveAttribute('id', 'cost-analytics-vehicle-filter');
+    expect(selector.parentElement).toHaveClass('ui-form-field', 'vehicle-selector-wrapper');
+    expect(selector).toHaveClass('vehicle-dropdown');
     fireEvent.change(selector, { target: { value: 'v1' } });
 
     // Total Spend for v1 only ($50 + $100 maintenance + $45 fuel = $195)
