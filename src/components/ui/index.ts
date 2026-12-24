@@ -2,3 +2,8 @@ export { default as Button } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant } from './Button';
 export { default as Card } from './Card';
 export type { CardProps } from './Card';
+
+export { default as Modal } from './Modal';
+export type { ModalProps, ModalSize } from './Modal';
+export { default as FormField } from './FormField';
+export type { FormFieldProps } from './FormField';
