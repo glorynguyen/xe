@@ -32,7 +32,8 @@
   box-shadow: var(--shadow-sm);
 }
 
-.form-group {
+.form-group,
+.form-container > .ui-form-field {
   margin-bottom: 1.5rem;
 }
 
@@ -49,7 +50,10 @@
 
 .form-group input,
 .form-group textarea,
-.form-group select {
+.form-group select,
+.form-container > .ui-form-field input,
+.form-container > .ui-form-field textarea,
+.form-container > .ui-form-field select {
   width: 100%;
   padding: 0.75rem;
   border: 1px solid var(--input-border);
@@ -72,13 +76,16 @@
   -moz-appearance: none;
 }
 
-.form-group select:focus {
+.form-group select:focus,
+.form-container > .ui-form-field select:focus {
   outline: none;
   border-color: var(--primary-color);
 }
 
 .form-group input:focus,
-.form-group textarea:focus {
+.form-group textarea:focus,
+.form-container > .ui-form-field input:focus,
+.form-container > .ui-form-field textarea:focus {
   outline: none;
   border-color: var(--primary-color);
 }
