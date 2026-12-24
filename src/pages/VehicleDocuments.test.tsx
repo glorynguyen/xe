@@ -111,6 +111,36 @@ describe('VehicleDocuments Page', () => {
     ).toBeInTheDocument();
   });
 
+
+  test('preserves document form CSS hooks with shared FormField wrappers', () => {
+    render(<VehicleDocuments onNavigate={mockNavigate} />);
+
+    [
+      'doc-vehicle',
+      'doc-type',
+      'doc-title',
+      'doc-provider',
+      'doc-policy',
+      'doc-issue',
+      'doc-expiry',
+      'doc-cost',
+      'doc-notes',
+    ].forEach((id) => {
+      const control = document.getElementById(id);
+      expect(control).not.toBeNull();
+      expect(control?.parentElement).toHaveClass(
+        'ui-form-field',
+        'form-group',
+        'documents-form-field',
+      );
+    });
+
+    expect(screen.getByLabelText('Title')).toBeInTheDocument();
+    expect(screen.getByLabelText('Expiry Date')).toBeInTheDocument();
+    expect(document.getElementById('doc-scan')?.parentElement).toHaveClass('form-group');
+    expect(screen.getByRole('button', { name: 'Save Document' })).toHaveClass('btn-primary');
+  });
+
   test('renders loading spinner when loading', () => {
     (useVehicleDocuments as any).mockReturnValue({
       documents: [],

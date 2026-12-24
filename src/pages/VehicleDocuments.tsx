@@ -21,6 +21,7 @@ import {
 } from '../utils/vehicleDocuments';
 import { validateCost, validateOptionalDate, ValidationError } from '../utils/validation';
 import { Page, ReceiptPhotoRef, VehicleDocument, VehicleDocumentType } from '../types';
+import { FormField } from '../components/ui';
 import '../styles/VehicleDocuments.css';
 
 interface VehicleDocumentsProps {
@@ -292,8 +293,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
             <form className="documents-form" onSubmit={handleSubmit}>
               <h2>{editingId ? t('documentsEdit') : t('documentsAdd')}</h2>
 
-              <div className="form-group">
-                <label htmlFor="doc-vehicle">{t('vehicle')}</label>
+              <FormField id="doc-vehicle" label={t('vehicle')} className="form-group documents-form-field">
                 <select
                   id="doc-vehicle"
                   value={effectiveFormVehicleId}
@@ -305,10 +305,9 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     </option>
                   ))}
                 </select>
-              </div>
+                              </FormField>
 
-              <div className="form-group">
-                <label htmlFor="doc-type">{t('documentsType')}</label>
+              <FormField id="doc-type" label={t('documentsType')} className="form-group documents-form-field">
                 <select
                   id="doc-type"
                   value={form.type}
@@ -325,10 +324,9 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     </option>
                   ))}
                 </select>
-              </div>
+                              </FormField>
 
-              <div className="form-group">
-                <label htmlFor="doc-title">{t('documentsTitleLabel')}</label>
+              <FormField id="doc-title" label={t('documentsTitleLabel')} className="form-group documents-form-field">
                 <input
                   id="doc-title"
                   type="text"
@@ -338,11 +336,10 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                   onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
                   required
                 />
-              </div>
+                              </FormField>
 
               <div className="documents-form-grid">
-                <div className="form-group">
-                  <label htmlFor="doc-provider">{t('documentsProvider')}</label>
+                <FormField id="doc-provider" label={t('documentsProvider')} className="form-group documents-form-field">
                   <input
                     id="doc-provider"
                     type="text"
@@ -352,9 +349,8 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       setForm((prev) => ({ ...prev, provider: event.target.value }))
                     }
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="doc-policy">{t('documentsPolicyReference')}</label>
+                                  </FormField>
+                <FormField id="doc-policy" label={t('documentsPolicyReference')} className="form-group documents-form-field">
                   <input
                     id="doc-policy"
                     type="text"
@@ -364,9 +360,8 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       setForm((prev) => ({ ...prev, policyNumber: event.target.value }))
                     }
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="doc-issue">{t('documentsIssueDate')}</label>
+                                  </FormField>
+                <FormField id="doc-issue" label={t('documentsIssueDate')} className="form-group documents-form-field">
                   <input
                     id="doc-issue"
                     type="date"
@@ -376,9 +371,8 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       setForm((prev) => ({ ...prev, issueDate: event.target.value }))
                     }
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="doc-expiry">{t('documentsExpiryDate')}</label>
+                                  </FormField>
+                <FormField id="doc-expiry" label={t('documentsExpiryDate')} className="form-group documents-form-field">
                   <input
                     id="doc-expiry"
                     type="date"
@@ -388,9 +382,8 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     }
                     required
                   />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="doc-cost">{t('documentsCost')}</label>
+                                  </FormField>
+                <FormField id="doc-cost" label={t('documentsCost')} className="form-group documents-form-field">
                   <input
                     id="doc-cost"
                     type="number"
@@ -399,18 +392,17 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     value={form.cost}
                     onChange={(event) => setForm((prev) => ({ ...prev, cost: event.target.value }))}
                   />
-                </div>
+                                  </FormField>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="doc-notes">{t('documentsNotes')}</label>
+              <FormField id="doc-notes" label={t('documentsNotes')} className="form-group documents-form-field">
                 <textarea
                   id="doc-notes"
                   value={form.notes}
                   maxLength={240}
                   onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))}
                 />
-              </div>
+                            </FormField>
 
               <div className="form-group">
                 <label htmlFor="doc-scan">{t('documentsScanPhoto')}</label>
