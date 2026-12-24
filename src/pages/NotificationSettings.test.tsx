@@ -56,6 +56,25 @@ describe('NotificationSettings Page', () => {
     expect(screen.getByText('Enable Push Notifications')).toBeInTheDocument();
   });
 
+  test('preserves legacy form and notification switch styling hooks', () => {
+    render(<NotificationSettings onNavigate={mockNavigate} />);
+
+    const daysField = screen.getByLabelText('Days before due date');
+    expect(daysField.parentElement).toHaveClass(
+      'ui-form-field',
+      'form-group',
+      'notification-form-field',
+    );
+    expect(screen.getByLabelText('Kilometers before due')).toBeInTheDocument();
+    expect(document.querySelectorAll('.notification-form-field')).toHaveLength(3);
+    expect(document.getElementById('document-expiry-reminder')).toBeInTheDocument();
+
+    const toggle = screen.getByRole('checkbox');
+    expect(toggle.parentElement).toHaveClass('toggle-switch');
+    expect(toggle.nextElementSibling).toHaveClass('toggle-slider');
+    expect(screen.getByRole('button', { name: 'Save Reminder Timing' })).toHaveClass('btn-primary');
+  });
+
   test('handles enabling notifications', async () => {
     (requestNotificationPermission as any).mockResolvedValue('fake-token');
     (updateDoc as any).mockResolvedValue({});
