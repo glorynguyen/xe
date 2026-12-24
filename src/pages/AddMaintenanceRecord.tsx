@@ -15,6 +15,7 @@ import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button, FormField } from '../components/ui';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
@@ -255,20 +256,16 @@ export default function AddMaintenanceRecord({
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={handleBack}>
+        <Button variant="ghost" onClick={handleBack}>
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('addMaintenanceRecord')}</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="type">
-            Maintenance Type <span className="required">*</span>
-          </label>
+        <FormField id="type" label="Maintenance Type" required className="form-group">
           <select
-            id="type"
             value={form.reminderTypeId}
             onChange={(e) => form.setReminderTypeId(e.target.value)}
             required
@@ -280,21 +277,17 @@ export default function AddMaintenanceRecord({
               </option>
             ))}
           </select>
-        </div>
+        </FormField>
 
-        <div className="form-group">
-          <label htmlFor="date">
-            Date <span className="required">*</span>
-          </label>
+        <FormField id="date" label="Date" required className="form-group">
           <input
             type="date"
-            id="date"
             value={form.date}
             onChange={(e) => form.setDate(e.target.value)}
             max={new Date().toISOString().split('T')[0]}
             required
           />
-        </div>
+        </FormField>
 
         <div className="form-group">
           <label htmlFor="odometer">
@@ -362,10 +355,8 @@ export default function AddMaintenanceRecord({
         <div className="form-section">
           <h2>{t('serviceProvider')}</h2>
           {providerSuggestions.length > 0 && (
-            <div className="form-group provider-suggestion-group">
-              <label htmlFor="known-provider">{t('knownProviders')}</label>
+            <FormField id="known-provider" label={t('knownProviders')} hint={t('providerHint')} className="form-group provider-suggestion-group">
               <select
-                id="known-provider"
                 value={selectedProviderKey}
                 onChange={(e) => handleProviderSuggestionChange(e.target.value)}
               >
@@ -376,15 +367,12 @@ export default function AddMaintenanceRecord({
                   </option>
                 ))}
               </select>
-              <small>{t('providerHint')}</small>
-            </div>
+            </FormField>
           )}
 
-          <div className="form-group">
-            <label htmlFor="service-provider-name">{t('workshopOrProvider')} ({t('optional')})</label>
+          <FormField id="service-provider-name" label={`${t('workshopOrProvider')} (${t('optional')})`} className="form-group">
             <input
               type="text"
-              id="service-provider-name"
               value={form.serviceProviderName}
               onChange={(e) => {
                 form.setServiceProviderName(e.target.value);
@@ -393,13 +381,11 @@ export default function AddMaintenanceRecord({
               placeholder={t('workshopPlaceholder')}
               maxLength={80}
             />
-          </div>
+          </FormField>
 
-          <div className="form-group">
-            <label htmlFor="service-provider-phone">{t('providerPhone')} ({t('optional')})</label>
+          <FormField id="service-provider-phone" label={`${t('providerPhone')} (${t('optional')})`} className="form-group">
             <input
               type="tel"
-              id="service-provider-phone"
               value={form.serviceProviderPhone}
               onChange={(e) => {
                 form.setServiceProviderPhone(e.target.value);
@@ -408,12 +394,10 @@ export default function AddMaintenanceRecord({
               placeholder={t('phoneExample')}
               maxLength={40}
             />
-          </div>
+          </FormField>
 
-          <div className="form-group">
-            <label htmlFor="service-provider-address">{t('providerAddress')} ({t('optional')})</label>
+          <FormField id="service-provider-address" label={`${t('providerAddress')} (${t('optional')})`} className="form-group">
             <textarea
-              id="service-provider-address"
               value={form.serviceProviderAddress}
               onChange={(e) => {
                 form.setServiceProviderAddress(e.target.value);
@@ -423,43 +407,35 @@ export default function AddMaintenanceRecord({
               rows={2}
               maxLength={200}
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="form-section">
           <h2>{t('warranty')}</h2>
           <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="warranty-date">{t('warrantyUntilDate')} ({t('optional')})</label>
+            <FormField id="warranty-date" label={`${t('warrantyUntilDate')} (${t('optional')})`} className="form-group">
               <input
                 type="date"
-                id="warranty-date"
                 value={form.warrantyUntilDate}
                 onChange={(e) => form.setWarrantyUntilDate(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor="warranty-odometer">
-                {t('warrantyUntilOdometer')} ({distanceLabel}) ({t('optional')})
-              </label>
+            <FormField id="warranty-odometer" label={`${t('warrantyUntilOdometer')} (${distanceLabel}) (${t('optional')})`} className="form-group">
               <input
                 type="number"
-                id="warranty-odometer"
                 value={form.warrantyUntilOdometer}
                 onChange={(e) => form.setWarrantyUntilOdometer(e.target.value)}
                 placeholder={t('warrantyOdometerExample')}
                 min="0"
                 step="1"
               />
-            </div>
+            </FormField>
           </div>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="notes">{t('notes')} ({t('optional')})</label>
+        <FormField id="notes" label={`${t('notes')} (${t('optional')})`} className="form-group">
           <textarea
-            id="notes"
             value={form.notes}
             onChange={(e) => form.setNotes(e.target.value)}
             placeholder={t('maintenanceNotesExample')}
@@ -467,7 +443,7 @@ export default function AddMaintenanceRecord({
             maxLength={500}
           />
           <small>{form.notes.length}/500 characters</small>
-        </div>
+        </FormField>
 
         <div className="form-group">
           <label>{t('receiptPhotos')} ({t('optional')})</label>
@@ -487,17 +463,17 @@ export default function AddMaintenanceRecord({
         {form.error && <p className="error-message">{form.error}</p>}
 
         <div className="form-actions">
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+            variant="secondary"
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={form.loading}
           >
             {t('cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={form.loading}>
+          </Button>
+          <Button type="submit" loading={form.loading}>
             {form.loading ? t('saving') : t('saveRecord')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
