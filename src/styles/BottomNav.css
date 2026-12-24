@@ -108,7 +108,8 @@
 .nav-item::before {
   content: '';
   position: absolute;
-  bottom: 5px;
+  /* Keep the active underline visually separated from the tab label. */
+  bottom: 2px;
   left: 50%;
   transform: translateX(-50%);
   width: 0;
