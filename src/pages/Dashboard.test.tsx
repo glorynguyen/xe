@@ -298,8 +298,16 @@ describe('Dashboard Page', () => {
 
     expect(screen.getByPlaceholderText(/Search by name/)).toHaveValue('civic');
     expect(screen.getByRole('button', { name: 'Overdue' })).toHaveClass('active');
-    expect(screen.getByLabelText('Service type')).toHaveValue('tire-replacement');
-    expect(screen.getByLabelText('Sort by')).toHaveValue('year-desc');
+    const serviceTypeSelect = screen.getByLabelText('Service type');
+    const sortSelect = screen.getByLabelText('Sort by');
+
+    expect(serviceTypeSelect).toHaveValue('tire-replacement');
+    expect(serviceTypeSelect).toHaveAttribute('id', 'reminder-type-filter');
+    expect(serviceTypeSelect.parentElement).toHaveClass('ui-form-field', 'service-type-filter');
+
+    expect(sortSelect).toHaveValue('year-desc');
+    expect(sortSelect).toHaveAttribute('id', 'dashboard-sort');
+    expect(sortSelect.parentElement).toHaveClass('ui-form-field', 'dashboard-sort-filter');
   });
 
   test('keeps saved service type while reminder types are loading', async () => {
