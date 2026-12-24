@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import { useReminderTypes } from '../hooks/useReminderTypes';
@@ -15,6 +15,7 @@ import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
+import { Button, Modal } from '../components/ui';
 import VehicleTimeline from '../components/VehicleTimeline';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
@@ -63,6 +64,8 @@ export default function VehicleDetail({
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
+  const closeDeleteConfirm = useCallback(() => setShowDeleteConfirm(false), []);
+  const closeDeleteRecordConfirm = useCallback(() => setDeletingRecordId(null), []);
 
   const vehicle = vehicles.find((v) => idsMatch(v.id, vehicleId));
 
@@ -448,41 +451,46 @@ export default function VehicleDetail({
         </div>
       </div>
 
-      {showDeleteConfirm && (
-        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>{t('deleteVehicleConfirm')}</h3>
-            <p>
-              {t('deleteVehicleDescription').replace('{name}', vehicle.nickname)}
-            </p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>
-                {t('cancel')}
-              </button>
-              <button className="btn-danger" onClick={handleDeleteVehicle}>
-                {t('delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={showDeleteConfirm}
+        onClose={closeDeleteConfirm}
+        title={t('deleteVehicleConfirm')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteConfirm}>
+              {t('cancel')}
+            </Button>
+            <Button variant="danger" onClick={handleDeleteVehicle}>
+              {t('delete')}
+            </Button>
+          </>
+        }
+      >
+        <p>{t('deleteVehicleDescription').replace('{name}', vehicle.nickname)}</p>
+      </Modal>
 
-      {deletingRecordId && (
-        <div className="modal-overlay" onClick={() => setDeletingRecordId(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>{t('deleteRecordConfirm')}</h3>
-            <p>{t('cannotUndo')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setDeletingRecordId(null)}>
-                Cancel
-              </button>
-              <button className="btn-danger" onClick={() => handleDeleteRecord(deletingRecordId)}>
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(deletingRecordId)}
+        onClose={closeDeleteRecordConfirm}
+        title={t('deleteRecordConfirm')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteRecordConfirm}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => deletingRecordId && handleDeleteRecord(deletingRecordId)}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p>{t('cannotUndo')}</p>
+      </Modal>
 
       {/* Print Only Section */}
       <div className="print-only-section" aria-hidden="true">
