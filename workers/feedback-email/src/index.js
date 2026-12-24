@@ -90,14 +90,14 @@ export default {
       if (mode === 'test') {
         // Resolve the destination from Firebase's authenticated identity, never from client input.
         recipient = identity.users?.[0]?.email;
-        if (!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+        if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
           return respond({ error: 'Your account does not have a valid email address' }, 400);
         }
       } else {
         const feedback = await firestoreDocument(`feedback/${encodeURIComponent(feedbackId)}`);
         if (!feedback) return respond({ error: 'Feedback not found or access denied' }, 404);
         recipient = feedback.fields?.email?.stringValue;
-        if (!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+        if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
           return respond({ error: 'Feedback has no valid reply email address' }, 400);
         }
       }
