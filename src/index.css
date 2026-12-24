@@ -27,6 +27,16 @@
   --success-color: #22c55e;
   --warning-color: #f59e0b;
 
+  /* ── Semantic aliases for new shared UI primitives ─────── */
+  --color-brand: var(--primary-color);
+  --color-brand-hover: var(--primary-hover);
+  --color-danger: var(--danger-color);
+  --color-success: var(--success-color);
+  --color-warning: var(--warning-color);
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 400ms;
+
   /* ── Gradient System ────────────────────────────────────── */
   --gradient-primary: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
   --gradient-accent: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
@@ -95,6 +105,16 @@
   --border-subtle: rgba(99, 102, 241, 0.15);
   --scrollbar-thumb: rgba(99, 102, 241, 0.25);
   --scrollbar-track: transparent;
+
+  /* Stable semantic surface/content aliases */
+  --surface-page: var(--bg-color);
+  --surface-card: var(--card-bg);
+  --surface-subtle: var(--bg-secondary);
+  --content-primary: var(--text-primary);
+  --content-secondary: var(--text-secondary);
+  --content-muted: var(--text-muted);
+  --border-default: var(--border-color);
+  --focus-ring: var(--primary-color);
 }
 
 /* ── Explicit Dark Theme ────────────────────────────────────── */
