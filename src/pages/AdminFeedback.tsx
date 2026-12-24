@@ -156,20 +156,45 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
 
   return (
     <main className="admin-container feedback-admin-page" id="content" tabIndex={-1}>
-      <header className="admin-header">
+      <header className="admin-header feedback-page-header">
         <button type="button" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
           ← Back
         </button>
-        <h1>Feedback</h1>
-        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
+        <div className="feedback-page-heading">
+          <p className="feedback-page-eyebrow">ADMINISTRATION / USER VOICE</p>
+          <h1>Feedback</h1>
+          <p>Review suggestions, follow up with users, and keep track of what matters.</p>
+        </div>
+        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>
+          Email history <span aria-hidden="true">↗</span>
+        </button>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
 
+      <section className="feedback-overview" aria-label="Feedback overview">
+        <article className="feedback-overview-card feedback-overview-primary">
+          <span className="feedback-overview-label">Total submissions</span>
+          <strong>{feedback.length}</strong>
+          <span className="feedback-overview-caption">All feedback received</span>
+        </article>
+        <article className="feedback-overview-card">
+          <span className="feedback-overview-label">Contactable users</span>
+          <strong>{feedback.filter((item) => Boolean(item.email)).length}</strong>
+          <span className="feedback-overview-caption">Submissions with an email address</span>
+        </article>
+        <article className="feedback-overview-card">
+          <span className="feedback-overview-label">Anonymous</span>
+          <strong>{feedback.filter((item) => !item.email).length}</strong>
+          <span className="feedback-overview-caption">No reply address provided</span>
+        </article>
+      </section>
+
       <section className="feedback-test-email" aria-labelledby="feedback-test-email-heading">
-        <div>
-          <h2 id="feedback-test-email-heading">Email delivery test</h2>
-          <p>Send a test message to your admin account: <strong>{user?.email || 'No email address available'}</strong></p>
+        <div className="feedback-test-email-copy">
+          <span className="feedback-tool-label">EMAIL CONFIGURATION</span>
+          <h2 id="feedback-test-email-heading">Test email delivery</h2>
+          <p>Verify the reply pipeline by sending a test message to <strong>{user?.email || 'No email address available'}</strong>.</p>
           {testEmailNotice && <p className="feedback-reply-notice" role="status">{testEmailNotice}</p>}
           {testEmailError && <p className="feedback-reply-error" role="alert">{testEmailError}</p>}
         </div>
@@ -185,11 +210,11 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
 
       <section className="feedback-list" aria-labelledby="feedback-list-heading">
         <div className="admin-list-header">
-          <div>
+          <div className="feedback-inbox-title">
+            <span className="feedback-tool-label">INBOX</span>
             <h2 id="feedback-list-heading">Feedback inbox</h2>
             <p className="feedback-count" aria-live="polite">
-              {filteredFeedback.length}{' '}
-              {filteredFeedback.length === 1 ? 'submission' : 'submissions'}
+              Showing {filteredFeedback.length} {filteredFeedback.length === 1 ? 'submission' : 'submissions'}
             </p>
           </div>
           <div className="search-box" role="search">
