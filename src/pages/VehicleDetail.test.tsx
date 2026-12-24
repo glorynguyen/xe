@@ -396,12 +396,10 @@ describe('VehicleDetail Page', () => {
     fireEvent.click(screen.getByText('Cancel'));
     expect(screen.queryByText('Delete Vehicle?')).not.toBeInTheDocument();
 
-    // Test overlay click
+    // Test backdrop click
     fireEvent.click(screen.getByTitle('Delete Vehicle'));
-    fireEvent.click(
-      screen.getByText('Delete Vehicle?').parentElement?.parentElement as HTMLElement,
-    ); // Modal overlay
-    expect(screen.queryByText('Delete Vehicle?')).not.toBeInTheDocument();
+    fireEvent.mouseDown(document.querySelector('.ui-modal-backdrop') as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'Delete Vehicle?' })).not.toBeInTheDocument();
   });
 
   test('cancels delete record modal', () => {
@@ -577,9 +575,9 @@ describe('VehicleDetail Page', () => {
     fireEvent.click(screen.getByTitle('Delete Record'));
     expect(screen.getByText('Delete Record?')).toBeInTheDocument();
 
-    // Click overlay
-    fireEvent.click(screen.getByText('Delete Record?').parentElement?.parentElement as HTMLElement);
-    expect(screen.queryByText('Delete Record?')).not.toBeInTheDocument();
+    // Click backdrop
+    fireEvent.mouseDown(document.querySelector('.ui-modal-backdrop') as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'Delete Record?' })).not.toBeInTheDocument();
   });
 
   test('renders fallback icon for reminder types', () => {

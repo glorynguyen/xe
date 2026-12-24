@@ -535,6 +535,7 @@
   .maintenance-section,
   .bottom-nav,
   .modal-overlay,
+  .ui-modal-backdrop,
   button {
     display: none !important;
   }
