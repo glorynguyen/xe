@@ -66,14 +66,6 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     }
   }, [selectedFeedback]);
 
-  useEffect(() => {
-    if (!selectedFeedback) return;
-    setReplySubject(`Re: ${selectedFeedback.title}`);
-    setReplyMessage('');
-    setReplyNotice(null);
-    setReplyError(null);
-  }, [selectedFeedback]);
-
   const handleSendReply = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedFeedback?.email || sendingReply) return;
@@ -254,7 +246,13 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                       type="button"
                       className="feedback-detail-button"
                       aria-label={`View details for ${item.title}`}
-                      onClick={() => setSelectedFeedback(item)}
+                      onClick={() => {
+                        setReplySubject(`Re: ${item.title}`);
+                        setReplyMessage('');
+                        setReplyNotice(null);
+                        setReplyError(null);
+                        setSelectedFeedback(item);
+                      }}
                     >
                       <span aria-hidden="true">View</span>
                     </button>
