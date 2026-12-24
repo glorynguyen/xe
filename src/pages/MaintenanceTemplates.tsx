@@ -329,7 +329,12 @@ export default function MaintenanceTemplates({
             <small>{t('splitCostHint')}</small>
           </div>
 
-          <FormField id="template-notes" label={`${t('notes')} (${t('optional')})`} className="form-group templates-form-field">
+          <FormField
+            id="template-notes"
+            label={`${t('notes')} (${t('optional')})`}
+            hint={`${notes.length}/500 characters`}
+            className="form-group templates-form-field"
+          >
             <textarea
               value={notes}
               rows={4}
@@ -337,7 +342,6 @@ export default function MaintenanceTemplates({
               placeholder={t('sharedNotesPlaceholder')}
               onChange={(event) => setNotes(event.target.value)}
             />
-            <small>{notes.length}/500 characters</small>
           </FormField>
 
           {error && <p className="error-message">{error}</p>}
