@@ -65,10 +65,10 @@ describe('adminService', () => {
 
     test('sends a test email without accepting a recipient from the client', async () => {
       vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
-      const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ accepted: true, historySaved: true }) });
       vi.stubGlobal('fetch', fetchMock);
 
-      await expect(adminService.sendTestEmail()).resolves.toMatchObject({ accepted: true, historySaved: false });
+      await expect(adminService.sendTestEmail()).resolves.toMatchObject({ accepted: true, historySaved: true });
 
       expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
         method: 'POST',
