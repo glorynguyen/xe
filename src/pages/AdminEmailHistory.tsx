@@ -69,8 +69,13 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
   }, []);
 
   useEffect(() => {
-    if (isAdmin) void loadHistory();
-    else setLoading(false);
+    if (!isAdmin) return undefined;
+
+    const timeoutId = window.setTimeout(() => {
+      void loadHistory();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [isAdmin, loadHistory]);
 
   const filteredRecords = useMemo(() => {
