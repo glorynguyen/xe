@@ -173,13 +173,12 @@ describe('ManageReminderTypes Page', () => {
   });
 
   test('closes modal by clicking overlay', () => {
-    const { container } = renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
+    renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
     fireEvent.click(screen.getByTestId('add-reminder-type-btn'));
 
-    const overlay = container.querySelector('.modal-overlay');
-    if (overlay) fireEvent.click(overlay);
+    fireEvent.mouseDown(document.querySelector('.ui-modal-backdrop') as HTMLElement);
 
-    expect(screen.queryByText('Add New Maintenance Type')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Add New Maintenance Type' })).not.toBeInTheDocument();
   });
 
   test('prevents adding a type with empty name', async () => {
@@ -321,13 +320,12 @@ describe('ManageReminderTypes Page', () => {
   });
 
   test('closes delete modal via overlay', () => {
-    const { container } = renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
+    renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
     const deleteBtns = screen.getAllByTestId('delete-btn');
     fireEvent.click(deleteBtns[0]);
 
-    const overlay = container.querySelector('.modal-overlay');
-    if (overlay) fireEvent.click(overlay);
+    fireEvent.mouseDown(document.querySelector('.ui-modal-backdrop') as HTMLElement);
 
-    expect(screen.queryByText('Delete Type?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Delete Type?' })).not.toBeInTheDocument();
   });
 });
