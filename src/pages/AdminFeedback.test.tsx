@@ -79,7 +79,7 @@ describe('AdminFeedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View details for Please add export' }));
 
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Export request' } });
-    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Thanks for the suggestion.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Thanks for the suggestion.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
 
     await waitFor(() =>
