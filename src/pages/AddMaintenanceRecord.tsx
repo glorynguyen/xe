@@ -434,8 +434,10 @@ export default function AddMaintenanceRecord({
           </div>
         </div>
 
-        <FormField id="notes" label={`${t('notes')} (${t('optional')})`} className="form-group">
+        <div className="form-group">
+          <label htmlFor="notes">{t('notes')} ({t('optional')})</label>
           <textarea
+            id="notes"
             value={form.notes}
             onChange={(e) => form.setNotes(e.target.value)}
             placeholder={t('maintenanceNotesExample')}
@@ -443,7 +445,7 @@ export default function AddMaintenanceRecord({
             maxLength={500}
           />
           <small>{form.notes.length}/500 characters</small>
-        </FormField>
+        </div>
 
         <div className="form-group">
           <label>{t('receiptPhotos')} ({t('optional')})</label>
