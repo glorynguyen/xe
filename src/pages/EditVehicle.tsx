@@ -4,6 +4,7 @@ import { idsMatch } from '../utils/id';
 import { Vehicle, Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/Form.css';
+import { Button, FormField } from '../components/ui';
 
 interface EditVehicleProps {
   vehicleId: string;
@@ -71,68 +72,73 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← {t('back')}
-        </button>
+        <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          <span aria-hidden="true">← </span>{t('back')}
+        </Button>
         <h1>{t('editVehicleTitle')}</h1>
       </header>
 
       <form onSubmit={handleSubmit} className="form-container">
-        <div className="form-group">
-          <label htmlFor="nickname">
-            {t('nickname')} <span className="required">*</span>
-          </label>
+        <FormField
+          id="nickname"
+          label={t('nickname')}
+          required
+          hint={t('nicknameHint')}
+          className="form-group"
+        >
           <input
             type="text"
-            id="nickname"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             placeholder={t('nicknamePlaceholder')}
             required
             maxLength={50}
           />
-          <small>{t('nicknameHint')}</small>
-        </div>
+        </FormField>
 
-        <div className="form-group">
-          <label htmlFor="model">{t('model')} ({t('optional')})</label>
+        <FormField
+          id="model"
+          label={`${t('model')} (${t('optional')})`}
+          className="form-group"
+        >
           <input
             type="text"
-            id="model"
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder={t('modelPlaceholder')}
             maxLength={100}
           />
-        </div>
+        </FormField>
 
-        <div className="form-group">
-          <label htmlFor="year">{t('year')} ({t('optional')})</label>
+        <FormField
+          id="year"
+          label={`${t('year')} (${t('optional')})`}
+          className="form-group"
+        >
           <input
             type="number"
-            id="year"
             value={year}
             onChange={(e) => setYear(e.target.value)}
             placeholder={t('yearPlaceholder')}
             min="1900"
             max={new Date().getFullYear() + 1}
           />
-        </div>
+        </FormField>
 
         {error && <p className="error-message">{error}</p>}
 
         <div className="form-actions">
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+            variant="secondary"
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             disabled={loading}
           >
             {t('cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={loading}>
+          </Button>
+          <Button type="submit" variant="primary" loading={loading}>
             {loading ? t('saving') : t('saveChanges')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
