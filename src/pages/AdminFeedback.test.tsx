@@ -32,11 +32,12 @@ describe('AdminFeedback', () => {
     vi.clearAllMocks();
     (adminService.getAllFeedback as any).mockResolvedValue(mockFeedback);
     (adminService.sendFeedbackReply as any).mockResolvedValue(undefined);
+    (adminService.sendTestEmail as any).mockResolvedValue(undefined);
   });
 
   const mockAdmin = () => {
     (useAuth as any).mockReturnValue({
-      user: { uid: 'admin-1' },
+      user: { uid: 'admin-1', email: 'admin@example.com' },
       profile: { role: 'admin' },
       profileStatus: 'ready',
     });
@@ -70,6 +71,18 @@ describe('AdminFeedback', () => {
     expect(screen.getByText('Feedback submission')).toBeInTheDocument();
     expect(screen.getAllByText('I need a CSV export for maintenance records.')).toHaveLength(2);
     expect(screen.getAllByText('driver@example.com')).toHaveLength(2);
+  });
+
+  test('sends a test email to the signed-in admin account', async () => {
+    mockAdmin();
+    render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Feedback inbox' })).toBeInTheDocument());
+    expect(screen.getByText(/admin@example.com/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+
+    await waitFor(() => expect(adminService.sendTestEmail).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('status')).toHaveTextContent('admin@example.com');
   });
 
   test('queues an email reply to the feedback submitter', async () => {
