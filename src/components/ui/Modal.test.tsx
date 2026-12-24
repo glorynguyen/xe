@@ -31,6 +31,9 @@ describe('Modal', () => {
     expect(document.body.style.overflow).toBe('hidden');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    render(<Modal isOpen={false} onClose={onClose} title="Confirm">Body</Modal>);
     await waitFor(() => expect(document.body.style.overflow).toBe(''));
   });
 
