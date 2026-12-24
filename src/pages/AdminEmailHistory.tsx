@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   adminService,
@@ -44,7 +44,7 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
 
-  const loadHistory = async (showSpinner = true) => {
+  const loadHistory = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     setRefreshing(true);
     setError(null);
