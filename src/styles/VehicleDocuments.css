@@ -353,3 +353,18 @@
     margin-left: 0;
   }
 }
+
+
+/* Preserve the legacy document form rhythm and label typography with FormField. */
+.documents-form .documents-form-field {
+  gap: 0;
+  margin-bottom: 1rem;
+}
+
+.documents-form .documents-form-field > .ui-form-field__label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--text-primary);
+  font-size: inherit;
+  font-weight: 500;
+}
