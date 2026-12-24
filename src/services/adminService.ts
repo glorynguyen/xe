@@ -31,6 +31,43 @@ const toString = (value: unknown, fallback: string): string =>
 const toOptionalString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null;
 
+export type EmailDeliveryStatus =
+  | 'accepted'
+  | 'sent'
+  | 'delivered'
+  | 'delivery_delayed'
+  | 'bounced'
+  | 'complained'
+  | 'failed'
+  | 'suppressed';
+
+export interface EmailHistoryRecord {
+  id: string;
+  feedbackId: string | null;
+  feedbackTitle: string;
+  mode: 'feedback' | 'test';
+  recipient: string;
+  subject: string;
+  message: string;
+  adminUid: string;
+  adminEmail: string;
+  resendId: string;
+  status: EmailDeliveryStatus;
+  sentAt?: Date;
+}
+
+export interface EmailSendResult {
+  accepted: boolean;
+  historySaved: boolean;
+  emailId?: string;
+}
+
+export interface EmailStatusUpdate {
+  status: EmailDeliveryStatus;
+  eventType: string;
+  eventAt: number;
+}
+
 export interface ErrorReportRecord {
   id: string;
   source: string;
@@ -75,7 +112,7 @@ export const adminService = {
    * Sends a feedback reply through the authenticated server-side email endpoint.
    * The endpoint re-checks the admin role and loads the recipient from Firestore.
    */
-  async sendFeedbackReply(feedbackId: string, subject: string, message: string): Promise<void> {
+  async sendFeedbackReply(feedbackId: string, subject: string, message: string): Promise<EmailSendResult> {
     const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
     const currentUser = auth.currentUser;
     if (!endpoint) throw new Error('Feedback email endpoint is not configured');
@@ -101,7 +138,7 @@ export const adminService = {
    * Sends a test email to the authenticated admin's own Firebase account email.
    * The Worker resolves the recipient from the authenticated ID token, never from client input.
    */
-  async sendTestEmail(): Promise<void> {
+  async sendTestEmail(): Promise<EmailSendResult> {
     const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
     const currentUser = auth.currentUser;
     if (!endpoint) throw new Error('Feedback email endpoint is not configured');
@@ -122,10 +159,65 @@ export const adminService = {
       }),
     });
 
+    const result = (await response.json().catch(() => null)) as (EmailSendResult & { error?: string }) | null;
+    if (!response.ok) throw new Error(result?.error || 'Unable to send test email');
+    return result || { accepted: true, historySaved: false };
+  },
+
+  /** Loads immutable email send records. Firestore rules restrict this to admins. */
+  async getAllEmailHistory(): Promise<EmailHistoryRecord[]> {
+    const snapshot = await getDocs(
+      query(collection(db, 'feedbackEmailHistory'), orderBy('sentAt', 'desc'), limit(200)),
+    );
+    return snapshot.docs.map((emailDoc) => {
+      const data = emailDoc.data() as Record<string, unknown>;
+      const mode = data.mode === 'test' ? 'test' : 'feedback';
+      const allowedStatuses: EmailDeliveryStatus[] = [
+        'accepted', 'sent', 'delivered', 'delivery_delayed',
+        'bounced', 'complained', 'failed', 'suppressed',
+      ];
+      const status = allowedStatuses.includes(data.status as EmailDeliveryStatus)
+        ? (data.status as EmailDeliveryStatus)
+        : 'accepted';
+      return {
+        id: emailDoc.id,
+        feedbackId: toOptionalString(data.feedbackId),
+        feedbackTitle: toString(data.feedbackTitle, mode === 'test' ? 'Email delivery test' : 'Feedback submission'),
+        mode,
+        recipient: toString(data.recipient, ''),
+        subject: toString(data.subject, ''),
+        message: toString(data.message, ''),
+        adminUid: toString(data.adminUid, ''),
+        adminEmail: toString(data.adminEmail, ''),
+        resendId: toString(data.resendId, emailDoc.id),
+        status,
+        sentAt: toDate(data.sentAt),
+      };
+    });
+  },
+
+  /** Reads delivery events from the authenticated Worker; clients cannot write statuses. */
+  async getEmailStatuses(emailIds: string[]): Promise<Record<string, EmailStatusUpdate>> {
+    if (emailIds.length === 0) return {};
+    const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
+    const currentUser = auth.currentUser;
+    if (!endpoint) throw new Error('Feedback email endpoint is not configured');
+    if (!currentUser) throw new Error('You must be signed in to view email delivery statuses');
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ mode: 'statuses', emailIds: emailIds.slice(0, 50) }),
+    });
     if (!response.ok) {
       const result = (await response.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(result?.error || 'Unable to send test email');
+      throw new Error(result?.error || 'Unable to load email delivery statuses');
     }
+    const result = (await response.json()) as { statuses?: Record<string, EmailStatusUpdate> };
+    return result.statuses || {};
   },
 
   /** Fetches client error reports. Firestore rules restrict this to admins. */
