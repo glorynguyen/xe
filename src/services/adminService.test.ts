@@ -68,7 +68,7 @@ describe('adminService', () => {
       const fetchMock = vi.fn().mockResolvedValue({ ok: true });
       vi.stubGlobal('fetch', fetchMock);
 
-      await expect(adminService.sendTestEmail()).resolves.toBeUndefined();
+      await expect(adminService.sendTestEmail()).resolves.toMatchObject({ accepted: true, historySaved: false });
 
       expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
         method: 'POST',
