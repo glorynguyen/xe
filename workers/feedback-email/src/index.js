@@ -76,18 +76,30 @@ export default {
         return respond({ error: 'Invalid JSON body' }, 400);
       }
 
+      const mode = payload.mode === 'test' ? 'test' : 'feedback';
       const feedbackId = typeof payload.feedbackId === 'string' ? payload.feedbackId.trim() : '';
       const subject = typeof payload.subject === 'string' ? payload.subject.trim() : '';
       const message = typeof payload.message === 'string' ? payload.message.trim() : '';
-      if (!feedbackId || feedbackId.length > 128) return respond({ error: 'Invalid feedback reference' }, 400);
+      if (mode === 'feedback' && (!feedbackId || feedbackId.length > 128)) {
+        return respond({ error: 'Invalid feedback reference' }, 400);
+      }
       if (!subject || subject.length > 200) return respond({ error: 'Subject must be 1–200 characters' }, 400);
       if (!message || message.length > 10_000) return respond({ error: 'Message must be 1–10000 characters' }, 400);
 
-      const feedback = await firestoreDocument(`feedback/${encodeURIComponent(feedbackId)}`);
-      if (!feedback) return respond({ error: 'Feedback not found or access denied' }, 404);
-      const recipient = feedback.fields?.email?.stringValue;
-      if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-        return respond({ error: 'Feedback has no valid reply email address' }, 400);
+      let recipient;
+      if (mode === 'test') {
+        // Resolve the destination from Firebase's authenticated identity, never from client input.
+        recipient = identity.users?.[0]?.email;
+        if (!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+          return respond({ error: 'Your account does not have a valid email address' }, 400);
+        }
+      } else {
+        const feedback = await firestoreDocument(`feedback/${encodeURIComponent(feedbackId)}`);
+        if (!feedback) return respond({ error: 'Feedback not found or access denied' }, 404);
+        recipient = feedback.fields?.email?.stringValue;
+        if (!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+          return respond({ error: 'Feedback has no valid reply email address' }, 400);
+        }
       }
 
       const resendResponse = await fetch('https://api.resend.com/emails', {
