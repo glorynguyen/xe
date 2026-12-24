@@ -98,3 +98,36 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-modal { animation: none; }
 }
+
+
+/* Bottom-anchored More menu sheet, positioned above the mobile navigation. */
+.ui-modal--more-menu {
+  position: fixed;
+  bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  left: 0.75rem;
+  right: 0.75rem;
+  width: auto;
+  max-width: 560px;
+  max-height: min(68vh, 560px);
+  margin: 0 auto;
+  border-radius: var(--border-radius-xl, 24px);
+  animation: more-menu-enter 220ms ease-out;
+}
+
+.ui-modal--more-menu .ui-modal__header {
+  padding: 1rem 1.25rem 0.75rem;
+}
+
+.ui-modal--more-menu .ui-modal__body {
+  padding: 0.5rem 0 0;
+  overflow-y: auto;
+}
+
+@keyframes more-menu-enter {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-modal--more-menu { animation: none; }
+}

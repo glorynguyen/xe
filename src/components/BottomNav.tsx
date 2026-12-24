@@ -5,6 +5,7 @@ import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
 import LogSheet from './LogSheet';
 import PreferencesControls from './PreferencesControls';
+import { Modal } from './ui';
 import '../styles/BottomNav.css';
 
 interface BottomNavProps {
@@ -43,6 +44,7 @@ export default function BottomNav({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showLogSheet, setShowLogSheet] = useState(false);
   const closeLogSheet = useCallback(() => setShowLogSheet(false), []);
+  const closeMoreMenu = useCallback(() => setShowMoreMenu(false), []);
 
   const isOnToday = currentPage === 'today';
   const isOnGarage = GARAGE_PAGES.includes(currentPage);
@@ -76,38 +78,15 @@ export default function BottomNav({
 
   return (
     <>
-      {/* Backdrop for more menu */}
-      {showMoreMenu && (
-        <div className="more-menu-backdrop" onClick={() => setShowMoreMenu(false)} />
-      )}
-
-      {/* More Menu */}
-      {showMoreMenu && (
-        <div className="more-menu">
-          <div className="more-menu-header">
-            <h3>{t('moreOptions')}</h3>
-            <button
-              className="close-more-menu"
-              onClick={() => setShowMoreMenu(false)}
-              type="button"
-              aria-label={t('closeMenu')}
-            >
-              <svg
-                aria-hidden="true"
-                focusable="false"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-
+      <Modal
+        isOpen={showMoreMenu}
+        onClose={closeMoreMenu}
+        title={t('moreOptions')}
+        closeLabel={t('closeMenu')}
+        size="md"
+        className="ui-modal--more-menu"
+      >
+        <div className="more-menu-content">
           <div className="more-menu-prefs">
             <PreferencesControls />
           </div>
@@ -287,9 +266,9 @@ export default function BottomNav({
               </>
             )}
           </div>
-        </div>
-      )}
 
+        </div>
+      </Modal>
       {showLogSheet && (
         <LogSheet
           onClose={closeLogSheet}

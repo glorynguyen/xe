@@ -180,12 +180,32 @@ describe('BottomNav', () => {
     expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(screen.getByTestId('settings-button'));
+    expect(screen.getByRole('dialog', { name: 'More Options' })).toBeInTheDocument();
     expect(screen.getByText('More Options')).toBeInTheDocument();
     expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByLabelText('Close menu'));
     expect(screen.queryByText('More Options')).not.toBeInTheDocument();
     expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('closes more menu with Escape and restores focus to the trigger', () => {
+    render(
+      <BottomNav
+        currentPage="dashboard"
+        onNavigate={mockNavigate}
+        onFeedback={mockFeedback}
+        onSignOut={mockSignOut}
+      />,
+    );
+
+    const trigger = screen.getByTestId('settings-button');
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'More Options' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
   test('calls onFeedback from more menu', () => {
@@ -237,12 +257,10 @@ describe('BottomNav', () => {
     fireEvent.click(screen.getByTestId('settings-button'));
     expect(screen.getByText('More Options')).toBeInTheDocument();
 
-    // The backdrop is a div with a click handler
-    const backdrop = document.querySelector('.more-menu-backdrop');
-    if (backdrop) {
-      fireEvent.click(backdrop);
-    }
-    expect(screen.queryByText('More Options')).not.toBeInTheDocument();
+    const backdrop = document.querySelector('.ui-modal-backdrop');
+    expect(backdrop).toBeInTheDocument();
+    fireEvent.mouseDown(backdrop!);
+    expect(screen.queryByRole('dialog', { name: 'More Options' })).not.toBeInTheDocument();
   });
 
   test('navigates to admin-dashboard from more menu', () => {

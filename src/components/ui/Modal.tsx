@@ -15,6 +15,8 @@ export interface ModalProps {
   size?: ModalSize;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
+  closeLabel?: string;
+  className?: string;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -30,6 +32,8 @@ export default function Modal({
   size = 'md',
   closeOnBackdrop = true,
   closeOnEscape = true,
+  closeLabel = 'Close dialog',
+  className = '',
 }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -98,7 +102,7 @@ export default function Modal({
     >
       <section
         ref={dialogRef}
-        className={`ui-modal ui-modal--${size}`}
+        className={['ui-modal', `ui-modal--${size}`, className].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -117,7 +121,7 @@ export default function Modal({
             size="sm"
             className="ui-modal__close"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={closeLabel}
           >
             <span aria-hidden="true">×</span>
           </Button>
