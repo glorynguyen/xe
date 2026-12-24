@@ -2,9 +2,6 @@ name = "oil-reminder-feedback-email"
 main = "src/index.js"
 compatibility_date = "2026-12-24"
 
-[vars]
-# Configure these values in the Cloudflare Worker dashboard or with wrangler secret/vars.
-# FIREBASE_API_KEY = ""
-# FIREBASE_PROJECT_ID = ""
-# APP_ORIGIN = ""
-# RESEND_FROM = ""
+[[kv_namespaces]]
+binding = "EMAIL_STATUS"
+id = "REPLACE_WITH_EMAIL_STATUS_KV_NAMESPACE_ID"
