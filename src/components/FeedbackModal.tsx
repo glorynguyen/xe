@@ -3,7 +3,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { addDoc, collection, Timestamp } from 'firebase/firestore';
 import toast from 'react-hot-toast';
-import Button from './ui/Button';
+import { Button, FormField, Modal } from './ui';
+import './FeedbackModal.css';
 
 interface FeedbackModalProps {
   onClose: () => void;
@@ -17,8 +18,8 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!user) {
       setError('Please sign in to submit feedback.');
       return;
@@ -52,56 +53,62 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>Share Your Feedback</h3>
-        <p>Your feedback helps us improve—anonymous unless you provide email.</p>
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="title">Title *</label>
-            <input
-              id="title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., New Feature Idea"
-              required
-              disabled={loading}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="description">Description *</label>
-            <textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Tell us more about your idea or feedback..."
-              rows={5}
-              required
-              disabled={loading}
-            />
-          </div>
-          <div className="form-group">
-            <label htmlFor="email">Email (optional)</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="For follow-up if needed"
-              disabled={loading}
-            />
-          </div>
-          {error && <p className="error-message">{error}</p>}
-          <div className="modal-actions">
-            <Button variant="secondary" onClick={onClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading}>
-              {loading ? 'Submitting...' : 'Submit Feedback'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Share Your Feedback"
+      description="Your feedback helps us improve—anonymous unless you provide email."
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button type="submit" form="feedback-submission-form" loading={loading}>
+            {loading ? 'Submitting...' : 'Submit Feedback'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="feedback-submission-form"
+        className="feedback-modal__form"
+        aria-label="Feedback form"
+        onSubmit={handleSubmit}
+      >
+        <FormField id="feedback-title" label="Title" required>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="e.g., New Feature Idea"
+            required
+            disabled={loading}
+          />
+        </FormField>
+
+        <FormField id="feedback-description" label="Description" required>
+          <textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Tell us more about your idea or feedback..."
+            rows={5}
+            required
+            disabled={loading}
+          />
+        </FormField>
+
+        <FormField id="feedback-email" label="Email (optional)">
+          <input
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="For follow-up if needed"
+            disabled={loading}
+          />
+        </FormField>
+
+        {error && <p className="feedback-modal__error" role="alert">{error}</p>}
+      </form>
+    </Modal>
   );
 }
