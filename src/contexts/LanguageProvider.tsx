@@ -1238,7 +1238,7 @@ const translations = {
     kilometer: 'Kilometer',
     logSomething: 'Log something',
     logService: 'Service',
-    logServiceHint: 'Oil, tires, brakes…',
+    quickLogServiceHint: 'Oil, tires, brakes…',
     logFuel: 'Fuel',
     logFuelHint: 'Fill-up & cost',
     logOdometer: 'Odometer',
