@@ -31,8 +31,8 @@ describe('AdminFeedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (adminService.getAllFeedback as any).mockResolvedValue(mockFeedback);
-    (adminService.sendFeedbackReply as any).mockResolvedValue(undefined);
-    (adminService.sendTestEmail as any).mockResolvedValue(undefined);
+    (adminService.sendFeedbackReply as any).mockResolvedValue({ accepted: true, historySaved: true });
+    (adminService.sendTestEmail as any).mockResolvedValue({ accepted: true, historySaved: true });
   });
 
   const mockAdmin = () => {
