@@ -37,7 +37,11 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   const closeForm = useCallback(() => {
     setShowAddModal(false);
     setEditingType(null);
-    resetForm();
+    setName('');
+    setIcon('🔧');
+    setKmInterval('');
+    setDaysInterval('');
+    setSelectedVehicleId('');
   }, []);
   const closeDelete = useCallback(() => setDeletingType(null), []);
 
