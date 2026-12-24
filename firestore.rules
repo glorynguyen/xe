@@ -98,6 +98,28 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidFeedback();
       allow read: if isAdmin();
     }
+    match /feedbackEmailHistory/{emailId} {
+      allow read, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'feedbackId', 'feedbackTitle', 'mode', 'recipient', 'subject', 'message',
+          'adminUid', 'adminEmail', 'resendId', 'status', 'sentAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'feedbackId', 'feedbackTitle', 'mode', 'recipient', 'subject', 'message',
+          'adminUid', 'adminEmail', 'resendId', 'status', 'sentAt'
+        ])
+        && (request.resource.data.feedbackId == null || request.resource.data.feedbackId is string)
+        && request.resource.data.mode in ['feedback', 'test']
+        && request.resource.data.recipient is string
+        && request.resource.data.subject is string
+        && request.resource.data.message is string
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.resendId == emailId
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.sentAt is timestamp;
+      allow update, delete: if false;
+    }
     match /errorReports/{reportId} {
       allow create: if isAuthenticated() && isValidErrorReport();
       allow read, list: if isAdmin();
