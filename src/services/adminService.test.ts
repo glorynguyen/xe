@@ -1,15 +1,14 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { adminService } from './adminService';
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
 
 vi.mock('./firebase', () => ({
   db: {},
+  auth: { currentUser: { getIdToken: vi.fn().mockResolvedValue('firebase-id-token') } },
 }));
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
-  addDoc: vi.fn(),
-  serverTimestamp: vi.fn(() => 'server-time'),
   getDocs: vi.fn(),
   getDoc: vi.fn(),
   doc: vi.fn((...args: unknown[]) => ({ ref: args })),
@@ -41,29 +40,34 @@ describe('adminService', () => {
   });
 
   describe('queueFeedbackReply', () => {
-    test('creates a plain-text Trigger Email queue document with admin metadata', async () => {
-      (collection as any).mockReturnValueOnce('mail-collection');
-      (serverTimestamp as any).mockReturnValue('server-time');
-      (addDoc as any).mockResolvedValueOnce({ id: 'mail-1' });
+    test('calls the protected email endpoint with the Firebase ID token', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+      vi.stubGlobal('fetch', fetchMock);
 
       await expect(
-        adminService.queueFeedbackReply(
-          'feedback-1',
-          'driver@example.com',
-          'Re: Feedback',
-          'Thanks for writing.',
-          'admin-1',
-        ),
-      ).resolves.toBe('mail-1');
+        adminService.queueFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+      ).resolves.toBeUndefined();
 
-      expect(collection).toHaveBeenCalledWith(expect.anything(), 'mail');
-      expect(addDoc).toHaveBeenCalledWith('mail-collection', {
-        to: 'driver@example.com',
-        message: { subject: 'Re: Feedback', text: 'Thanks for writing.' },
-        feedbackId: 'feedback-1',
-        createdBy: 'admin-1',
-        createdAt: 'server-time',
+      expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer firebase-id-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          feedbackId: 'feedback-1',
+          subject: 'Re: Feedback',
+          message: 'Thanks for writing.',
+        }),
       });
+    });
+
+    test('does not send when the endpoint is not configured', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', '');
+      await expect(
+        adminService.queueFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+      ).rejects.toThrow('Feedback email endpoint is not configured');
     });
   });
 

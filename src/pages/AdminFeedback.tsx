@@ -81,16 +81,14 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     try {
       await adminService.queueFeedbackReply(
         selectedFeedback.id,
-        selectedFeedback.email,
         replySubject.trim(),
         replyMessage.trim(),
-        user.uid,
       );
-      setReplyNotice('Reply added to the email queue. Delivery depends on Firebase Trigger Email being installed and configured.');
+      setReplyNotice('Resend accepted the email request. Delivery may take a moment.');
       setReplyMessage('');
     } catch (err) {
-      console.error('Error queueing feedback reply:', err);
-      setReplyError('Could not queue the email. Check your connection and admin permissions, then try again.');
+      console.error('Error sending feedback reply:', err);
+      setReplyError('Could not send the email. Check your connection and admin permissions, then try again.');
     } finally {
       setSendingReply(false);
     }
@@ -336,7 +334,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                     {replyNotice && <p className="feedback-reply-notice" role="status">{replyNotice}</p>}
                     {replyError && <p className="feedback-reply-error" role="alert">{replyError}</p>}
                     <button type="submit" className="primary-button" disabled={sendingReply || !replySubject.trim() || !replyMessage.trim()}>
-                      {sendingReply ? 'Queueing…' : 'Queue email reply'}
+                      {sendingReply ? 'Sending…' : 'Send email'}
                     </button>
                   </form>
                 </>

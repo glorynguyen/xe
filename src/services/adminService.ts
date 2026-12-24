@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -8,11 +7,10 @@ import {
   limit,
   orderBy,
   query,
-  serverTimestamp,
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { Feedback, MaintenanceRecord, ReminderType, User, Vehicle } from '../types';
 import { DEFAULT_REMINDER_TYPES } from './defaults';
 
@@ -74,24 +72,29 @@ export const adminService = {
   },
 
   /**
-   * Adds a reply to the Firebase Trigger Email extension queue.
-   * This only queues a message; the extension must be installed and configured to deliver it.
+   * Sends a feedback reply through the authenticated server-side email endpoint.
+   * The endpoint re-checks the admin role and loads the recipient from Firestore.
    */
-  async queueFeedbackReply(
-    feedbackId: string,
-    recipient: string,
-    subject: string,
-    message: string,
-    adminUid: string,
-  ): Promise<string> {
-    const mailDoc = await addDoc(collection(db, 'mail'), {
-      to: recipient,
-      message: { subject, text: message },
-      feedbackId,
-      createdBy: adminUid,
-      createdAt: serverTimestamp(),
+  async queueFeedbackReply(feedbackId: string, subject: string, message: string): Promise<void> {
+    const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
+    const currentUser = auth.currentUser;
+    if (!endpoint) throw new Error('Feedback email endpoint is not configured');
+    if (!currentUser) throw new Error('You must be signed in to send feedback replies');
+
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ feedbackId, subject, message }),
     });
-    return mailDoc.id;
+
+    if (!response.ok) {
+      const result = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(result?.error || 'Unable to send feedback reply');
+    }
   },
 
   /** Fetches client error reports. Firestore rules restrict this to admins. */

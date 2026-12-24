@@ -31,7 +31,7 @@ describe('AdminFeedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (adminService.getAllFeedback as any).mockResolvedValue(mockFeedback);
-    (adminService.queueFeedbackReply as any).mockResolvedValue('mail-1');
+    (adminService.queueFeedbackReply as any).mockResolvedValue(undefined);
   });
 
   const mockAdmin = () => {
@@ -80,16 +80,16 @@ describe('AdminFeedback', () => {
 
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Export request' } });
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Thanks for the suggestion.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Queue email reply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
 
-    await waitFor(() => expect(adminService.queueFeedbackReply).toHaveBeenCalledWith(
-      'feedback-1',
-      'driver@example.com',
-      'Re: Export request',
-      'Thanks for the suggestion.',
-      'admin-1',
-    ));
-    expect(await screen.findByRole('status')).toHaveTextContent('Reply added to the email queue');
+    await waitFor(() =>
+      expect(adminService.queueFeedbackReply).toHaveBeenCalledWith(
+        'feedback-1',
+        'Re: Export request',
+        'Thanks for the suggestion.',
+      ),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent('Resend accepted the email request');
   });
 
   test('does not offer an email reply when the sender did not provide an address', async () => {
@@ -98,7 +98,7 @@ describe('AdminFeedback', () => {
     await waitFor(() => expect(screen.getByText('Dark mode issue')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'View details for Dark mode issue' }));
     expect(screen.getByText(/no email address/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Queue email reply' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send email' })).not.toBeInTheDocument();
   });
 
   test('returns to admin dashboard from the back button', async () => {

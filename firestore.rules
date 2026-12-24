@@ -98,30 +98,6 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidFeedback();
       allow read: if isAdmin();
     }
-    // Firebase Trigger Email consumes documents created in /mail. Only admins can enqueue mail.
-    // The extension uses the Admin SDK to write delivery status, bypassing these client rules.
-    match /mail/{mailId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin()
-        && request.resource.data.keys().hasOnly(['to', 'message', 'feedbackId', 'createdBy', 'createdAt'])
-        && request.resource.data.keys().hasAll(['to', 'message', 'feedbackId', 'createdBy', 'createdAt'])
-        && request.resource.data.to is string
-        && request.resource.data.to.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
-        && request.resource.data.message is map
-        && request.resource.data.message.keys().hasOnly(['subject', 'text'])
-        && request.resource.data.message.keys().hasAll(['subject', 'text'])
-        && request.resource.data.message.subject is string
-        && request.resource.data.message.subject.size() > 0
-        && request.resource.data.message.subject.size() <= 200
-        && request.resource.data.message.text is string
-        && request.resource.data.message.text.size() > 0
-        && request.resource.data.message.text.size() <= 10000
-        && request.resource.data.feedbackId is string
-        && request.resource.data.feedbackId.size() <= 128
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
-    }
     match /errorReports/{reportId} {
       allow create: if isAuthenticated() && isValidErrorReport();
       allow read, list: if isAdmin();
