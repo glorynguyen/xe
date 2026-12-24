@@ -42,12 +42,12 @@ describe('adminService', () => {
   describe('sendFeedbackReply', () => {
     test('calls the protected email endpoint with the Firebase ID token', async () => {
       vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
-      const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ accepted: true, historySaved: true }) });
       vi.stubGlobal('fetch', fetchMock);
 
       await expect(
         adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
-      ).resolves.toMatchObject({ accepted: true, historySaved: false });
+      ).resolves.toMatchObject({ accepted: true, historySaved: true });
 
       expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
         method: 'POST',
