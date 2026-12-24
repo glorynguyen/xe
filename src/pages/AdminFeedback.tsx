@@ -19,7 +19,7 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
-  const { profile, profileStatus } = useAuth();
+  const { profile, profileStatus, user } = useAuth();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +27,11 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
+  const [replySubject, setReplySubject] = useState('');
+  const [replyMessage, setReplyMessage] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replyNotice, setReplyNotice] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -53,9 +58,16 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     if (typeof dialog.showModal === 'function') {
       dialog.showModal();
     } else {
-      // Keeps the details usable in browsers without the dialog API.
       dialog.setAttribute('open', '');
     }
+  }, [selectedFeedback]);
+
+  useEffect(() => {
+    if (!selectedFeedback) return;
+    setReplySubject(`Re: ${selectedFeedback.title}`);
+    setReplyMessage('');
+    setReplyNotice(null);
+    setReplyError(null);
   }, [selectedFeedback]);
 
   const filteredFeedback = useMemo(() => {
@@ -74,6 +86,31 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     return filteredFeedback.slice(start, start + ITEMS_PER_PAGE);
   }, [currentPage, filteredFeedback]);
+
+  const handleQueueReply = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedFeedback?.email || !user?.uid || sendingReply) return;
+
+    setSendingReply(true);
+    setReplyError(null);
+    setReplyNotice(null);
+    try {
+      await adminService.queueFeedbackReply(
+        selectedFeedback.id,
+        selectedFeedback.email,
+        replySubject.trim(),
+        replyMessage.trim(),
+        user.uid,
+      );
+      setReplyNotice('Reply added to the email queue. Delivery depends on Firebase Trigger Email being installed and configured.');
+      setReplyMessage('');
+    } catch (err) {
+      console.error('Error queueing feedback reply:', err);
+      setReplyError('Could not queue the email. Check your connection and admin permissions, then try again.');
+    } finally {
+      setSendingReply(false);
+    }
+  };
 
   if (profileStatus === 'loading') {
     return <div className="admin-container loading">Loading...</div>;
@@ -155,9 +192,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               <tr>
                 <th scope="col">Feedback</th>
                 <th scope="col">From</th>
-                <th scope="col" className="text-center">
-                  Submitted
-                </th>
+                <th scope="col" className="text-center">Submitted</th>
                 <th scope="col" className="text-right">
                   <span className="visually-hidden">Actions</span>
                 </th>
@@ -172,9 +207,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                       {item.description || 'No description provided.'}
                     </span>
                   </td>
-                  <td>
-                    <span className="feedback-email">{item.email || 'Anonymous'}</span>
-                  </td>
+                  <td><span className="feedback-email">{item.email || 'Anonymous'}</span></td>
                   <td className="text-center feedback-date">{formatDate(item.timestamp)}</td>
                   <td className="text-right">
                     <button
@@ -191,9 +224,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               {paginatedFeedback.length === 0 && (
                 <tr>
                   <td colSpan={4} className="empty-state">
-                    {searchQuery
-                      ? 'No feedback matches your search.'
-                      : 'No feedback has been submitted yet.'}
+                    {searchQuery ? 'No feedback matches your search.' : 'No feedback has been submitted yet.'}
                   </td>
                 </tr>
               )}
@@ -211,9 +242,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
             >
               Previous
             </button>
-            <span className="pagination-info">
-              Page {currentPage} of {totalPages}
-            </span>
+            <span className="pagination-info">Page {currentPage} of {totalPages}</span>
             <button
               type="button"
               disabled={currentPage === totalPages}
@@ -240,30 +269,18 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                 <h2 id="feedback-detail-title">{selectedFeedback.title}</h2>
               </div>
               <form method="dialog">
-                <button
-                  type="submit"
-                  className="dialog-close-button"
-                  aria-label="Close feedback details"
-                >
+                <button type="submit" className="dialog-close-button" aria-label="Close feedback details">
                   ×
                 </button>
               </form>
             </header>
 
             <dl className="feedback-detail-meta">
-              <div>
-                <dt>Submitted</dt>
-                <dd>{formatDate(selectedFeedback.timestamp)}</dd>
-              </div>
-              <div>
-                <dt>Email</dt>
-                <dd>{selectedFeedback.email || 'Not provided'}</dd>
-              </div>
+              <div><dt>Submitted</dt><dd>{formatDate(selectedFeedback.timestamp)}</dd></div>
+              <div><dt>Email</dt><dd>{selectedFeedback.email || 'Not provided'}</dd></div>
               <div>
                 <dt>Sender</dt>
-                <dd>
-                  {selectedFeedback.userId === 'anonymous' ? 'Anonymous' : selectedFeedback.userId}
-                </dd>
+                <dd>{selectedFeedback.userId === 'anonymous' ? 'Anonymous' : selectedFeedback.userId}</dd>
               </div>
             </dl>
 
@@ -272,10 +289,43 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               <p>{selectedFeedback.description || 'No description provided.'}</p>
             </section>
 
+            <section className="feedback-reply" aria-labelledby="feedback-reply-heading">
+              <h3 id="feedback-reply-heading">Reply by email</h3>
+              {selectedFeedback.email ? (
+                <>
+                  <p className="feedback-reply-recipient">To: {selectedFeedback.email}</p>
+                  <form onSubmit={handleQueueReply}>
+                    <label htmlFor="feedback-reply-subject">Subject</label>
+                    <input
+                      id="feedback-reply-subject"
+                      value={replySubject}
+                      onChange={(event) => setReplySubject(event.target.value)}
+                      maxLength={200}
+                      required
+                    />
+                    <label htmlFor="feedback-reply-message">Message</label>
+                    <textarea
+                      id="feedback-reply-message"
+                      value={replyMessage}
+                      onChange={(event) => setReplyMessage(event.target.value)}
+                      rows={5}
+                      maxLength={10000}
+                      required
+                    />
+                    {replyNotice && <p className="feedback-reply-notice" role="status">{replyNotice}</p>}
+                    {replyError && <p className="feedback-reply-error" role="alert">{replyError}</p>}
+                    <button type="submit" className="primary-button" disabled={sendingReply || !replySubject.trim() || !replyMessage.trim()}>
+                      {sendingReply ? 'Queueing…' : 'Queue email reply'}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <p className="feedback-reply-unavailable">This feedback has no email address, so it cannot be replied to by email.</p>
+              )}
+            </section>
+
             <form method="dialog" className="feedback-detail-actions">
-              <button type="submit" className="btn-secondary">
-                Close
-              </button>
+              <button type="submit" className="btn-secondary">Close</button>
             </form>
           </article>
         </dialog>
