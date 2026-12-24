@@ -23,11 +23,11 @@ type LogTarget = {
   id: 'service' | 'fuel' | 'odometer' | 'document';
   icon: string;
   labelKey: 'logService' | 'logFuel' | 'logOdometer' | 'logDocument';
-  hintKey: 'logServiceHint' | 'logFuelHint' | 'logOdometerHint' | 'logDocumentHint';
+  hintKey: 'quickLogServiceHint' | 'logFuelHint' | 'logOdometerHint' | 'logDocumentHint';
 };
 
 const LOG_TARGETS: LogTarget[] = [
-  { id: 'service', icon: '🔧', labelKey: 'logService', hintKey: 'logServiceHint' },
+  { id: 'service', icon: '🔧', labelKey: 'logService', hintKey: 'quickLogServiceHint' },
   { id: 'fuel', icon: '⛽', labelKey: 'logFuel', hintKey: 'logFuelHint' },
   { id: 'odometer', icon: '📏', labelKey: 'logOdometer', hintKey: 'logOdometerHint' },
   { id: 'document', icon: '📄', labelKey: 'logDocument', hintKey: 'logDocumentHint' },
