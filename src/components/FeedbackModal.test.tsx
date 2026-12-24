@@ -34,11 +34,13 @@ describe('FeedbackModal', () => {
     (useAuth as any).mockReturnValue({ user: mockUser });
   });
 
-  test('renders correctly', () => {
+  test('renders correctly in the shared modal', () => {
     render(<FeedbackModal onClose={mockOnClose} />);
-    expect(screen.getByText('Share Your Feedback')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Share Your Feedback' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Title/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Description/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email \(optional\)/)).toHaveValue('test@example.com');
   });
 
   test('submits feedback successfully', async () => {
@@ -51,7 +53,7 @@ describe('FeedbackModal', () => {
       target: { value: 'Test Description' },
     });
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Feedback form' }));
 
     await waitFor(() => expect(addDoc).toHaveBeenCalled());
     expect((addDoc as any).mock.calls[0][1]).toMatchObject({
@@ -75,7 +77,7 @@ describe('FeedbackModal', () => {
       target: { value: 'Test Description' },
     });
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Feedback form' }));
 
     await waitFor(() =>
       expect(screen.getByText('Failed to submit feedback. Please try again.')).toBeInTheDocument(),
@@ -83,10 +85,10 @@ describe('FeedbackModal', () => {
     expect(toast.error).toHaveBeenCalledWith('Failed to submit feedback');
   });
 
-  test('validates required fields', async () => {
+  test('validates required fields', () => {
     render(<FeedbackModal onClose={mockOnClose} />);
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Feedback form' }));
 
     expect(screen.getByText('Please fill in title and description')).toBeInTheDocument();
     expect(addDoc).not.toHaveBeenCalled();
@@ -96,7 +98,7 @@ describe('FeedbackModal', () => {
     (useAuth as any).mockReturnValue({ user: null });
     render(<FeedbackModal onClose={mockOnClose} />);
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Submit Feedback' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Feedback form' }));
 
     expect(screen.getByText('Please sign in to submit feedback.')).toBeInTheDocument();
     expect(addDoc).not.toHaveBeenCalled();
@@ -104,7 +106,7 @@ describe('FeedbackModal', () => {
 
   test('closes when Cancel is clicked', () => {
     render(<FeedbackModal onClose={mockOnClose} />);
-    fireEvent.click(screen.getByText('Cancel'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockOnClose).toHaveBeenCalled();
   });
 });
