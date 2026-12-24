@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useReminderTypes } from '../hooks/useReminderTypes';
 import { useVehicles } from '../hooks/useVehicles';
 import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button, FormField, Modal } from '../components/ui';
 
 interface ManageReminderTypesProps {
   onNavigate: (
@@ -32,6 +33,17 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   const [initialKmIntervalDisplay, setInitialKmIntervalDisplay] = useState('');
   const [daysInterval, setDaysInterval] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
+
+  const closeForm = useCallback(() => {
+    setShowAddModal(false);
+    setEditingType(null);
+    setName('');
+    setIcon('🔧');
+    setKmInterval('');
+    setDaysInterval('');
+    setSelectedVehicleId('');
+  }, []);
+  const closeDelete = useCallback(() => setDeletingType(null), []);
 
   const resetForm = () => {
     setName('');
@@ -156,119 +168,104 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
       </div>
 
       {/* Add/Edit Modal */}
-      {(showAddModal || editingType) && (
-        <div
-          className="modal-overlay"
-          onClick={() => {
-            setShowAddModal(false);
-            setEditingType(null);
-            resetForm();
-          }}
-        >
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>{editingType ? t('editType') : t('addMaintenanceType')}</h3>
+      <Modal
+        isOpen={showAddModal || Boolean(editingType)}
+        onClose={closeForm}
+        title={editingType ? t('editType') : t('addMaintenanceType')}
+        size="md"
+        className="manage-reminder-types__modal"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeForm}>
+              {t('cancel')}
+            </Button>
+            <Button
+              onClick={editingType ? handleUpdate : handleAdd}
+              disabled={!name.trim()}
+            >
+              {editingType ? t('saveChanges') : t('saveType')}
+            </Button>
+          </>
+        }
+      >
+        <div className="manage-reminder-types__form">
+          <FormField id="name" label={t('name')}>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('brakeFluidPlaceholder')}
+            />
+          </FormField>
 
-            <div className="form-group">
-              <label htmlFor="name">{t('name')}</label>
+          <FormField id="icon" label={t('iconEmoji')}>
+            <input
+              type="text"
+              value={icon}
+              onChange={(e) => setIcon(e.target.value)}
+              placeholder="🔧"
+            />
+          </FormField>
+
+          <FormField id="vehicle" label={t('specificVehicle')} hint={t('typeVehicleHint')}>
+            <select
+              value={selectedVehicleId}
+              onChange={(e) => setSelectedVehicleId(e.target.value)}
+              className="form-select"
+            >
+              <option value="">{t('allVehiclesGlobal')}</option>
+              {vehicles.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.nickname}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <div className="manage-reminder-types__intervals">
+            <FormField id="intervalKm" label={`${t('defaultDistance')} ${distanceLabel.toUpperCase()}`}>
               <input
-                type="text"
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('brakeFluidPlaceholder')}
+                type="number"
+                min="0"
+                value={kmInterval}
+                onChange={(e) => setKmInterval(e.target.value)}
+                placeholder="10000"
               />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="icon">{t('iconEmoji')}</label>
+            </FormField>
+            <FormField id="intervalDays" label={t('defaultDays')}>
               <input
-                type="text"
-                id="icon"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-                placeholder="🔧"
+                type="number"
+                min="0"
+                value={daysInterval}
+                onChange={(e) => setDaysInterval(e.target.value)}
+                placeholder="365"
               />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="vehicle">{t('specificVehicle')}</label>
-              <select
-                id="vehicle"
-                value={selectedVehicleId}
-                onChange={(e) => setSelectedVehicleId(e.target.value)}
-                className="form-select"
-              >
-                <option value="">{t('allVehiclesGlobal')}</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.nickname}
-                  </option>
-                ))}
-              </select>
-              <small>{t('typeVehicleHint')}</small>
-            </div>
-
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="intervalKm">{t('defaultDistance')} {distanceLabel.toUpperCase()}</label>
-                <input
-                  type="number"
-                  id="intervalKm"
-                  value={kmInterval}
-                  onChange={(e) => setKmInterval(e.target.value)}
-                  placeholder="10000"
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="intervalDays">{t('defaultDays')}</label>
-                <input
-                  type="number"
-                  id="intervalDays"
-                  value={daysInterval}
-                  onChange={(e) => setDaysInterval(e.target.value)}
-                  placeholder="365"
-                />
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => {
-                  setShowAddModal(false);
-                  setEditingType(null);
-                  resetForm();
-                }}
-              >
-                {t('cancel')}
-              </button>
-              <button className="btn-primary" onClick={editingType ? handleUpdate : handleAdd}>
-                {editingType ? t('saveChanges') : t('saveType')}
-              </button>
-            </div>
+            </FormField>
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Delete Confirm */}
-      {deletingType && (
-        <div className="modal-overlay" onClick={() => setDeletingType(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>{t('deleteType')}</h3>
-            <p>
-              {t('deleteTypeConfirm').replace('{name}', deletingType.name)}
-            </p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setDeletingType(null)}>
-                Cancel
-              </button>
-              <button className="btn-danger" onClick={handleDelete}>
-                {t('delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(deletingType)}
+        onClose={closeDelete}
+        title={t('deleteType')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDelete}>
+              {t('cancel')}
+            </Button>
+            <Button variant="danger" onClick={handleDelete}>
+              {t('delete')}
+            </Button>
+          </>
+        }
+      >
+        {deletingType && (
+          <p>{t('deleteTypeConfirm').replace('{name}', deletingType.name)}</p>
+        )}
+      </Modal>
     </div>
   );
 }
