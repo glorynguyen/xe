@@ -97,6 +97,37 @@ export const adminService = {
     }
   },
 
+  /**
+   * Sends a test email to the authenticated admin's own Firebase account email.
+   * The Worker resolves the recipient from the authenticated ID token, never from client input.
+   */
+  async sendTestEmail(): Promise<void> {
+    const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
+    const currentUser = auth.currentUser;
+    if (!endpoint) throw new Error('Feedback email endpoint is not configured');
+    if (!currentUser) throw new Error('You must be signed in to send a test email');
+    if (!currentUser.email) throw new Error('Your account does not have an email address');
+
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        mode: 'test',
+        subject: 'Oil Reminder email delivery test',
+        message: 'This is a test email from Oil Reminder. Your email delivery configuration is working if you received this message.',
+      }),
+    });
+
+    if (!response.ok) {
+      const result = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(result?.error || 'Unable to send test email');
+    }
+  },
+
   /** Fetches client error reports. Firestore rules restrict this to admins. */
   async getAllErrorReports(): Promise<ErrorReportRecord[]> {
     const snapshot = await getDocs(
