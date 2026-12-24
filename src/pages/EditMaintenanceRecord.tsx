@@ -117,7 +117,7 @@ export default function EditMaintenanceRecord({
       <div className="form-page">
         <p>{t('loadingData')}</p>
         <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
-          ← {t('back')}
+          <span aria-hidden="true">← </span>{t('back')}
         </Button>
       </div>
     );
