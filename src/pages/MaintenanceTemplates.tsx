@@ -8,6 +8,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
+import FormField from '../components/ui/FormField';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
@@ -230,10 +231,8 @@ export default function MaintenanceTemplates({
 
       <form className="templates-layout" onSubmit={handleSubmit}>
         <section className="templates-panel">
-          <div className="form-group">
-            <label htmlFor="template-vehicle">{t('vehicle')}</label>
+          <FormField id="template-vehicle" label={t('vehicle')} className="form-group templates-form-field">
             <select
-              id="template-vehicle"
               value={activeVehicleId}
               onChange={(event) => {
                 setSelectedVehicleId(event.target.value);
@@ -247,7 +246,7 @@ export default function MaintenanceTemplates({
                 </option>
               ))}
             </select>
-          </div>
+          </FormField>
 
           <div className="template-card-grid" role="radiogroup" aria-label={t('maintenanceTemplate')}>
             {MAINTENANCE_TEMPLATES.map((template) => (
@@ -290,26 +289,18 @@ export default function MaintenanceTemplates({
           )}
 
           <div className="template-form-grid">
-            <div className="form-group">
-              <label htmlFor="template-date">
-                Date <span className="required">*</span>
-              </label>
+            <FormField id="template-date" label="Date" className="form-group templates-form-field">
               <input
-                id="template-date"
                 type="date"
                 value={date}
                 max={new Date().toISOString().split('T')[0]}
                 onChange={(event) => setDate(event.target.value)}
                 required
               />
-            </div>
+            </FormField>
 
-            <div className="form-group">
-              <label htmlFor="template-odometer">
-                {t('odometer')} ({distanceLabel}) <span className="required">*</span>
-              </label>
+            <FormField id="template-odometer" label={`${t('odometer')} (${distanceLabel})`} className="form-group templates-form-field">
               <input
-                id="template-odometer"
                 type="number"
                 value={odometer}
                 min="0"
@@ -318,7 +309,7 @@ export default function MaintenanceTemplates({
                 onChange={(event) => setOdometer(event.target.value)}
                 required
               />
-            </div>
+            </FormField>
           </div>
 
           <div className="form-group">
@@ -338,10 +329,8 @@ export default function MaintenanceTemplates({
             <small>{t('splitCostHint')}</small>
           </div>
 
-          <div className="form-group">
-            <label htmlFor="template-notes">{t('notes')} ({t('optional')})</label>
+          <FormField id="template-notes" label={`${t('notes')} (${t('optional')})`} className="form-group templates-form-field">
             <textarea
-              id="template-notes"
               value={notes}
               rows={4}
               maxLength={500}
@@ -349,7 +338,7 @@ export default function MaintenanceTemplates({
               onChange={(event) => setNotes(event.target.value)}
             />
             <small>{notes.length}/500 characters</small>
-          </div>
+          </FormField>
 
           {error && <p className="error-message">{error}</p>}
 
