@@ -275,7 +275,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${t('day')} ${cell.day}, ${dayReminders.length} ${t('reminders')}`}
+                    aria-label={`${t('day').replace(/^./, (letter) => letter.toUpperCase())} ${cell.day}, ${dayReminders.length} ${t('reminders')}`}
                   >
                     <span className="day-number">{cell.day}</span>
                     <div className="day-badges-container">
