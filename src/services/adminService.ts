@@ -128,12 +128,10 @@ export const adminService = {
       body: JSON.stringify({ feedbackId, subject, message }),
     });
 
-    if (!response.ok) {
-      const result = (await response.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(result?.error || 'Unable to send feedback reply');
-    }
+    const result = (await response.json().catch(() => null)) as (EmailSendResult & { error?: string }) | null;
+    if (!response.ok) throw new Error(result?.error || 'Unable to send feedback reply');
+    return result || { accepted: true, historySaved: false };
   },
-
   /**
    * Sends a test email to the authenticated admin's own Firebase account email.
    * The Worker resolves the recipient from the authenticated ID token, never from client input.
