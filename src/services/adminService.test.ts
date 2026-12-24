@@ -1,6 +1,6 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { adminService } from './adminService';
-import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 vi.mock('./firebase', () => ({
   db: {},
@@ -8,6 +8,8 @@ vi.mock('./firebase', () => ({
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
+  addDoc: vi.fn(),
+  serverTimestamp: vi.fn(() => 'server-time'),
   getDocs: vi.fn(),
   getDoc: vi.fn(),
   doc: vi.fn((...args: unknown[]) => ({ ref: args })),
@@ -36,6 +38,33 @@ vi.mock('firebase/firestore', () => ({
 describe('adminService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('queueFeedbackReply', () => {
+    test('creates a plain-text Trigger Email queue document with admin metadata', async () => {
+      (collection as any).mockReturnValueOnce('mail-collection');
+      (serverTimestamp as any).mockReturnValue('server-time');
+      (addDoc as any).mockResolvedValueOnce({ id: 'mail-1' });
+
+      await expect(
+        adminService.queueFeedbackReply(
+          'feedback-1',
+          'driver@example.com',
+          'Re: Feedback',
+          'Thanks for writing.',
+          'admin-1',
+        ),
+      ).resolves.toBe('mail-1');
+
+      expect(collection).toHaveBeenCalledWith(expect.anything(), 'mail');
+      expect(addDoc).toHaveBeenCalledWith('mail-collection', {
+        to: 'driver@example.com',
+        message: { subject: 'Re: Feedback', text: 'Thanks for writing.' },
+        feedbackId: 'feedback-1',
+        createdBy: 'admin-1',
+        createdAt: 'server-time',
+      });
+    });
   });
 
   describe('getAllUsers', () => {
