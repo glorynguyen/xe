@@ -168,7 +168,8 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
         <button type="button" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
           ← Back
         </button>
-        <h1>Feedback</h1>\n        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
+        <h1>Feedback</h1>
+        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
