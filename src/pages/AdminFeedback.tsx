@@ -19,7 +19,7 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
-  const { profile, profileStatus, user } = useAuth();
+  const { profile, profileStatus } = useAuth();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,15 +71,15 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     setReplyError(null);
   }, [selectedFeedback]);
 
-  const handleQueueReply = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSendReply = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedFeedback?.email || !user?.uid || sendingReply) return;
+    if (!selectedFeedback?.email || sendingReply) return;
 
     setSendingReply(true);
     setReplyError(null);
     setReplyNotice(null);
     try {
-      await adminService.queueFeedbackReply(
+      await adminService.sendFeedbackReply(
         selectedFeedback.id,
         replySubject.trim(),
         replyMessage.trim(),
@@ -313,7 +313,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
               {selectedFeedback.email ? (
                 <>
                   <p className="feedback-reply-recipient">To: {selectedFeedback.email}</p>
-                  <form onSubmit={handleQueueReply}>
+                  <form onSubmit={handleSendReply}>
                     <label htmlFor="feedback-reply-subject">Subject</label>
                     <input
                       id="feedback-reply-subject"

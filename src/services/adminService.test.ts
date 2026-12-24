@@ -39,14 +39,14 @@ describe('adminService', () => {
     vi.clearAllMocks();
   });
 
-  describe('queueFeedbackReply', () => {
+  describe('sendFeedbackReply', () => {
     test('calls the protected email endpoint with the Firebase ID token', async () => {
       vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
       const fetchMock = vi.fn().mockResolvedValue({ ok: true });
       vi.stubGlobal('fetch', fetchMock);
 
       await expect(
-        adminService.queueFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+        adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
       ).resolves.toBeUndefined();
 
       expect(fetchMock).toHaveBeenCalledWith('https://mail-api.example.workers.dev', {
@@ -66,7 +66,7 @@ describe('adminService', () => {
     test('does not send when the endpoint is not configured', async () => {
       vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', '');
       await expect(
-        adminService.queueFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
+        adminService.sendFeedbackReply('feedback-1', 'Re: Feedback', 'Thanks for writing.'),
       ).rejects.toThrow('Feedback email endpoint is not configured');
     });
   });

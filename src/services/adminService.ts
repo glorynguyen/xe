@@ -75,7 +75,7 @@ export const adminService = {
    * Sends a feedback reply through the authenticated server-side email endpoint.
    * The endpoint re-checks the admin role and loads the recipient from Firestore.
    */
-  async queueFeedbackReply(feedbackId: string, subject: string, message: string): Promise<void> {
+  async sendFeedbackReply(feedbackId: string, subject: string, message: string): Promise<void> {
     const endpoint = import.meta.env.VITE_FEEDBACK_EMAIL_API_URL;
     const currentUser = auth.currentUser;
     if (!endpoint) throw new Error('Feedback email endpoint is not configured');

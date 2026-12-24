@@ -31,7 +31,7 @@ describe('AdminFeedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (adminService.getAllFeedback as any).mockResolvedValue(mockFeedback);
-    (adminService.queueFeedbackReply as any).mockResolvedValue(undefined);
+    (adminService.sendFeedbackReply as any).mockResolvedValue(undefined);
   });
 
   const mockAdmin = () => {
@@ -83,7 +83,7 @@ describe('AdminFeedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
 
     await waitFor(() =>
-      expect(adminService.queueFeedbackReply).toHaveBeenCalledWith(
+      expect(adminService.sendFeedbackReply).toHaveBeenCalledWith(
         'feedback-1',
         'Re: Export request',
         'Thanks for the suggestion.',

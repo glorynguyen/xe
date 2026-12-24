@@ -11,13 +11,13 @@ Admin replies are sent through a small Cloudflare Worker that calls the Resend A
 
 ## Cloudflare Worker setup
 
-1. Create a Worker in Cloudflare and deploy the code in `workers/feedback-email`.
-2. Set these Worker variables:
+1. From `workers/feedback-email`, run `npx wrangler deploy` after authenticating Wrangler with your Cloudflare account.
+2. Set these Worker variables in the Cloudflare dashboard or with `npx wrangler secret/vars`:
    - `FIREBASE_API_KEY`: the Firebase web API key for this project (not a secret, but configure it as a Worker variable).
    - `FIREBASE_PROJECT_ID`: the Firebase project ID.
    - `APP_ORIGIN`: the exact production app origin, e.g. `https://oilreminder.app` (no trailing slash).
    - `RESEND_FROM`: a verified sender, e.g. `Oil Reminder <support@your-verified-domain>`.
-3. Add `RESEND_API_KEY` as an encrypted Worker secret. Never put it in a `VITE_*` variable or commit it.
+3. Add `RESEND_API_KEY` as an encrypted Worker secret with `npx wrangler secret put RESEND_API_KEY`. Never put it in a `VITE_*` variable or commit it.
 4. Configure the Worker route or use its `workers.dev` URL. Set `VITE_FEEDBACK_EMAIL_API_URL` in the frontend build environment to that exact HTTPS URL, then rebuild and deploy the app.
 5. In Resend, verify the sending domain and configure the required DNS records before sending production email.
 

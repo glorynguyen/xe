@@ -24,8 +24,9 @@ export default {
 
     if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
 
-    const contentLength = Number(request.headers.get('Content-Length') || 0);
-    if (contentLength > 12_000) return respond({ error: 'Request too large' }, 413);
+    if (!env.FIREBASE_API_KEY || !env.FIREBASE_PROJECT_ID || !env.RESEND_API_KEY || !env.RESEND_FROM) {
+      return respond({ error: 'Email service is not configured' }, 503);
+    }
 
     try {
       const authorization = request.headers.get('Authorization') || '';
@@ -62,10 +63,16 @@ export default {
         return respond({ error: 'Admin access required' }, 403);
       }
 
+      const rawBody = await request.text();
+      if (rawBody.length > 12_000) return respond({ error: 'Request too large' }, 413);
+
       let payload;
       try {
-        payload = await request.json();
+        payload = JSON.parse(rawBody);
       } catch {
+        return respond({ error: 'Invalid JSON body' }, 400);
+      }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return respond({ error: 'Invalid JSON body' }, 400);
       }
 
@@ -104,7 +111,7 @@ export default {
 
       const result = await resendResponse.json();
       return respond({ accepted: true, emailId: result.id });
-    } catch (error) {
+    } catch {
       return respond({ error: 'Unexpected email service error' }, 500);
     }
   },
