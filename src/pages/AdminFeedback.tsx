@@ -19,7 +19,7 @@ const formatDate = (date?: Date) => {
 };
 
 export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
-  const { profile, profileStatus } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
   const isAdmin = profileStatus === 'ready' && profile?.role === 'admin';
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +32,9 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
   const [sendingReply, setSendingReply] = useState(false);
   const [replyNotice, setReplyNotice] = useState<string | null>(null);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [testEmailNotice, setTestEmailNotice] = useState<string | null>(null);
+  const [testEmailError, setTestEmailError] = useState<string | null>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -94,6 +97,22 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
     }
   };
 
+  const handleSendTestEmail = async () => {
+    if (sendingTestEmail || !user?.email) return;
+    setSendingTestEmail(true);
+    setTestEmailNotice(null);
+    setTestEmailError(null);
+    try {
+      await adminService.sendTestEmail();
+      setTestEmailNotice(`Test email accepted by Resend for ${user.email}. Check your inbox and spam folder.`);
+    } catch (err) {
+      console.error('Error sending test email:', err);
+      setTestEmailError('Could not send the test email. Check your connection and admin permissions, then try again.');
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
   const filteredFeedback = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return feedback;
@@ -153,6 +172,23 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+
+      <section className="feedback-test-email" aria-labelledby="feedback-test-email-heading">
+        <div>
+          <h2 id="feedback-test-email-heading">Email delivery test</h2>
+          <p>Send a test message to your admin account: <strong>{user?.email || 'No email address available'}</strong></p>
+          {testEmailNotice && <p className="feedback-reply-notice" role="status">{testEmailNotice}</p>}
+          {testEmailError && <p className="feedback-reply-error" role="alert">{testEmailError}</p>}
+        </div>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={handleSendTestEmail}
+          disabled={sendingTestEmail || !user?.email}
+        >
+          {sendingTestEmail ? 'Sending…' : 'Send test email'}
+        </button>
+      </section>
 
       <section className="feedback-list" aria-labelledby="feedback-list-heading">
         <div className="admin-list-header">
