@@ -121,6 +121,8 @@ describe('WarrantyCenter Page', () => {
       'ui-button',
       'ui-button--ghost',
     );
+    fireEvent.click(screen.getByRole('button', { name: /dashboard/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('dashboard');
     expect(screen.getByRole('button', { name: /Honda Service Center/ })).toBeInTheDocument();
     expect(screen.getByText('Battery')).toBeInTheDocument();
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
@@ -160,6 +162,24 @@ describe('WarrantyCenter Page', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Add Warranty Record' }));
     expect(mockNavigate).toHaveBeenCalledWith('add-maintenance-record', 'v1');
+  });
+
+  test('navigates to add vehicle from the empty state when no vehicles exist', () => {
+    vi.mocked(useMaintenanceRecords).mockReturnValue(createMaintenanceRecordsHookReturn([]));
+    vi.mocked(useVehicles).mockReturnValue({
+      vehicles: [],
+      loading: false,
+      addVehicle: vi.fn(),
+      updateVehicle: vi.fn(),
+      deleteVehicle: vi.fn(),
+    } as ReturnType<typeof useVehicles>);
+
+    render(<WarrantyCenter onNavigate={mockNavigate} />);
+
+    const addVehicleButton = screen.getByRole('button', { name: 'Add Vehicle' });
+    expect(addVehicleButton).toHaveClass('ui-button', 'ui-button--primary');
+    fireEvent.click(addVehicleButton);
+    expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
   });
 });
 
