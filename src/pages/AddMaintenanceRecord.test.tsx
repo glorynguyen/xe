@@ -197,7 +197,12 @@ describe('AddMaintenanceRecord Page', () => {
     render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
 
     const quickFillButton = screen.getByRole('button', { name: 'Use previous details' });
-    expect(quickFillButton).toHaveClass('ui-button', 'ui-button--secondary', 'btn-secondary', 'quick-fill-btn');
+    expect(quickFillButton).toHaveClass(
+      'ui-button',
+      'ui-button--secondary',
+      'btn-secondary',
+      'quick-fill-btn',
+    );
     fireEvent.click(quickFillButton);
 
     expect(screen.getByLabelText(/Service Cost/)).toHaveValue(55.5);
