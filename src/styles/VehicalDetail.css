@@ -184,32 +184,6 @@
   font-size: 0.9rem;
 }
 
-.warranty-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--border-radius-full);
-  font-size: 0.78rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.warranty-badge.active {
-  color: var(--success-text);
-  background-color: var(--success-bg);
-}
-
-.warranty-badge.expired {
-  color: var(--warning-text);
-  background-color: var(--warning-bg);
-}
-
-.warranty-badge.compact {
-  min-height: 24px;
-  padding: 0.2rem 0.55rem;
-}
-
 .mileage-display span {
   display: flex;
   flex-direction: column;
@@ -306,17 +280,6 @@
   margin: 0;
   font-size: 1.25rem;
   color: var(--text-primary);
-}
-
-.due-badge {
-  background-color: var(--danger-color);
-  color: white;
-  padding: 0.25rem 0.75rem;
-  border-radius: var(--border-radius-full);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .prediction-grid {
@@ -618,7 +581,6 @@
   }
 }
 
-
 /* Keep the legacy icon-only header actions visually unchanged when using Button. */
 .vehicle-detail .ui-button.edit-btn,
 .vehicle-detail .ui-button.delete-btn,
@@ -659,4 +621,16 @@
   opacity: 1;
   background: none;
   box-shadow: none;
+}
+
+.vehicle-detail .due-badge {
+  min-height: 0;
+  padding: 0.25rem 0.75rem;
+  border-color: transparent;
+  background-color: var(--danger-color);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }

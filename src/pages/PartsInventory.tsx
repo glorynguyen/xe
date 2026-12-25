@@ -16,7 +16,7 @@ import { validateCost, validateDate, ValidationError } from '../utils/validation
 import { Page, Part } from '../types';
 import '../styles/PartsInventory.css';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField, Select } from '../components/ui';
+import { Badge, Button, FormField, Select } from '../components/ui';
 
 interface PartsInventoryProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
@@ -367,7 +367,12 @@ function PartRow({
           {part.purchaseDate && <p>{t('partsPurchased')} {formatDateShort(part.purchaseDate)}</p>}
           {part.notes && <p className="part-notes">{part.notes}</p>}
         </div>
-        <span className={`part-status ${status}`}>{statusLabel}</span>
+        <Badge
+          variant={status === 'out' ? 'danger' : status === 'low' ? 'warning' : 'success'}
+          className="part-status"
+        >
+          {statusLabel}
+        </Badge>
       </div>
 
       <div className="part-row-metrics">

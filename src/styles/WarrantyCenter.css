@@ -173,26 +173,6 @@
   font-weight: 650;
 }
 
-.warranty-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--border-radius-full);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.warranty-badge.active {
-  color: var(--success-text);
-  background: var(--success-bg);
-}
-
-.warranty-badge.expired {
-  color: var(--warning-text);
-  background: var(--warning-bg);
-}
-
 .warranty-state {
   max-width: 560px;
   min-height: calc(70vh - 80px);

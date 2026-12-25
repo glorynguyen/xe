@@ -163,26 +163,6 @@
   color: var(--text-primary) !important;
 }
 
-.part-status {
-  align-self: flex-start;
-  border-radius: var(--border-radius-full);
-  padding: 5px 9px;
-  font-size: 0.78rem;
-  white-space: nowrap;
-  background: rgba(79, 143, 127, 0.14);
-  color: #2d6e60;
-}
-
-.part-status.low {
-  background: rgba(201, 137, 37, 0.16);
-  color: #8a5b12;
-}
-
-.part-status.out {
-  background: rgba(201, 77, 77, 0.15);
-  color: #9b3030;
-}
-
 .part-row-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -266,11 +246,14 @@
   margin-bottom: var(--space-4);
 }
 
-
 /* Preserve the compact clear-search affordance with the shared Button base styles. */
 .parts-search .ui-button.parts-search-clear {
   min-width: 32px;
   min-height: 32px;
   padding: 0;
   font-size: 1.2rem;
+}
+
+.part-status {
+  align-self: flex-start;
 }

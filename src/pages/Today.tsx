@@ -18,7 +18,7 @@ import {
 } from '../utils/todaySummary';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Alert, Button } from '../components/ui';
+import { Alert, Badge, Button } from '../components/ui';
 import '../styles/Today.css';
 
 interface TodayProps {
@@ -272,9 +272,13 @@ export default function Today({ onNavigate }: TodayProps) {
           </h1>
         </div>
         {!loading && attentionCount > 0 && (
-          <span className="today-badge" aria-label={`${attentionCount} ${t('itemsNeedAttention')}`}>
+          <Badge
+            variant="danger"
+            className="today-badge"
+            aria-label={`${attentionCount} ${t('itemsNeedAttention')}`}
+          >
             {attentionCount} {t('due')}
-          </span>
+          </Badge>
         )}
       </header>
 
