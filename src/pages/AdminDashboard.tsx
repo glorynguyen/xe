@@ -198,24 +198,35 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                 <th className="text-center">{t('adminRole')}</th>
                 <th
                   className="sortable-header text-center"
-                  onClick={() => handleSort('vehicleCount')}
+                  aria-sort={sortField === 'vehicleCount' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
-                  {t('adminVehicles')} {renderSortIcon('vehicleCount')}
+                  <Button type="button" variant="ghost" size="sm" className="admin-sort-button" onClick={() => handleSort('vehicleCount')}>
+                    {t('adminVehicles')} {renderSortIcon('vehicleCount')}
+                  </Button>
                 </th>
                 <th
                   className="sortable-header text-center"
-                  onClick={() => handleSort('maintenanceRecordCount')}
+                  aria-sort={sortField === 'maintenanceRecordCount' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
-                  {t('adminRecords')} {renderSortIcon('maintenanceRecordCount')}
+                  <Button type="button" variant="ghost" size="sm" className="admin-sort-button" onClick={() => handleSort('maintenanceRecordCount')}>
+                    {t('adminRecords')} {renderSortIcon('maintenanceRecordCount')}
+                  </Button>
                 </th>
                 <th
                   className="sortable-header text-center"
-                  onClick={() => handleSort('lastActiveAt')}
+                  aria-sort={sortField === 'lastActiveAt' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
-                  {t('adminLastActive')} {renderSortIcon('lastActiveAt')}
+                  <Button type="button" variant="ghost" size="sm" className="admin-sort-button" onClick={() => handleSort('lastActiveAt')}>
+                    {t('adminLastActive')} {renderSortIcon('lastActiveAt')}
+                  </Button>
                 </th>
-                <th className="sortable-header text-center" onClick={() => handleSort('createdAt')}>
-                  {t('adminJoined')} {renderSortIcon('createdAt')}
+                <th
+                  className="sortable-header text-center"
+                  aria-sort={sortField === 'createdAt' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+                >
+                  <Button type="button" variant="ghost" size="sm" className="admin-sort-button" onClick={() => handleSort('createdAt')}>
+                    {t('adminJoined')} {renderSortIcon('createdAt')}
+                  </Button>
                 </th>
               </tr>
             </thead>

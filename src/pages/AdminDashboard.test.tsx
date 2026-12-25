@@ -149,8 +149,13 @@ describe('AdminDashboard', () => {
       expect(screen.getByText('Vehicles')).toBeInTheDocument();
     });
 
-    const sortButton = screen.getByText('Vehicles');
+    const sortButton = screen.getByRole('button', { name: /Vehicles/ });
+    expect(sortButton).toHaveClass('ui-button', 'ui-button--ghost', 'admin-sort-button');
+    expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'none');
     fireEvent.click(sortButton);
+    expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'descending');
+    fireEvent.click(sortButton);
+    expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'ascending');
 
     const rows = screen.getAllByRole('row');
     expect(rows[1].textContent).toBeDefined();
