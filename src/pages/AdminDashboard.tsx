@@ -100,7 +100,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   if (profileStatus === 'error') {
     return (
-      <div className="admin-container error-state">
+      <div className="admin-container error-state admin-dashboard-error-state">
         <h2>{t('adminProfileLoadError')}</h2>
         <p>{t('adminProfileLoadHint')}</p>
         <Button variant="primary" className="primary-button" onClick={() => onNavigate('dashboard')}>
@@ -112,7 +112,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   if (!isAdmin) {
     return (
-      <div className="admin-container error-state">
+      <div className="admin-container error-state admin-dashboard-error-state">
         <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
         <Button variant="primary" className="primary-button" onClick={() => onNavigate('dashboard')}>
