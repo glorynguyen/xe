@@ -114,17 +114,23 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
   return (
     <div className="manage-reminder-types">
       <header className="page-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button
+          variant="ghost"
+          className="manage-reminder-types__back-button"
+          onClick={() => onNavigate('dashboard')}
+        >
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('maintenanceTypes')}</h1>
-        <button
-          className="btn-primary"
+        <Button
+          variant="primary"
+          size="sm"
+          className="manage-reminder-types__add-button"
           onClick={() => setShowAddModal(true)}
           data-testid="add-reminder-type-btn"
         >
           + New Type
-        </button>
+        </Button>
       </header>
 
       <div className="types-list">
@@ -150,17 +156,27 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
               </div>
             </div>
             <div className="type-actions">
-              <button className="btn-icon" onClick={() => openEdit(type)} data-testid="edit-btn">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="manage-reminder-types__icon-button"
+                onClick={() => openEdit(type)}
+                data-testid="edit-btn"
+                aria-label={`${t('editType')}: ${type.name}`}
+              >
                 ✏️
-              </button>
+              </Button>
               {type.isCustom && (
-                <button
-                  className="btn-icon delete"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="manage-reminder-types__icon-button manage-reminder-types__icon-button--danger"
                   onClick={() => setDeletingType(type)}
                   data-testid="delete-btn"
+                  aria-label={`${t('delete')}: ${type.name}`}
                 >
                   🗑️
-                </button>
+                </Button>
               )}
             </div>
           </div>

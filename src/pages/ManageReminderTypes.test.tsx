@@ -63,6 +63,36 @@ describe('ManageReminderTypes Page', () => {
     expect(screen.getByText('Spark Plugs')).toBeInTheDocument();
   });
 
+  test('uses shared button variants for page and item actions', () => {
+    renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
+
+    expect(screen.getByText('← Back')).toHaveClass('ui-button', 'ui-button--ghost');
+    expect(screen.getByTestId('add-reminder-type-btn')).toHaveClass(
+      'ui-button',
+      'ui-button--primary',
+      'manage-reminder-types__add-button',
+    );
+    screen.getAllByTestId('edit-btn').forEach((editButton) => {
+      expect(editButton).toHaveClass(
+        'ui-button',
+        'ui-button--ghost',
+        'manage-reminder-types__icon-button',
+      );
+    });
+    expect(screen.getByTestId('delete-btn')).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+      'manage-reminder-types__icon-button--danger',
+    );
+  });
+
+  test('exposes accessible names for icon-only actions', () => {
+    renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
+
+    expect(screen.getByRole('button', { name: 'Edit Type: Oil Change' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete: Spark Plugs' })).toBeInTheDocument();
+  });
+
   test('opens add modal', () => {
     renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
     fireEvent.click(screen.getByTestId('add-reminder-type-btn'));
