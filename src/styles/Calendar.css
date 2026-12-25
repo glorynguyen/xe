@@ -499,3 +499,45 @@
     justify-content: flex-end;
   }
 }
+
+
+/* Keep Calendar's compact, page-specific button styling after shared Button migration. */
+.calendar-header .ui-button.back-btn:hover:not(:disabled) {
+  background-color: var(--border-color);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+
+.calendar-header .ui-button.calendar-export-btn:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.calendar-controls .ui-button.month-nav-btn:hover:not(:disabled) {
+  background-color: var(--border-color);
+  color: var(--primary-color);
+  transform: none;
+  box-shadow: none;
+}
+
+.calendar-controls .ui-button.today-btn:hover:not(:disabled) {
+  opacity: 0.85;
+  transform: none;
+  box-shadow: none;
+}
+
+.schedule-actions .ui-button.btn-primary-sm:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  color: white;
+  transform: none;
+  box-shadow: none;
+}
+
+.schedule-actions .ui-button.btn-secondary-sm:hover:not(:disabled) {
+  background-color: var(--border-color);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
