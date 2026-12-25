@@ -75,7 +75,13 @@ export default function OdometerEditor({
           autoFocus
           aria-label="New odometer reading"
         />
-        <Button type="submit" variant="primary" size="sm" className={`odo-${variant}-save-btn`}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          className={`odo-${variant}-save-btn`}
+          aria-label="Save odometer reading"
+        >
           ✓
         </Button>
         <Button
@@ -84,6 +90,7 @@ export default function OdometerEditor({
           size="sm"
           className={`odo-${variant}-cancel-btn`}
           onClick={() => setIsEditing(false)}
+          aria-label="Cancel odometer edit"
         >
           ✕
         </Button>
