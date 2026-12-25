@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const DB_NAME = 'OilReminderDB';
-
 test('upgrades a real v10 IndexedDB database without losing data or account ownership', async ({ page }) => {
   await page.addInitScript(() => {
     const win = window as Window & { __legacyDbSeeded?: Promise<void> };
@@ -69,6 +67,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     const localDb = await import(/* @vite-ignore */ modulePath);
     const tableNames = [
       'vehiclesTable',
+      'receiptPhotosTable',
       'oilChangesTable',
       'maintenanceRecordsTable',
       'reminderTypesTable',
@@ -112,6 +111,10 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
   ]));
 
+  expect(result.records.receiptPhotosTable).toEqual([
+    expect.objectContaining({ id: 'legacy-photo', size: 12 }),
+  ]);
+
   for (const tableName of [
     'oilChangesTable',
     'maintenanceRecordsTable',
@@ -142,5 +145,5 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
 
   expect(result.rollbackObserved).toBe(true);
   expect(result.rolledBackCount).toBe(0);
-  expect(DB_NAME).toBe('OilReminderDB');
+  expect(result.schema.find((store: { name: string }) => store.name === 'receiptPhotos')?.indexes).not.toContain('userId');
 });
