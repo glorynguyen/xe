@@ -117,6 +117,7 @@ describe('WarrantyCenter Page', () => {
     render(<WarrantyCenter onNavigate={mockNavigate} />);
 
     expect(screen.getByRole('heading', { name: 'Warranty Center' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to Dashboard' })).toHaveClass('ui-button', 'ui-button--ghost');
     expect(screen.getByRole('button', { name: /Honda Service Center/ })).toBeInTheDocument();
     expect(screen.getByText('Battery')).toBeInTheDocument();
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
@@ -150,6 +151,7 @@ describe('WarrantyCenter Page', () => {
     render(<WarrantyCenter onNavigate={mockNavigate} />);
 
     expect(screen.getByText('No warranties logged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Warranty Record' })).toHaveClass('ui-button', 'ui-button--primary');
     fireEvent.click(screen.getByRole('button', { name: 'Add Warranty Record' }));
     expect(mockNavigate).toHaveBeenCalledWith('add-maintenance-record', 'v1');
   });
