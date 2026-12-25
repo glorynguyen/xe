@@ -25,8 +25,6 @@ export default function PreferencesControls() {
   const { currency, setCurrency } = useCurrency();
   const { distanceUnit, setDistanceUnit } = useDistanceUnit();
   const { language, setLanguage, t } = useLanguage();
-  const themeLabelId = `${id}-theme`;
-  const distanceLabelId = `${id}-distance`;
   const currencyId = `${id}-currency`;
   const languageId = `${id}-language`;
 
