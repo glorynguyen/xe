@@ -132,3 +132,63 @@ A follow-up read of the sync and migration services found important table writes
 - Existing unit tests mock Dexie in the shared test setup. They cannot by themselves prove real IndexedDB transaction atomicity.
 - No Firebase Emulator offline/reconnect reproduction is claimed by this document.
 - The first implementation slice must stay schema-only until migration, identity mapping, and real IndexedDB transaction behavior are independently tested.
+
+
+## Vehicle-specific caller and migration trace (PR #100)
+
+**Baseline:** `main` after PRs #98 and #99. This section records a source-level trace of the Vehicle paths inspected for the first entity implementation. It does not claim runtime instrumentation or an exhaustive dynamic call trace.
+
+### User-facing Vehicle mutation callers
+
+The public mutation boundary today is `useVehicles()` → `getVehicleProvider(user, isOffline)` → either `FirestoreVehicleProvider` or `IndexedDBVehicleProvider`. The following UI callers were traced:
+
+| Caller | Vehicle operation | Observed path |
+| --- | --- | --- |
+| `src/pages/AddVehicle.tsx` | Create | `addVehicle` |
+| `src/pages/DataExport.tsx` | Bulk import creates | Repeated `addVehicle` calls; imports are sequential |
+| `src/pages/EditVehicle.tsx` | Update | `updateVehicle` |
+| `src/pages/VehicleDetail.tsx` | Delete | `deleteVehicle` |
+| `src/pages/VehicleDetail.tsx` / `src/components/OdometerEditor.tsx` | Update | Odometer update via callback to `updateVehicle` |
+| `src/pages/VehicleSettings.tsx` | Update | `updateVehicle` for reminder intervals and mileage settings |
+| `src/pages/TCODashboard.tsx` | Update | `updateVehicle` for vehicle purchase/finance values |
+| `src/pages/Dashboard.tsx`, `src/pages/Today.tsx` | Update-capable consumers | Both obtain `updateVehicle`; odometer editing is delegated to `OdometerEditor` where rendered |
+
+Other inspected pages consume Vehicle data through `useVehicles` without exposing Vehicle mutation calls in the inspected component source: CalendarView, CostAnalytics, WarrantyCenter, ServiceProviders, VehicleDocuments, InspectionChecklist, MaintenanceTemplates, AddMaintenanceRecord, EditMaintenanceRecord, ManageReminderTypes, PartsInventory, and FuelTracker. `App.tsx` also uses `useVehicles` for app-level state and reads `vehiclesTable` directly only to decide initial navigation when signed out; that direct table access is a read, not a Vehicle mutation.
+
+The hook/provider selection remains connectivity-dependent: signed-in online calls use Firestore directly; offline calls use Dexie. Thus the same UI mutation API currently has two persistence implementations. The Vehicle-specific implementation must remove this split only as part of the staged Dexie-centric rollout in the ADR, not by changing the generic hook prematurely.
+
+### Vehicle persistence and system workflows
+
+| Path | Current behavior | Required treatment before/with outbox |
+| --- | --- | --- |
+| IndexedDB create | `vehiclesTable.add` with account owner and timestamps | Replace with one transaction containing local row, identity mapping, and create intent |
+| IndexedDB update | Reads row/owner, then separately calls `vehiclesTable.update` | Make owner check, row update, identity lookup and outbox insert atomic in one read-write transaction |
+| IndexedDB delete | One transaction deletes Vehicle and local children across maintenance, reminder types, inspection state/logs, documents, legacy oil changes, fuel, parts, and receipt-photo references | Preserve the existing local cascade and photo reference cleanup in the same transaction; append durable remote delete dependencies for cloud-backed children and parent |
+| Firestore create/update | `addDoc` / `updateDoc` directly mutate remote documents | Retire as UI mutation path after Dexie mutation + replay + reconciliation are proven |
+| Firestore delete | Queries and batch-deletes cloud children (including legacy `oilChanges`) before deleting parent, with owner recheck | Preserve safe, account-scoped, resumable behavior; explicitly decide legacy cloud `oilChanges` cleanup when designing Vehicle delete dependencies |
+| Initial sign-in migration | `SyncService.performInitialMigration` writes Vehicle docs with deterministic `legacy_<uid>_vehicle_<localId>` IDs using `setDoc` | Treat as historical migration, not a user mutation/outbox event; persist identity mapping during an explicit migration/backfill before replay can target these rows |
+| Cloud download | `SyncService.downloadCloudDataToLocal` clears and rebuilds the account cache in a Dexie transaction; creates new local Vehicle IDs and keeps cloud→local mapping only in an in-memory Map | Persist identity mappings in the same transaction as materialization; do not clear/replace local rows while pending local operations exist |
+| Ownership recovery | `claimUnclaimedLocalData` and `claimLegacyDataForReturningAccount` modify `userId` in Dexie transactions | Keep as explicit ownership/backfill workflows, not ordinary user update operations; define how mappings and pending operations are handled |
+| Cache clear | `clearLocalData` deletes account-owned rows from in-scope tables | Guard against clearing rows with pending/unacknowledged operations; preserve outbox and identities unless an explicit resolution policy says otherwise |
+
+### Data-contract gaps discovered
+
+1. **Vehicle field mapping is incomplete in the legacy migration/download paths.** The current `Vehicle` type includes fields such as `averageWeeklyKm`, `isAverageWeeklyKmManual`, `currentOdometer`, `currentOdometerUpdatedAt`, `purchasePrice`, `purchaseDate`, `purchaseOdometer`, `estimatedResaleValue`, `monthlyLoanPayment`, and `loanTermMonths`. The inspected `performInitialMigration` Vehicle `setDoc` payload and `downloadCloudDataToLocal` Vehicle `add` payload copy only a subset. The Dexie `LocalVehicle` interface also does not currently declare the current-odometer fields. Before replay/read migration, define and test a complete supported field mapping; do not silently lose these values during migration or reconciliation.
+2. **Downloaded Vehicle identity is not durable.** Cloud document IDs are held only in a temporary Map during download. A later offline update cannot reliably resolve the original cloud document without a persisted identity-map entry.
+3. **Legacy cloud delete behavior needs an explicit compatibility decision.** Although legacy oil-change rows are excluded from normal account sync, the existing Firestore Vehicle delete cascade queries the `oilChanges` collection. A Vehicle delete implementation must not accidentally change that established cleanup behavior without an explicit decision.
+4. **Local update ownership check is not atomic.** `IndexedDBVehicleProvider.updateVehicle` performs get/check/update as separate operations. The outbox implementation must put the ownership check and mutation in one Dexie transaction.
+5. **Delete parity is not symmetric.** The Dexie cascade removes local Fuel and Parts rows (device-local entities), while the Firestore cascade deletes cloud `oilChanges`, maintenance records, reminder types, inspection states/logs and documents. Keep the sync contract explicit while preserving local cleanup semantics.
+
+### PR #100 completion boundary and remaining proof
+
+Source-level inspection now identifies the public Vehicle CRUD callers and the inspected system write/materialization paths above. This is stronger than the earlier provider-only inventory, but it is not a runtime trace of every possible caller. GitHub code-search returned no indexed matches for the direct-table patterns used during this audit, so absence of other writers cannot be inferred from search results alone.
+
+Before declaring the inventory exhaustive or enabling Vehicle outbox writes:
+
+- Complete a repository-wide local checkout/static search for all Vehicle table aliases and raw Dexie table access, including indirect aliases and dynamic `db.table(...)` calls.
+- Add or run runtime instrumentation in browser tests to observe calls into Vehicle mutation APIs and direct Dexie writes during the supported Vehicle workflows.
+- Trace sign-in migration choices, account switching, cloud download/cache replacement, and data export/import with pending operations present.
+- Define the complete Vehicle field mapping and legacy `oilChanges` cascade compatibility.
+- Add real IndexedDB tests for owner-check + update + outbox atomicity and cascade rollback before implementing production replay.
+
+**Stop condition:** do not enable Vehicle outbox writes or switch Vehicle reads to Dexie while any supported mutation bypasses the transaction boundary, downloaded Vehicle identity is not durable, a cache-replacement path can discard pending intent, or the Vehicle field/legacy-delete contracts remain ambiguous.
