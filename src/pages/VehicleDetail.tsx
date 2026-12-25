@@ -15,7 +15,7 @@ import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { loadNotificationPreferences } from '../utils/notificationPreferences';
 import OdometerEditor from '../components/OdometerEditor';
-import { Button, Modal } from '../components/ui';
+import { Badge, Button, Modal } from '../components/ui';
 import VehicleTimeline from '../components/VehicleTimeline';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
@@ -355,7 +355,7 @@ export default function VehicleDetail({
                 <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
                   <div className="prediction-header">
                     <h3>{t('nextServicePrediction')}</h3>
-                    {activeReminderIsDue && <span className="due-badge">{t('dueNow')}</span>}
+                    {activeReminderIsDue && <Badge variant="danger" className="due-badge">{t('dueNow')}</Badge>}
                   </div>
                   <div className="prediction-grid">
                     <div className="prediction-item">
@@ -428,11 +428,11 @@ export default function VehicleDetail({
                                   <span>{record.serviceProviderName}</span>
                                 )}
                                 {warrantyStatus !== 'none' && (
-                                  <span className={`warranty-badge compact ${warrantyStatus}`}>
+                                  <Badge variant={warrantyStatus === 'active' ? 'success' : 'warning'} size="sm" className="warranty-badge compact">
                                     {warrantyStatus === 'active'
                                       ? t('warrantyActive')
                                       : t('warrantyExpired')}
-                                  </span>
+                                  </Badge>
                                 )}
                               </div>
                             )}
