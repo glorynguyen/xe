@@ -217,3 +217,96 @@ This section deliberately challenges the audit's own conclusions. Answers distin
 ### 13. What must the next implementation PR prove before it can be considered safe?
 
 **Answer:** It must first produce a complete write-path inventory and a failing test for the offline/reconnect scenario. It must then prove account-scoped durable identity, atomic entity-plus-outbox writes, idempotent replay, delete handling, parent-child mapping, partial-failure recovery, and no cross-account replay. If any supported write path cannot be instrumented safely, the implementation must narrow its scope and keep the affected path visibly local-only rather than claiming full sync.
+
+## Architecture decision record: proposed safe foundation
+
+This section turns the audit's broad recommendations into a reviewable target design. These are the defaults for the first implementation slice; they are not claims that the design has already passed runtime validation.
+
+### Decision 1 — Keep one local-first write path while offline
+
+**Decision:** Keep IndexedDB/Dexie as the immediate local write path for offline users. Do not switch providers back and forth in a way that loses pending local state, and do not treat Firestore's persistent cache as a substitute for mutations made directly through Dexie.
+
+**Reasoning:** Firestore's queue only covers writes sent through Firestore. The current offline providers write to Dexie. A future simplification to Firestore-only writes may be evaluated separately, but only after proving parity for local-first reads, app restart, PWA suspension, and all supported entities.
+
+**Acceptance proof:** An offline mutation survives reload and reconnect, is replayed exactly once, and remains visible locally until its remote acknowledgement is durable.
+
+### Decision 2 — Use a durable account-scoped identity map
+
+**Decision:** Preserve existing Dexie primary keys and introduce a dedicated mapping record keyed by account + entity type + local ID, with a unique remote document ID for that same account/entity. New cloud-backed entities receive their remote ID before their first outbox entry is committed. Cloud downloads persist the mapping instead of keeping it only in an in-memory Map.
+
+**Reasoning:** Local primary keys are heterogeneous (auto-increment numbers and string IDs). Replacing existing primary keys would create a broad migration and relationship risk. A mapping table lets the first sync implementation preserve current local references while giving every supported record a durable cloud identity. The account dimension prevents accidental cross-account identity reuse.
+
+**Constraints:** Mapping creation and the corresponding local mutation/outbox entry must share one Dexie transaction. A mapping must never be inferred from a display name, timestamp, or mutable business field. Legacy records need an explicit, repeatable mapping/backfill step before replay.
+
+**Acceptance proof:** Download → edit offline → reconnect updates the original cloud document; repeated retries do not create duplicates; account A's mapping cannot be used by account B.
+
+### Decision 3 — Use an append-only outbox for the first implementation
+
+**Decision:** Record each supported create/update/delete as a durable operation with a stable operation ID, account ID, entity type, local ID, remote ID, operation type, required parent references, payload/version metadata, creation time, attempt metadata, and an explicit state. Write the operation in the same Dexie transaction as the entity change.
+
+**Reasoning:** An append-only journal is easier to reason about and audit than an initially clever coalescing queue. It preserves intent across reloads and makes operation order explicit. Coalescing can be considered later only with equivalence tests for create→update, update→update, create→delete, and update→delete sequences.
+
+**Replay rules:**
+- Process one account at a time and never replay unless the authenticated UID matches the operation's account ID.
+- Preserve per-entity ordering; enforce parent-before-child for creates and child-before-parent for deletes.
+- Use the stable remote document ID and idempotent set/update/delete semantics; do not use an auto-generated remote ID on retry.
+- Treat an operation as acknowledged only after the remote write succeeds and its local outbox state is durably updated.
+- A stale in-flight lease must be recoverable after process termination; transient errors retry with bounded backoff, while permission/validation/conflict errors remain blocked and recoverable.
+- Never delete the source record or its pending operation merely because the user signs out or changes account.
+
+**Acceptance proof:** Crash/reload at every transition, duplicate replay, transient failure, permanent failure, and account switching all preserve intent without duplicate writes or cross-account leakage.
+
+### Decision 4 — Make deletes explicit and resumable
+
+**Decision:** A delete is an outbox operation, not an inference from a missing local row. For a vehicle with dependent cloud records, enqueue the dependent deletes and parent delete as a resumable dependency sequence. Do not assume a multi-document Firestore cascade is atomic.
+
+**Reasoning:** The local delete may succeed while the network is unavailable, and remote child cleanup may fail partway through. A durable dependency sequence can resume without losing the original intent.
+
+**Acceptance proof:** Interrupt a cascade after any child operation; replay completes the remaining operations and does not orphan or cross-delete another account's data.
+
+### Decision 5 — Use optimistic concurrency; never silently overwrite
+
+**Decision:** The first sync implementation must detect whether the remote record changed since the local edit's base version. Prefer a server-maintained monotonically increasing revision and a Firestore transaction/precondition for compare-and-write. A revision mismatch becomes an explicit conflict state; do not silently apply last-write-wins.
+
+**Reasoning:** Client timestamps can be skewed and do not prove causal order. A revision checked atomically with the remote write gives a clearer conflict boundary.
+
+**Open proof before implementation:** Existing cloud documents do not yet have a proven revision/backfill contract. Prototype how revisions are introduced for legacy documents, how creates and deletes participate, and how a blocked conflict is surfaced without discarding either version. If this cannot be implemented atomically with the current Firestore model, stop and revisit the conflict contract rather than falling back to timestamp-only LWW.
+
+### Decision 6 — Defer blob synchronization explicitly
+
+**Decision:** Receipt-photo blobs are outside the first metadata/outbox foundation. Do not claim that a photo is backed up or available cross-device until a storage contract exists for upload, authorization, retry, download, reference reconciliation, and cleanup.
+
+**Reasoning:** A Firestore document containing photo metadata is not the photo bytes. Mixing Storage lifecycle into the initial outbox foundation would widen the failure surface substantially.
+
+**Acceptance proof for a later attachment phase:** An interrupted upload resumes safely; metadata is not marked fully synced before the blob is available; delete and orphan cleanup are account-scoped. Until then, the UI must preserve local blobs and communicate their local-only status where relevant.
+
+### Decision 7 — Keep the sync scope explicit
+
+**Decision:** The initial implementation scope is limited to the currently account-migrated entities: vehicles, maintenance records, custom reminder types, inspection checklist state/logs, and vehicle documents. Fuel records, parts, and legacy oil-change rows remain outside the cloud-sync contract.
+
+**Reasoning:** Expanding the set of cloud-backed entities changes product behavior and migration expectations. It should not happen accidentally as a side effect of fixing reconnect behavior.
+
+### Implementation order and stop conditions
+
+1. Add schema-only identity-map/outbox tables and migration tests; no replay yet.
+2. Inventory and instrument every write path for one narrowly selected entity (vehicle) in a single Dexie transaction.
+3. Prove create/update/delete replay, restart recovery, account isolation, and idempotency with unit + Firebase Emulator tests.
+4. Add dependent entities only after parent identity and ordering are proven.
+5. Add conflict detection and UI states before enabling automatic replay for edits that can conflict.
+6. Keep attachments explicitly deferred until their storage contract is implemented.
+
+Stop the rollout if any write path bypasses the outbox, any operation can replay under the wrong UID, any retry can create a second remote record, or a permanent failure can cause local data to be discarded. Do not enable a broader entity set to compensate for a missing proof.
+
+### Decision confidence
+
+| Area | Current decision | Confidence | Remaining proof |
+|---|---|---|---|
+| Offline write path | Keep Dexie as local-first path | High | PWA lifecycle integration test |
+| Identity | Account-scoped mapping table | Medium | Schema/migration prototype and round-trip tests |
+| Mutation journal | Append-only outbox | Medium | Atomic transaction + replay prototype |
+| Deletes | Resumable dependency sequence | Medium | Firestore cascade/partial-failure emulator tests |
+| Conflicts | Revision-based optimistic concurrency | Medium-low | Legacy revision backfill and conflict UX |
+| Attachments | Defer blob sync explicitly | High | Later Storage contract |
+| Entity scope | Keep current migration scope | High | Verify every writer in implementation inventory |
+
+The mapping-table and append-only-outbox choices are the recommended starting point, not immutable doctrine. If the schema prototype reveals a simpler design with the same identity, atomicity, and recovery guarantees, revise this ADR before enabling replay.
