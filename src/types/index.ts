@@ -61,8 +61,8 @@ export interface Vehicle {
   oilChangeIntervalDays?: number;
   averageWeeklyKm?: number;
   isAverageWeeklyKmManual?: boolean;
-  currentOdometer?: number;
-  currentOdometerUpdatedAt?: string | Date;
+  currentOdometer?: number | null;
+  currentOdometerUpdatedAt?: string | Date | null;
   purchasePrice?: number | null;
   purchaseDate?: string | Date | null;
   purchaseOdometer?: number | null;

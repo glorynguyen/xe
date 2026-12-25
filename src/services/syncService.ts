@@ -27,6 +27,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
+import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
@@ -348,17 +349,11 @@ export class SyncService {
 
           await setDoc(
             vehicleRef,
-            cleanData({
-              userId: this.userId,
-              nickname: vehicle.nickname,
-              model: vehicle.model,
-              year: vehicle.year,
-              oilChangeIntervalKm: vehicle.oilChangeIntervalKm || 5000,
-              oilChangeIntervalDays: vehicle.oilChangeIntervalDays || 180,
-              reminderIntervals: newReminderIntervals,
-              createdAt: vehicle.createdAt,
-              updatedAt: new Date(),
-            }),
+            cleanData(mapLocalVehicleToFirestore(
+              vehicle,
+              this.userId,
+              newReminderIntervals,
+            )),
           );
 
           // Map old local ID to new Firebase ID
@@ -648,38 +643,9 @@ export class SyncService {
       // Download vehicles
       for (const docSnap of vehiclesSnapshot.docs) {
         const data = docSnap.data();
-        const localId = await vehiclesTable.add({
-          userId: this.userId,
-          nickname: data.nickname,
-          model: data.model,
-          year: data.year,
-          oilChangeIntervalKm: data.oilChangeIntervalKm,
-          oilChangeIntervalDays: data.oilChangeIntervalDays,
-          reminderIntervals: Object.entries(
-            (data.reminderIntervals || {}) as Record<string, unknown>,
-          ).reduce<Record<string, { km?: number; days?: number }>>((result, [typeId, value]) => {
-            if (!value || typeof value !== 'object') return result;
-
-            const interval = value as { km?: unknown; days?: unknown };
-            const km = typeof interval.km === 'number' && Number.isFinite(interval.km)
-              ? interval.km
-              : undefined;
-            const days = typeof interval.days === 'number' && Number.isFinite(interval.days)
-              ? interval.days
-              : undefined;
-
-            if (km !== undefined || days !== undefined) {
-              result[reminderTypeIdMap.get(typeId) || typeId] = {
-                ...(km !== undefined ? { km } : {}),
-                ...(days !== undefined ? { days } : {}),
-              };
-            }
-
-            return result;
-          }, {}),
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-        });
+        const localId = await vehiclesTable.add(
+          mapFirestoreVehicleToLocal(data, this.userId, reminderTypeIdMap),
+        );
         const numericLocalId = Number(localId);
         if (!Number.isSafeInteger(numericLocalId) || numericLocalId <= 0) {
           throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);

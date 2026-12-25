@@ -133,7 +133,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
             <h3>{vehicle.nickname}</h3>
             <p className="user-vehicle-sub">
               {[vehicle.model, vehicle.year].filter(Boolean).join(' · ') || 'No model info'}
-              {vehicle.currentOdometer !== undefined &&
+              {vehicle.currentOdometer != null &&
                 ` · ${formatDistance(vehicle.currentOdometer)}`}
             </p>
           </div>
