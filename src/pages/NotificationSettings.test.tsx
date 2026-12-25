@@ -79,7 +79,8 @@ describe('NotificationSettings Page', () => {
     expect(document.querySelectorAll('.notification-form-field')).toHaveLength(3);
     expect(document.getElementById('document-expiry-reminder')).toBeInTheDocument();
 
-    const toggle = screen.getByRole('checkbox');
+    const toggle = screen.getByRole('checkbox', { name: 'Enable Push Notifications' });
+    expect(toggle).toHaveAttribute('aria-describedby', 'notification-toggle-description');
     expect(toggle.parentElement).toHaveClass('toggle-switch');
     expect(toggle.nextElementSibling).toHaveClass('toggle-slider');
     expect(screen.getByRole('button', { name: 'Save Reminder Timing' })).toHaveClass('btn-primary');
