@@ -10,7 +10,7 @@ import {
 } from '../utils/notificationPreferences';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { FormField } from '../components/ui';
+import { Button, FormField } from '../components/ui';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -217,9 +217,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button variant="ghost" className="back-btn" onClick={() => onNavigate('dashboard')}>
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('notificationSettings')}</h1>
       </header>
 
@@ -254,13 +254,15 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
               <strong>⚠️ {t('notificationsBlocked')}</strong>
               <p>{t('blockedInstructions')}</p>
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 className="btn-secondary btn-small"
                 onClick={handleOpenSystemSettings}
                 style={{ marginTop: '0.5rem' }}
               >
                 {t('viewInstructions')}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -338,14 +340,14 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
             </FormField>
           </div>
 
-          <button
+          <Button
             className="btn-primary"
             onClick={handleSaveReminderTiming}
-            disabled={savingTiming}
+            loading={savingTiming}
             style={{ width: '100%' }}
           >
             {savingTiming ? t('saving') : t('saveReminderTiming')}
-          </button>
+          </Button>
         </div>
 
         <div className="settings-info" style={{ marginTop: '2rem' }}>
@@ -374,10 +376,10 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                 <p>
                   {t('testNotificationHint')}
                 </p>
-                <button
+                <Button
                   className="btn-primary"
                   onClick={handleTestNotification}
-                  disabled={testingNotification}
+                  loading={testingNotification}
                   style={{ width: '100%', marginTop: '1rem' }}
                 >
                   {testingNotification ? (
@@ -388,7 +390,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   ) : (
                     <>🔔 {t('sendTestNotification')}</>
                   )}
-                </button>
+                </Button>
                 <p
                   style={{
                     fontSize: '0.875rem',
