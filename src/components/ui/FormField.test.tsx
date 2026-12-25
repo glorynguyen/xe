@@ -35,7 +35,7 @@ describe('FormField', () => {
       </FormField>,
     );
 
-    expect(screen.getByLabelText('Expiry date')).toBeRequired();
+    expect(screen.getByLabelText(/^Expiry date/)).toBeRequired();
     expect(screen.getByText('*')).toBeInTheDocument();
   });
 
