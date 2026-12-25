@@ -13,7 +13,7 @@ describe('Alert', () => {
 
   it.each([
     ['error', 'alert'],
-    ['warning', 'alert'],
+    ['warning', 'status'],
     ['success', 'status'],
     ['info', 'status'],
   ] as const)('uses the %s variant with the %s live-region role', (variant, role) => {
