@@ -86,8 +86,15 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
         return await new Promise<Array<{ id: string; size: number }>>((resolve, reject) => {
           const transaction = connection.transaction('receiptPhotos', 'readonly');
           const request = transaction.objectStore('receiptPhotos').getAll();
-          request.onsuccess = () => resolve(request.result);
+          let rows: Array<{ id: string; size: number }> = [];
+
+          request.onsuccess = () => {
+            rows = request.result;
+          };
           request.onerror = () => reject(request.error);
+          transaction.oncomplete = () => resolve(rows);
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error ?? new Error('Receipt photo read transaction aborted'));
         });
       } finally {
         connection.close();
@@ -175,7 +182,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   expect(result.receiptPhotosImmediatelyAfterDexieOpen, 'receiptPhotos immediately after Dexie opens').toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
-  expect(result.receiptPhotosAfterTableReads, 'receiptPhotos after Dexie table reads').toEqual([
+  expect(result.receiptPhotosAfterTableReads, `receiptPhotos after Dexie table reads; snapshots: ${JSON.stringify(result.receiptPhotoSnapshotsByTable)}`).toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
   expect(result.receiptPhotosAfterRollback, 'receiptPhotos after transaction rollback').toEqual([
