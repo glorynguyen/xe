@@ -29,6 +29,5 @@
 
 .feedback-modal__error {
   margin: 0;
-  color: var(--color-danger, var(--danger-color, #ef4444));
   font-size: 0.875rem;
 }
