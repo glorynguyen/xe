@@ -29,19 +29,29 @@ if (baseExists.status !== 0) {
   runFull('the base commit is not available in the checkout');
 }
 
-const diff = git(['diff', '--name-only', '--diff-filter=ACMRT', `${baseSha}...HEAD`]);
+const diff = git(['diff', '--name-status', '--diff-filter=ACDMRT', `${baseSha}...HEAD`]);
 if (diff.status !== 0) {
   runFull('Git could not determine the changed files');
 }
 
-const changedFiles = diff.stdout
+const changedEntries = diff.stdout
   .split('\n')
-  .map((file) => file.trim())
-  .filter(Boolean);
+  .map((line) => line.trim())
+  .filter(Boolean)
+  .map((line) => {
+    const [status, ...paths] = line.split('\t');
+    return { status, paths };
+  });
 
-if (changedFiles.length === 0) {
+if (changedEntries.length === 0) {
   runFull('the change set is empty or could not be determined');
 }
+
+if (changedEntries.some(({ status }) => status.startsWith('D') || status.startsWith('R'))) {
+  runFull('a file was deleted or renamed, so the current import graph may not represent its previous dependencies');
+}
+
+const changedFiles = changedEntries.flatMap(({ paths }) => paths);
 
 const fullSuiteTriggers = [
   /^\.github\//,
