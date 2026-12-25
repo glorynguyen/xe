@@ -15,6 +15,7 @@ export interface ModalProps {
   size?: ModalSize;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
+  closeDisabled?: boolean;
   closeLabel?: string;
   className?: string;
 }
@@ -32,6 +33,7 @@ export default function Modal({
   size = 'md',
   closeOnBackdrop = true,
   closeOnEscape = true,
+  closeDisabled = false,
   closeLabel = 'Close dialog',
   className = '',
 }: ModalProps) {
@@ -121,6 +123,7 @@ export default function Modal({
             size="sm"
             className="ui-modal__close"
             onClick={onClose}
+            disabled={closeDisabled}
             aria-label={closeLabel}
           >
             <span aria-hidden="true">×</span>
