@@ -123,8 +123,8 @@ describe('FuelTracker Page', () => {
 
     fireEvent.change(screen.getByLabelText('Vehicle'), { target: { value: 'v2' } });
     fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: '2024-02-01' } });
-    fireEvent.change(screen.getByLabelText('Odometer'), { target: { value: '20500' } });
-    fireEvent.change(screen.getByLabelText('Liters'), { target: { value: '35.5' } });
+    fireEvent.change(screen.getByLabelText(/^Odometer/), { target: { value: '20500' } });
+    fireEvent.change(screen.getByLabelText(/^Liters/), { target: { value: '35.5' } });
     fireEvent.change(screen.getByLabelText('Total Cost'), { target: { value: '61.25' } });
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Shell station' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Fill-up' }));
