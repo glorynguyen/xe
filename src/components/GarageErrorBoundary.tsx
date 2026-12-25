@@ -1,5 +1,6 @@
 import React, { type ErrorInfo, type ReactNode } from 'react';
 import { reportClientError } from '../services/errorReporting';
+import { Button } from './ui';
 import '../styles/GarageError.css';
 
 type DiagnosticEntry = {
@@ -149,12 +150,12 @@ export default class GarageErrorBoundary extends React.Component<
               để gửi hỗ trợ.
             </p>
             <div className="garage-error-actions">
-              <button className="btn-primary" onClick={this.handleRetry}>
+              <Button variant="primary" className="btn-primary" onClick={this.handleRetry}>
                 Thử tải lại Gara
-              </button>
-              <button className="btn-secondary" onClick={this.handleCopy}>
+              </Button>
+              <Button variant="secondary" className="btn-secondary" onClick={this.handleCopy}>
                 Sao chép báo cáo lỗi
-              </button>
+              </Button>
             </div>
             {this.state.copied && <p className="garage-error-feedback">Đã sao chép báo cáo.</p>}
             {this.state.copyFailed && (
