@@ -36,8 +36,17 @@
   transform: translateY(-1px);
 }
 
+.ui-card--interactive:focus-within {
+  border-color: var(--primary-color);
+  box-shadow: var(--shadow-md);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-card--interactive {
     transition: none;
+  }
+
+  .ui-card--interactive:hover {
+    transform: none;
   }
 }
