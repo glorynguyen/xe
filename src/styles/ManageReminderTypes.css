@@ -195,11 +195,10 @@
   gap: 1rem;
 }
 
-.manage-reminder-types__modal .ui-form-field input,
-.manage-reminder-types__modal .ui-form-field select {
+.manage-reminder-types__modal .ui-form-field input {
   box-sizing: border-box;
   min-height: 44px;
-  padding: 0.7rem 2.75rem 0.7rem 0.85rem;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-md);
   background-color: var(--input-bg);
