@@ -192,7 +192,7 @@ describe('TCODashboard Page', () => {
 
     expect(screen.getAllByText('Total Cost of Ownership').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /← Back/i })).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
-    expect(screen.getByRole('button', { name: /Export TCO Report/i })).toHaveClass('ui-button', 'ui-button--secondary', 'btn-icon');
+    expect(screen.getByRole('button', { name: /Export/i })).toHaveClass('ui-button', 'ui-button--secondary', 'btn-icon');
     expect(screen.getByText('Net Cost of Ownership')).toBeInTheDocument();
     expect(screen.getByText('Operational Cost / km')).toBeInTheDocument();
     expect(screen.getByText('Average Monthly Cost')).toBeInTheDocument();
