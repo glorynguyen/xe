@@ -100,7 +100,7 @@
 }
 
 .select-vehicle-group select {
-  padding: 0.75rem;
+  padding: 0.75rem 2.75rem 0.75rem 0.75rem;
   border-radius: var(--border-radius-sm);
   border: 1px solid var(--input-border);
   background-color: var(--input-bg);
