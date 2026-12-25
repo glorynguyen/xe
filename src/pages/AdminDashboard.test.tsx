@@ -151,6 +151,8 @@ describe('AdminDashboard', () => {
 
     const sortButton = screen.getByRole('button', { name: /Vehicles/ });
     expect(sortButton).toHaveClass('ui-button', 'ui-button--ghost', 'admin-sort-button');
+    expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'none');
+    fireEvent.click(sortButton);
     expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'descending');
     fireEvent.click(sortButton);
     expect(sortButton.closest('th')).toHaveAttribute('aria-sort', 'ascending');
