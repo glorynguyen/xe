@@ -115,6 +115,33 @@ describe('AdminUserDetail', () => {
     await waitFor(() => expect(screen.queryByText('Honda Service')).not.toBeInTheDocument());
   });
 
+  test('prevents closing the confirmation while a record deletion is in progress', async () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+    let resolveDelete!: () => void;
+    (adminService.deleteMaintenanceRecord as any).mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
+
+    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
+    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    resolveDelete();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   test('deletes a vehicle and its maintenance records after confirmation', async () => {
     (useAuth as any).mockReturnValue({
       user: { uid: 'me' },
@@ -139,6 +166,25 @@ describe('AdminUserDetail', () => {
       expect(screen.queryByText('Civic')).not.toBeInTheDocument();
       expect(screen.queryByText('Honda Service')).not.toBeInTheDocument();
     });
+  });
+
+  test('closes the confirmation with Escape without deleting the record', async () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
+    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
+    expect(screen.getByRole('dialog', { name: 'Delete record?' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Delete record?' })).not.toBeInTheDocument();
+    expect(adminService.deleteMaintenanceRecord).not.toHaveBeenCalled();
+    expect(screen.getByText('Honda Service')).toBeInTheDocument();
   });
 
   test('cancelling the confirmation keeps the record', async () => {

@@ -46,6 +46,20 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('can disable the close button while an action is in progress', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal isOpen onClose={onClose} title="Confirm" closeDisabled>
+        Body
+      </Modal>,
+    );
+
+    const closeButton = screen.getByRole('button', { name: 'Close dialog' });
+    expect(closeButton).toBeDisabled();
+    fireEvent.click(closeButton);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('can disable backdrop and Escape dismissal', () => {
     const onClose = vi.fn();
     render(

@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserDetail } from '../services/adminService';
 import { MaintenanceRecord, Page, Vehicle } from '../types';
 import '../styles/AdminUserDetail.css';
-import { Alert, Button } from '../components/ui';
+import { Alert, Button, Modal } from '../components/ui';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AdminUserDetailProps {
@@ -241,38 +241,48 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
         </>
       )}
 
-      {pendingDelete && (
-        <div className="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-confirmation-title">
-          <div className="confirm-modal">
-            <h3 id="delete-confirmation-title">Delete {pendingDelete.type}?</h3>
-            <p>
-              You are about to delete <strong>{pendingDelete.label}</strong>
-              {pendingDelete.type === 'vehicle' && ' and all of its maintenance records'}. This
-              cannot be undone.
-            </p>
-            <div className="confirm-actions">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="secondary-button"
-                onClick={() => setPendingDelete(null)}
-                disabled={deleting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                className="delete-button"
-                onClick={confirmDelete}
-                disabled={deleting}
-              >
-                {deleting ? 'Deleting…' : 'Delete'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(pendingDelete)}
+        onClose={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `Delete ${pendingDelete.type}?` : ''}
+        size="sm"
+        className="admin-user-detail-delete-modal"
+        closeOnBackdrop={!deleting}
+        closeOnEscape={!deleting}
+        closeDisabled={deleting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="secondary-button"
+              onClick={() => setPendingDelete(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              className="delete-button"
+              onClick={confirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </>
+        }
+      >
+        {pendingDelete && (
+          <p>
+            You are about to delete <strong>{pendingDelete.label}</strong>
+            {pendingDelete.type === 'vehicle' && ' and all of its maintenance records'}. This
+            cannot be undone.
+          </p>
+        )}
+      </Modal>
     </div>
   );
 }
