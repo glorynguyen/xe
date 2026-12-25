@@ -1,10 +1,8 @@
-import { cloneElement, type ReactElement } from 'react';
+import { cloneElement, type AriaAttributes, type ReactElement } from 'react';
 import './FormField.css';
 
-interface FormControlProps {
+interface FormControlProps extends Pick<AriaAttributes, 'aria-describedby' | 'aria-invalid'> {
   id?: string;
-  'aria-describedby'?: string;
-  'aria-invalid'?: boolean;
   required?: boolean;
 }
 
@@ -32,19 +30,20 @@ export default function FormField({
   const describedBy = [children.props['aria-describedby'], hintId, errorId]
     .filter(Boolean)
     .join(' ') || undefined;
+  const isRequired = required || Boolean(children.props.required);
 
   const control = cloneElement(children, {
     id,
     'aria-describedby': describedBy,
     'aria-invalid': error ? true : children.props['aria-invalid'],
-    required: required || children.props.required || undefined,
+    required: isRequired || undefined,
   });
 
   return (
     <div className={['ui-form-field', className].filter(Boolean).join(' ')}>
       <label className="ui-form-field__label" htmlFor={id}>
         <span>{label}</span>
-        {required && <span className="ui-form-field__required" aria-hidden="true"> *</span>}
+        {isRequired && <span className="ui-form-field__required" aria-hidden="true"> *</span>}
       </label>
       {control}
       {hint && <p className="ui-form-field__hint" id={hintId}>{hint}</p>}
