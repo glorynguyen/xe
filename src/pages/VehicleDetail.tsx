@@ -355,7 +355,11 @@ export default function VehicleDetail({
                 <div className={`prediction-summary ${activeReminderIsDue ? 'due' : ''}`}>
                   <div className="prediction-header">
                     <h3>{t('nextServicePrediction')}</h3>
-                    {activeReminderIsDue && <Badge variant="danger" className="due-badge">{t('dueNow')}</Badge>}
+                    {activeReminderIsDue && (
+                      <Badge variant="danger" className="due-badge">
+                        {t('dueNow')}
+                      </Badge>
+                    )}
                   </div>
                   <div className="prediction-grid">
                     <div className="prediction-item">
@@ -428,7 +432,11 @@ export default function VehicleDetail({
                                   <span>{record.serviceProviderName}</span>
                                 )}
                                 {warrantyStatus !== 'none' && (
-                                  <Badge variant={warrantyStatus === 'active' ? 'success' : 'warning'} size="sm" className="warranty-badge compact">
+                                  <Badge
+                                    variant={warrantyStatus === 'active' ? 'success' : 'warning'}
+                                    size="sm"
+                                    className="warranty-badge compact"
+                                  >
                                     {warrantyStatus === 'active'
                                       ? t('warrantyActive')
                                       : t('warrantyExpired')}
