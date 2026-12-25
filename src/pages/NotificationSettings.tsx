@@ -10,7 +10,7 @@ import {
 } from '../utils/notificationPreferences';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, Checkbox, FormField } from '../components/ui';
+import { Alert, Button, Checkbox, FormField } from '../components/ui';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -250,7 +250,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           </div>
 
           {permissionStatus === 'denied' && (
-            <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+            <Alert variant="warning" className="alert alert-warning" style={{ marginTop: '1rem' }}>
               <strong>⚠️ {t('notificationsBlocked')}</strong>
               <p>{t('blockedInstructions')}</p>
               <Button
@@ -262,19 +262,19 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               >
                 {t('viewInstructions')}
               </Button>
-            </div>
+            </Alert>
           )}
 
           {error && (
-            <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
+            <Alert variant="error" className="alert alert-danger" style={{ marginTop: '1rem' }}>
               {error}
-            </div>
+            </Alert>
           )}
 
           {successMessage && (
-            <div className="alert alert-success" style={{ marginTop: '1rem' }}>
+            <Alert variant="success" className="alert alert-success" style={{ marginTop: '1rem' }}>
               {successMessage}
-            </div>
+            </Alert>
           )}
         </div>
 
