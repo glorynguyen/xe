@@ -108,10 +108,43 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     const database = localDb.default;
     if (!database) throw new Error('Expected localDb.ts to export the Dexie database as its default export');
 
-    // Snapshot immediately after Dexie's version upgrade has completed. Further
-    // snapshots below identify whether table reads or the rollback transaction
-    // are responsible if the unscoped blob store changes unexpectedly.
+    // Explicitly open Dexie before taking the post-migration snapshot. Reading
+    // database.tables/verno does not open the connection; the first table query
+    // would otherwise trigger the upgrade and make this checkpoint misleading.
+    await database.open();
     const receiptPhotosImmediatelyAfterDexieOpen = await readRawReceiptPhotos();
+    const databaseStateImmediatelyAfterDexieOpen = await new Promise<{
+      version: number;
+      stores: string[];
+      receiptPhotoCount: number;
+      vehicleCount: number;
+    }>((resolve, reject) => {
+      const request = indexedDB.open('OilReminderDB');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const connection = request.result;
+        const storeNames = Array.from(connection.objectStoreNames);
+        const transaction = connection.transaction(storeNames, 'readonly');
+        const receiptPhotosRequest = transaction.objectStore('receiptPhotos').count();
+        const vehiclesRequest = transaction.objectStore('vehicles').count();
+        let receiptPhotoCount = 0;
+        let vehicleCount = 0;
+        receiptPhotosRequest.onsuccess = () => { receiptPhotoCount = receiptPhotosRequest.result; };
+        vehiclesRequest.onsuccess = () => { vehicleCount = vehiclesRequest.result; };
+        transaction.oncomplete = () => {
+          resolve({ version: connection.version, stores: storeNames, receiptPhotoCount, vehicleCount });
+          connection.close();
+        };
+        transaction.onerror = () => {
+          connection.close();
+          reject(transaction.error);
+        };
+        transaction.onabort = () => {
+          connection.close();
+          reject(transaction.error ?? new Error('Database state snapshot transaction aborted'));
+        };
+      };
+    });
 
     const tableNames = [
       'vehiclesTable',
