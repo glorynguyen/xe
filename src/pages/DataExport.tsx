@@ -14,6 +14,7 @@ import { Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
 import Button from '../components/ui/Button';
+import Checkbox from '../components/ui/Checkbox';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface DataExportProps {
@@ -928,8 +929,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           )}
           <div className="data-type-options">
             <label className="checkbox-option">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={includeVehicles}
                 onChange={(e) => setIncludeVehicles(e.target.checked)}
                 disabled={selectedFormat === 'ics'}
@@ -940,8 +940,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             </label>
 
             <label className="checkbox-option">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={includeRecords}
                 onChange={(e) => setIncludeRecords(e.target.checked)}
                 disabled={selectedFormat === 'ics'}
@@ -952,8 +951,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             </label>
 
             <label className="checkbox-option">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={includeDocuments}
                 onChange={(e) => setIncludeDocuments(e.target.checked)}
                 disabled={selectedFormat === 'ics'}
@@ -996,8 +994,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
                     key={vehicle.id}
                     className={`vehicle-selection-item ${isSelected ? 'selected' : ''}`}
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={isSelected}
                       onChange={() => toggleVehicle(vehicle.id)}
                     />

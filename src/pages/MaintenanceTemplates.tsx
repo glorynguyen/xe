@@ -8,7 +8,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
-import { Button, Select } from '../components/ui';
+import { Button, Checkbox, Select } from '../components/ui';
 import FormField from '../components/ui/FormField';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
@@ -278,8 +278,7 @@ export default function MaintenanceTemplates({
             <div className="template-items-list">
               {availableTemplateItems.map((type) => (
                 <label key={type.id} className="template-item-row">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={effectiveSelectedTypeIds.includes(type.id)}
                     onChange={() => handleTypeToggle(type.id)}
                   />

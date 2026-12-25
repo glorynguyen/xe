@@ -4,7 +4,7 @@ import { useInspectionData } from '../hooks/useInspectionData';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { InspectionLog, Page } from '../types';
 import toast from 'react-hot-toast';
-import { Button, FormField, Select } from '../components/ui';
+import { Button, Checkbox, FormField, Select } from '../components/ui';
 import '../styles/Checklist.css';
 
 interface InspectionChecklistProps {
@@ -291,8 +291,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                         className={`checklist-item-row ${isChecked ? 'item-checked' : ''}`}
                         data-testid="checklist-row"
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={isChecked}
                           onChange={() => handleToggleItem(item.id)}
                         />
