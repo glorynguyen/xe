@@ -250,10 +250,6 @@
 }
 
 .error-banner {
-  background: rgba(239, 68, 68, 0.1);
-  color: var(--danger-color);
-  padding: 1rem;
-  border-radius: var(--border-radius-sm);
   margin-bottom: 1.5rem;
 }
 
