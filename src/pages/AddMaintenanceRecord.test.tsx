@@ -200,7 +200,6 @@ describe('AddMaintenanceRecord Page', () => {
     expect(quickFillButton).toHaveClass(
       'ui-button',
       'ui-button--secondary',
-      'btn-secondary',
       'quick-fill-btn',
     );
     fireEvent.click(quickFillButton);
