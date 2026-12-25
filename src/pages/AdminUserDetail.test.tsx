@@ -141,6 +141,25 @@ describe('AdminUserDetail', () => {
     });
   });
 
+  test('closes the confirmation with Escape without deleting the record', async () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
+    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
+    expect(screen.getByRole('dialog', { name: 'Delete record?' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Delete record?' })).not.toBeInTheDocument();
+    expect(adminService.deleteMaintenanceRecord).not.toHaveBeenCalled();
+    expect(screen.getByText('Honda Service')).toBeInTheDocument();
+  });
+
   test('cancelling the confirmation keeps the record', async () => {
     (useAuth as any).mockReturnValue({
       user: { uid: 'me' },
