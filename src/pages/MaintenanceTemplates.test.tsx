@@ -119,7 +119,7 @@ describe('MaintenanceTemplates Page', () => {
 
     expect(document.getElementById('template-date')).toBeRequired();
     expect(document.getElementById('template-odometer')).toBeRequired();
-    expect(screen.getByLabelText('Date')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText(/^Date/)).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText(/Odometer/)).toHaveAttribute('type', 'number');
     expect(screen.getByLabelText(/Notes/)).toBeInTheDocument();
   });
