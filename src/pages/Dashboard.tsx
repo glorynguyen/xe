@@ -14,7 +14,7 @@ import {
   isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
-import { Card, FormField, Select } from '../components/ui';
+import { Button, Card, FormField, Select } from '../components/ui';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
@@ -385,13 +385,15 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : (
               <div className="guest-info">
                 <span className="guest-badge">📱 {t('localMode')}</span>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={handleSignIn}
                   className="btn-primary btn-small"
                   disabled={signingIn}
                 >
                   {signingIn ? t('signingIn') : t('signInCloudSync')}
-                </button>
+                </Button>
               </div>
             )}
             <SettingsMenu
@@ -415,9 +417,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </p>
               </div>
               <div className="banner-actions">
-                <button className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
+                <Button variant="primary" className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
                   {signingIn ? t('signingIn') : t('signInFree')}
-                </button>
+                </Button>
                 <button
                   type="button"
                   className="banner-dismiss"
@@ -462,13 +464,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         )}
 
         <div className="dashboard-actions">
-          <button
+          <Button
+            variant="primary"
             className="btn-primary"
             onClick={() => onNavigate('add-vehicle')}
             data-testid="add-vehicle-btn"
           >
             {`+ ${t('addVehicleAction')}`}
-          </button>
+          </Button>
         </div>
 
         {loading ? (
@@ -559,9 +562,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <div className="empty-icon">🔍</div>
                 <h2>{t('noResultsFound')}</h2>
                 <p>{t('tryDifferentSearch')}</p>
-                <button className="btn-primary" onClick={handleClearFilters}>
+                <Button variant="primary" className="btn-primary" onClick={handleClearFilters}>
                   {t('clearFilters')}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="vehicles-grid">
@@ -621,16 +624,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                               return null;
                             })()}
                           </div>
-                          <button
+                          <Button
+                            type="button"
+                            variant="ghost"
                             className="settings-btn-small"
                             onClick={(e) => {
                               e.stopPropagation();
                               onNavigate('vehicle-settings', vehicle.id);
                             }}
                             title="Settings"
+                            aria-label="Settings"
                           >
                             ⚙️
-                          </button>
+                          </Button>
                         </div>
                       </div>
 
@@ -698,7 +704,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                   </div>
                                 )}
                               </div>
-                              <button
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
                                 className="quick-log-btn"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -710,9 +719,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                   );
                                 }}
                                 title={`${t('log')} ${reminder.reminderTypeName}`}
+                                aria-label={`${t('log')} ${reminder.reminderTypeName}`}
                               >
                                 {`+ ${t('log')}`}
-                              </button>
+                              </Button>
                             </div>
                           );
                         })}

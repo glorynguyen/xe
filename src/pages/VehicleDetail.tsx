@@ -298,9 +298,9 @@ export default function VehicleDetail({
               {t('totalSpend')} <strong>{formatCurrency(fuelSummary.totalCost, currency)}</strong>
             </p>
           </div>
-          <button className="btn-secondary" onClick={() => onNavigate('fuel-tracker', vehicleId)}>
+          <Button variant="secondary" className="btn-secondary" onClick={() => onNavigate('fuel-tracker', vehicleId)}>
             {t('openFuelTracker')}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -341,14 +341,15 @@ export default function VehicleDetail({
             <>
               <div className="section-header">
                 <h2>{activeType?.name} {t('history')}</h2>
-                <button
+                <Button
+                  variant="primary"
                   className="btn-primary"
                   onClick={() => {
                     onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
                   }}
                 >
                   {`+ ${t('addRecord')}`}
-                </button>
+                </Button>
               </div>
 
               {activeReminder && (
@@ -394,14 +395,15 @@ export default function VehicleDetail({
               ) : activeRecords.length === 0 ? (
                 <div className="empty-state">
                   <p>{t('noRecordsFor')} {activeType?.name}</p>
-                  <button
+                  <Button
+                    variant="primary"
                     className="btn-primary"
                     onClick={() => {
                       onNavigate('add-oil-change', vehicleId, undefined, activeTypeId);
                     }}
                   >
                     {t('addFirstRecord')}
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="records-list">
@@ -451,20 +453,26 @@ export default function VehicleDetail({
                             )}
                           </button>
                           <div className="record-actions">
-                            <button
+                            <Button
+                              type="button"
+                              variant="ghost"
                               className="btn-edit"
                               onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
                               title={t('editRecord')}
+                              aria-label={t('editRecord')}
                             >
                               ✏️
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
                               className="btn-delete"
                               onClick={() => setDeletingRecordId(record.id)}
                               title={t('deleteRecord')}
+                              aria-label={t('deleteRecord')}
                             >
                               🗑️
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       );

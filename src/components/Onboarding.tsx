@@ -1,5 +1,6 @@
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button } from './ui';
 import './Onboarding.css';
 
 interface OnboardingProps {
@@ -48,21 +49,23 @@ export default function Onboarding({ onNavigate }: OnboardingProps) {
       </div>
 
       <div className="onboarding-actions">
-        <button
+        <Button
+          variant="primary"
           className="btn-primary onboarding-btn-cta"
           onClick={() => onNavigate('add-vehicle')}
           data-testid="onboarding-add-vehicle-btn"
         >
           {t('addFirstVehicle')}
-        </button>
+        </Button>
         <div className="onboarding-or">{t('or')}</div>
-        <button
+        <Button
+          variant="secondary"
           className="btn-secondary onboarding-btn-import"
           onClick={() => onNavigate('data-export')}
           data-testid="onboarding-import-btn"
         >
           📥 {t('importBackupData')}
-        </button>
+        </Button>
       </div>
 
       <p className="onboarding-footer-text">

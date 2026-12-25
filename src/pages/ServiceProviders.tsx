@@ -83,13 +83,14 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
   return (
     <div className="service-providers-page">
       <header className="providers-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboardLower')}
         >
           ←
-        </button>
+        </Button>
         <div>
           <h1>{t('serviceProviders')}</h1>
           <p>{t('providersSubtitle')}</p>
@@ -106,7 +107,8 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
           <div className="providers-empty-icon">🏪</div>
           <h2>{t('providersEmpty')}</h2>
           <p>{t('providersEmptyHint')}</p>
-          <button
+          <Button
+            variant="primary"
             className="btn-primary"
             onClick={() => {
               if (vehicles.length > 0) {
@@ -117,7 +119,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
             }}
           >
             {vehicles.length > 0 ? t('providersLog') : t('addVehicleAction')}
-          </button>
+          </Button>
         </div>
       ) : (
         <main className="providers-content">
@@ -171,9 +173,9 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
           {visibleProviders.length === 0 ? (
             <div className="providers-state compact">
               <p>{t('providersNoMatch')}</p>
-              <button className="btn-secondary" onClick={() => setSearchQuery('')}>
+              <Button variant="secondary" className="btn-secondary" onClick={() => setSearchQuery('')}>
                 {t('providersClearSearchAction')}
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="providers-layout">

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { Vehicle } from '../types';
+import { Button } from './ui';
 
 type OdometerUpdate = Pick<Vehicle, 'currentOdometer' | 'currentOdometerUpdatedAt'>;
 
@@ -74,16 +75,23 @@ export default function OdometerEditor({
           autoFocus
           aria-label="New odometer reading"
         />
-        <button type="submit" className={`odo-${variant}-save-btn`}>
+        <Button
+          type="submit"
+          variant="primary"
+          className={`odo-${variant}-save-btn`}
+          aria-label="Save odometer reading"
+        >
           ✓
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           className={`odo-${variant}-cancel-btn`}
           onClick={() => setIsEditing(false)}
+          aria-label="Cancel odometer edit"
         >
           ✕
-        </button>
+        </Button>
       </form>
     );
   }
@@ -92,14 +100,16 @@ export default function OdometerEditor({
     <div className={`odo-${variant}-display`}>
       {showLabel && <span className="odo-label">Odometer: </span>}
       <span className={showLabel ? 'odo-value' : undefined}>{formatDistance(odometer)}</span>
-      <button
+      <Button
+        type="button"
+        variant="ghost"
         className={`odo-${variant}-edit-btn`}
         onClick={handleStartEditing}
         title="Update Odometer"
         aria-label={`Update Odometer for ${vehicleName}`}
       >
         ✏️
-      </button>
+      </Button>
     </div>
   );
 }

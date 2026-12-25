@@ -782,6 +782,11 @@
   background-color: var(--border-color);
 }
 
+/* Preserve the original press feedback when this action uses the shared Button. */
+.ui-button.quick-log-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
 .reminder-item.due .quick-log-btn {
   border-color: var(--warning-border);
   color: var(--warning-text);
@@ -980,6 +985,10 @@
 
 .odo-quick-edit-btn:hover {
   opacity: 1;
+  transform: scale(1.1);
+}
+
+.ui-button.odo-quick-edit-btn:hover:not(:disabled) {
   transform: scale(1.1);
 }
 

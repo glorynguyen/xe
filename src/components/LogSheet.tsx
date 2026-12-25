@@ -8,6 +8,7 @@ import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/m
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
+import { Button } from './ui';
 import '../styles/LogSheet.css';
 
 export const LAST_LOG_VEHICLE_STORAGE_KEY = 'xe.lastLogVehicleId';
@@ -220,9 +221,9 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
       ) : vehicles.length === 0 ? (
         <div className="log-sheet-empty">
           <p>{t('addVehicleFirst')}</p>
-          <button type="button" className="btn-primary" onClick={() => goTo('add-vehicle')}>
+          <Button type="button" variant="primary" className="btn-primary" onClick={() => goTo('add-vehicle')}>
             {`+ ${t('addVehicle')}`}
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -293,9 +294,9 @@ export default function LogSheet({ onClose, onNavigate, contextVehicleId }: LogS
               {estimatedOdometer > 0 && (
                 <small>{t('estimatedReadingHint')}</small>
               )}
-              <button type="submit" className="btn-primary" disabled={saving}>
+              <Button type="submit" variant="primary" className="btn-primary" disabled={saving}>
                 {saving ? t('savingReading') : t('saveReading')}
-              </button>
+              </Button>
             </form>
           )}
         </>
