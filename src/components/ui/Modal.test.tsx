@@ -47,7 +47,6 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-
   it('keeps focus stable when the parent rerenders and uses the latest close handler', () => {
     function ModalHarness() {
       const [revision, setRevision] = useState(0);
