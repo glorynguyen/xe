@@ -4,6 +4,7 @@ import { adminService } from '../services/adminService';
 import { User, Page } from '../types';
 import '../styles/AdminDashboard.css';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button } from '../components/ui';
 
 interface AdminDashboardProps {
   onNavigate: (
@@ -102,9 +103,9 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       <div className="admin-container error-state">
         <h2>{t('adminProfileLoadError')}</h2>
         <p>{t('adminProfileLoadHint')}</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+        <Button variant="primary" className="primary-button" onClick={() => onNavigate('dashboard')}>
           {t('backToDashboard')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -114,9 +115,9 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       <div className="admin-container error-state">
         <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+        <Button variant="primary" className="primary-button" onClick={() => onNavigate('dashboard')}>
           {t('backToDashboard')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -143,18 +144,18 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   return (
     <div className="admin-container">
       <header className="admin-header">
-        <button className="back-button" onClick={() => onNavigate('dashboard')}>
+        <Button variant="ghost" size="sm" className="back-button" onClick={() => onNavigate('dashboard')}>
           ← Back
-        </button>
+        </Button>
         <h1>{t('adminUserManagement')}</h1>
         <div>
-          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-feedback')}>
+          <Button type="button" variant="secondary" size="sm" className="admin-feedback-link" onClick={() => onNavigate('admin-feedback')}>
             {t('adminViewFeedback')}
-          </button>
-          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</button>
-          <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>Email History</Button>
+          <Button type="button" variant="secondary" size="sm" className="admin-feedback-link" onClick={() => onNavigate('admin-error-reports')}>
             {t('adminErrorReports')}
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -264,23 +265,27 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
         {totalPages > 1 && (
           <div className="pagination">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((prev) => prev - 1)}
               className="pagination-button"
             >
               {t('adminPrevious')}
-            </button>
+            </Button>
             <span className="pagination-info">
               {t('adminPageOf').replace('{page}', String(currentPage)).replace('{total}', String(totalPages))}
             </span>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((prev) => prev + 1)}
               className="pagination-button"
             >
               {t('adminNext')}
-            </button>
+            </Button>
           </div>
         )}
       </section>
