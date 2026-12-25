@@ -14,6 +14,7 @@ vi.mock('../services/adminService', () => ({
 
 const makeRecord = (index: number) => ({
   id: `email-${index}`,
+  feedbackId: null,
   resendId: `resend-${index}`,
   recipient: `user-${index}@example.com`,
   subject: `Subject ${index}`,
@@ -21,7 +22,7 @@ const makeRecord = (index: number) => ({
   feedbackTitle: `Feedback ${index}`,
   adminEmail: 'admin@example.com',
   adminUid: 'admin-1',
-  mode: 'reply' as const,
+  mode: 'feedback' as const,
   sentAt: new Date('2026-12-25T08:00:00Z'),
   status: 'sent' as const,
 });
@@ -38,7 +39,7 @@ describe('AdminEmailHistory', () => {
   });
 
   test('does not load history while the profile is loading', () => {
-    (useAuth as ReturnType<typeof vi.fn>).mockReturnValue({
+    (useAuth as any).mockReturnValue({
       profile: null,
       profileStatus: 'loading',
     });
