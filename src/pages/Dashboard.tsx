@@ -14,7 +14,7 @@ import {
   isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
-import { Card, FormField, Select } from '../components/ui';
+import { Button, Card, FormField, Select } from '../components/ui';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
@@ -385,13 +385,15 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : (
               <div className="guest-info">
                 <span className="guest-badge">📱 {t('localMode')}</span>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={handleSignIn}
                   className="btn-primary btn-small"
                   disabled={signingIn}
                 >
                   {signingIn ? t('signingIn') : t('signInCloudSync')}
-                </button>
+                </Button>
               </div>
             )}
             <SettingsMenu
@@ -415,9 +417,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 </p>
               </div>
               <div className="banner-actions">
-                <button className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
+                <Button variant="primary" className="btn-primary" onClick={handleSignIn} disabled={signingIn}>
                   {signingIn ? t('signingIn') : t('signInFree')}
-                </button>
+                </Button>
                 <button
                   type="button"
                   className="banner-dismiss"
@@ -462,13 +464,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         )}
 
         <div className="dashboard-actions">
-          <button
+          <Button
+            variant="primary"
             className="btn-primary"
             onClick={() => onNavigate('add-vehicle')}
             data-testid="add-vehicle-btn"
           >
             {`+ ${t('addVehicleAction')}`}
-          </button>
+          </Button>
         </div>
 
         {loading ? (
@@ -559,9 +562,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <div className="empty-icon">🔍</div>
                 <h2>{t('noResultsFound')}</h2>
                 <p>{t('tryDifferentSearch')}</p>
-                <button className="btn-primary" onClick={handleClearFilters}>
+                <Button variant="primary" className="btn-primary" onClick={handleClearFilters}>
                   {t('clearFilters')}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="vehicles-grid">
