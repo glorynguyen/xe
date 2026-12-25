@@ -387,7 +387,7 @@ Real-browser proof must verify transaction rollback after an outbox insert has a
 Returning accounts with a completed migration marker now attempt a conservative identity repair before normal signed-in use:
 
 - For each account-owned local Vehicle without an identity mapping, derive only the deterministic document ID used by the original initial migration: `legacy_<uid>_vehicle_<localId>`.
-- Read that exact Firestore document and require its stored `userId` to equal the active UID before creating the local identity mapping.
+- Read that exact Firestore document and require both its stored `userId` and immutable `createdAt` timestamp to match the local Vehicle before creating the mapping. The timestamp check guards against an IndexedDB database being recreated and its auto-increment local IDs being reused.
 - Re-check local Vehicle ownership and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping.
 - Never search by nickname, timestamps, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill.
 - Offline reads, missing documents, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
