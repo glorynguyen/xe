@@ -27,7 +27,8 @@ describe('SegmentedControl', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'System' }));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith('system');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('system');
     expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
   });
 
