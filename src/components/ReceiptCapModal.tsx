@@ -46,12 +46,12 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
       <div className="receipt-cap-modal">
         <p>
           We're working on a premium tier with higher limits. Join the waitlist to get early access:
-        </Alert>
+        </p>
 
         {submitted ? (
           <Alert variant="success" className="receipt-cap-modal__success">
             ✓ You're on the list! We'll notify you at <strong>{email}</strong>.
-          </p>
+          </Alert>
         ) : (
           <form onSubmit={handleWaitlist} className="receipt-cap-modal__form">
             <FormField id="receipt-waitlist-email" label="Email address" required>
