@@ -30,7 +30,7 @@ describe('Alert', () => {
     );
 
     const alert = screen.getByTestId('notice');
-    expect(alert).toHaveRole('status');
+    expect(alert).toHaveAttribute('role', 'status');
     expect(alert).toHaveClass('ui-alert', 'ui-alert--warning', 'form-notice');
     expect(alert).toHaveAttribute('aria-atomic', 'true');
   });
