@@ -197,6 +197,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       rolledBackCount,
       receiptPhotosBeforeDexie,
       receiptPhotosImmediatelyAfterDexieOpen,
+      databaseStateImmediatelyAfterDexieOpen,
       receiptPhotosAfterTableReads,
       receiptPhotoSnapshotsByTable,
       receiptPhotosAfterRollback,
