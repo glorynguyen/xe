@@ -161,6 +161,7 @@ describe('ServiceProviders Page', () => {
   test('starts a new service record with the selected provider details', () => {
     render(<ServiceProviders onNavigate={mockNavigate} />);
 
+    expect(screen.getByRole('button', { name: 'Log Provider' })).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary');
     fireEvent.click(screen.getByRole('button', { name: 'Log Provider' }));
 
     expect(mockNavigate).toHaveBeenCalledWith('add-maintenance-record', 'v1');
