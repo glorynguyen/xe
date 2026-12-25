@@ -53,8 +53,11 @@
 }
 
 .templates-panel input,
-.templates-panel textarea,
-.templates-panel select {
+.templates-panel .ui-select {
+  width: 100%;
+}
+
+.templates-panel textarea {
   width: 100%;
   min-height: 44px;
   padding: 0.75rem;
