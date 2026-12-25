@@ -31,7 +31,7 @@
 
 /* Default control treatment shared by every FormField consumer. */
 .ui-form-field :is(
-  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
   select,
   textarea
 ) {
@@ -66,7 +66,7 @@
 }
 
 .ui-form-field :is(
-  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
   select,
   textarea
 ):focus {
@@ -74,7 +74,7 @@
 }
 
 .ui-form-field :is(
-  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
   select,
   textarea
 )[aria-invalid='true'] {
@@ -82,7 +82,7 @@
 }
 
 .ui-form-field :is(
-  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
   select,
   textarea
 ):focus-visible {
