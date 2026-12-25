@@ -582,7 +582,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   return (
                     <Card
                       key={vehicle.id}
-                      padding="none"
+                      padding="lg"
                       className={`vehicle-card ${anyDue ? 'due' : ''}`}
                       onClick={() => onNavigate('vehicle-detail', vehicle.id)}
                     >
