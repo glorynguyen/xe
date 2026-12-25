@@ -204,7 +204,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(11);
+  expect(result.version).toBe(12);
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
