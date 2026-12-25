@@ -151,7 +151,7 @@ export default function Today({ onNavigate }: TodayProps) {
         <Button
           type="button"
           variant="primary"
-        className="today-action"
+          className="today-action"
           onClick={() => {
             hapticLight();
             onNavigate('add-maintenance-record', item.vehicleId, undefined, item.reminderTypeId);
@@ -181,7 +181,7 @@ export default function Today({ onNavigate }: TodayProps) {
       <Button
         type="button"
         variant="primary"
-          className="today-action"
+        className="today-action"
         onClick={() => onNavigate('parts-inventory')}
         aria-label={`Restock ${item.title}`}
       >
@@ -440,7 +440,7 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
           <Button
             type="button"
             variant="secondary"
-          className="today-action"
+            className="today-action"
             onClick={onSkip}
             title={t('hideForWeek')}
           >
