@@ -33,6 +33,22 @@ import { cleanData } from '../utils/cleanData';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 
+function firestoreDateMillis(value: unknown): number | undefined {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'string' || typeof value === 'number') {
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  if (value && typeof value === 'object' && 'toDate' in value) {
+    const toDate = (value as { toDate?: () => Date }).toDate;
+    if (typeof toDate === 'function') {
+      const parsed = toDate.call(value).getTime();
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+  }
+  return undefined;
+}
+
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
   // A deterministic document ID makes retrying a partially completed migration idempotent.
   return `legacy_${userId}_${entity}_${encodeURIComponent(String(localId))}`;
@@ -240,7 +256,20 @@ export class SyncService {
       const expectedRemoteId = migrationDocumentId(this.userId, 'vehicle', localId);
       try {
         const remoteSnapshot = await getDoc(doc(db, 'vehicles', expectedRemoteId));
-        if (!remoteSnapshot.exists() || remoteSnapshot.data().userId !== this.userId) {
+        if (!remoteSnapshot.exists()) {
+          skipped++;
+          continue;
+        }
+        const remoteData = remoteSnapshot.data();
+        const localCreatedAt = firestoreDateMillis(vehicle.createdAt);
+        const remoteCreatedAt = firestoreDateMillis(remoteData.createdAt);
+        if (
+          remoteData.userId !== this.userId ||
+          localCreatedAt === undefined ||
+          remoteCreatedAt !== localCreatedAt
+        ) {
+          // The deterministic ID and account owner are not enough if a local
+          // database was recreated and its auto-increment IDs were reused.
           skipped++;
           continue;
         }
