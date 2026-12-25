@@ -21,7 +21,7 @@ import {
 } from '../utils/vehicleDocuments';
 import { validateCost, validateOptionalDate, ValidationError } from '../utils/validation';
 import { Page, ReceiptPhotoRef, VehicleDocument, VehicleDocumentType } from '../types';
-import { FormField } from '../components/ui';
+import { Button, FormField } from '../components/ui';
 import '../styles/VehicleDocuments.css';
 
 interface VehicleDocumentsProps {
@@ -242,13 +242,14 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
   return (
     <div className="documents-page">
       <header className="documents-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label="Back to dashboard"
         >
           ←
-        </button>
+        </Button>
         <div>
           <h1>{t('documentsTitle')}</h1>
           <p>{t('documentsSubtitle')}</p>
@@ -277,9 +278,9 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
           <div className="documents-empty-icon">📁</div>
           <h2>No vehicles yet</h2>
           <p>{t('documentsAddVehicleHint')}</p>
-          <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
+          <Button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
             Add Vehicle
-          </button>
+          </Button>
         </div>
       ) : (
         <main className="documents-content">
@@ -414,14 +415,16 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                         {photoUrls[photo.id] && (
                           <img src={photoUrls[photo.id]} alt="Document scan" />
                         )}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           className="documents-photo-remove"
                           onClick={() => removePhoto(photo.id)}
                           aria-label={t('documentsRemoveScan')}
                         >
                           ×
-                        </button>
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -429,13 +432,13 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               </div>
 
               <div className="documents-form-actions">
-                <button className="btn-primary" type="submit" disabled={saving}>
+                <Button className="btn-primary" type="submit" loading={saving}>
                   {saving ? t('saving') : editingId ? t('documentsUpdate') : t('documentsSave')}
-                </button>
+                </Button>
                 {editingId && (
-                  <button className="btn-secondary" type="button" onClick={resetForm}>
+                  <Button variant="secondary" className="btn-secondary" type="button" onClick={resetForm}>
                     {t('cancel')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>
@@ -450,16 +453,18 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                     ['expired', t('documentsExpired'), counts.expired],
                   ] as const
                 ).map(([group, label, count]) => (
-                  <button
+                  <Button
                     key={group}
                     type="button"
+                    variant="ghost"
                     className={`documents-filter ${activeGroup === group ? 'active' : ''}`}
                     aria-label={`${label} ${count}`}
+                    aria-pressed={activeGroup === group}
                     onClick={() => setActiveGroup(group)}
                   >
                     {label}
                     <span>{count}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
 
@@ -499,21 +504,25 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                         )}
                       </div>
                       <div className="documents-row-actions">
-                        <button
+                        <Button
                           type="button"
+                          variant="secondary"
+                          size="sm"
                           className="btn-secondary-sm"
                           onClick={() => startEdit(doc)}
                         >
                           {t('documentsEditAction')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="danger"
+                          size="sm"
                           className="documents-delete-btn"
                           onClick={() => handleDelete(doc)}
                           aria-label={`Delete ${doc.title}`}
                         >
                           {t('documentsDeleteAction')}
-                        </button>
+                        </Button>
                       </div>
                     </article>
                   ))}
