@@ -1,6 +1,6 @@
 # Offline-to-cloud synchronization audit
 
-**Status:** Source-level audit, write-path inventory, and failing browser regression completed (PRs #92, #94, #95, #96 merged); successful sync/replay behavior and mobile PWA lifecycle validation remain outstanding.  
+**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100); successful sync/replay behavior, exhaustive local-checkout/runtime writer tracing, and mobile PWA lifecycle validation remain outstanding.  
 **Scope:** Signed-in users who create or change data while the app is offline.  
 **Behavior change:** None. This document records verified architecture and defines safety requirements before implementation.
 
@@ -352,3 +352,19 @@ Stop the rollout if any write path bypasses the outbox, any operation can replay
 | Entity scope | Keep current migration scope | High | Verify every writer in implementation inventory |
 
 The mapping-table and ordered-outbox choices are the recommended starting point, not immutable doctrine. If the schema prototype reveals a simpler design with the same identity, atomicity, and recovery guarantees, revise this ADR before enabling replay.
+
+
+## PR #100 — Vehicle source-level write-path trace
+
+The follow-up trace records the current UI callers, provider split, system migration/materialization paths, and Vehicle-specific gaps in `docs/architecture/offline-sync-write-path-inventory.md`. It confirms the ADR's proposed sequence; it does not change the Dexie-centric decision or authorize runtime changes.
+
+Important findings before the first Vehicle mutation implementation:
+
+- `IndexedDBVehicleProvider.updateVehicle` currently separates ownership read/check from the update; these must become one Dexie transaction with identity and outbox writes.
+- `SyncService.performInitialMigration` creates deterministic legacy Vehicle document IDs but does not persist the corresponding identity-map rows.
+- `SyncService.downloadCloudDataToLocal` creates new local Vehicle IDs and retains cloud IDs only in a temporary Map. It must persist the mapping before offline edits can safely target downloaded documents.
+- The current initial migration and cloud download payloads do not cover all fields in the `Vehicle` type, including current-odometer and purchase/finance metadata. A complete field mapping is a prerequisite for claiming safe round-trip reconciliation.
+- The existing Firestore Vehicle delete cascade includes legacy cloud `oilChanges`, even though legacy oil-change rows are outside normal account sync. Preserve or explicitly revise this compatibility behavior.
+- The local delete cascade also removes device-local Fuel/Parts rows and performs shared receipt-photo reference cleanup; preserve this local behavior without turning excluded entities/blobs into outbox entities.
+
+The source-level UI caller trace is documented, but a complete local-checkout/static search and runtime instrumentation are still required before calling the inventory exhaustive. No production mutation, replay, provider switching, or UI behavior changed in this audit.
