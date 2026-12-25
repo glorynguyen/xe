@@ -260,3 +260,7 @@
   padding: 0;
   font-size: 1.2rem;
 }
+
+.part-status {
+  align-self: flex-start;
+}
