@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, type ChangeEvent } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Checkbox from './Checkbox';
@@ -20,7 +20,7 @@ describe('Checkbox', () => {
   });
 
   it('supports controlled changes and custom classes', () => {
-    const onChange = vi.fn();
+    const onChange = vi.fn((event: ChangeEvent<HTMLInputElement>) => event.currentTarget.checked);
     render(
       <Checkbox
         aria-label="Export records"
@@ -35,7 +35,7 @@ describe('Checkbox', () => {
     fireEvent.click(checkbox);
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.calls[0][0].target.checked).toBe(true);
+    expect(onChange).toHaveReturnedWith(true);
   });
 
   it('preserves disabled and invalid states', () => {
