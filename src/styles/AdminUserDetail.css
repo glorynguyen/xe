@@ -158,35 +158,12 @@
   cursor: pointer;
 }
 
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  z-index: 1000;
-}
-
-.confirm-modal {
-  background: var(--card-bg, #fff);
-  border-radius: var(--border-radius-md);
-  padding: 1.5rem;
+.admin-user-detail-delete-modal {
   max-width: 360px;
-  width: 100%;
 }
 
-.confirm-modal h3 {
-  margin-top: 0;
+.admin-user-detail-delete-modal .ui-modal__title {
   text-transform: capitalize;
-}
-
-.confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
 }
 
 
