@@ -5,7 +5,6 @@ service cloud.firestore {
     function isOwnerExisting() { return isAuthenticated() && resource.data.userId == request.auth.uid; }
     function isOwnerNew() { return isAuthenticated() && request.resource.data.userId == request.auth.uid; }
     function isUserIdUnchanged() { return request.resource.data.userId == resource.data.userId; }
-    function isCreatedAtUnchanged() { return request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null); }
     function isAdmin() {
       return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
     }
@@ -56,7 +55,7 @@ service cloud.firestore {
     match /vehicles/{vehicleId} {
       allow create: if isOwnerNew();
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged() && isCreatedAtUnchanged();
+      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
       allow list: if isAdmin();
     }
     match /oilChanges/{changeId} {

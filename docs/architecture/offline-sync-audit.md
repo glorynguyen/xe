@@ -382,16 +382,22 @@ The first account-scoped Vehicle mutation path now writes local state, durable i
 
 Real-browser proof must verify transaction rollback after an outbox insert has already occurred, then close/reopen IndexedDB and inspect the resulting state. This phase does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.
 
-## Verified legacy Vehicle identity backfill
 
-Returning accounts with a completed migration marker now attempt a conservative identity repair before normal signed-in use:
+## Legacy Vehicle identity recovery boundary
 
-- For each account-owned local Vehicle without an identity mapping, derive only the deterministic document ID used by the original initial migration: `legacy_<uid>_vehicle_<localId>`.
-- Read that exact Firestore document and require its stored `userId` and `createdAt` to match the local Vehicle. The deterministic document path plus account ownership identify the candidate; `createdAt` is only a secondary mismatch guard against a local auto-increment ID being reused, never an identity lookup key or standalone proof. Firestore Rules now prevent subsequent updates from changing `createdAt`.
-- Re-check local Vehicle ownership, the original `createdAt` fingerprint, and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping. If the row was replaced while the Firestore read was in flight, leave it unmapped.
-- Never query/search by nickname, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill. `createdAt` is used only as a corroborating equality check after reading the deterministic document.
-- Offline reads, missing documents, changed local rows, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
-- Vehicle updates in Firestore Rules must preserve the original `createdAt`, including updates performed by admins. This protects the secondary reuse guard from future mutation; it does not retroactively prove that older documents were never modified.
-- Older cloud-downloaded cache rows whose original Firestore document IDs were not retained cannot be safely repaired by this deterministic method. They require a separate lossless reconciliation strategy; do not silently replace their local data just to recreate mappings.
+Automatic identity backfill for historical Vehicle rows is intentionally not enabled.
 
-This is a narrow repair for legacy deterministic-migration records, not a general identity reconciliation algorithm. It does not enable outbox replay or change Vehicle delete behavior.
+The old migration marker is account-wide, not per-record provenance. Historical local rows may come from either:
+- the original deterministic migration, where the local numeric ID was used to construct `legacy_<uid>_vehicle_<localId>`; or
+- an older cloud download, where Firestore document IDs were not retained while Dexie assigned new auto-increment IDs.
+
+Those origins cannot be distinguished reliably after the fact. A matching deterministic document ID, owner, and `createdAt` timestamp still do not prove that a given local row originated from that document: local IDs can be reused, timestamps are business data rather than identity, and historical records may have been edited before any future immutability rule existed.
+
+Therefore:
+- Do not infer or backfill an identity for an unmapped historical Vehicle.
+- Keep account-scoped Vehicle updates fail-closed when no persisted identity mapping exists.
+- Preserve existing local data; do not replace it with a cloud download merely to reconstruct IDs.
+- New migrations and cloud downloads must persist identity mappings in the same operation that materializes local rows. This is the forward-looking provenance boundary.
+- A future recovery path must rely on durable per-record provenance written at the time the local row is created/downloaded, or on an explicit user-mediated reconciliation with a separately proven matching contract. An account-wide migration marker or mutable field comparison is insufficient.
+
+This limitation is deliberate data-integrity protection, not a transient network error. It does not enable outbox replay or change Vehicle delete behavior.

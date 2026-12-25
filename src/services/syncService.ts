@@ -19,7 +19,6 @@ import {
 import {
   collection,
   getDocs,
-  getDoc,
   writeBatch,
   doc,
   setDoc,
@@ -32,22 +31,6 @@ import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
-
-function firestoreDateMillis(value: unknown): number | undefined {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value).getTime();
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    const toDate = (value as { toDate?: () => Date }).toDate;
-    if (typeof toDate === 'function') {
-      const parsed = toDate.call(value).getTime();
-      return Number.isFinite(parsed) ? parsed : undefined;
-    }
-  }
-  return undefined;
-}
 
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
   // A deterministic document ID makes retrying a partially completed migration idempotent.
@@ -225,92 +208,6 @@ export class SyncService {
     );
 
     return true;
-  }
-
-  /**
-   * Backfill only identities whose deterministic legacy migration document can
-   * be verified in Firestore. Never infer a cloud ID from mutable Vehicle fields.
-   *
-   * Older cache downloads may have lost their original cloud IDs; those records
-   * deliberately remain unmapped until a separate, lossless reconciliation path
-   * exists.
-   */
-  async backfillLegacyVehicleIdentities(): Promise<{ backfilled: number; skipped: number }> {
-    const localVehicles = (await vehiclesTable.toArray()).filter(
-      (vehicle) => this.isOwnedLocalRecord(vehicle) &&
-        typeof vehicle.id === 'number' &&
-        Number.isSafeInteger(vehicle.id) &&
-        vehicle.id > 0,
-    );
-    let backfilled = 0;
-    let skipped = 0;
-
-    for (const vehicle of localVehicles) {
-      const localId = String(vehicle.id);
-      const existing = await syncIdentityMapTable
-        .where('[userId+entityType+localId]')
-        .equals([this.userId, 'vehicle', localId])
-        .first();
-      if (existing) continue;
-
-      const expectedRemoteId = migrationDocumentId(this.userId, 'vehicle', localId);
-      try {
-        const remoteSnapshot = await getDoc(doc(db, 'vehicles', expectedRemoteId));
-        if (!remoteSnapshot.exists()) {
-          skipped++;
-          continue;
-        }
-        const remoteData = remoteSnapshot.data();
-        const localCreatedAt = firestoreDateMillis(vehicle.createdAt);
-        const remoteCreatedAt = firestoreDateMillis(remoteData.createdAt);
-        if (
-          remoteData.userId !== this.userId ||
-          localCreatedAt === undefined ||
-          remoteCreatedAt !== localCreatedAt
-        ) {
-          // The deterministic ID and account owner are not enough if a local
-          // database was recreated and its auto-increment IDs were reused.
-          skipped++;
-          continue;
-        }
-
-        const mappingPersisted = await localDb.transaction(
-          'rw',
-          [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
-          async () => {
-            const currentVehicle = await vehiclesTable.get(vehicle.id!);
-            if (!currentVehicle || !this.isOwnedLocalRecord(currentVehicle)) return false;
-
-            // The local row may have been deleted and its auto-increment ID reused
-            // while the Firestore read was in flight. Revalidate the same snapshot
-            // fingerprint inside the transaction before installing the mapping.
-            if (firestoreDateMillis(currentVehicle.createdAt) !== localCreatedAt) return false;
-
-            // Re-check inside the transaction so a concurrent backfill or
-            // account-scoped mutation cannot install a conflicting mapping.
-            await persistSyncIdentity(
-              this.userId,
-              'vehicle',
-              vehicle.id!,
-              expectedRemoteId,
-            );
-            return true;
-          },
-        );
-        if (mappingPersisted) backfilled++;
-        else skipped++;
-      } catch (error) {
-        // Sign-in should remain usable while offline. The provider continues
-        // to fail closed for this Vehicle until a verified mapping is available.
-        console.warn(
-          `Could not backfill legacy Vehicle identity for local ID ${localId}; leaving it unmapped.`,
-          error,
-        );
-        skipped++;
-      }
-    }
-
-    return { backfilled, skipped };
   }
 
   /**
@@ -992,9 +889,6 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
     localStorage.getItem(`migration_completed_${user.uid}`) === 'true' &&
     !(await syncService.hasUnclaimedLocalData())
   ) {
-    // Repair mappings written by the legacy deterministic migration before
-    // the account enters normal signed-in use. Unknown cloud IDs stay unmapped.
-    await syncService.backfillLegacyVehicleIdentities();
     console.log('Migration already completed, using cloud data');
     return { needsUserInput: false };
   }

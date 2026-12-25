@@ -15,6 +15,9 @@ const mockTable = vi.hoisted(() => {
 });
 const mockReminderTypesTable = vi.hoisted(() => ({
   toArray: vi.fn().mockResolvedValue([]),
+  toCollection: vi.fn(() => ({
+    filter: vi.fn(() => ({ delete: vi.fn().mockResolvedValue(0) })),
+  })),
 }));
 const mockIdentityQuery = vi.hoisted(() => ({
   first: vi.fn().mockResolvedValue(undefined),
