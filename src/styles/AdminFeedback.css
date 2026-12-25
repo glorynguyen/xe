@@ -402,13 +402,8 @@
   overflow-wrap: anywhere;
 }
 
-.feedback-reply-notice {
-  color: var(--success-color, #237a45);
-  font-size: 0.84rem;
-}
-
+.feedback-reply-notice,
 .feedback-reply-error {
-  color: var(--danger-color, #c62828);
   font-size: 0.84rem;
 }
 
