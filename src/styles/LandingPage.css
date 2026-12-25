@@ -538,3 +538,72 @@
     padding: 0 1rem;
   }
 }
+
+
+/* Shared Button compatibility: keep the landing page's existing CTA styling. */
+.landing-page .ui-button.google-signin-btn {
+  width: 100%;
+  max-width: 350px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 0.875rem 2rem;
+  border-radius: var(--border-radius-sm);
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.landing-page .ui-button.google-signin-btn:hover:not(:disabled) {
+  background-color: var(--bg-color);
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-sm);
+  transform: none;
+}
+
+.landing-page .landing-header .ui-button.btn-signin {
+  background-color: var(--primary-color);
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: var(--border-radius-sm);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.landing-page .landing-header .ui-button.btn-signin:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.landing-page .ui-button.btn-secondary {
+  background-color: var(--bg-secondary);
+  color: var(--primary-color);
+  border: 2px solid var(--primary-color);
+  padding: 0.875rem 2rem;
+  border-radius: var(--border-radius-sm);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.landing-page .ui-button.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-color);
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+@media (max-width: 480px) {
+  .landing-page .ui-button.google-signin-btn,
+  .landing-page .ui-button.btn-secondary {
+    max-width: 100%;
+    font-size: 1rem;
+    padding: 0.75rem 1.5rem;
+  }
+}
