@@ -71,6 +71,7 @@ describe('ThemeProvider', () => {
 
     expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
     expect(document.documentElement.classList.contains('theme-light')).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
   });
 
   test('sets light theme class on document', () => {
@@ -86,6 +87,7 @@ describe('ThemeProvider', () => {
 
     expect(document.documentElement.classList.contains('theme-light')).toBe(true);
     expect(document.documentElement.classList.contains('theme-dark')).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
   test('saves theme to localStorage', () => {
@@ -111,6 +113,7 @@ describe('ThemeProvider', () => {
     );
 
     expect(document.documentElement.classList.contains('theme-light')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
   test('applies system theme (dark) when system preference is dark', () => {
@@ -122,6 +125,24 @@ describe('ThemeProvider', () => {
     );
 
     expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+  });
+
+  test('updates native control color scheme when system preference changes', () => {
+    render(
+      <ThemeProvider>
+        <TestConsumer />
+      </ThemeProvider>,
+    );
+
+    const changeHandler = matchMediaMock.addEventListener.mock.calls[0][1] as (event: MediaQueryListEvent) => void;
+    act(() => changeHandler({ matches: true } as MediaQueryListEvent));
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
+
+    act(() => changeHandler({ matches: false } as MediaQueryListEvent));
+    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(document.documentElement.classList.contains('theme-light')).toBe(true);
   });
 
   test('listens for system theme changes when theme is system', () => {
