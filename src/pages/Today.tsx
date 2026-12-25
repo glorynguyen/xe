@@ -102,8 +102,10 @@ export default function Today({ onNavigate }: TodayProps) {
       (toastInstance) => (
         <span className="today-toast">
           {t('snoozedFor').replace('{title}', title).replace('{duration}', label)}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             className="today-toast-undo"
             onClick={() => {
               updateSnoozes(previous);
@@ -111,7 +113,7 @@ export default function Today({ onNavigate }: TodayProps) {
             }}
           >
             Undo
-          </button>
+          </Button>
         </span>
       ),
       { id: `snooze-${key}` },
@@ -220,14 +222,15 @@ export default function Today({ onNavigate }: TodayProps) {
         {snoozeOpen && (
           <div className="today-snooze-options" role="group" aria-label={t('snoozeFor')}>
             {SNOOZE_OPTIONS.map((option) => (
-              <button
+              <Button
                 key={option.days}
                 type="button"
+                variant="ghost"
                 className="today-chip"
                 onClick={() => handleSnooze(item.key, item.title, option.days, option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`)}
               >
                 {option.days === 7 ? `1 ${t('week')}` : `1 ${t('month')}`}
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -342,14 +345,14 @@ export default function Today({ onNavigate }: TodayProps) {
               {summary.snoozedCount > 0 && (
                 <p>
                   {summary.snoozedCount} snoozed ·{' '}
-                  <button type="button" className="today-link" onClick={handleUnsnoozeAll}>
+                  <Button type="button" variant="ghost" size="sm" className="today-link" onClick={handleUnsnoozeAll}>
                     {t('showAgain')}
-                  </button>
+                  </Button>
                 </p>
               )}
-              <button type="button" className="today-link" onClick={() => onNavigate('dashboard')}>
+              <Button type="button" variant="ghost" size="sm" className="today-link" onClick={() => onNavigate('dashboard')}>
                 {t('goToGarage')} →
-              </button>
+              </Button>
             </footer>
           </>
         )}
