@@ -633,3 +633,8 @@
   background: none;
   box-shadow: none;
 }
+
+.vehicle-detail .due-badge {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
