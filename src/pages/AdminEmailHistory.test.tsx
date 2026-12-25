@@ -51,7 +51,7 @@ describe('AdminEmailHistory', () => {
   });
 
   test('shows an access-denied action for non-admin users', () => {
-    (useAuth as ReturnType<typeof vi.fn>).mockReturnValue({
+    (useAuth as any).mockReturnValue({
       profile: { role: 'user' },
       profileStatus: 'ready',
     });
@@ -66,7 +66,7 @@ describe('AdminEmailHistory', () => {
   });
 
   test('loads records and preserves refresh and pagination actions', async () => {
-    (useAuth as ReturnType<typeof vi.fn>).mockReturnValue({
+    (useAuth as any).mockReturnValue({
       profile: { role: 'admin' },
       profileStatus: 'ready',
     });
