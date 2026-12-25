@@ -18,7 +18,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
 
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('OilReminderDB', 10);
+      const request = indexedDB.open('OilReminderDB', 100);
 
       request.onerror = () => reject(request.error);
       request.onupgradeneeded = () => {
