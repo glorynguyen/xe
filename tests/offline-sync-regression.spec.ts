@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createTestUser, signInTestUser, clearFirestoreData } from './utils/auth';
+import { createTestUser, signInTestUser } from './utils/auth';
 import { clearIndexedDB, readIndexedDB } from './utils/db';
 import { ensureOnDashboard } from './fixtures';
 
@@ -19,7 +19,6 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   // Reset both persistence layers before the app opens either connection.
   await page.goto('/robots.txt');
   await clearIndexedDB(page, DB_NAME);
-  await clearFirestoreData();
 
   const createdUser = await createTestUser(email, password);
   if (!createdUser) throw new Error('Auth Emulator must create the test account');
@@ -57,10 +56,41 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
     })
     .toBe(true);
 
+  // Observe the dashboard's loading cycle before reconnecting so a transient empty
+  // render cannot be mistaken for a completed Firestore snapshot.
+  const dashboardLoadCycle = page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        let sawLoading = false;
+        const timeout = window.setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('Dashboard did not finish its provider reload after reconnect'));
+        }, 30000);
+        const observer = new MutationObserver(() => {
+          const loading = document.querySelector('.dashboard .loading-state');
+          if (loading) {
+            sawLoading = true;
+          } else if (sawLoading) {
+            window.clearTimeout(timeout);
+            observer.disconnect();
+            resolve();
+          }
+        });
+        observer.observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class', 'style'],
+        });
+      }),
+  );
+
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine === true);
+  await dashboardLoadCycle;
 
-  // Allow the online event to replace the IndexedDB provider with Firestore.
+  // The loading cycle completed only after the Firestore-backed provider delivered
+  // its first snapshot; now the local-only vehicle must be absent.
   await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toHaveCount(0);
 
   // A reload must still select Firestore for the signed-in online user.
