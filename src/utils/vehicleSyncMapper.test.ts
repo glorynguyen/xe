@@ -108,6 +108,20 @@ describe('Vehicle sync field contract', () => {
     });
   });
 
+  test('normalizes Timestamp values for the odometer update date', () => {
+    const odometerUpdatedAt = new Date('2026-01-01T00:00:00.000Z');
+    const result = mapFirestoreVehicleToLocal({
+      nickname: 'Timestamp car',
+      currentOdometer: 12000,
+      currentOdometerUpdatedAt: { toDate: () => odometerUpdatedAt },
+      createdAt: { toDate: () => createdAt },
+      updatedAt: { toDate: () => updatedAt },
+    }, 'account-a', new Map());
+
+    expect(result.currentOdometer).toBe(12000);
+    expect(result.currentOdometerUpdatedAt).toEqual(odometerUpdatedAt);
+  });
+
   test('uses defaults only for absent legacy intervals and preserves nullable fields', () => {
     const result = mapLocalVehicleToFirestore({
       nickname: 'Legacy',
