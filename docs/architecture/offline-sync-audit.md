@@ -240,15 +240,16 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 **Acceptance proof:** Download → edit offline → reconnect updates the original cloud document; repeated retries do not create duplicates; account A's mapping cannot be used by account B.
 
-### Decision 3 — Use an append-only outbox for the first implementation
+### Decision 3 — Use an ordered durable outbox for the first implementation
 
-**Decision:** Record each supported create/update/delete as a durable operation with a stable operation ID, account ID, entity type, local ID, remote ID, operation type, required parent references, payload/base-version metadata, and creation time. Treat the operation intent and payload as immutable; delivery metadata (state, attempts, lease, last error) may change as replay progresses. Write the operation in the same Dexie transaction as the entity change.
+**Decision:** Record each supported create/update/delete as a durable operation with a stable operation ID, account ID, entity type, local ID, remote ID, operation type, required parent references, a bounded metadata payload snapshot, base-version/dependency metadata, and creation time. Treat the operation intent and payload as immutable; delivery metadata (state, attempts, lease, last error) may change as replay progresses. Write the operation in the same Dexie transaction as the entity change. Never put receipt-photo blobs or other large binary content in the outbox.
 
-**Reasoning:** An append-only journal is easier to reason about and audit than an initially clever coalescing queue. It preserves intent across reloads and makes operation order explicit. Coalescing can be considered later only with equivalence tests for create→update, update→update, create→delete, and update→delete sequences.
+**Reasoning:** An ordered journal is easier to reason about and audit than an initially clever coalescing queue. It preserves intent across reloads and makes operation order explicit. Coalescing can be considered later only with equivalence tests for create→update, update→update, create→delete, and update→delete sequences. Acknowledged entries may be compacted only after the acknowledgement is durably recorded; pending, blocked, and unacknowledged entries must never be pruned. Define a bounded retention/diagnostic policy before implementation so the queue cannot grow forever.
 
 **Replay rules:**
 - Process one account at a time and never replay unless the authenticated UID matches the operation's account ID.
-- Preserve per-entity ordering; enforce parent-before-child for creates and child-before-parent for deletes.
+- Coordinate tabs with a durable, expiring lease/claim stored transactionally in IndexedDB; an in-memory mutex alone is insufficient for a multi-tab PWA.
+- Preserve per-entity ordering; enforce parent-before-child for creates and child-before-parent for deletes. A later operation on the same entity must depend on the prior operation's acknowledged revision, not repeatedly compare against the original pre-offline revision.
 - Use the stable remote document ID and idempotent set/update/delete semantics; do not use an auto-generated remote ID on retry.
 - Treat an operation as acknowledged only after the remote write succeeds and its local outbox state is durably updated.
 - A stale in-flight lease must be recoverable after process termination; transient errors retry with bounded backoff, while permission/validation/conflict errors remain blocked and recoverable.
@@ -270,7 +271,7 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 **Reasoning:** Client timestamps can be skewed and do not prove causal order. A revision checked atomically with the remote write gives a clearer conflict boundary.
 
-**Open proof before implementation:** Existing cloud documents do not yet have a proven revision/backfill contract. Prototype how revisions are introduced for legacy documents, how creates and deletes participate, and how a blocked conflict is surfaced without discarding either version. If this cannot be implemented atomically with the current Firestore model, stop and revisit the conflict contract rather than falling back to timestamp-only LWW.
+**Open proof before implementation:** Existing cloud documents do not yet have a proven revision/backfill contract. Prototype how revisions are introduced for legacy documents, how creates and deletes participate, and how a chain of multiple pending edits advances its expected revision after each acknowledgement. A conflict must block dependent operations without discarding either version. If this cannot be implemented atomically with the current Firestore model, stop and revisit the conflict contract rather than falling back to timestamp-only LWW.
 
 ### Decision 6 — Defer blob synchronization explicitly
 
@@ -303,7 +304,7 @@ Stop the rollout if any write path bypasses the outbox, any operation can replay
 |---|---|---|---|
 | Offline write path | Keep Dexie as local-first path | High | PWA lifecycle integration test |
 | Identity | Account-scoped mapping table | Medium | Schema/migration prototype and round-trip tests |
-| Mutation journal | Append-only outbox | Medium | Atomic transaction + replay prototype |
+| Mutation journal | Ordered durable outbox | Medium | Atomic transaction, cross-tab lease, bounded retention, revision-chain replay |
 | Deletes | Resumable dependency sequence | Medium | Firestore cascade/partial-failure emulator tests |
 | Conflicts | Revision-based optimistic concurrency | Medium-low | Legacy revision backfill and conflict UX |
 | Attachments | Defer blob sync explicitly | High | Later Storage contract |
