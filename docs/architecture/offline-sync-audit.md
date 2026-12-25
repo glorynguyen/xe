@@ -381,3 +381,16 @@ The first account-scoped Vehicle mutation path now writes local state, durable i
 - Device-local (`userId = local`) writes remain local-only and do not create cloud identity or outbox entries.
 
 Real-browser proof must verify transaction rollback after an outbox insert has already occurred, then close/reopen IndexedDB and inspect the resulting state. This phase does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.
+
+## Verified legacy Vehicle identity backfill
+
+Returning accounts with a completed migration marker now attempt a conservative identity repair before normal signed-in use:
+
+- For each account-owned local Vehicle without an identity mapping, derive only the deterministic document ID used by the original initial migration: `legacy_<uid>_vehicle_<localId>`.
+- Read that exact Firestore document and require its stored `userId` to equal the active UID before creating the local identity mapping.
+- Re-check local Vehicle ownership and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping.
+- Never search by nickname, timestamps, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill.
+- Offline reads, missing documents, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
+- Older cloud-downloaded cache rows whose original Firestore document IDs were not retained cannot be safely repaired by this deterministic method. They require a separate lossless reconciliation strategy; do not silently replace their local data just to recreate mappings.
+
+This is a narrow repair for legacy deterministic-migration records, not a general identity reconciliation algorithm. It does not enable outbox replay or change Vehicle delete behavior.
