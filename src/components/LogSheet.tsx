@@ -8,7 +8,7 @@ import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/m
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
-import { Button } from '../components/ui';
+import { Button } from './ui';
 import '../styles/LogSheet.css';
 
 export const LAST_LOG_VEHICLE_STORAGE_KEY = 'xe.lastLogVehicleId';
