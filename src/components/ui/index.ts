@@ -11,3 +11,5 @@ export { default as Select } from './Select';
 export type { SelectProps } from './Select';
 export { default as Checkbox } from './Checkbox';
 export type { CheckboxProps } from './Checkbox';
+export { default as Alert } from './Alert';
+export type { AlertProps, AlertVariant } from './Alert';
