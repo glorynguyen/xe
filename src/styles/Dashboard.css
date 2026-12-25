@@ -705,7 +705,7 @@
   padding: 0.45rem 0.75rem;
   border: 1.5px solid var(--border-color);
   border-radius: var(--border-radius-sm);
-  background: var(--card-bg);
+  background-color: var(--card-bg);
   color: var(--text-primary);
   font-size: 0.875rem;
   outline: none;
