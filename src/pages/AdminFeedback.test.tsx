@@ -114,11 +114,46 @@ describe('AdminFeedback', () => {
     expect(screen.queryByRole('button', { name: 'Send email' })).not.toBeInTheDocument();
   });
 
-  test('returns to admin dashboard from the back button', async () => {
+  test('uses shared buttons for feedback navigation', async () => {
     mockAdmin();
     render(<AdminFeedback onNavigate={onNavigate} />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Feedback' })).toBeInTheDocument());
-    fireEvent.click(screen.getByText('← Back'));
+
+    const backButton = screen.getByRole('button', { name: '← Back' });
+    const emailHistoryButton = screen.getByRole('button', { name: 'Email history' });
+    expect(backButton).toHaveClass('ui-button');
+    expect(emailHistoryButton).toHaveClass('ui-button');
+
+    fireEvent.click(backButton);
     expect(onNavigate).toHaveBeenCalledWith('admin-dashboard');
+
+    fireEvent.click(emailHistoryButton);
+    expect(onNavigate).toHaveBeenCalledWith('admin-email-history');
+  });
+
+  test('uses shared buttons and preserves pagination behavior', async () => {
+    mockAdmin();
+    (adminService.getAllFeedback as any).mockResolvedValue(
+      Array.from({ length: 11 }, (_, index) => ({
+        ...mockFeedback[0],
+        id: `feedback-${index + 1}`,
+        title: `Feedback ${index + 1}`,
+      })),
+    );
+
+    render(<AdminFeedback onNavigate={onNavigate} />);
+    await waitFor(() => expect(screen.getByText('Feedback 1')).toBeInTheDocument());
+
+    const previousButton = screen.getByRole('button', { name: 'Previous' });
+    const nextButton = screen.getByRole('button', { name: 'Next' });
+    expect(previousButton).toHaveClass('ui-button');
+    expect(nextButton).toHaveClass('ui-button');
+    expect(previousButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
+
+    fireEvent.click(nextButton);
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+    expect(nextButton).toBeDisabled();
+    expect(previousButton).toBeEnabled();
   });
 });
