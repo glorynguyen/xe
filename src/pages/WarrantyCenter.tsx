@@ -151,16 +151,17 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                 ['expired', t('warrantyExpired'), counts.expired],
               ] as const
             ).map(([group, label, count]) => (
-              <button
+              <Button
                 key={group}
                 type="button"
+                variant="ghost"
                 className={`warranty-filter ${activeGroup === group ? 'active' : ''}`}
                 aria-label={`${label} ${count}`}
                 onClick={() => setActiveGroup(group)}
               >
                 {label}
                 <span>{count}</span>
-              </button>
+              </Button>
             ))}
           </div>
 

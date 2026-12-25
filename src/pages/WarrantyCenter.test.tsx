@@ -127,7 +127,13 @@ describe('WarrantyCenter Page', () => {
     expect(screen.getByText('Battery')).toBeInTheDocument();
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
     expect(screen.getByText('Tire Replacement')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Expiring Soon 1/ })).toBeInTheDocument();
+    const allFilter = screen.getByRole('button', { name: 'All 3' });
+    expect(allFilter).toHaveClass('ui-button', 'ui-button--ghost', 'warranty-filter', 'active');
+    expect(screen.getByRole('button', { name: /Expiring Soon 1/ })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+      'warranty-filter',
+    );
     expect(screen.getByRole('button', { name: /Active 1/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Expired 1/ })).toBeInTheDocument();
   });
@@ -135,8 +141,10 @@ describe('WarrantyCenter Page', () => {
   test('filters to expiring warranties', () => {
     render(<WarrantyCenter onNavigate={mockNavigate} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Expiring Soon 1/ }));
+    const expiringFilter = screen.getByRole('button', { name: /Expiring Soon 1/ });
+    fireEvent.click(expiringFilter);
 
+    expect(expiringFilter).toHaveClass('ui-button', 'ui-button--ghost', 'warranty-filter', 'active');
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
     expect(screen.queryByText('Battery')).not.toBeInTheDocument();
     expect(screen.queryByText('Tire Replacement')).not.toBeInTheDocument();
