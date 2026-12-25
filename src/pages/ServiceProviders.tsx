@@ -7,7 +7,7 @@ import { formatDateShort } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { FormField } from '../components/ui';
+import { Button, FormField } from '../components/ui';
 import {
   buildServiceProviderEntries,
   saveServiceProviderDraft,
@@ -247,7 +247,7 @@ function ProviderDetail({
           <h2>{provider.name}</h2>
           <p>{t('providersLastService')} {formatDateShort(provider.lastServiceDate)}</p>
         </div>
-        <button
+        <Button
           className="btn-primary"
           onClick={() => {
             saveServiceProviderDraft(provider);
@@ -255,7 +255,7 @@ function ProviderDetail({
           }}
         >
           {t('providersLog')}
-        </button>
+        </Button>
       </div>
 
       <div className="provider-contact-grid">
