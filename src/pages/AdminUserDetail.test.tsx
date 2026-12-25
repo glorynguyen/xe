@@ -56,7 +56,9 @@ describe('AdminUserDetail', () => {
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
 
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Back to Dashboard'));
+    const backButton = screen.getByRole('button', { name: 'Back to Dashboard' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--primary');
+    fireEvent.click(backButton);
     expect(mockOnNavigate).toHaveBeenCalledWith('dashboard');
   });
 
@@ -100,9 +102,13 @@ describe('AdminUserDetail', () => {
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
     await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
+    const recordDeleteButton = screen.getByRole('button', { name: /Delete record Oil Change/ });
+    expect(recordDeleteButton).toHaveClass('ui-button', 'ui-button--danger', 'delete-button', 'small');
+    fireEvent.click(recordDeleteButton);
 
     const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveClass('ui-button', 'ui-button--secondary');
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveClass('ui-button', 'ui-button--danger');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(adminService.deleteMaintenanceRecord).toHaveBeenCalledWith('rec1'));
@@ -119,7 +125,9 @@ describe('AdminUserDetail', () => {
     await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancelButton).toHaveClass('ui-button', 'ui-button--secondary');
+    fireEvent.click(cancelButton);
 
     expect(adminService.deleteMaintenanceRecord).not.toHaveBeenCalled();
     expect(screen.getByText('Honda Service')).toBeInTheDocument();
