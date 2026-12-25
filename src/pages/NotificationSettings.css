@@ -90,11 +90,11 @@
   border-radius: 50%;
 }
 
-input:checked + .toggle-slider {
+.notification-toggle-container input:checked + .toggle-slider {
   background-color: var(--primary-color);
 }
 
-input:disabled + .toggle-slider {
+.notification-toggle-container input:disabled + .toggle-slider {
   background-color: var(--border-color);
   cursor: not-allowed;
 }
@@ -223,16 +223,13 @@ input:checked + .toggle-slider:before {
 .notification-platform-list { margin-left: 1.25rem; line-height: 1.8; }
 .notification-active-info { margin-top: 2rem; background-color: var(--success-bg); color: var(--success-text); }
 .notification-active-hint { margin-top: 0.5rem; }
+.notification-alert-action { margin-top: 0.5rem; }
 .notification-test-action { margin-top: 1rem; }
 .test-card-device-hint { font-size: 0.875rem; color: rgba(255,255,255,.9); margin-top: 0.75rem; text-align: center; }
-.notification-toggle-container { background-color: var(--bg-tertiary); color: var(--text-primary); }
 .settings-info h3, .toggle-info strong { color: var(--text-primary); }
 .toggle-description, .settings-info li { color: var(--text-secondary); }
-.toggle-slider { background-color: var(--border-color); }
 input:checked + .toggle-slider { background-color: var(--primary-color); }
 input:disabled + .toggle-slider { background-color: var(--border-color); }
-.test-card .btn-primary { background-color: var(--bg-secondary); color: var(--primary-color); }
-.test-card .btn-primary:disabled { background-color: var(--bg-tertiary); color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) {
   .toggle-slider, .toggle-slider:before, .spinner-small { transition: none; animation: none; }
 }
