@@ -335,13 +335,16 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                         {t('inspectionCheckedLabel')} {log.itemCount} / {log.totalItems} {t('inspectionItems')}
                       </div>
                     </div>
-                    <button
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
                       className="delete-log-btn"
                       onClick={() => handleDeleteLog(log.id)}
                       aria-label={t('inspectionDeleteLog').replace('{vehicle}', log.vehicleName)}
                     >
                       🗑️
-                    </button>
+                    </Button>
                   </div>
                 ))
               )}
