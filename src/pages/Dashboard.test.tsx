@@ -575,7 +575,7 @@ describe('Dashboard Page', () => {
     const { container } = render(<Dashboard onNavigate={mockNavigate} />);
 
     const vehicleCard = container.querySelector('.vehicle-card');
-    expect(vehicleCard).toHaveClass('ui-card', 'ui-card--padding-none');
+    expect(vehicleCard).toHaveClass('ui-card', 'ui-card--padding-lg');
     expect(vehicleCard).toHaveClass('vehicle-card');
   });
 
