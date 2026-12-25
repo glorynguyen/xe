@@ -46,6 +46,13 @@ describe('InstallPrompt Component', () => {
     expect(localStorage.getItem('installPromptDismissed')).toBe('true');
   });
 
+  test('dismisses when Got it is clicked', () => {
+    render(<InstallPrompt />);
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByText('Install Oil Change Reminder')).not.toBeInTheDocument();
+    expect(localStorage.getItem('installPromptDismissed')).toBe('true');
+  });
+
   test('permanently dismisses when "Don\'t show again" is clicked', () => {
     render(<InstallPrompt />);
     fireEvent.click(screen.getByText("Don't show again"));
