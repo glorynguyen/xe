@@ -4,6 +4,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import { Select } from '../components/ui';
 import '../styles/PreferencesControls.css';
 
 const THEME_OPTIONS = [
