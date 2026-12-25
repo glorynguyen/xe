@@ -56,6 +56,16 @@ describe('NotificationSettings Page', () => {
     expect(screen.getByText('Enable Push Notifications')).toBeInTheDocument();
   });
 
+  test('uses shared Button variants while preserving notification action styling hooks', () => {
+    render(<NotificationSettings onNavigate={mockNavigate} />);
+
+    expect(screen.getByRole('button', { name: '← Back' })).toHaveClass('ui-button--ghost', 'back-btn');
+    expect(screen.getByRole('button', { name: 'Save Reminder Timing' })).toHaveClass(
+      'ui-button--primary',
+      'btn-primary',
+    );
+  });
+
   test('preserves legacy form and notification switch styling hooks', () => {
     render(<NotificationSettings onNavigate={mockNavigate} />);
 
