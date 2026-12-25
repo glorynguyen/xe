@@ -624,6 +624,13 @@
 }
 
 .vehicle-detail .due-badge {
+  min-height: 0;
+  padding: 0.25rem 0.75rem;
+  border-color: transparent;
+  background-color: var(--danger-color);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
