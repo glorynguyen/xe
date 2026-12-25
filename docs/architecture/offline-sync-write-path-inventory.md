@@ -93,6 +93,29 @@ These local mutation paths exist but are not part of the current cloud-sync cont
 
 These are not accidental omissions from the inventory. Their current local-only/legacy contract must remain unchanged until a separate product and migration decision expands sync scope. Vehicle deletion currently removes these local child rows as a local cleanup operation; that does not make them cloud-sync entities.
 
+
+## Additional direct Dexie writers outside the public mutation hooks
+
+A follow-up read of the sync and migration services found important table writes that are not ordinary user CRUD calls. They must be included in the repository-wide mutation map, but they must **not** automatically be treated as new user-intent outbox events.
+
+| Workflow | Direct local write | Source | Outbox treatment |
+| --- | --- | --- | --- |
+| Claim unclaimed device data | Table.toCollection().filter(...).modify(...) updates userId across scoped and local-only tables inside one transaction | src/services/syncService.ts — claimUnclaimedLocalData | Ownership transition, not user CRUD. Keep account-safe and atomic; define interaction with pending operations. |
+| Recover returning-account ownership | Same modify operation for vehicles, maintenance, custom reminder types, inspection state/logs and documents | src/services/syncService.ts — claimLegacyDataForReturningAccount | Ownership/backfill operation; do not emit ordinary create/update events for each row. |
+| Clear account-local cache | Filtered Collection.delete() for all in-scope entities | src/services/syncService.ts — clearLocalData | Destructive cache replacement path. Must be blocked or reconciled when pending outbox operations exist. |
+| Download cloud snapshot | add, put, and update across reminder types, vehicles, maintenance, inspection state/logs and documents inside one Dexie transaction, after clearing the account cache | src/services/syncService.ts — downloadCloudDataToLocal | Cloud-to-local materialization, not local user intent. Preserve atomicity and ensure it cannot overwrite pending local changes. |
+| Legacy local migration | Seeds default reminder types with add; migrates legacy oil changes with maintenanceRecordsTable.bulkAdd | src/utils/migration.ts — migrateOilChangesToMaintenanceRecords | Historical migration/seed path. Resulting maintenance rows need explicit classification; do not silently enqueue as new user-created records. |
+| Dexie schema upgrades | Uses tx.table(...).toCollection().modify(...) to assign userId: local during versions 10 and 11 | src/services/localDb.ts — database upgrade callbacks | Schema migration only; never create outbox entries. Preserve upgrade atomicity and test real IndexedDB version transitions. |
+
+### Implications for the outbox design
+
+- The inventory is broader than public hook APIs: sync orchestration, cache replacement, ownership claiming, historical migration, and schema upgrades also mutate the same tables.
+- The outbox must distinguish **user intent** from **system materialization/maintenance**. A generic table-write interceptor would incorrectly journal cloud downloads, account-ownership backfills, default seeds, and schema migrations.
+- downloadCloudDataToLocal currently clears and rebuilds the active account's local cache atomically. Before outbox rollout, define a guard/reconciliation rule for pending operations; otherwise a later sign-in or conflict choice could discard offline work.
+- clearLocalData is an account-scoped destructive path. It must not delete rows with unacknowledged operations unless those operations are first durably resolved or preserved separately.
+- The legacy oil-change migration writes into the in-scope maintenanceRecords table even though its source entity is explicitly out of scope. Its output classification must be decided explicitly rather than inferred from the destination table.
+- These findings are source-level. No browser-level caller trace or runtime mutation instrumentation has been executed, so the overall inventory remains provisional rather than exhaustive.
+
 ## Regression coverage required before enabling the outbox
 
 1. Each in-scope local mutation API produces exactly one durable operation with the expected account, entity type, local ID, operation type, and payload snapshot.
