@@ -309,7 +309,7 @@ export default function Today({ onNavigate }: TodayProps) {
                   <strong>{t('allCaughtUp')}</strong>
                   <p>{t('nothingDue')}</p>
                 </div>
-              </div>
+              </Alert>
             )}
 
             {renderSection('today-overdue', t('overdue'), '🔴', summary.overdue, 'overdue')}
