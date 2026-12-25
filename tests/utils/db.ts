@@ -46,10 +46,11 @@ export async function clearIndexedDB(page: Page, dbName?: string) {
           reject(request.error);
         };
         request.onblocked = () => {
-          console.warn(`Database deletion blocked for ${dbName}`);
-          // On blocked, we try to wait a bit or just resolve and hope for the best
-          // In some cases, reloading the page or closing connections is needed
-          resolve(undefined);
+          reject(
+            new Error(
+              `Database deletion blocked for ${dbName}; close every open connection before clearing test state`,
+            ),
+          );
         };
       });
     };

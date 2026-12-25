@@ -37,6 +37,13 @@ jobs:
       - name: Run real IndexedDB migration tests
         run: yarn test:pw tests/indexeddb-migration.spec.ts --project=chromium
 
+      - name: Run offline sync regression against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/offline-sync-regression.spec.ts --project=chromium"
+
       - name: Type check
         run: yarn tsc -b
 
