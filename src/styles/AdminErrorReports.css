@@ -1,0 +1,21 @@
+/* Preserve the legacy Admin Error Reports button appearance with shared Button. */
+.admin-container.error-state .ui-button.primary-button {
+  min-height: 44px;
+}
+
+.admin-error-reports-page .ui-button.back-button {
+  min-height: 36px;
+  padding: 0.5rem;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--primary-color, #2196f3);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.admin-error-reports-page .ui-button.back-button:hover:not(:disabled) {
+  background: transparent;
+  transform: none;
+  box-shadow: none;
+}
