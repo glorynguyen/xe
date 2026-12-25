@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, FormField, Modal } from './ui';
+import { Alert, Button, FormField, Modal } from './ui';
 import { useAuth } from '../contexts/AuthContext';
 import { PHOTOS_PER_VEHICLE_CAP, TOTAL_BYTES_CAP } from '../services/photoService';
 import '../styles/ReceiptCapModal.css';
@@ -46,10 +46,10 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
       <div className="receipt-cap-modal">
         <p>
           We're working on a premium tier with higher limits. Join the waitlist to get early access:
-        </p>
+        </Alert>
 
         {submitted ? (
-          <p className="receipt-cap-modal__success" role="status">
+          <Alert variant="success" className="receipt-cap-modal__success">
             ✓ You're on the list! We'll notify you at <strong>{email}</strong>.
           </p>
         ) : (
