@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Modal from './Modal';
 
@@ -44,6 +45,35 @@ describe('Modal', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.mouseDown(screen.getByRole('dialog').parentElement!);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('keeps focus stable when the parent rerenders and uses the latest close handler', () => {
+    function ModalHarness() {
+      const [revision, setRevision] = useState(0);
+      const [isOpen, setIsOpen] = useState(true);
+
+      return (
+        <>
+          <button onClick={() => setRevision((value) => value + 1)}>Rerender parent</button>
+          <span>{revision}</span>
+          <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Stable focus">
+            <button>Keep focus here</button>
+          </Modal>
+        </>
+      );
+    }
+
+    render(<ModalHarness />);
+    const contentButton = screen.getByRole('button', { name: 'Keep focus here' });
+    contentButton.focus();
+    expect(contentButton).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rerender parent' }));
+    expect(contentButton).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('can disable the close button while an action is in progress', () => {
