@@ -134,9 +134,13 @@ describe('ServiceProviders Page', () => {
   test('sorts providers by total spend', () => {
     render(<ServiceProviders onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Sort service providers'), {
-      target: { value: 'spend' },
-    });
+    const sortSelect = screen.getByLabelText('Sort service providers');
+    expect(sortSelect).toHaveAttribute('id', 'providers-sort');
+    expect(sortSelect.parentElement).toHaveClass('ui-form-field', 'providers-sort-field');
+    expect(sortSelect).toHaveValue('recent');
+
+    fireEvent.change(sortSelect, { target: { value: 'spend' } });
+    expect(sortSelect).toHaveValue('spend');
 
     const providerRows = screen.getAllByRole('button', { name: /visits/i });
     expect(providerRows[0]).toHaveAccessibleName(/Honda Service Center, 2 visits/i);
