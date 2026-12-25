@@ -1,0 +1,43 @@
+.ui-select {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.65rem 2.75rem 0.65rem 0.85rem;
+  border: 1px solid var(--input-border, var(--border-color, #d8d8e8));
+  border-radius: var(--border-radius-sm, 8px);
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-color: var(--input-bg, var(--card-bg, #fff));
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1em;
+  color: var(--text-primary, #213547);
+  font: inherit;
+  transition: var(--transition, border-color 150ms ease, box-shadow 150ms ease);
+}
+
+.ui-select:focus {
+  border-color: var(--primary-color);
+}
+
+.ui-select:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--primary-color));
+  outline-offset: 2px;
+}
+
+.ui-select[aria-invalid='true'] {
+  border-color: var(--color-danger, var(--danger-color));
+}
+
+.ui-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-select {
+    transition: none;
+  }
+}
