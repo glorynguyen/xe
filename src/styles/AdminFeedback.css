@@ -57,6 +57,23 @@
   color: var(--primary-color, #2563eb);
 }
 
+/* Keep the legacy navigation button appearance when using shared Button. */
+.feedback-page-header .ui-button.back-button {
+  padding: 0.6em 1.2em;
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.feedback-page-header .ui-button.back-button:hover:not(:disabled) {
+  border-color: var(--primary-color);
+  background: var(--bg-secondary);
+  transform: translateY(-1px);
+}
+
 .feedback-overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -277,6 +294,22 @@
 .feedback-admin-page .pagination {
   padding: 1rem 1.25rem;
   border-top: 1px solid var(--border-color, #edf0f4);
+}
+
+.feedback-admin-page .pagination .ui-button.pagination-button {
+  padding: 0.6em 1.2em;
+  border-color: transparent;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.feedback-admin-page .pagination .ui-button.pagination-button:hover:not(:disabled) {
+  border-color: var(--primary-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  transform: translateY(-1px);
 }
 
 .feedback-detail-meta {
