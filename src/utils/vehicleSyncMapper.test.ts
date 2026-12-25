@@ -63,7 +63,6 @@ describe('Vehicle sync field contract', () => {
 
   test('maps all supported Firestore fields to local and normalizes Timestamp dates', () => {
     const purchaseDate = new Date('2024-05-06T00:00:00.000Z');
-    const odometerUpdatedAt = new Date('2026-01-01T00:00:00.000Z');
     const result = mapFirestoreVehicleToLocal({
       nickname: 'Test car',
       model: 'Model X',
@@ -73,7 +72,7 @@ describe('Vehicle sync field contract', () => {
       averageWeeklyKm: 0,
       isAverageWeeklyKmManual: false,
       currentOdometer: null,
-      currentOdometerUpdatedAt: null,
+      currentOdometerUpdatedAt: { toDate: () => new Date('2026-01-01T00:00:00.000Z') },
       purchasePrice: null,
       purchaseDate: { toDate: () => purchaseDate },
       purchaseOdometer: 0,
