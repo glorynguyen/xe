@@ -312,6 +312,21 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 **Reasoning:** Expanding the set of cloud-backed entities changes product behavior and migration expectations. It should not happen accidentally as a side effect of fixing reconnect behavior.
 
+### Dexie schema foundation (PR #98)
+
+**Scope:** schema-only foundation; this does not enable outbox writes, replay, provider changes, or UI changes.
+
+Dexie database version 12 adds two stores:
+
+- `syncIdentityMap`: one durable mapping per account + entity type + stringified local ID, and one remote document mapping per account + entity type + remote ID. Both compound identities are unique. Local IDs are serialized as strings so numeric Dexie keys and existing string keys share one representation.
+- `syncOutbox`: monotonically increasing local sequence, globally unique stable operation ID, account/entity/local/optional remote identity, operation type, immutable payload snapshot, optional base revision and dependency operation IDs, creation time, and mutable delivery metadata (status, attempt count, retry time, acknowledgement time, blocked reason).
+
+The outbox indexes support account/status/creation-time scans and per-account/per-entity sequence ordering. Supported entity types are explicitly limited to the account-migrated scope: vehicle, maintenance record, custom reminder type, inspection checklist state, inspection log, and vehicle document. Payloads are metadata only; blobs are excluded.
+
+The v12 upgrade only creates these stores and indexes. It does not rewrite, backfill, delete, or reassign any existing entity rows. It does not add identity rows or outbox operations automatically. Real-browser IndexedDB migration coverage must verify v11 data preservation, unique account-scoped identity constraints, and stable operation-ID uniqueness before any production mutation is instrumented.
+
+This schema is a storage contract, not a completed sync engine. Cross-tab account leases, bounded retention/compaction policy, replay state transitions, remote revision semantics, and reconciliation remain separate implementation/proof requirements. Do not infer exactly-once delivery from the schema.
+
 ### Implementation order and stop conditions
 
 1. Add schema-only identity-map/outbox tables and real IndexedDB migration/transaction tests; no production replay yet.
