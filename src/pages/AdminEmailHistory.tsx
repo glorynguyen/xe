@@ -7,6 +7,7 @@ import {
 } from '../services/adminService';
 import { Page } from '../types';
 import '../styles/AdminEmailHistory.css';
+import { Button } from '../components/ui';
 
 interface AdminEmailHistoryProps {
   onNavigate: (page: Page) => void;
@@ -103,7 +104,7 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
       <div className="admin-container error-state">
         <h2>Access Denied</h2>
         <p>You do not have permission to view email history.</p>
-        <button className="primary-button" onClick={() => onNavigate('admin-dashboard')}>Back to Admin</button>
+        <Button variant="primary" size="sm" className="primary-button" onClick={() => onNavigate('admin-dashboard')}>Back to Admin</Button>
       </div>
     );
   }
@@ -112,11 +113,11 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
   return (
     <main className="admin-container email-history-page" id="content" tabIndex={-1}>
       <header className="admin-header">
-        <button type="button" className="back-button" onClick={() => onNavigate('admin-dashboard')}>← Back</button>
+        <Button type="button" variant="ghost" size="sm" className="back-button" onClick={() => onNavigate('admin-dashboard')}>← Back</Button>
         <h1>Email History</h1>
-        <button type="button" className="admin-feedback-link" onClick={() => void loadHistory(false)} disabled={refreshing}>
+        <Button type="button" variant="secondary" size="sm" className="admin-feedback-link" onClick={() => void loadHistory(false)} disabled={refreshing}>
           {refreshing ? 'Refreshing…' : 'Refresh'}
-        </button>
+        </Button>
       </header>
 
       <section className="email-history-summary">
@@ -176,9 +177,9 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
 
       {totalPages > 1 && (
         <nav className="pagination" aria-label="Email history pagination">
-          <button className="pagination-button" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Previous</button>
+          <Button variant="secondary" size="sm" className="pagination-button" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
           <span className="pagination-info">Page {page} of {totalPages}</span>
-          <button className="pagination-button" disabled={page === totalPages} onClick={() => setPage((value) => value + 1)}>Next</button>
+          <Button variant="secondary" size="sm" className="pagination-button" disabled={page === totalPages} onClick={() => setPage((value) => value + 1)}>Next</Button>
         </nav>
       )}
     </main>
