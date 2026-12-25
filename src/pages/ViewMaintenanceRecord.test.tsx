@@ -77,6 +77,40 @@ describe('ViewMaintenanceRecord Page', () => {
     expect(screen.getByText('Test note')).toBeInTheDocument();
   });
 
+  test('shows a back action when the record is unavailable', () => {
+    (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [] });
+
+    render(
+      <ViewMaintenanceRecord
+        vehicleId={mockVehicleId}
+        oilChangeId={mockRecordId}
+        onNavigate={mockNavigate}
+      />,
+    );
+
+    const backButton = screen.getByRole('button', { name: 'Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+    fireEvent.click(backButton);
+    expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId);
+  });
+
+  test('shows a back action when the vehicle is unavailable', () => {
+    (useVehicles as any).mockReturnValue({ vehicles: [] });
+
+    render(
+      <ViewMaintenanceRecord
+        vehicleId={mockVehicleId}
+        oilChangeId={mockRecordId}
+        onNavigate={mockNavigate}
+      />,
+    );
+
+    const backButton = screen.getByRole('button', { name: 'Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+    fireEvent.click(backButton);
+    expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId);
+  });
+
   test('navigates to edit record', () => {
     render(
       <ViewMaintenanceRecord
@@ -85,7 +119,9 @@ describe('ViewMaintenanceRecord Page', () => {
         onNavigate={mockNavigate}
       />,
     );
-    fireEvent.click(screen.getByText('Edit Record'));
+    const editButton = screen.getByRole('button', { name: 'Edit Record' });
+    expect(editButton).toHaveClass('ui-button', 'ui-button--primary');
+    fireEvent.click(editButton);
     expect(mockNavigate).toHaveBeenCalledWith('edit-oil-change', mockVehicleId, mockRecordId);
   });
 
@@ -97,7 +133,11 @@ describe('ViewMaintenanceRecord Page', () => {
         onNavigate={mockNavigate}
       />,
     );
-    fireEvent.click(screen.getAllByText('Back')[0]); // Header back button or footer back button
+    const headerBack = screen.getByRole('button', { name: '← Back' });
+    const footerBack = screen.getByRole('button', { name: 'Back' });
+    expect(headerBack).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+    expect(footerBack).toHaveClass('ui-button', 'ui-button--secondary');
+    fireEvent.click(footerBack);
     expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId);
   });
 });

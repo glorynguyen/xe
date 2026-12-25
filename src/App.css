@@ -270,6 +270,22 @@
   transform: translateX(-2px);
 }
 
+/* Keep legacy back-button styling when rendered through the shared Button. */
+.ui-button.back-btn {
+  background: none;
+  border: none;
+  color: var(--primary-color, #6366f1);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.5rem;
+}
+
+.ui-button.back-btn:hover:not(:disabled) {
+  color: var(--primary-hover, #4f46e5);
+  background-color: rgba(99, 102, 241, 0.08);
+  transform: translateX(-2px);
+}
+
 /* ── Error Message ──────────────────────────────────────────── */
 .error-message {
   color: var(--danger-color, #ef4444);

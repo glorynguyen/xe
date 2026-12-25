@@ -12,6 +12,7 @@ import { Page } from '../types';
 import { getWarrantyStatus } from '../utils/warranty';
 import '../styles/Form.css';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button } from '../components/ui';
 
 interface ViewMaintenanceRecordProps {
   vehicleId: string;
@@ -46,9 +47,13 @@ export default function ViewMaintenanceRecord({
     return (
       <div className="form-page">
         <p>{t('loadingData')}</p>
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+        <Button
+          variant="ghost"
+          className="back-btn"
+          onClick={() => onNavigate('vehicle-detail', vehicleId)}
+        >
           {t('back')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -60,9 +65,13 @@ export default function ViewMaintenanceRecord({
   return (
     <div className="form-page">
       <header className="form-header">
-        <button className="back-btn" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+        <Button
+          variant="ghost"
+          className="back-btn"
+          onClick={() => onNavigate('vehicle-detail', vehicleId)}
+        >
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('recordDetails')}</h1>
         <p className="subtitle">for {vehicle.nickname}</p>
       </header>
@@ -239,22 +248,22 @@ export default function ViewMaintenanceRecord({
           className="form-actions view-actions"
           style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}
         >
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+            variant="secondary"
             onClick={() => onNavigate('vehicle-detail', vehicleId)}
             style={{ flex: 1 }}
           >
             Back
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn-primary"
+            variant="primary"
             onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
             style={{ flex: 1 }}
           >
             {t('editRecord')}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
