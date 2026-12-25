@@ -181,7 +181,10 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                   }
                 >
                   <div className="warranty-row-main">
-                    <Badge variant={entry.status === 'active' ? 'success' : 'warning'} className="warranty-badge">
+                    <Badge
+                      variant={entry.status === 'active' ? 'success' : 'warning'}
+                      className="warranty-badge"
+                    >
                       {entry.status === 'active'
                         ? entry.group === 'expiring'
                           ? t('documentsExpiringSoon')
