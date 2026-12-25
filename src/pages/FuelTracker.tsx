@@ -9,7 +9,7 @@ import { formatCurrency } from '../utils/formatting';
 import { validateCost, validateDate, validateOdometer, ValidationError } from '../utils/validation';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 import '../styles/FuelTracker.css';
 
 interface FuelTrackerProps {
