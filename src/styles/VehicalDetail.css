@@ -184,14 +184,6 @@
   font-size: 0.9rem;
 }
 
-
-
-
-
-
-
-
-
 .mileage-display span {
   display: flex;
   flex-direction: column;
@@ -289,8 +281,6 @@
   font-size: 1.25rem;
   color: var(--text-primary);
 }
-
-
 
 .prediction-grid {
   display: grid;
@@ -590,7 +580,6 @@
     print-color-adjust: exact;
   }
 }
-
 
 /* Keep the legacy icon-only header actions visually unchanged when using Button. */
 .vehicle-detail .ui-button.edit-btn,
