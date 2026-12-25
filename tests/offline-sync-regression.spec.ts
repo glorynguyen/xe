@@ -24,17 +24,12 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   const createdUser = await createTestUser(email, password);
   expect(createdUser, 'Auth Emulator must create the test account').toBeTruthy();
 
-  await page.addInitScript(() => {
+  await page.addInitScript((uid: string) => {
     window.localStorage.setItem('installPromptDismissed', 'permanent');
     // Bypass the one-time legacy migration prompt so this test isolates incremental
     // offline mutation delivery, not the separate initial migration flow.
-    window.localStorage.setItem(
-      `migration_completed_${JSON.parse(
-        window.localStorage.getItem('firebase:authUser:fake-api-key:[DEFAULT]') || '{}',
-      ).uid || ''}`,
-      'true',
-    );
-  });
+    window.localStorage.setItem(`migration_completed_${uid}`, 'true');
+  }, createdUser.localId);
   const signedIn = await signInTestUser(page, email, password);
   expect(signedIn?.localId, 'Auth Emulator must return a user ID').toBeTruthy();
 
