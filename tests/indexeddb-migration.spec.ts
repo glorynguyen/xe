@@ -1,0 +1,146 @@
+import { expect, test } from '@playwright/test';
+
+const DB_NAME = 'OilReminderDB';
+
+test('upgrades a real v10 IndexedDB database without losing data or account ownership', async ({ page }) => {
+  await page.addInitScript(() => {
+    const win = window as Window & { __legacyDbSeeded?: Promise<void> };
+    win.__legacyDbSeeded = new Promise((resolve, reject) => {
+      const request = indexedDB.open('OilReminderDB', 10);
+
+      request.onerror = () => reject(request.error);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        const definitions: Array<[string, string, boolean, string[]]> = [
+          ['vehicles', 'id', true, ['nickname', 'model', 'year', 'oilChangeIntervalKm', 'oilChangeIntervalDays', 'createdAt', 'updatedAt']],
+          ['oilChanges', 'id', true, ['vehicleId', 'date', 'odometer', 'notes', 'createdAt']],
+          ['maintenanceRecords', 'id', true, ['vehicleId', 'reminderTypeId', 'date', 'odometer', 'cost', 'currency', 'notes', 'createdAt']],
+          ['reminderTypes', 'id', true, ['name', 'isCustom', 'vehicleId', 'defaultIntervalKm', 'defaultIntervalDays']],
+          ['receiptPhotos', 'id', false, ['size', 'createdAt']],
+          ['inspectionChecklistStates', 'vehicleId', false, ['updatedAt']],
+          ['inspectionLogs', 'id', false, ['vehicleId', 'date']],
+          ['fuelRecords', 'id', false, ['userId', 'vehicleId', 'date', 'odometer', 'createdAt']],
+          ['parts', 'id', false, ['userId', 'vehicleId', 'name', 'partNumber', 'quantity', 'updatedAt']],
+          ['vehicleDocuments', 'id', false, ['vehicleId', 'type', 'expiryDate', 'updatedAt']],
+        ];
+
+        for (const [name, keyPath, autoIncrement, indexes] of definitions) {
+          const store = db.createObjectStore(name, { keyPath, autoIncrement });
+          for (const index of indexes) store.createIndex(index, index, { unique: false });
+        }
+      };
+
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(
+          ['vehicles', 'oilChanges', 'maintenanceRecords', 'reminderTypes', 'receiptPhotos', 'inspectionChecklistStates', 'inspectionLogs', 'fuelRecords', 'parts', 'vehicleDocuments'],
+          'readwrite',
+        );
+
+        tx.objectStore('vehicles').add({ nickname: 'Legacy vehicle', createdAt: new Date(), updatedAt: new Date() });
+        tx.objectStore('vehicles').add({ id: 100, userId: 'account-a', nickname: 'Account vehicle', createdAt: new Date(), updatedAt: new Date() });
+        tx.objectStore('oilChanges').add({ vehicleId: 1, date: new Date(), odometer: 1000, createdAt: new Date() });
+        tx.objectStore('maintenanceRecords').add({ vehicleId: 1, reminderTypeId: 'oil-change', date: new Date(), odometer: 1000, createdAt: new Date() });
+        tx.objectStore('reminderTypes').add({ name: 'Legacy type', isCustom: true });
+        tx.objectStore('receiptPhotos').add({ id: 'legacy-photo', size: 12, createdAt: new Date() });
+        tx.objectStore('inspectionChecklistStates').add({ vehicleId: 'legacy-vehicle', checkedItems: {}, updatedAt: new Date() });
+        tx.objectStore('inspectionLogs').add({ id: 'legacy-log', vehicleId: 'legacy-vehicle', date: new Date() });
+        tx.objectStore('fuelRecords').add({ id: 'legacy-fuel', vehicleId: 'legacy-vehicle', date: new Date(), odometer: 1000, createdAt: new Date() });
+        tx.objectStore('parts').add({ id: 'legacy-part', vehicleId: 'legacy-vehicle', name: 'Filter', quantity: 1, updatedAt: new Date() });
+        tx.objectStore('vehicleDocuments').add({ id: 'legacy-document', vehicleId: 'legacy-vehicle', type: 'insurance', expiryDate: new Date(), updatedAt: new Date() });
+
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('Legacy database seed transaction aborted'));
+      };
+    });
+  });
+
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await (window as Window & { __legacyDbSeeded?: Promise<void> }).__legacyDbSeeded;
+  });
+
+  const result = await page.evaluate(async () => {
+    const modulePath = '/src/services/localDb.ts';
+    const localDb = await import(/* @vite-ignore */ modulePath);
+    const tableNames = [
+      'vehiclesTable',
+      'oilChangesTable',
+      'maintenanceRecordsTable',
+      'reminderTypesTable',
+      'inspectionChecklistStatesTable',
+      'inspectionLogsTable',
+      'fuelRecordsTable',
+      'partsTable',
+      'vehicleDocumentsTable',
+    ];
+    const records: Record<string, Array<Record<string, unknown>>> = {};
+    for (const name of tableNames) {
+      records[name] = await localDb[name].toArray();
+    }
+
+    const schema = localDb.db.tables.map((table: { name: string; schema: { indexes: Array<{ name: string }> } }) => ({
+      name: table.name,
+      indexes: table.schema.indexes.map((index) => index.name),
+    }));
+
+    let rollbackObserved = false;
+    try {
+      await localDb.db.transaction('rw', localDb.vehiclesTable, async () => {
+        await localDb.vehiclesTable.add({
+          nickname: 'must-rollback',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        throw new Error('intentional rollback');
+      });
+    } catch {
+      rollbackObserved = true;
+    }
+    const rolledBackCount = await localDb.vehiclesTable.where('nickname').equals('must-rollback').count();
+
+    return { version: localDb.db.verno, records, schema, rollbackObserved, rolledBackCount };
+  });
+
+  expect(result.version).toBe(11);
+  expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
+    expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),
+    expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
+  ]));
+
+  for (const tableName of [
+    'oilChangesTable',
+    'maintenanceRecordsTable',
+    'reminderTypesTable',
+    'inspectionChecklistStatesTable',
+    'inspectionLogsTable',
+    'fuelRecordsTable',
+    'partsTable',
+    'vehicleDocumentsTable',
+  ]) {
+    expect(result.records[tableName][0]).toEqual(expect.objectContaining({ userId: 'local' }));
+  }
+
+  const scopedStores = [
+    'vehicles',
+    'oilChanges',
+    'maintenanceRecords',
+    'reminderTypes',
+    'inspectionChecklistStates',
+    'inspectionLogs',
+    'fuelRecords',
+    'parts',
+    'vehicleDocuments',
+  ];
+  for (const storeName of scopedStores) {
+    expect(result.schema.find((store: { name: string }) => store.name === storeName)?.indexes).toContain('userId');
+  }
+
+  expect(result.rollbackObserved).toBe(true);
+  expect(result.rolledBackCount).toBe(0);
+  expect(DB_NAME).toBe('OilReminderDB');
+});
