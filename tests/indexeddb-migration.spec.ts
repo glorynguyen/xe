@@ -305,7 +305,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       };
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction(['vehicles', 'receiptPhotos'], 'readwrite');
+        const tx = db.transaction(['vehicles', 'oilChanges', 'maintenanceRecords', 'reminderTypes', 'receiptPhotos', 'inspectionChecklistStates', 'inspectionLogs', 'fuelRecords', 'parts', 'vehicleDocuments'], 'readwrite');
         tx.objectStore('vehicles').add({
           nickname: 'Local legacy vehicle',
           userId: 'local',
@@ -319,12 +319,20 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
           createdAt: new Date('2025-02-01T00:00:00.000Z'),
           updatedAt: new Date('2025-02-01T00:00:00.000Z'),
         });
+        tx.objectStore('oilChanges').add({ userId: 'account-a', vehicleId: 42, date: new Date('2025-03-01T00:00:00.000Z'), odometer: 1200, createdAt: new Date('2025-03-01T00:00:00.000Z') });
+        tx.objectStore('maintenanceRecords').add({ userId: 'account-a', vehicleId: 42, reminderTypeId: 'oil-change', date: new Date('2025-03-02T00:00:00.000Z'), odometer: 1300, createdAt: new Date('2025-03-02T00:00:00.000Z') });
+        tx.objectStore('reminderTypes').add({ userId: 'account-a', name: 'Custom reminder', isCustom: true });
         tx.objectStore('receiptPhotos').add({
           id: 'legacy-photo',
           size: 12,
           blob: new Blob(['legacy receipt']),
           createdAt: new Date('2025-01-01T00:00:00.000Z'),
         });
+        tx.objectStore('inspectionChecklistStates').add({ userId: 'account-a', vehicleId: '42', checkedItems: { tires: true }, updatedAt: new Date('2025-03-03T00:00:00.000Z') });
+        tx.objectStore('inspectionLogs').add({ userId: 'account-a', id: 'legacy-inspection', vehicleId: '42', date: new Date('2025-03-04T00:00:00.000Z'), vehicleName: 'Legacy vehicle', itemCount: 1, totalItems: 2 });
+        tx.objectStore('fuelRecords').add({ userId: 'account-a', id: 'legacy-fuel', vehicleId: '42', date: new Date('2025-03-05T00:00:00.000Z'), odometer: 1400, createdAt: new Date('2025-03-05T00:00:00.000Z') });
+        tx.objectStore('parts').add({ userId: 'account-a', id: 'legacy-part', vehicleId: '42', name: 'Oil filter', quantity: 1, updatedAt: new Date('2025-03-06T00:00:00.000Z') });
+        tx.objectStore('vehicleDocuments').add({ userId: 'account-a', id: 'legacy-document', vehicleId: '42', type: 'insurance', expiryDate: new Date('2026-03-01T00:00:00.000Z'), updatedAt: new Date('2025-03-07T00:00:00.000Z') });
         tx.oncomplete = () => {
           db.close();
           resolve();
@@ -354,6 +362,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       indexes: table.schema.indexes.map((index) => ({ name: index.name, unique: index.unique })),
     }));
 
+    const isConstraintError = (error: unknown) =>
+      error instanceof DOMException && error.name === 'ConstraintError';
     let localIdentityUnique = false;
     let remoteIdentityUnique = false;
     await localDb.syncIdentityMapTable.add({
@@ -373,8 +383,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
         createdAt: new Date(),
         updatedAt: new Date(),
       });
-    } catch {
-      localIdentityUnique = true;
+    } catch (error) {
+      localIdentityUnique = isConstraintError(error);
     }
     try {
       await localDb.syncIdentityMapTable.add({
@@ -385,11 +395,11 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
         createdAt: new Date(),
         updatedAt: new Date(),
       });
-    } catch {
-      remoteIdentityUnique = true;
+    } catch (error) {
+      remoteIdentityUnique = isConstraintError(error);
     }
 
-    // The same local ID and remote ID may exist in a different account namespace.
+    // The same local and remote IDs may be reused by another account.
     await localDb.syncIdentityMapTable.add({
       userId: 'account-b',
       entityType: 'vehicle',
@@ -425,13 +435,94 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
         status: 'pending',
         attemptCount: 0,
       });
-    } catch {
-      operationIdUnique = true;
+    } catch (error) {
+      operationIdUnique = isConstraintError(error);
     }
+
+    // Entity type is part of the identity namespace, so another entity type
+    // may legitimately reuse the same local and remote identifiers.
+    await localDb.syncIdentityMapTable.add({
+      userId: 'account-a',
+      entityType: 'maintenanceRecord',
+      localId: '42',
+      remoteId: 'firestore-vehicle-a',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const outboxCreatedAt = new Date('2025-04-01T00:00:00.000Z');
+    await localDb.syncOutboxTable.bulkAdd([
+      {
+        operationId: 'operation-b',
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '42',
+        remoteId: 'firestore-vehicle-a',
+        operationType: 'update',
+        payload: { nickname: 'Second update' },
+        createdAt: outboxCreatedAt,
+        status: 'pending',
+        attemptCount: 0,
+      },
+      {
+        operationId: 'operation-c',
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '42',
+        remoteId: 'firestore-vehicle-a',
+        operationType: 'delete',
+        payload: null,
+        createdAt: outboxCreatedAt,
+        status: 'inFlight',
+        attemptCount: 1,
+      },
+      {
+        operationId: 'operation-d',
+        userId: 'account-a',
+        entityType: 'maintenanceRecord',
+        localId: '42',
+        remoteId: 'firestore-maintenance-a',
+        operationType: 'create',
+        payload: { notes: 'Service' },
+        createdAt: outboxCreatedAt,
+        status: 'pending',
+        attemptCount: 0,
+      },
+      {
+        operationId: 'operation-e',
+        userId: 'account-b',
+        entityType: 'vehicle',
+        localId: '42',
+        remoteId: 'firestore-vehicle-b',
+        operationType: 'update',
+        payload: { nickname: 'Account B' },
+        createdAt: outboxCreatedAt,
+        status: 'pending',
+        attemptCount: 0,
+      },
+    ]);
+
+    const outboxRows = await localDb.syncOutboxTable.toArray();
+    const vehicleOperations = await localDb.syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(['account-a', 'vehicle', '42', 0], ['account-a', 'vehicle', '42', Number.MAX_SAFE_INTEGER])
+      .toArray();
+    const accountAPendingOperations = await localDb.syncOutboxTable
+      .where('[userId+status+createdAt]')
+      .between(['account-a', 'pending', new Date(0)], ['account-a', 'pending', new Date(8640000000000000)])
+      .toArray();
 
     return {
       version: database.verno,
       vehicles,
+      oilChanges: await localDb.oilChangesTable.toArray(),
+      maintenanceRecords: await localDb.maintenanceRecordsTable.toArray(),
+      reminderTypes: await localDb.reminderTypesTable.toArray(),
+      inspectionChecklistStates: await localDb.inspectionChecklistStatesTable.toArray(),
+      inspectionLogs: await localDb.inspectionLogsTable.toArray(),
+      fuelRecords: await localDb.fuelRecordsTable.toArray(),
+      parts: await localDb.partsTable.toArray(),
+      vehicleDocuments: await localDb.vehicleDocumentsTable.toArray(),
       receiptPhotos: receiptPhotos.map((photo: { id: string; size: number }) => ({
         id: photo.id,
         size: photo.size,
@@ -442,6 +533,11 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       localIdentityUnique,
       remoteIdentityUnique,
       operationIdUnique,
+      outboxSequences: outboxRows.map((entry: { sequence: number }) => entry.sequence),
+      vehicleOperationSequences: vehicleOperations.map((entry: { sequence: number }) => entry.sequence),
+      vehicleOperationIds: vehicleOperations.map((entry: { operationId: string }) => entry.operationId),
+      accountAPendingOperationIds: accountAPendingOperations.map((entry: { operationId: string }) => entry.operationId),
+      accountAPendingOperationSequences: accountAPendingOperations.map((entry: { sequence: number }) => entry.sequence),
     };
   });
 
@@ -451,6 +547,16 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
   ]));
   expect(result.receiptPhotos).toEqual([expect.objectContaining({ id: 'legacy-photo', size: 12 })]);
+
+  // Every pre-existing v11 object store must retain its seeded record and ownership.
+  expect(result.oilChanges).toEqual([expect.objectContaining({ userId: 'account-a', odometer: 1200 })]);
+  expect(result.maintenanceRecords).toEqual([expect.objectContaining({ userId: 'account-a', odometer: 1300 })]);
+  expect(result.reminderTypes).toEqual([expect.objectContaining({ userId: 'account-a', name: 'Custom reminder' })]);
+  expect(result.inspectionChecklistStates).toEqual([expect.objectContaining({ userId: 'account-a', vehicleId: '42' })]);
+  expect(result.inspectionLogs).toEqual([expect.objectContaining({ userId: 'account-a', id: 'legacy-inspection' })]);
+  expect(result.fuelRecords).toEqual([expect.objectContaining({ userId: 'account-a', id: 'legacy-fuel' })]);
+  expect(result.parts).toEqual([expect.objectContaining({ userId: 'account-a', id: 'legacy-part' })]);
+  expect(result.vehicleDocuments).toEqual([expect.objectContaining({ userId: 'account-a', id: 'legacy-document' })]);
 
   const identitySchema = result.schema.find((store: { name: string }) => store.name === 'syncIdentityMap');
   expect(identitySchema?.primaryKey).toBe('id');
@@ -472,4 +578,14 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
   expect(result.localIdentityUnique).toBe(true);
   expect(result.remoteIdentityUnique).toBe(true);
   expect(result.operationIdUnique).toBe(true);
+
+  // Auto-increment sequence keys must be strictly increasing (gaps are valid).
+  expect(result.outboxSequences.length).toBe(5);
+  expect(result.outboxSequences.every((sequence: number, index: number, values: number[]) =>
+    index === 0 || sequence > values[index - 1],
+  )).toBe(true);
+  expect(result.vehicleOperationIds).toEqual(['operation-a', 'operation-b', 'operation-c']);
+  expect(result.vehicleOperationSequences).toEqual([...result.vehicleOperationSequences].sort((a: number, b: number) => a - b));
+  expect(result.accountAPendingOperationIds).toEqual(['operation-a', 'operation-b', 'operation-d']);
+  expect(result.accountAPendingOperationSequences).toEqual([...result.accountAPendingOperationSequences].sort((a: number, b: number) => a - b));
 });
