@@ -263,9 +263,8 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               <Button
                 variant="secondary"
                 size="sm"
-                className="btn-secondary btn-small"
+                className="btn-secondary btn-small notification-alert-action"
                 onClick={handleOpenSystemSettings}
-                className="notification-active-hint"
               >
                 {t('viewInstructions')}
               </Button>
@@ -381,7 +380,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
 
         {notificationsEnabled && (
           <>
-            <div className="test-notification-section" className="test-notification-section">
+            <div className="test-notification-section">
               <div className="test-card">
                 <div className="test-card-header">
                   <span className="test-icon">🧪</span>
@@ -417,7 +416,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               className="settings-info notification-active-info"
             >
               <strong>✅ {t('notificationsActive')}</strong>
-              <p style={{ marginTop: '0.5rem' }}>
+              <p className="notification-active-hint">
                 {t('activeNotificationsHint')}
               </p>
             </div>
