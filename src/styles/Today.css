@@ -340,3 +340,9 @@
     grid-column: auto;
   }
 }
+
+.today-page .today-badge {
+  flex-shrink: 0;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
