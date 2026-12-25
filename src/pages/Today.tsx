@@ -18,7 +18,7 @@ import {
 } from '../utils/todaySummary';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import '../styles/Today.css';
 
 interface TodayProps {
@@ -303,7 +303,7 @@ export default function Today({ onNavigate }: TodayProps) {
         ) : (
           <>
             {attentionCount === 0 && (
-              <div className="today-all-clear" role="status">
+              <Alert variant="success" className="today-all-clear">
                 <span aria-hidden="true">✅</span>
                 <div>
                   <strong>{t('allCaughtUp')}</strong>
