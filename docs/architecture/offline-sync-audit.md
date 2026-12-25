@@ -242,7 +242,7 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 ### Decision 3 — Use an append-only outbox for the first implementation
 
-**Decision:** Record each supported create/update/delete as a durable operation with a stable operation ID, account ID, entity type, local ID, remote ID, operation type, required parent references, payload/version metadata, creation time, attempt metadata, and an explicit state. Write the operation in the same Dexie transaction as the entity change.
+**Decision:** Record each supported create/update/delete as a durable operation with a stable operation ID, account ID, entity type, local ID, remote ID, operation type, required parent references, payload/base-version metadata, and creation time. Treat the operation intent and payload as immutable; delivery metadata (state, attempts, lease, last error) may change as replay progresses. Write the operation in the same Dexie transaction as the entity change.
 
 **Reasoning:** An append-only journal is easier to reason about and audit than an initially clever coalescing queue. It preserves intent across reloads and makes operation order explicit. Coalescing can be considered later only with equivalence tests for create→update, update→update, create→delete, and update→delete sequences.
 
@@ -266,7 +266,7 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 ### Decision 5 — Use optimistic concurrency; never silently overwrite
 
-**Decision:** The first sync implementation must detect whether the remote record changed since the local edit's base version. Prefer a server-maintained monotonically increasing revision and a Firestore transaction/precondition for compare-and-write. A revision mismatch becomes an explicit conflict state; do not silently apply last-write-wins.
+**Decision:** The first sync implementation must detect whether the remote record changed since the local edit's base version. Prefer a monotonically increasing document revision, incremented atomically in a Firestore transaction with security rules enforcing the permitted revision transition. A revision mismatch becomes an explicit conflict state; do not silently apply last-write-wins.
 
 **Reasoning:** Client timestamps can be skewed and do not prove causal order. A revision checked atomically with the remote write gives a clearer conflict boundary.
 
