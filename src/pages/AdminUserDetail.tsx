@@ -110,18 +110,18 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
 
   if (!isAdmin) {
     return (
-      <div className="admin-container error-state">
+      <div className="admin-container admin-user-detail-page error-state">
         <h2>Access Denied</h2>
         <p>You do not have permission to view this page.</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+        <Button variant="primary" onClick={() => onNavigate('dashboard')}>
           Back to Dashboard
-        </button>
+        </Button>
       </div>
     );
   }
 
   if (loading) {
-    return <div className="admin-container loading">Loading...</div>;
+    return <div className="admin-container admin-user-detail-page loading">Loading...</div>;
   }
 
   const renderVehicleSection = (vehicle: Vehicle) => {
