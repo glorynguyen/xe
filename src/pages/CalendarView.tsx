@@ -15,6 +15,7 @@ import { useLanguage } from '../contexts/LanguageProvider';
 import toast from 'react-hot-toast';
 import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import '../styles/Calendar.css';
+import { Button } from '../components/ui';
 
 interface CalendarViewProps {
   onNavigate: (page: Page, vehicleId?: string, recordId?: string, reminderTypeId?: string) => void;
@@ -204,36 +205,52 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
   return (
     <div className="calendar-view-container">
       <header className="calendar-header">
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboard')}
         >
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('maintenanceSchedule')}</h1>
-        <button
+        <Button
+          variant="primary"
+          size="sm"
           className="calendar-export-btn"
           onClick={handleExportCalendar}
           disabled={isLoading || allReminders.length === 0}
         >
           {t('exportCalendar')}
-        </button>
+        </Button>
       </header>
 
       <div className="calendar-controls">
-        <button className="month-nav-btn" onClick={handlePrevMonth} aria-label={t('previousMonth')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="month-nav-btn"
+          onClick={handlePrevMonth}
+          aria-label={t('previousMonth')}
+        >
           ◀
-        </button>
+        </Button>
         <h2>
           {monthNames[currentMonth]} {currentYear}
         </h2>
-        <button className="month-nav-btn" onClick={handleNextMonth} aria-label={t('nextMonth')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="month-nav-btn"
+          onClick={handleNextMonth}
+          aria-label={t('nextMonth')}
+        >
           ▶
-        </button>
-        <button className="today-btn" onClick={handleToday}>
+        </Button>
+        <Button variant="secondary" size="sm" className="today-btn" onClick={handleToday}>
           {t('today')}
-        </button>
+        </Button>
       </div>
 
       {isLoading ? (
@@ -384,7 +401,9 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                       </div>
                     </div>
                     <div className="schedule-actions">
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         className="btn-secondary-sm"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -392,7 +411,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                         }}
                       >
                         {t('view')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -442,7 +461,9 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                           </div>
                         </div>
                         <div className="schedule-actions">
-                          <button
+                          <Button
+                            variant="primary"
+                            size="sm"
                             className="btn-primary-sm"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -455,8 +476,10 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                             }}
                           >
                             {`+ ${t('record')}`}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             className="btn-secondary-sm"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -464,7 +487,7 @@ export default function CalendarView({ onNavigate }: CalendarViewProps) {
                             }}
                           >
                             {t('viewDetail')}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     );

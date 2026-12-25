@@ -284,15 +284,27 @@ describe('CalendarView Page', () => {
     expect(mockNavigate).toHaveBeenCalledWith('dashboard');
   });
 
-  test('quick actions trigger page navigations correctly', () => {
+  test('quick actions use shared buttons and preserve page navigations', () => {
     render(<CalendarView onNavigate={mockNavigate} />);
 
-    // Go to June
+    const backBtn = screen.getByRole('button', { name: 'Back to Dashboard' });
+    expect(backBtn).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+
+    const exportBtn = screen.getByRole('button', { name: 'Export Calendar' });
+    expect(exportBtn).toHaveClass('ui-button', 'ui-button--primary', 'calendar-export-btn');
+    expect(exportBtn).toBeEnabled();
+
+    const previousBtn = screen.getByLabelText('Previous Month');
     const nextBtn = screen.getByLabelText('Next Month');
+    const todayBtn = screen.getByRole('button', { name: 'Today' });
+    expect(previousBtn).toHaveClass('ui-button', 'ui-button--ghost', 'month-nav-btn');
+    expect(nextBtn).toHaveClass('ui-button', 'ui-button--ghost', 'month-nav-btn');
+    expect(todayBtn).toHaveClass('ui-button', 'ui-button--secondary', 'today-btn');
+
     fireEvent.click(nextBtn);
 
-    // Click '+ Record' button
-    const addBtn = screen.getByText('+ Record');
+    const addBtn = screen.getByRole('button', { name: '+ Record' });
+    expect(addBtn).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary-sm');
     fireEvent.click(addBtn);
     expect(mockNavigate).toHaveBeenCalledWith(
       'add-maintenance-record',
@@ -301,8 +313,8 @@ describe('CalendarView Page', () => {
       'oil-change',
     );
 
-    // Click 'View Detail' button
-    const detailBtn = screen.getByText('View Detail');
+    const detailBtn = screen.getByRole('button', { name: 'View Detail' });
+    expect(detailBtn).toHaveClass('ui-button', 'ui-button--secondary', 'btn-secondary-sm');
     fireEvent.click(detailBtn);
     expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', 'v1');
   });
@@ -630,7 +642,9 @@ describe('CalendarView Page', () => {
         screen.queryByText('No maintenance items scheduled for this day.'),
       ).not.toBeInTheDocument();
 
-      fireEvent.click(within(docs[0]).getByText('View'));
+      const viewButton = within(docs[0]).getByRole('button', { name: 'View' });
+      expect(viewButton).toHaveClass('ui-button', 'ui-button--secondary', 'btn-secondary-sm');
+      fireEvent.click(viewButton);
       expect(mockNavigate).toHaveBeenCalledWith('vehicle-documents', 'v1');
     });
 
