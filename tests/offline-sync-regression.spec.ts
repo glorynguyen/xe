@@ -16,7 +16,8 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   const password = 'password123';
   const vehicleName = `Offline-only vehicle ${Date.now()}`;
 
-  // Reset both persistence layers before the app opens either connection.
+  // Clear this browser's local database before the app opens its connection. The emulator
+  // is intentionally not globally reset: this test uses a unique account and vehicle name.
   await page.goto('/robots.txt');
   await clearIndexedDB(page, DB_NAME);
 
