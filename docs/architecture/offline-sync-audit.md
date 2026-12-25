@@ -389,7 +389,7 @@ Returning accounts with a completed migration marker now attempt a conservative 
 - For each account-owned local Vehicle without an identity mapping, derive only the deterministic document ID used by the original initial migration: `legacy_<uid>_vehicle_<localId>`.
 - Read that exact Firestore document and require both its stored `userId` and immutable `createdAt` timestamp to match the local Vehicle before creating the mapping. The timestamp check guards against an IndexedDB database being recreated and its auto-increment local IDs being reused.
 - Re-check local Vehicle ownership and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping.
-- Never search by nickname, timestamps, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill.
+- Never query/search by nickname, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill. `createdAt` is used only as a corroborating equality check after reading the deterministic document.
 - Offline reads, missing documents, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
 - Older cloud-downloaded cache rows whose original Firestore document IDs were not retained cannot be safely repaired by this deterministic method. They require a separate lossless reconciliation strategy; do not silently replace their local data just to recreate mappings.
 
