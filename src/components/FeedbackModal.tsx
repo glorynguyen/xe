@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { addDoc, collection, Timestamp } from 'firebase/firestore';
 import toast from 'react-hot-toast';
-import { Button, FormField, Modal } from './ui';
+import { Alert, Button, FormField, Modal } from './ui';
 import './FeedbackModal.css';
 
 interface FeedbackModalProps {
@@ -107,7 +107,7 @@ export default function FeedbackModal({ onClose }: FeedbackModalProps) {
           />
         </FormField>
 
-        {error && <p className="feedback-modal__error" role="alert">{error}</p>}
+        {error && <Alert variant="error" className="feedback-modal__error">{error}</Alert>}
       </form>
     </Modal>
   );
