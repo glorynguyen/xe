@@ -8,7 +8,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
-import { Button, Checkbox, Select } from '../components/ui';
+import { Alert, Button, Checkbox, Select } from '../components/ui';
 import FormField from '../components/ui/FormField';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
@@ -271,9 +271,9 @@ export default function MaintenanceTemplates({
         <section className="templates-panel">
           <h2>{t('includedItems')}</h2>
           {availableTemplateItems.length === 0 ? (
-            <div className="template-warning">
+            <Alert variant="warning" className="template-warning">
               {t('templateMismatch')}
-            </div>
+            </Alert>
           ) : (
             <div className="template-items-list">
               {availableTemplateItems.map((type) => (
