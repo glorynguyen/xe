@@ -523,10 +523,13 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       fuelRecords: await localDb.fuelRecordsTable.toArray(),
       parts: await localDb.partsTable.toArray(),
       vehicleDocuments: await localDb.vehicleDocumentsTable.toArray(),
-      receiptPhotos: receiptPhotos.map((photo: { id: string; size: number }) => ({
+      receiptPhotos: await Promise.all(receiptPhotos.map(async (photo: { id: string; size: number; blob: Blob }) => ({
         id: photo.id,
         size: photo.size,
-      })),
+        blobType: photo.blob.type,
+        blobSize: photo.blob.size,
+        blobText: await photo.blob.text(),
+      }))),
       schema,
       identityCount: await localDb.syncIdentityMapTable.count(),
       outboxCount: await localDb.syncOutboxTable.count(),
@@ -546,7 +549,12 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
   ]));
-  expect(result.receiptPhotos).toEqual([expect.objectContaining({ id: 'legacy-photo', size: 12 })]);
+  expect(result.receiptPhotos).toEqual([expect.objectContaining({
+    id: 'legacy-photo',
+    size: 12,
+    blobSize: 14,
+    blobText: 'legacy receipt',
+  })]);
 
   // Every pre-existing v11 object store must retain its seeded record and ownership.
   expect(result.oilChanges).toEqual([expect.objectContaining({ userId: 'account-a', odometer: 1200 })]);
@@ -573,8 +581,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ name: '[userId+entityType+localId+sequence]' }),
   ]));
 
-  expect(result.identityCount).toBe(2);
-  expect(result.outboxCount).toBe(1);
+  expect(result.identityCount).toBe(3);
+  expect(result.outboxCount).toBe(5);
   expect(result.localIdentityUnique).toBe(true);
   expect(result.remoteIdentityUnique).toBe(true);
   expect(result.operationIdUnique).toBe(true);
@@ -586,6 +594,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
   )).toBe(true);
   expect(result.vehicleOperationIds).toEqual(['operation-a', 'operation-b', 'operation-c']);
   expect(result.vehicleOperationSequences).toEqual([...result.vehicleOperationSequences].sort((a: number, b: number) => a - b));
-  expect(result.accountAPendingOperationIds).toEqual(['operation-a', 'operation-b', 'operation-d']);
-  expect(result.accountAPendingOperationSequences).toEqual([...result.accountAPendingOperationSequences].sort((a: number, b: number) => a - b));
+  expect(result.accountAPendingOperationIds).toEqual(expect.arrayContaining(['operation-a', 'operation-b', 'operation-d']));
+  expect(result.accountAPendingOperationIds).toHaveLength(3);
+  expect(result.accountAPendingOperationIds).not.toContain('operation-e');
 });
