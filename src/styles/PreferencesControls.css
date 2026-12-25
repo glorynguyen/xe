@@ -59,7 +59,7 @@
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: var(--bg-color);
+  background-color: var(--bg-color);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.95rem;
