@@ -15,3 +15,5 @@ export { default as Alert } from './Alert';
 export type { AlertProps, AlertVariant } from './Alert';
 export { default as Badge } from './Badge';
 export type { BadgeProps, BadgeSize, BadgeVariant } from './Badge';
+export { default as SegmentedControl } from './SegmentedControl';
+export type { SegmentedControlProps, SegmentedControlOption } from './SegmentedControl';
