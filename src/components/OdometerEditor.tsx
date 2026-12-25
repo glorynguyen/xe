@@ -103,7 +103,6 @@ export default function OdometerEditor({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
         className={`odo-${variant}-edit-btn`}
         onClick={handleStartEditing}
         title="Update Odometer"
