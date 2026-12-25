@@ -1,6 +1,6 @@
 # Offline-to-cloud synchronization audit
 
-**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100); successful sync/replay behavior, exhaustive local-checkout/runtime writer tracing, and mobile PWA lifecycle validation remain outstanding.  
+**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100, #101); a complete remote source sweep of 134 runtime TS/TSX/JS/JSX files is documented, while local-checkout tooling, runtime writer instrumentation, successful sync/replay behavior, and mobile PWA lifecycle validation remain outstanding.  
 **Scope:** Signed-in users who create or change data while the app is offline.  
 **Behavior change:** None. This document records verified architecture and defines safety requirements before implementation.
 
