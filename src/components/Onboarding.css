@@ -462,3 +462,16 @@
     padding: 1.5rem 1rem;
   }
 }
+
+/* Preserve the onboarding CTA's intentional hover and press motion with the shared Button atom. */
+.ui-button.onboarding-btn-cta:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.ui-button.onboarding-btn-cta:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.ui-button.onboarding-btn-import:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
