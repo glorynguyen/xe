@@ -22,6 +22,7 @@ describe('FormField', () => {
     );
 
     expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox')).toBeRequired();
     expect(screen.getByRole('textbox')).toHaveAccessibleDescription('Name is required');
     expect(screen.getByText('*')).toBeInTheDocument();
   });
