@@ -8,30 +8,34 @@ const API_KEY = 'fake-api-key';
 export async function createTestUser(email: string, password: string) {
   const context = await request.newContext();
 
-  // Add retry logic for cases where emulator might be slow to respond initially
-  for (let i = 0; i < 5; i++) {
-    try {
-      const response = await context.post(
-        `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
-        {
-          data: {
-            email,
-            password,
-            returnSecureToken: true,
+  try {
+    // Add retry logic for cases where emulator might be slow to respond initially
+    for (let i = 0; i < 5; i++) {
+      try {
+        const response = await context.post(
+          `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+          {
+            data: {
+              email,
+              password,
+              returnSecureToken: true,
+            },
           },
-        },
-      );
-      if (response.ok()) return await response.json();
+        );
+        if (response.ok()) return await response.json();
 
-      const error = await response.text();
-      console.warn(`Attempt ${i + 1} to create user failed: ${error}`);
-    } catch (err) {
-      console.warn(`Attempt ${i + 1} to create user failed with connection error: ${err}`);
-      if (i === 4) throw err;
+        const error = await response.text();
+        console.warn(`Attempt ${i + 1} to create user failed: ${error}`);
+      } catch (err) {
+        console.warn(`Attempt ${i + 1} to create user failed with connection error: ${err}`);
+        if (i === 4) throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return null;
+  } finally {
+    await context.dispose();
   }
-  return null;
 }
 
 export async function signInTestUser(page: Page, email: string, password: string) {
