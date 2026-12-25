@@ -145,17 +145,17 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
   return (
     <main className="admin-container feedback-admin-page" id="content" tabIndex={-1}>
       <header className="admin-header feedback-page-header">
-        <button type="button" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
+        <Button type="button" variant="ghost" size="sm" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
           ← Back
-        </button>
+        </Button>
         <div className="feedback-page-heading">
           <p className="feedback-page-eyebrow">ADMINISTRATION / USER VOICE</p>
           <h1>Feedback</h1>
           <p>Review suggestions, follow up with users, and keep track of what matters.</p>
         </div>
-        <button type="button" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>
+        <Button type="button" variant="secondary" size="sm" className="admin-feedback-link" onClick={() => onNavigate('admin-email-history')}>
           Email history <span aria-hidden="true">↗</span>
-        </button>
+        </Button>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
@@ -276,23 +276,27 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
 
         {filteredFeedback.length > ITEMS_PER_PAGE && (
           <nav className="pagination" aria-label="Feedback pagination">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((page) => page - 1)}
               className="pagination-button"
             >
               Previous
-            </button>
+            </Button>
             <span className="pagination-info">Page {currentPage} of {totalPages}</span>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((page) => page + 1)}
               className="pagination-button"
             >
               Next
-            </button>
+            </Button>
           </nav>
         )}
       </section>
