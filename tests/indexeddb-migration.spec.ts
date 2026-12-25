@@ -1,9 +1,23 @@
 import { expect, test } from '@playwright/test';
 
 test('upgrades a real v10 IndexedDB database without losing data or account ownership', async ({ page }) => {
-  await page.addInitScript(() => {
-    const win = window as Window & { __legacyDbSeeded?: Promise<void> };
-    win.__legacyDbSeeded = new Promise((resolve, reject) => {
+  // Seed the v10 database on the app's origin before loading any application code.
+  // This prevents the app's eager Dexie access from racing the legacy fixture creation.
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('OilReminderDB', 10);
 
       request.onerror = () => reject(request.error);
@@ -57,10 +71,8 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     });
   });
 
+  await page.unroute('**/*');
   await page.goto('/');
-  await page.evaluate(async () => {
-    await (window as Window & { __legacyDbSeeded?: Promise<void> }).__legacyDbSeeded;
-  });
 
   const result = await page.evaluate(async () => {
     const modulePath = '/src/services/localDb.ts';
