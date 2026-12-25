@@ -1,6 +1,6 @@
 # Offline-to-cloud synchronization audit
 
-**Status:** Source-level audit completed; end-to-end reproduction and runtime validation remain outstanding.  
+**Status:** Source-level audit, write-path inventory, and failing browser regression completed (PRs #92, #94, #95, #96 merged); successful sync/replay behavior and mobile PWA lifecycle validation remain outstanding.  
 **Scope:** Signed-in users who create or change data while the app is offline.  
 **Behavior change:** None. This document records verified architecture and defines safety requirements before implementation.
 
@@ -19,6 +19,8 @@ The initial sign-in migration is not an incremental sync mechanism. Once `migrat
 
 **Impact:** an offline-created or offline-edited record can remain on the device while the online Firestore view no longer shows it. A reload while online can produce the same result. The local record is not necessarily deleted, but it may be hidden by the provider switch and is not guaranteed to reach the cloud.
 
+**Runtime evidence (PR #96):** The failure is now reproduced in Chromium against Firebase Auth and Firestore Emulators. The test creates a vehicle while offline, reconnects, waits for the Dashboard provider-switch loading cycle, verifies the vehicle is absent from the Firestore-backed UI before and after reload, confirms the authenticated owner-scoped Firestore query does not contain it, and confirms the row remains in IndexedDB. This proves the current failure mode; it does **not** prove that a future outbox/replay implementation works.
+
 ## Verified current behavior
 
 ### Provider selection and connectivity
@@ -33,6 +35,25 @@ The following factories choose Firestore only when a user exists and the browser
 - `getVehicleDocumentProvider`
 
 Their hooks listen for `online` and `offline` events and recreate the provider. They do not call an incremental synchronization operation on reconnect.
+
+## Agreed target architecture: Dexie-centric local-first
+
+**Decision:** Move incrementally toward Dexie as the single local source of truth for UI reads and writes, both online and offline. Firestore becomes the remote replication target, not an alternate UI provider selected by `navigator.onLine`.
+
+Target responsibilities:
+
+- **React UI:** reads observable/query state from Dexie regardless of connectivity.
+- **Domain/repository mutation APIs:** apply user mutations locally and atomically persist the corresponding identity/outbox intent.
+- **Dexie:** owns the immediately visible local state, account-scoped identity mappings, and durable pending operations.
+- **Sync worker:** delivers pending operations to Firestore with account guards, ordering, idempotency, retry, and explicit blocked/conflict states.
+- **Remote reconciliation:** applies authorized Firestore changes back into Dexie without overwriting local pending mutations.
+- **Firebase Auth / Firestore:** continue to provide authentication, authorization/security rules, and remote shared persistence.
+
+This is a target, not the current implementation. Today the online path still uses Firestore providers and the offline path uses IndexedDB providers. Do not remove provider switching in a broad refactor. Migrate one entity at a time, prove local mutation + replay + remote reconciliation, then move that entity's UI reads to Dexie. Retire online/offline provider switching only after every supported path for that entity is covered and the transition has regression coverage.
+
+**Why this direction:** connectivity should affect replication timing, not which persistence implementation the UI reads from. Keeping the UI on Dexie prevents an online transition from hiding locally committed data merely because Firestore has not received it yet.
+
+**Non-goals:** This decision does not introduce CRDTs, distributed transactions, or an exactly-once delivery claim. The practical contract is durable local intent, at-least-once delivery, idempotent remote effects, and durable acknowledgement/reconciliation.
 
 ### Firestore persistence
 
@@ -168,11 +189,11 @@ This section deliberately challenges the audit's own conclusions. Answers distin
 
 ### 1. Is this a real defect, or did we infer it from provider structure?
 
-**Answer:** The architectural gap is supported by source inspection: signed-in offline factories select IndexedDB providers; those providers write directly to Dexie; the inspected reconnect handlers rebuild providers but do not enqueue or replay those Dexie writes; and the sign-in migration can return early after its completion marker is set. However, this PR has not yet reproduced the complete scenario in a browser or emulator. Therefore the claim is a high-confidence source-level defect, not a verified production incident. The implementation PR must add a failing regression test before changing behavior.
+**Answer:** The architectural gap is supported by source inspection and now reproduced by PR #96: signed-in offline factories select IndexedDB providers; those providers write directly to Dexie; reconnect rebuilds providers but does not replay those writes; and the sign-in migration can return early after its completion marker is set. The browser test verifies that the local row remains while the Firestore-backed UI and authenticated cloud query do not contain it. This confirms the failure mode in the emulator test environment; it is not a claim about a measured production incident, nor does it prove the future fix.
 
 ### 2. Why not simply keep using Firestore while offline?
 
-**Answer:** Firestore persistent local caching is already configured and its SDK can queue Firestore writes while disconnected. But the current application deliberately selects IndexedDB providers when `navigator.onLine` is false. Changing that selection is not automatically safe: local-only or legacy records, existing local IDs, and account ownership still need reconciliation. A future design may simplify the architecture around Firestore's queue, but it must first prove that all required operations, PWA lifecycle behavior, and local-first UX remain correct.
+**Answer:** Firestore persistent local caching is already configured and its SDK can queue writes that are sent through Firestore. However, our agreed target is not to route all writes through Firestore: it is to keep Dexie as the local source of truth for UI reads and writes, with Firestore as the remote replication target. That preserves local-first behavior and makes connectivity affect replication timing rather than UI persistence selection. The transition remains incremental because local-only/legacy records, existing local IDs, account ownership, remote reconciliation, and PWA lifecycle behavior still require proof.
 
 ### 3. Why not call `performUserSignInSync` whenever the browser fires `online`?
 
@@ -212,23 +233,27 @@ This section deliberately challenges the audit's own conclusions. Answers distin
 
 ### 12. What has not been proven yet?
 
-**Answer:** This PR has not run a browser-level offline/reconnect reproduction, Firebase Emulator integration test, or mobile Safari/PWA lifecycle test. It has not completed a line-by-line inventory of every UI write path, validated all Firestore security-rule cases, or finalized conflict and attachment policies. Those are explicit follow-up gates, not assumed successes.
+**Answer:** PR #96 now runs a Chromium browser-level offline/reconnect regression against Firebase Auth and Firestore Emulators and reproduces the current failure. It does not validate successful replay because no production outbox/replay exists yet. Mobile Safari/PWA lifecycle behavior, exhaustive dynamic caller tracing, all Firestore security-rule cases, and final conflict/attachment policies remain unproven.
 
 ### 13. What must the next implementation PR prove before it can be considered safe?
 
-**Answer:** It must first produce a complete write-path inventory and a failing test for the offline/reconnect scenario. It must then prove account-scoped durable identity, atomic entity-plus-outbox writes, idempotent replay, delete handling, parent-child mapping, partial-failure recovery, and no cross-account replay. If any supported write path cannot be instrumented safely, the implementation must narrow its scope and keep the affected path visibly local-only rather than claiming full sync.
+**Answer:** The initial source-level write-path inventory is recorded in PRs #94/#95 and the failing browser regression is merged in PR #96; the inventory is still provisional until repository-wide direct-write search and dynamic caller tracing are complete. The first behavior-changing implementation must prove account-scoped durable identity, atomic entity-plus-outbox writes, idempotent replay, delete handling, parent-child mapping, partial-failure recovery, remote-to-local reconciliation, and no cross-account replay. If any supported write path cannot be instrumented safely, narrow the entity scope and keep the affected path visibly local-only rather than claiming full sync.
 
 ## Architecture decision record: proposed safe foundation
 
 This section turns the audit's broad recommendations into a reviewable target design. These are the defaults for the first implementation slice; they are not claims that the design has already passed runtime validation.
 
-### Decision 1 — Keep one local-first write path while offline
+### Decision 1 — Make Dexie the local source of truth; use Firestore for replication
 
-**Decision:** Keep IndexedDB/Dexie as the immediate local write path for offline users. Do not switch providers back and forth in a way that loses pending local state, and do not treat Firestore's persistent cache as a substitute for mutations made directly through Dexie.
+**Decision:** Move incrementally toward Dexie as the single local source of truth for UI reads and writes, online and offline. Firestore is the remote replication target. Connectivity must not select a different UI persistence provider.
 
-**Reasoning:** Firestore's queue only covers writes sent through Firestore. The current offline providers write to Dexie. A future simplification to Firestore-only writes may be evaluated separately, but only after proving parity for local-first reads, app restart, PWA suspension, and all supported entities.
+**Reasoning:** The current provider switch creates two persistence paths and can hide a locally committed offline mutation as soon as the app returns to the Firestore-backed view. A Dexie-centric model keeps UI reads stable while replication proceeds independently. Firebase Auth and Firestore remain responsible for identity, authorization/security rules, and remote persistence.
 
-**Acceptance proof:** An offline mutation survives reload and reconnect, is replayed exactly once, and remains visible locally until its remote acknowledgement is durable.
+**Rollout constraint:** Do not perform a one-shot provider rewrite. For each entity, first establish its identity and outbox contract, instrument every supported mutation path atomically, prove replay and remote-to-local reconciliation, and only then move that entity's UI reads to Dexie. Retire online/offline provider switching only after the entity's full path is covered. Preserve existing local primary keys.
+
+**Delivery semantics:** Promise durable local intent and at-least-once delivery with idempotent remote effects and durable acknowledgement. Do not claim exactly-once delivery or introduce distributed transactions/CRDTs without a demonstrated product need.
+
+**Acceptance proof:** An offline mutation survives reload, remains visible in the Dexie-backed UI through reconnect, is delivered without duplicate remote effects, and is durably acknowledged. A remote update is reconciled into Dexie without overwriting a pending local mutation.
 
 ### Decision 2 — Use a durable account-scoped identity map
 
@@ -289,12 +314,13 @@ This section turns the audit's broad recommendations into a reviewable target de
 
 ### Implementation order and stop conditions
 
-1. Add schema-only identity-map/outbox tables and migration tests; no replay yet.
-2. Inventory and instrument every write path for one narrowly selected entity (vehicle) in a single Dexie transaction.
-3. Prove create/update/delete replay, restart recovery, account isolation, and idempotency with unit + Firebase Emulator tests.
-4. Add dependent entities only after parent identity and ordering are proven.
-5. Add conflict detection and UI states before enabling automatic replay for edits that can conflict.
-6. Keep attachments explicitly deferred until their storage contract is implemented.
+1. Add schema-only identity-map/outbox tables and real IndexedDB migration/transaction tests; no production replay yet.
+2. Complete the repository-wide direct-Dexie-write search and dynamic caller trace for the selected entity (start with Vehicle).
+3. Instrument every supported Vehicle mutation in one Dexie transaction that includes entity state, identity mapping, and outbox intent.
+4. Prove Vehicle create/update/delete replay, restart recovery, account isolation, idempotency, partial failure, and remote-to-local reconciliation with unit + Firebase Emulator tests.
+5. Move Vehicle UI reads to Dexie only after its mutation, replay, and reconciliation paths are proven; remove its online/offline provider switching only when coverage is complete.
+6. Add dependent entities one at a time, preserving parent identity and ordering. Add conflict states before enabling automatic replay for conflicting edits.
+7. Keep attachments explicitly deferred until their storage contract is implemented.
 
 Stop the rollout if any write path bypasses the outbox, any operation can replay under the wrong UID, any retry can create a second remote record, or a permanent failure can cause local data to be discarded. Do not enable a broader entity set to compensate for a missing proof.
 
@@ -302,7 +328,7 @@ Stop the rollout if any write path bypasses the outbox, any operation can replay
 
 | Area | Current decision | Confidence | Remaining proof |
 |---|---|---|---|
-| Offline write path | Keep Dexie as local-first path | High | PWA lifecycle integration test |
+| UI persistence architecture | Dexie-centric local source of truth; Firestore remote replication | Medium-high | Incremental entity migration, remote reconciliation, mobile PWA lifecycle test |
 | Identity | Account-scoped mapping table | Medium | Schema/migration prototype and round-trip tests |
 | Mutation journal | Ordered durable outbox | Medium | Atomic transaction, cross-tab lease, bounded retention, revision-chain replay |
 | Deletes | Resumable dependency sequence | Medium | Firestore cascade/partial-failure emulator tests |
