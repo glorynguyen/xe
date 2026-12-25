@@ -456,7 +456,6 @@ export default function VehicleDetail({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
                               className="btn-edit"
                               onClick={() => onNavigate('edit-oil-change', vehicleId, record.id)}
                               title={t('editRecord')}
@@ -467,7 +466,6 @@ export default function VehicleDetail({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
                               className="btn-delete"
                               onClick={() => setDeletingRecordId(record.id)}
                               title={t('deleteRecord')}
