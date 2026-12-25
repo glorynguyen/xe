@@ -162,7 +162,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                 className="manage-reminder-types__icon-button"
                 onClick={() => openEdit(type)}
                 data-testid="edit-btn"
-                aria-label={`Edit ${type.name}`}
+                aria-label={`${t('editType')}: ${type.name}`}
               >
                 ✏️
               </Button>
@@ -173,7 +173,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                   className="manage-reminder-types__icon-button manage-reminder-types__icon-button--danger"
                   onClick={() => setDeletingType(type)}
                   data-testid="delete-btn"
-                  aria-label={`Delete ${type.name}`}
+                  aria-label={`${t('delete')}: ${type.name}`}
                 >
                   🗑️
                 </Button>
