@@ -104,7 +104,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
           <h1>{t('fuelTracker')}</h1>
           <p>{t('fuelTrackerSubtitle')}</p>
         </div>
-        <select
+        <Select
           value={selectedVehicleId}
           onChange={(event) => setSelectedVehicleId(event.target.value)}
           aria-label={t('filterFuelRecords')}
@@ -115,7 +115,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
               {vehicle.nickname}
             </option>
           ))}
-        </select>
+        </Select>
       </header>
 
       {isLoading ? (
@@ -145,7 +145,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
             <form className="fuel-form" onSubmit={handleSubmit}>
               <h2>{t('logFillUp')}</h2>
               <FormField id="fuel-vehicle" label={t('vehicle')} className="form-group">
-<select
+<Select
                   id="fuel-vehicle"
                   value={effectiveFormVehicleId}
                   onChange={(event) => setFormVehicleId(event.target.value)}
@@ -155,7 +155,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
                       {vehicle.nickname}
                     </option>
                   ))}
-                </select>
+                </Select>
               </FormField>
 
               <div className="fuel-form-grid">
