@@ -627,7 +627,6 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                           <Button
                             type="button"
                             variant="ghost"
-                            size="sm"
                             className="settings-btn-small"
                             onClick={(e) => {
                               e.stopPropagation();
