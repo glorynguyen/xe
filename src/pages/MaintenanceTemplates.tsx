@@ -8,6 +8,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
+import { Button } from '../components/ui';
 import FormField from '../components/ui/FormField';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
@@ -194,17 +195,17 @@ export default function MaintenanceTemplates({
     return (
       <div className="templates-page">
         <header className="templates-header">
-          <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          <Button variant="ghost" className="back-btn" onClick={() => onNavigate('dashboard')}>
             ← {t('back')}
-          </button>
+          </Button>
           <h1>{t('maintenanceTemplates')}</h1>
         </header>
         <div className="templates-empty">
           <h2>{t('noVehiclesForTemplates')}</h2>
           <p>{t('addVehicleForTemplates')}</p>
-          <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
+          <Button variant="primary" className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
             {t('addVehicleAction')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -213,14 +214,15 @@ export default function MaintenanceTemplates({
   return (
     <div className="templates-page">
       <header className="templates-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() =>
             onNavigate(activeVehicleId ? 'vehicle-detail' : 'dashboard', activeVehicleId)
           }
         >
           ← Back
-        </button>
+        </Button>
         <div>
           <h1>Maintenance Templates</h1>
           {vehicle && (
@@ -347,7 +349,8 @@ export default function MaintenanceTemplates({
           {error && <p className="error-message">{error}</p>}
 
           <div className="templates-actions">
-            <button
+            <Button
+              variant="secondary"
               type="button"
               className="btn-secondary"
               onClick={() =>
@@ -356,14 +359,15 @@ export default function MaintenanceTemplates({
               disabled={loading}
             >
               {t('cancel')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
               type="submit"
               className="btn-primary"
               disabled={loading || effectiveSelectedTypeIds.length === 0}
             >
               {loading ? t('creating') : t('createRecords').replace('{count}', String(effectiveSelectedTypeIds.length))}
-            </button>
+            </Button>
           </div>
         </section>
       </form>

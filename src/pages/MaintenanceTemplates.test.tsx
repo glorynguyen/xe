@@ -91,6 +91,23 @@ describe('MaintenanceTemplates Page', () => {
     expect(screen.getByRole('button', { name: /Create 3 Records/ })).toBeInTheDocument();
   });
 
+  test('uses shared buttons for page actions while keeping template cards as radio controls', () => {
+    render(<MaintenanceTemplates onNavigate={mockNavigate} initialVehicleId="v1" />);
+
+    const backButton = screen.getByRole('button', { name: /Back/ });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancelButton).toHaveClass('ui-button', 'ui-button--secondary');
+
+    const createButton = screen.getByRole('button', { name: /Create 3 Records/ });
+    expect(createButton).toHaveClass('ui-button', 'ui-button--primary');
+
+    const templateCards = screen.getAllByRole('radio');
+    expect(templateCards).toHaveLength(3);
+    templateCards.forEach((card) => expect(card).not.toHaveClass('ui-button'));
+  });
+
   test('preserves legacy form styling hooks and native validation after shared field migration', () => {
     render(<MaintenanceTemplates onNavigate={mockNavigate} initialVehicleId="v1" />);
 
