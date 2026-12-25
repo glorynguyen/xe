@@ -126,6 +126,14 @@ describe('EditMaintenanceRecord Page', () => {
     expect(screen.getByLabelText(/Maintenance Type/)).toHaveValue('oil-change');
     expect(screen.getByLabelText(/^Date/)).toHaveValue('2026-05-01');
     expect(screen.getByLabelText(/Odometer Reading/)).toHaveValue(10000);
+    expect(screen.getByLabelText(/Odometer Reading/)).toHaveAttribute(
+      'aria-describedby',
+      'odometer-hint',
+    );
+    expect(screen.getByText('Enter the current odometer reading in kilometers')).toHaveAttribute(
+      'id',
+      'odometer-hint',
+    );
     expect(screen.getByLabelText(/Service Cost/)).toHaveValue(50);
     expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Original Garage');
     expect(screen.getByLabelText(/Provider Phone/)).toHaveValue('0901234567');
@@ -134,6 +142,7 @@ describe('EditMaintenanceRecord Page', () => {
     expect(screen.getByLabelText(/Warranty Until Odometer/)).toHaveValue(20000);
     expect(screen.getByLabelText(/Notes/)).toHaveValue('Initial note');
     expect(screen.getByText('12/500 characters')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Notes/)).toHaveAttribute('aria-describedby', 'notes-hint');
     expect(screen.getByText('Enter the current odometer reading in kilometers')).toBeInTheDocument();
     expect(screen.getByTestId('photo-uploader')).toHaveAttribute('data-count', '1');
     expect(screen.getByText('$')).toBeInTheDocument();
