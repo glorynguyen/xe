@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import toast from 'react-hot-toast';
-import { Button } from '../components/ui';
+import { Button } from './ui';
 import { APP_VERSION_INFO, consumeVersionChange, fetchDeployedVersion } from '../utils/appVersion';
 
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
