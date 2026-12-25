@@ -42,13 +42,14 @@
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-sm);
   padding: 0.625rem 0.75rem;
-  background: var(--input-bg, #f8fafc);
+  background-color: var(--input-bg, #f8fafc);
   color: var(--text-primary);
   font: inherit;
 }
 
 .fuel-header select {
   width: min(220px, 35vw);
+  padding-right: 2.75rem;
 }
 
 .fuel-content {
