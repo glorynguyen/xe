@@ -18,6 +18,7 @@ import {
 } from '../utils/todaySummary';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button } from '../components/ui';
 import '../styles/Today.css';
 
 interface TodayProps {
@@ -147,9 +148,10 @@ export default function Today({ onNavigate }: TodayProps) {
   const renderPrimaryAction = (item: AttentionItem) => {
     if (item.kind === 'maintenance') {
       return (
-        <button
+        <Button
           type="button"
-          className="btn-primary today-action"
+          variant="primary"
+          className="today-action"
           onClick={() => {
             hapticLight();
             onNavigate('add-maintenance-record', item.vehicleId, undefined, item.reminderTypeId);
@@ -157,32 +159,34 @@ export default function Today({ onNavigate }: TodayProps) {
           aria-label={`Mark ${item.title} done for ${item.vehicleName}`}
         >
           {t('markDone')}
-        </button>
+        </Button>
       );
     }
 
     if (item.kind === 'document') {
       return (
-        <button
+        <Button
           type="button"
-          className="btn-primary today-action"
+          variant="primary"
+          className="today-action"
           onClick={() => onNavigate('vehicle-documents', item.vehicleId)}
           aria-label={`Renew ${item.title}`}
         >
           Renew
-        </button>
+        </Button>
       );
     }
 
     return (
-      <button
+      <Button
         type="button"
-        className="btn-primary today-action"
+        variant="primary"
+        className="today-action"
         onClick={() => onNavigate('parts-inventory')}
         aria-label={`Restock ${item.title}`}
       >
         Restock
-      </button>
+      </Button>
     );
   };
 
@@ -202,15 +206,16 @@ export default function Today({ onNavigate }: TodayProps) {
         </div>
         <div className="today-item-actions">
           {renderPrimaryAction(item)}
-          <button
+          <Button
             type="button"
-            className="btn-secondary today-action"
+            variant="secondary"
+            className="today-action"
             aria-expanded={snoozeOpen}
             aria-label={`${t('snooze')} ${item.title}`}
             onClick={() => setOpenSnoozeKey(snoozeOpen ? null : item.key)}
           >
             {t('snooze')}
-          </button>
+          </Button>
         </div>
         {snoozeOpen && (
           <div className="today-snooze-options" role="group" aria-label={t('snoozeFor')}>
@@ -283,14 +288,14 @@ export default function Today({ onNavigate }: TodayProps) {
             </div>
             <h2>{t('addFirstVehicle')}</h2>
             <p>{t('addVehicleHint')}</p>
-            <button
+            <Button
               type="button"
-              className="btn-primary"
+              variant="primary"
               onClick={() => onNavigate('add-vehicle')}
               data-testid="today-add-vehicle-btn"
             >
               {`+ ${t('addVehicle')}`}
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -424,17 +429,23 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
           </span>
         </div>
         <div className="today-item-actions">
-          <button type="submit" className="btn-primary today-action" disabled={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            className="today-action"
+            disabled={saving}
+          >
             {saving ? t('savingReading') : t('update')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn-secondary today-action"
+            variant="secondary"
+            className="today-action"
             onClick={onSkip}
             title={t('hideForWeek')}
           >
             {t('skip')}
-          </button>
+          </Button>
         </div>
       </form>
     </li>

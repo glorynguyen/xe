@@ -122,7 +122,9 @@ describe('Today page', () => {
     mockData({ vehicles: [], records: [] });
     render(<Today onNavigate={navigate} />);
 
-    fireEvent.click(screen.getByTestId('today-add-vehicle-btn'));
+    const addVehicleButton = screen.getByTestId('today-add-vehicle-btn');
+    expect(addVehicleButton).toHaveClass('ui-button', 'ui-button--primary');
+    fireEvent.click(addVehicleButton);
     expect(navigate).toHaveBeenCalledWith('add-vehicle');
   });
 
@@ -134,14 +136,18 @@ describe('Today page', () => {
     expect(within(overdue).getByText('Civic')).toBeInTheDocument();
     expect(within(overdue).getByText(/Overdue by \d+ days/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mark Oil Change done for Civic' }));
+    const markDoneButton = screen.getByRole('button', { name: 'Mark Oil Change done for Civic' });
+    expect(markDoneButton).toHaveClass('ui-button', 'ui-button--primary', 'today-action');
+    fireEvent.click(markDoneButton);
     expect(navigate).toHaveBeenCalledWith('add-maintenance-record', 'v1', undefined, 'oil-change');
   });
 
   test('snoozes an item, persists it, and supports undo from the toast', () => {
     render(<Today onNavigate={navigate} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Snooze Oil Change' }));
+    const snoozeButton = screen.getByRole('button', { name: 'Snooze Oil Change' });
+    expect(snoozeButton).toHaveClass('ui-button', 'ui-button--secondary', 'today-action');
+    fireEvent.click(snoozeButton);
     fireEvent.click(screen.getByRole('button', { name: '1 week' }));
 
     expect(screen.queryByRole('region', { name: /Overdue/ })).not.toBeInTheDocument();
@@ -202,8 +208,35 @@ describe('Today page', () => {
     render(<Today onNavigate={navigate} />);
 
     expect(screen.getByText(/Expires in \d+ days/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Renew Insurance' }));
+    const renewButton = screen.getByRole('button', { name: 'Renew Insurance' });
+    expect(renewButton).toHaveClass('ui-button', 'ui-button--primary', 'today-action');
+    fireEvent.click(renewButton);
     expect(navigate).toHaveBeenCalledWith('vehicle-documents', 'v1');
+  });
+
+  test('routes low-stock restock actions to parts inventory', () => {
+    mockData({ records: [] });
+    vi.mocked(useParts).mockReturnValue({
+      parts: [
+        {
+          id: 'p1',
+          userId: 'local',
+          vehicleId: 'v1',
+          name: 'Oil filter',
+          quantity: 1,
+          minQuantity: 2,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      loading: false,
+    } as unknown as ReturnType<typeof useParts>);
+    render(<Today onNavigate={navigate} />);
+
+    const restockButton = screen.getByRole('button', { name: 'Restock Oil filter' });
+    expect(restockButton).toHaveClass('ui-button', 'ui-button--primary', 'today-action');
+    fireEvent.click(restockButton);
+    expect(navigate).toHaveBeenCalledWith('parts-inventory');
   });
 
   test('updates a stale odometer inline', async () => {
@@ -217,7 +250,11 @@ describe('Today page', () => {
     const input = screen.getByLabelText(/Civic/);
     expect(input).toHaveValue(42000);
     fireEvent.change(input, { target: { value: '42550' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    const updateButton = screen.getByRole('button', { name: 'Update' });
+    expect(updateButton).toHaveClass('ui-button', 'ui-button--primary', 'today-action');
+    const skipButton = screen.getByRole('button', { name: 'Skip' });
+    expect(skipButton).toHaveClass('ui-button', 'ui-button--secondary', 'today-action');
+    fireEvent.click(updateButton);
 
     await waitFor(() =>
       expect(updateVehicle).toHaveBeenCalledWith('v1', {
@@ -226,5 +263,22 @@ describe('Today page', () => {
       }),
     );
     expect(toast.success).toHaveBeenCalledWith('Civic odometer updated');
+  });
+
+  test('snoozes stale odometer check-ins when Skip is selected', () => {
+    mockData({
+      vehicles: [{ ...civic, currentOdometerUpdatedAt: daysFromNow(-20) }],
+      records: [],
+    });
+    render(<Today onNavigate={navigate} />);
+
+    expect(screen.getByLabelText(/Civic/)).toBeInTheDocument();
+    const skipButton = screen.getByRole('button', { name: 'Skip' });
+    fireEvent.click(skipButton);
+
+    expect(screen.queryByLabelText(/Civic/)).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(SNOOZES_STORAGE_KEY) ?? '{}')).toHaveProperty(
+      'odometer:v1',
+    );
   });
 });
