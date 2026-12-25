@@ -138,7 +138,33 @@ describe('VehicleDocuments Page', () => {
     expect(screen.getByLabelText('Title')).toBeInTheDocument();
     expect(screen.getByLabelText('Expiry Date')).toBeInTheDocument();
     expect(document.getElementById('doc-scan')?.parentElement).toHaveClass('form-group');
-    expect(screen.getByRole('button', { name: 'Save Document' })).toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Save Document' })).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary');
+  });
+
+
+  test('uses shared Button for document page actions and preserves variants', () => {
+    render(<VehicleDocuments onNavigate={mockNavigate} />);
+
+    expect(screen.getByRole('button', { name: 'Back to dashboard' })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+      'back-btn',
+    );
+    expect(screen.getByRole('button', { name: /All/ })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+      'documents-filter',
+    );
+    expect(screen.getAllByRole('button', { name: 'Edit' })[0]).toHaveClass(
+      'ui-button',
+      'ui-button--secondary',
+      'btn-secondary-sm',
+    );
+    expect(screen.getByRole('button', { name: 'Delete Insurance Policy A' })).toHaveClass(
+      'ui-button',
+      'ui-button--danger',
+      'documents-delete-btn',
+    );
   });
 
   test('renders loading spinner when loading', () => {
