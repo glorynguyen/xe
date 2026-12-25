@@ -5,6 +5,7 @@ interface FormControlProps {
   id?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
+  required?: boolean;
 }
 
 export interface FormFieldProps {
@@ -36,6 +37,7 @@ export default function FormField({
     id,
     'aria-describedby': describedBy,
     'aria-invalid': error ? true : children.props['aria-invalid'],
+    required: required || children.props.required || undefined,
   });
 
   return (
