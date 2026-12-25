@@ -147,6 +147,11 @@ describe('CostAnalytics Page', () => {
     vi.mocked(useFuelRecords).mockReturnValue({ fuelRecords: [], loading: false } as any);
     render(<CostAnalytics onNavigate={mockNavigate} />);
     expect(screen.getByText('No expenses recorded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log Maintenance Cost' })).toHaveClass(
+      'ui-button',
+      'ui-button--primary',
+      'btn-primary',
+    );
   });
 
   test('renders stats and charts correctly for all vehicles', () => {
@@ -202,6 +207,7 @@ describe('CostAnalytics Page', () => {
   test('navigates back to dashboard when clicking back button', () => {
     render(<CostAnalytics onNavigate={mockNavigate} />);
     const backBtn = screen.getByLabelText('Back to dashboard');
+    expect(backBtn).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
     fireEvent.click(backBtn);
     expect(mockNavigate).toHaveBeenCalledWith('dashboard');
   });
