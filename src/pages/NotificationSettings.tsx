@@ -250,7 +250,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           </div>
 
           {permissionStatus === 'denied' && (
-            <Alert variant="warning" className="alert alert-warning" style={{ marginTop: '1rem' }}>
+            <Alert variant="warning" className="alert" style={{ marginTop: '1rem' }}>
               <strong>⚠️ {t('notificationsBlocked')}</strong>
               <p>{t('blockedInstructions')}</p>
               <Button
@@ -266,13 +266,13 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           )}
 
           {error && (
-            <Alert variant="error" className="alert alert-danger" style={{ marginTop: '1rem' }}>
+            <Alert variant="error" className="alert" style={{ marginTop: '1rem' }}>
               {error}
             </Alert>
           )}
 
           {successMessage && (
-            <Alert variant="success" className="alert alert-success" style={{ marginTop: '1rem' }}>
+            <Alert variant="success" className="alert" style={{ marginTop: '1rem' }}>
               {successMessage}
             </Alert>
           )}
@@ -608,27 +608,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           to { transform: rotate(360deg); }
         }
 
-        .alert-success {
-          background-color: #d4edda;
-          color: #155724;
-          border: 1px solid #c3e6cb;
-        }
-
-        .alert-danger {
-          background-color: #ffe0e0;
-          color: #cc0000;
-          border: 1px solid #ffcccc;
-        }
-
-        .alert-warning {
-          background-color: #fff3cd;
-          color: #856404;
-          border: 1px solid #ffeaa7;
-        }
-
         .alert {
-          padding: 0.75rem 1rem;
-          border-radius: 6px;
           margin-bottom: 0.5rem;
         }
 
