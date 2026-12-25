@@ -45,7 +45,7 @@ export default function PreferencesControls() {
       </div>
 
       <div className="menu-pref">
-        <span id={themeLabelId} className="menu-pref-label">{t('theme')}</span>
+        <span className="menu-pref-label">{t('theme')}</span>
         <SegmentedControl
           aria-label={t('theme')}
           options={THEME_OPTIONS.map((option) => ({
@@ -58,7 +58,7 @@ export default function PreferencesControls() {
       </div>
 
       <div className="menu-pref">
-        <span id={distanceLabelId} className="menu-pref-label">{t('distance')}</span>
+        <span className="menu-pref-label">{t('distance')}</span>
         <SegmentedControl
           aria-label={t('distance')}
           options={DISTANCE_OPTIONS}
