@@ -2,7 +2,7 @@ import { useState, FormEvent } from 'react';
 import { useVehicles } from '../hooks/useVehicles';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Alert, Button, FormField } from '../components/ui';
 import '../styles/Form.css';
 
 interface AddVehicleProps {
@@ -92,7 +92,7 @@ export default function AddVehicle({ onNavigate }: AddVehicleProps) {
           />
         </FormField>
 
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {error && <Alert variant="error" className="error-message">{error}</Alert>}
 
         <div className="form-actions">
           <Button
