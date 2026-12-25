@@ -691,8 +691,8 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     entityType: 'vehicle',
     localId: 'local-vehicle-7',
     remoteId: 'remote-vehicle-7',
-    createdAt: '2026-01-02T03:04:05.000Z',
-    updatedAt: '2026-01-02T03:04:05.000Z',
+    createdAt: new Date('2026-01-02T03:04:05.000Z'),
+    updatedAt: new Date('2026-01-02T03:04:05.000Z'),
   }));
   expect(result.operations).toHaveLength(1);
   expect(result.operations[0]).toEqual(expect.objectContaining({
@@ -705,9 +705,9 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     payload: { nickname: 'Persisted vehicle' },
     baseRevision: 4,
     dependsOnOperationIds: ['persistence-operation-6'],
-    createdAt: '2026-01-02T03:04:05.000Z',
+    createdAt: new Date('2026-01-02T03:04:05.000Z'),
     status: 'pending',
     attemptCount: 2,
-    nextAttemptAt: '2026-01-02T03:05:05.000Z',
+    nextAttemptAt: new Date('2026-01-02T03:05:05.000Z'),
   }));
 });
