@@ -193,12 +193,13 @@ describe('SyncService', () => {
 
   describe('backfillLegacyVehicleIdentities', () => {
     test('backfills only a verified deterministic migration document', async () => {
-      const vehicle = { id: 42, userId, nickname: 'Legacy car' };
+      const createdAt = new Date('2024-03-01T12:00:00.000Z');
+      const vehicle = { id: 42, userId, nickname: 'Legacy car', createdAt };
       (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
       (vehiclesTable.get as any).mockResolvedValue(vehicle);
       (getDoc as any).mockResolvedValue({
         exists: () => true,
-        data: () => ({ userId, nickname: 'Legacy car' }),
+        data: () => ({ userId, nickname: 'Legacy car', createdAt: { toDate: () => createdAt } }),
       });
 
       const result = await syncService.backfillLegacyVehicleIdentities();
@@ -217,12 +218,34 @@ describe('SyncService', () => {
       expect(result).toEqual({ backfilled: 1, skipped: 0 });
     });
 
-    test('does not map a deterministic document owned by another account', async () => {
-      const vehicle = { id: 42, userId, nickname: 'Legacy car' };
+    test('does not map a reused local ID when the remote creation timestamp differs', async () => {
+      const vehicle = {
+        id: 42,
+        userId,
+        nickname: 'New car after database reset',
+        createdAt: new Date('2025-01-01T00:00:00.000Z'),
+      };
       (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
       (getDoc as any).mockResolvedValue({
         exists: () => true,
-        data: () => ({ userId: 'different-account' }),
+        data: () => ({
+          userId,
+          createdAt: { toDate: () => new Date('2024-01-01T00:00:00.000Z') },
+        }),
+      });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(mockIdentityTable.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ backfilled: 0, skipped: 1 });
+    });
+
+    test('does not map a deterministic document owned by another account', async () => {
+      const vehicle = { id: 42, userId, nickname: 'Legacy car', createdAt: new Date('2024-03-01T12:00:00.000Z') };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (getDoc as any).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ userId: 'different-account', createdAt: { toDate: () => vehicle.createdAt } }),
       });
 
       const result = await syncService.backfillLegacyVehicleIdentities();
@@ -233,7 +256,7 @@ describe('SyncService', () => {
 
     test('leaves cloud-downloaded records unmapped when deterministic document is absent', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([
-        { id: 42, userId, nickname: 'Downloaded car' },
+        { id: 42, userId, nickname: 'Downloaded car', createdAt: new Date('2024-03-01T12:00:00.000Z') },
       ]);
       (getDoc as any).mockResolvedValue({ exists: () => false });
 
@@ -245,7 +268,7 @@ describe('SyncService', () => {
 
     test('does not overwrite an existing identity mapping', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([
-        { id: 42, userId, nickname: 'Mapped car' },
+        { id: 42, userId, nickname: 'Mapped car', createdAt: new Date('2024-03-01T12:00:00.000Z') },
       ]);
       mockIdentityQuery.first.mockResolvedValueOnce({
         userId,
