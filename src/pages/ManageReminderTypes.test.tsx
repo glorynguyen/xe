@@ -72,11 +72,13 @@ describe('ManageReminderTypes Page', () => {
       'ui-button--primary',
       'manage-reminder-types__add-button',
     );
-    expect(screen.getByTestId('edit-btn')).toHaveClass(
-      'ui-button',
-      'ui-button--ghost',
-      'manage-reminder-types__icon-button',
-    );
+    screen.getAllByTestId('edit-btn').forEach((editButton) => {
+      expect(editButton).toHaveClass(
+        'ui-button',
+        'ui-button--ghost',
+        'manage-reminder-types__icon-button',
+      );
+    });
     expect(screen.getByTestId('delete-btn')).toHaveClass(
       'ui-button',
       'ui-button--ghost',
