@@ -30,15 +30,7 @@
   letter-spacing: -0.02em;
 }
 
-.today-badge {
-  flex-shrink: 0;
-  padding: 0.35rem 0.8rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--danger-color) 14%, transparent);
-  color: var(--danger-color);
-  font-weight: 700;
-  font-size: 0.9rem;
-}
+
 
 .today-content {
   display: grid;
