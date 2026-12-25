@@ -106,7 +106,7 @@ describe('AdminUserDetail', () => {
     expect(recordDeleteButton).toHaveClass('ui-button', 'ui-button--danger', 'delete-button', 'small');
     fireEvent.click(recordDeleteButton);
 
-    const dialog = screen.getByRole('dialog');
+    const dialog = screen.getByRole('dialog', { name: 'Delete record?' });
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveClass('ui-button', 'ui-button--secondary');
     expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveClass('ui-button', 'ui-button--danger');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
