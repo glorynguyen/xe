@@ -29,8 +29,13 @@ export default function OfflineIndicator() {
   if (!showBanner) return null;
 
   return (
-    <Alert variant={isOffline ? 'error' : 'success'} className={`offline-indicator ${isOffline ? 'offline' : 'online'}`}>
-      <span className="offline-indicator-icon" aria-hidden="true">{isOffline ? '⚡' : '✓'}</span>
+    <Alert
+      variant={isOffline ? 'error' : 'success'}
+      className={`offline-indicator ${isOffline ? 'offline' : 'online'}`}
+    >
+      <span className="offline-indicator-icon" aria-hidden="true">
+        {isOffline ? '⚡' : '✓'}
+      </span>
       <span className="offline-indicator-text">
         {isOffline ? 'You are offline. Changes will sync when reconnected.' : 'Back online!'}
       </span>
