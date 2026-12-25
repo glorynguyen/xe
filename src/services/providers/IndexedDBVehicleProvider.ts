@@ -80,7 +80,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     let localId = 0;
     await localDb.transaction(
       'rw',
-      [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+      [vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const generatedId = await vehiclesTable.add(newVehicle);
         if (typeof generatedId !== 'number' || !Number.isSafeInteger(generatedId)) {
