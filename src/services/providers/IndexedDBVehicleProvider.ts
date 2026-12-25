@@ -4,6 +4,7 @@ import {
   inspectionChecklistStatesTable, inspectionLogsTable, vehicleDocumentsTable,
   fuelRecordsTable, partsTable, receiptPhotosTable,
   LocalVehicle,
+  LocalReminderType,
   syncIdentityMapTable,
   syncOutboxTable,
 } from '../localDb';
@@ -16,7 +17,7 @@ import { DEFAULT_REMINDER_TYPES } from '../defaults';
 function mapReminderIntervalsToRemote(
   intervals: NonNullable<LocalVehicle['reminderIntervals']>,
   identities: Array<{ entityType: string; localId: string; remoteId: string }>,
-  reminderTypes: Array<{ id?: string; isCustom: boolean; userId?: string }>,
+  reminderTypes: Array<Pick<LocalReminderType, 'id' | 'isCustom' | 'userId'>>,
   userId: string,
 ): NonNullable<LocalVehicle['reminderIntervals']> {
   const reminderTypeIds = new Map(
