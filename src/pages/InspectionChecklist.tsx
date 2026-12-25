@@ -4,7 +4,7 @@ import { useInspectionData } from '../hooks/useInspectionData';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { InspectionLog, Page } from '../types';
 import toast from 'react-hot-toast';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 import '../styles/Checklist.css';
 
 interface InspectionChecklistProps {
@@ -239,7 +239,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
               label={t('inspectionVehicleLabel')}
               className="form-group select-vehicle-group"
             >
-              <select
+              <Select
                 value={activeVehicleId}
                 onChange={(e) => setSelectedVehicleId(e.target.value)}
               >
@@ -248,7 +248,7 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
                     {vehicle.nickname} {vehicle.model ? `(${vehicle.model})` : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
 
             <div className="progress-summary-container">
