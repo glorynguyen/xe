@@ -367,7 +367,12 @@ function PartRow({
           {part.purchaseDate && <p>{t('partsPurchased')} {formatDateShort(part.purchaseDate)}</p>}
           {part.notes && <p className="part-notes">{part.notes}</p>}
         </div>
-        <Badge variant={status === 'out' ? 'danger' : status === 'low' ? 'warning' : 'success'} className="part-status">{statusLabel}</Badge>
+        <Badge
+          variant={status === 'out' ? 'danger' : status === 'low' ? 'warning' : 'success'}
+          className="part-status"
+        >
+          {statusLabel}
+        </Badge>
       </div>
 
       <div className="part-row-metrics">
