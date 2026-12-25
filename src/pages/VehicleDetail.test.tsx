@@ -87,6 +87,19 @@ describe('VehicleDetail Page', () => {
     expect(screen.getAllByText('2020')[0]).toBeInTheDocument();
   });
 
+  test('uses the shared Button primitive for vehicle header actions', () => {
+    render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+    const backButton = screen.getByRole('button', { name: '← Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+
+    const headerActions = document.querySelectorAll('.vehicle-actions button');
+    expect(headerActions).toHaveLength(5);
+    headerActions.forEach((button) => {
+      expect(button).toHaveClass('ui-button', 'ui-button--ghost');
+    });
+  });
+
   test('shows "Vehicle not found" if vehicle is missing', () => {
     (useVehicles as any).mockReturnValue({ vehicles: [], loading: false });
     render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
