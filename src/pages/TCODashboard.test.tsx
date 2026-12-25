@@ -191,6 +191,8 @@ describe('TCODashboard Page', () => {
     render(<TCODashboard onNavigate={mockNavigate} />);
 
     expect(screen.getAllByText('Total Cost of Ownership').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /← Back/i })).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+    expect(screen.getByRole('button', { name: /Export/i })).toHaveClass('ui-button', 'ui-button--secondary', 'btn-icon');
     expect(screen.getByText('Net Cost of Ownership')).toBeInTheDocument();
     expect(screen.getByText('Operational Cost / km')).toBeInTheDocument();
     expect(screen.getByText('Average Monthly Cost')).toBeInTheDocument();
@@ -228,9 +230,12 @@ describe('TCODashboard Page', () => {
     render(<TCODashboard onNavigate={mockNavigate} initialVehicleId="v1" />);
 
     const configBtn = screen.getByRole('button', { name: /Valuation Settings/i });
+    expect(configBtn).toHaveClass('ui-button', 'ui-button--ghost', 'config-btn');
     fireEvent.click(configBtn);
 
     expect(screen.getByText('Vehicle Valuation & Financing')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Close valuation settings/i })).toHaveClass('ui-button', 'ui-button--ghost', 'modal-close');
+    expect(screen.getByRole('button', { name: /Save Financial Settings/i })).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary');
 
     const priceInput = screen.getByLabelText(/Purchase Price/i) as HTMLInputElement;
     const purchaseDateInput = screen.getByLabelText('Purchase Date') as HTMLInputElement;
