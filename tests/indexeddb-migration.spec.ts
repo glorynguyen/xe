@@ -101,6 +101,11 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     const database = localDb.default;
     if (!database) throw new Error('Expected localDb.ts to export the Dexie database as its default export');
 
+    // Snapshot immediately after Dexie's version upgrade has completed. Further
+    // snapshots below identify whether table reads or the rollback transaction
+    // are responsible if the unscoped blob store changes unexpectedly.
+    const receiptPhotosImmediatelyAfterDexieOpen = await readRawReceiptPhotos();
+
     const tableNames = [
       'vehiclesTable',
       'receiptPhotosTable',
@@ -117,6 +122,8 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     for (const name of tableNames) {
       records[name] = await localDb[name].toArray();
     }
+
+    const receiptPhotosAfterTableReads = await readRawReceiptPhotos();
 
     const schema = database.tables.map((table: { name: string; schema: { indexes: Array<{ name: string }> } }) => ({
       name: table.name,
@@ -138,7 +145,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     }
     const rolledBackCount = await localDb.vehiclesTable.where('nickname').equals('must-rollback').count();
 
-    const receiptPhotosAfterDexie = await readRawReceiptPhotos();
+    const receiptPhotosAfterRollback = await readRawReceiptPhotos();
 
     return {
       version: database.verno,
@@ -147,7 +154,9 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       rollbackObserved,
       rolledBackCount,
       receiptPhotosBeforeDexie,
-      receiptPhotosAfterDexie,
+      receiptPhotosImmediatelyAfterDexieOpen,
+      receiptPhotosAfterTableReads,
+      receiptPhotosAfterRollback,
     };
   });
 
@@ -160,7 +169,13 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   expect(result.receiptPhotosBeforeDexie).toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
-  expect(result.receiptPhotosAfterDexie).toEqual([
+  expect(result.receiptPhotosImmediatelyAfterDexieOpen, 'receiptPhotos immediately after Dexie opens').toEqual([
+    expect.objectContaining({ id: 'legacy-photo', size: 12 }),
+  ]);
+  expect(result.receiptPhotosAfterTableReads, 'receiptPhotos after Dexie table reads').toEqual([
+    expect.objectContaining({ id: 'legacy-photo', size: 12 }),
+  ]);
+  expect(result.receiptPhotosAfterRollback, 'receiptPhotos after transaction rollback').toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
   expect(result.records.receiptPhotosTable).toEqual([
