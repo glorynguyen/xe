@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Alert } from './ui';
 
 export default function OfflineIndicator() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
@@ -28,11 +29,11 @@ export default function OfflineIndicator() {
   if (!showBanner) return null;
 
   return (
-    <div className={`offline-indicator ${isOffline ? 'offline' : 'online'}`}>
-      <span className="offline-indicator-icon">{isOffline ? '⚡' : '✓'}</span>
+    <Alert variant={isOffline ? 'error' : 'success'} className={`offline-indicator ${isOffline ? 'offline' : 'online'}`}>
+      <span className="offline-indicator-icon" aria-hidden="true">{isOffline ? '⚡' : '✓'}</span>
       <span className="offline-indicator-text">
         {isOffline ? 'You are offline. Changes will sync when reconnected.' : 'Back online!'}
       </span>
-    </div>
+    </Alert>
   );
 }
