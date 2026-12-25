@@ -8,7 +8,7 @@ import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page } from '../types';
-import { FormField } from '../components/ui';
+import { Button, FormField } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/CostAnalytics.css';
 
@@ -223,13 +223,14 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
   return (
     <div className="cost-analytics-page">
       <header className="analytics-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboardLower')}
         >
           ←
-        </button>
+        </Button>
         <h1>{t('costAnalytics')}</h1>
         <FormField
           id="cost-analytics-vehicle-filter"
@@ -264,7 +265,8 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
           <p>
             {t('addCostsHint')}
           </p>
-          <button
+          <Button
+            variant="primary"
             className="btn-primary"
             onClick={() => {
               if (vehicles.length > 0) {
@@ -275,7 +277,7 @@ export default function CostAnalytics({ onNavigate }: CostAnalyticsProps) {
             }}
           >
             {vehicles.length > 0 ? t('logMaintenanceCost') : t('addAVehicle')}
-          </button>
+          </Button>
         </div>
       ) : (
         <main className="analytics-content">
