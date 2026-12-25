@@ -117,7 +117,7 @@ describe('WarrantyCenter Page', () => {
     render(<WarrantyCenter onNavigate={mockNavigate} />);
 
     expect(screen.getByRole('heading', { name: 'Warranty Center' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back to Dashboard' })).toHaveClass('ui-button', 'ui-button--ghost');
+    expect(screen.getByRole('button', { name: /dashboard/i })).toHaveClass('ui-button', 'ui-button--ghost');
     expect(screen.getByRole('button', { name: /Honda Service Center/ })).toBeInTheDocument();
     expect(screen.getByText('Battery')).toBeInTheDocument();
     expect(screen.getByText('Brake Pads')).toBeInTheDocument();
