@@ -624,16 +624,20 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                               return null;
                             })()}
                           </div>
-                          <button
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
                             className="settings-btn-small"
                             onClick={(e) => {
                               e.stopPropagation();
                               onNavigate('vehicle-settings', vehicle.id);
                             }}
                             title="Settings"
+                            aria-label="Settings"
                           >
                             ⚙️
-                          </button>
+                          </Button>
                         </div>
                       </div>
 
@@ -701,7 +705,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                   </div>
                                 )}
                               </div>
-                              <button
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
                                 className="quick-log-btn"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -713,9 +720,10 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                                   );
                                 }}
                                 title={`${t('log')} ${reminder.reminderTypeName}`}
+                                aria-label={`${t('log')} ${reminder.reminderTypeName}`}
                               >
                                 {`+ ${t('log')}`}
-                              </button>
+                              </Button>
                             </div>
                           );
                         })}
