@@ -9,7 +9,7 @@ import { formatCurrency } from '../utils/formatting';
 import { validateCost, validateDate, validateOdometer, ValidationError } from '../utils/validation';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField, Select } from '../components/ui';
+import { Button, Checkbox, FormField, Select } from '../components/ui';
 import '../styles/FuelTracker.css';
 
 interface FuelTrackerProps {
@@ -206,8 +206,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
               </div>
 
               <label className="fuel-checkbox">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={fullTank}
                   onChange={(event) => setFullTank(event.target.checked)}
                 />
