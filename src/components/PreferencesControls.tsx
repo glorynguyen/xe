@@ -4,7 +4,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
-import { Select } from '../components/ui';
+import { Select, SegmentedControl } from '../components/ui';
 import '../styles/PreferencesControls.css';
 
 const THEME_OPTIONS = [
@@ -46,38 +46,27 @@ export default function PreferencesControls() {
         </Select>
       </div>
 
-      <div className="menu-pref" role="group" aria-labelledby={themeLabelId}>
+      <div className="menu-pref">
         <span id={themeLabelId} className="menu-pref-label">{t('theme')}</span>
-        <div className="segmented">
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className="segmented-option"
-              aria-pressed={theme === option.value}
-              onClick={() => setTheme(option.value)}
-            >
-              <span aria-hidden="true">{option.icon}</span> {t(option.key)}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label={t('theme')}
+          options={THEME_OPTIONS.map((option) => ({
+            value: option.value,
+            label: <><span aria-hidden="true">{option.icon}</span> {t(option.key)}</>,
+          }))}
+          value={theme}
+          onChange={(value) => setTheme(value as typeof theme)}
+        />
       </div>
 
-      <div className="menu-pref" role="group" aria-labelledby={distanceLabelId}>
+      <div className="menu-pref">
         <span id={distanceLabelId} className="menu-pref-label">{t('distance')}</span>
-        <div className="segmented">
-          {DISTANCE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className="segmented-option"
-              aria-pressed={distanceUnit === option.value}
-              onClick={() => setDistanceUnit(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label={t('distance')}
+          options={DISTANCE_OPTIONS}
+          value={distanceUnit}
+          onChange={(value) => setDistanceUnit(value as typeof distanceUnit)}
+        />
       </div>
 
       <div className="menu-pref">
