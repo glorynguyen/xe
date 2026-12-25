@@ -118,7 +118,8 @@ describe('InspectionChecklist Page', () => {
     render(<InspectionChecklist onNavigate={mockNavigate} />);
     expect(screen.getByText('No vehicles registered')).toBeInTheDocument();
 
-    const addBtn = screen.getByText('Add Vehicle');
+    const addBtn = screen.getByRole('button', { name: 'Add Vehicle' });
+    expect(addBtn).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary');
     fireEvent.click(addBtn);
     expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
   });
@@ -148,7 +149,8 @@ describe('InspectionChecklist Page', () => {
     expect(screen.getByText('0 / 14 checked')).toBeInTheDocument();
 
     // Button should be disabled initially
-    const completeBtn = screen.getByText('Complete & Log Inspection');
+    const completeBtn = screen.getByRole('button', { name: 'Complete & Log Inspection' });
+    expect(completeBtn).toHaveClass('ui-button', 'ui-button--primary', 'btn-complete-inspection');
     expect(completeBtn).toBeDisabled();
 
     // Check oil level
@@ -246,6 +248,7 @@ describe('InspectionChecklist Page', () => {
   test('navigates back to dashboard when back button is clicked', () => {
     render(<InspectionChecklist onNavigate={mockNavigate} />);
     const backBtn = screen.getByLabelText('Back to Dashboard');
+    expect(backBtn).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
     fireEvent.click(backBtn);
     expect(mockNavigate).toHaveBeenCalledWith('dashboard');
   });
