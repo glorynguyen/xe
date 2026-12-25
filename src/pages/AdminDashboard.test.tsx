@@ -112,6 +112,10 @@ describe('AdminDashboard', () => {
 
     expect(screen.getByText('Admin User')).toBeInTheDocument();
     expect(screen.getByText('Normal User')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '← Back' })).toHaveClass('ui-button');
+    expect(screen.getByRole('button', { name: 'View Feedback' })).toHaveClass('ui-button');
+    expect(screen.getByRole('button', { name: 'Email History' })).toHaveClass('ui-button');
+    expect(screen.getByRole('button', { name: 'Error Reports' })).toHaveClass('ui-button');
   });
 
   test('filters users by search query', async () => {
