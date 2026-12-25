@@ -151,7 +151,7 @@ export default function Today({ onNavigate }: TodayProps) {
         <Button
           type="button"
           variant="primary"
-          className="today-action"
+        className="today-action"
           onClick={() => {
             hapticLight();
             onNavigate('add-maintenance-record', item.vehicleId, undefined, item.reminderTypeId);
@@ -209,7 +209,7 @@ export default function Today({ onNavigate }: TodayProps) {
           <Button
             type="button"
             variant="secondary"
-          className="today-action"
+            className="today-action"
             aria-expanded={snoozeOpen}
             aria-label={`${t('snooze')} ${item.title}`}
             onClick={() => setOpenSnoozeKey(snoozeOpen ? null : item.key)}
@@ -429,8 +429,12 @@ function OdometerCheckInRow({ checkIn, onSave, onSkip }: OdometerCheckInRowProps
           </span>
         </div>
         <div className="today-item-actions">
-          <Button type="submit" variant="primary"
-          className="today-action" disabled={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            className="today-action"
+            disabled={saving}
+          >
             {saving ? t('savingReading') : t('update')}
           </Button>
           <Button
