@@ -10,7 +10,7 @@ import {
 } from '../utils/notificationPreferences';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, Checkbox, FormField } from '../components/ui';
 
 interface NotificationSettingsProps {
   onNavigate: (
@@ -240,8 +240,7 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
               </p>
             </div>
             <label className="toggle-switch">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={notificationsEnabled}
                 onChange={handleToggleNotifications}
                 disabled={loading || permissionStatus === 'denied'}
