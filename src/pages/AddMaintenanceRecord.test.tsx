@@ -54,6 +54,17 @@ describe('AddMaintenanceRecord Page', () => {
     (useCurrency as any).mockReturnValue({ currency: 'USD' });
   });
 
+  test('renders the missing-vehicle fallback with a shared back button', () => {
+    (useVehicles as any).mockReturnValue({ vehicles: [] });
+
+    render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+    const backButton = screen.getByRole('button', { name: 'Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost');
+    fireEvent.click(backButton);
+    expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId);
+  });
+
   test('renders correctly', () => {
     render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
     expect(screen.getByText('Add Maintenance Record')).toBeInTheDocument();
@@ -185,7 +196,9 @@ describe('AddMaintenanceRecord Page', () => {
 
     render(<AddMaintenanceRecord vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use previous details' }));
+    const quickFillButton = screen.getByRole('button', { name: 'Use previous details' });
+    expect(quickFillButton).toHaveClass('ui-button', 'ui-button--secondary', 'btn-secondary', 'quick-fill-btn');
+    fireEvent.click(quickFillButton);
 
     expect(screen.getByLabelText(/Service Cost/)).toHaveValue(55.5);
     expect(screen.getByLabelText(/Workshop or Provider/)).toHaveValue('Honda Service Center');
