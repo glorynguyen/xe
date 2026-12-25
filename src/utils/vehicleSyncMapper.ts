@@ -65,7 +65,7 @@ export function mapFirestoreVehicleToLocal(
     oilChangeIntervalDays: data.oilChangeIntervalDays as number | undefined,
     averageWeeklyKm: data.averageWeeklyKm as number | undefined,
     isAverageWeeklyKmManual: data.isAverageWeeklyKmManual as boolean | undefined,
-    currentOdometer: data.currentOdometer as number | undefined,
+    currentOdometer: data.currentOdometer as number | null | undefined,
     currentOdometerUpdatedAt,
     purchasePrice: data.purchasePrice as number | null | undefined,
     purchaseDate,
