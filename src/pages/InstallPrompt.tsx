@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { isAppInstalled } from '../services/firebase';
+import Button from '../components/ui/Button';
 
 export default function InstallPrompt() {
   const [showPrompt, setShowPrompt] = useState(false);
@@ -45,9 +46,16 @@ export default function InstallPrompt() {
   return (
     <div className="install-prompt-overlay">
       <div className="install-prompt">
-        <button className="close-btn" onClick={handleDismiss}>
+        <Button
+          className="close-btn"
+          variant="ghost"
+          size="sm"
+          type="button"
+          aria-label="Close install prompt"
+          onClick={handleDismiss}
+        >
           ×
-        </button>
+        </Button>
 
         <div className="install-icon">📱</div>
         <h3>Install Oil Change Reminder</h3>
@@ -96,12 +104,12 @@ export default function InstallPrompt() {
         )}
 
         <div className="prompt-actions">
-          <button className="btn-secondary" onClick={handleNeverShow}>
+          <Button variant="secondary" onClick={handleNeverShow}>
             Don't show again
-          </button>
-          <button className="btn-primary" onClick={handleDismiss}>
+          </Button>
+          <Button variant="primary" onClick={handleDismiss}>
             Got it
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -152,7 +160,7 @@ export default function InstallPrompt() {
           }
         }
 
-        .close-btn {
+        .install-prompt .ui-button.close-btn {
           position: absolute;
           top: 1rem;
           right: 1rem;
@@ -163,6 +171,12 @@ export default function InstallPrompt() {
           cursor: pointer;
           color: #999;
           padding: 0;
+          min-width: 32px;
+          min-height: 32px;
+          border: none;
+          border-radius: 0;
+          font-size: 2rem;
+          font-weight: 400;
           width: 32px;
           height: 32px;
           display: flex;
@@ -171,8 +185,11 @@ export default function InstallPrompt() {
           transition: color 0.2s;
         }
 
-        .close-btn:hover {
+        .install-prompt .ui-button.close-btn:hover:not(:disabled) {
           color: #333;
+          background: transparent;
+          box-shadow: none;
+          transform: none;
         }
 
         .install-icon {
