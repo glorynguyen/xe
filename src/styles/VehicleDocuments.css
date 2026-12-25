@@ -30,6 +30,8 @@
 }
 
 .documents-header .ui-select {
+  width: auto;
+  max-width: min(45vw, 220px);
   margin-left: auto;
 }
 
