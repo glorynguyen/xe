@@ -3,6 +3,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, ErrorReportRecord } from '../services/adminService';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
+import { Button } from '../components/ui';
+import '../styles/AdminDashboard.css';
+import '../styles/AdminErrorReports.css';
 
 interface AdminErrorReportsProps {
   onNavigate: (page: Page) => void;
@@ -37,15 +40,19 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
       <div className="admin-container error-state">
         <h2>{t('adminAccessDenied')}</h2>
         <p>{t('adminAccessDenied')}</p>
-        <button className="primary-button" onClick={() => onNavigate('admin-dashboard')}>{t('adminBack')}</button>
+        <Button variant="primary" size="sm" className="primary-button" onClick={() => onNavigate('admin-dashboard')}>
+          {t('adminBack')}
+        </Button>
       </div>
     );
   }
 
   return (
-    <main className="admin-container" id="content">
+    <main className="admin-container admin-error-reports-page" id="content">
       <header className="admin-header">
-        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}>← {t('adminBack')}</button>
+        <Button variant="ghost" size="sm" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
+          ← {t('adminBack')}
+        </Button>
         <h1>{t('adminErrorReports')}</h1>
         <span>{t('adminReportsCount').replace('{count}', String(reports.length))}</span>
       </header>
