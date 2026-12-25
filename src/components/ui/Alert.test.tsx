@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest';
 import Alert from './Alert';
 
 describe('Alert', () => {
+  it('defaults to an informational status message', () => {
+    render(<Alert>Heads up</Alert>);
+
+    const alert = screen.getByRole('status');
+    expect(alert).toHaveTextContent('Heads up');
+    expect(alert).toHaveClass('ui-alert', 'ui-alert--info');
+  });
+
   it.each([
     ['error', 'alert'],
     ['warning', 'alert'],
