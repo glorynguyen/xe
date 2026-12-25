@@ -387,3 +387,10 @@
 .delete-log-btn:hover {
   background-color: rgba(255, 68, 68, 0.1);
 }
+
+
+/* Keep the custom checkbox visible when its native control receives keyboard focus. */
+.checklist-item-row input:focus-visible ~ .checkbox-custom {
+  outline: 2px solid var(--focus-ring, var(--primary-color));
+  outline-offset: 2px;
+}
