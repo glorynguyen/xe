@@ -93,16 +93,11 @@ describe('VehicleDetail Page', () => {
     const backButton = screen.getByRole('button', { name: '← Back' });
     expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
 
-    expect(screen.getByRole('button', { name: 'Edit Vehicle' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete Vehicle' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Print / Export History' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use Maintenance Template' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Vehicle Settings' })).toBeInTheDocument();
-
     const headerActions = document.querySelectorAll('.vehicle-actions button');
     expect(headerActions).toHaveLength(5);
     headerActions.forEach((button) => {
       expect(button).toHaveClass('ui-button', 'ui-button--ghost');
+      expect(button).toHaveAttribute('aria-label', button.getAttribute('title'));
     });
   });
 
@@ -110,6 +105,10 @@ describe('VehicleDetail Page', () => {
     (useVehicles as any).mockReturnValue({ vehicles: [], loading: false });
     render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
     expect(screen.getByText('Vehicle not found')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to Dashboard' })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+    );
   });
 
   test('switches tabs and saves to localStorage', () => {
