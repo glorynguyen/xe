@@ -10,7 +10,7 @@ import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page, Vehicle } from '../types';
 import toast from 'react-hot-toast';
-import { FormField } from '../components/ui';
+import { Button, FormField } from '../components/ui';
 import '../styles/TCODashboard.css';
 
 interface TCODashboardProps {
@@ -528,9 +528,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
     return (
       <div className="tco-page">
         <header className="tco-header">
-          <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+          <Button type="button" variant="ghost" className="back-btn" onClick={() => onNavigate('dashboard')}>
             ← Back
-          </button>
+          </Button>
           <h1>Total Cost of Ownership</h1>
         </header>
         <div className="tco-loading">
@@ -545,21 +545,23 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
     <div className="tco-page">
       {/* Header & Controls */}
       <header className="tco-header">
-        <button className="back-btn" id="tco-back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button type="button" variant="ghost" className="back-btn" id="tco-back-btn" onClick={() => onNavigate('dashboard')}>
           ← Back
-        </button>
+        </Button>
         <div className="tco-header-titles">
           <h1>Total Cost of Ownership</h1>
           <p className="tco-subtitle">Comprehensive vehicle financial analytics</p>
         </div>
-        <button
+        <Button
+          type="button"
+          variant="secondary"
           className="btn-secondary btn-icon"
           id="tco-export-btn"
           onClick={handleExportSummary}
           title="Export TCO Report"
         >
           📋 Export
-        </button>
+        </Button>
       </header>
 
       {/* Vehicle Filter & Valuation Quick Config Button */}
@@ -581,13 +583,15 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
           </select>
         </div>
 
-        <button
+        <Button
+          type="button"
+          variant="ghost"
           className="btn-primary-outline config-btn"
           id="tco-config-btn"
           onClick={() => handleOpenConfig()}
         >
           ⚙️ Valuation Settings
-        </button>
+        </Button>
       </div>
 
       {/* Top Financial KPI Metrics */}
@@ -653,9 +657,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
           {categoriesBreakdown.length === 0 ? (
             <div className="tco-empty">
               <p>No expense data recorded yet.</p>
-              <button className="btn-link" onClick={() => handleOpenConfig()}>
+              <Button type="button" variant="ghost" className="btn-link" onClick={() => handleOpenConfig()}>
                 Set vehicle purchase price
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="breakdown-container">
@@ -770,9 +774,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                         {formatCurrency(v.estimatedResaleValue || 0, currency)}
                       </td>
                       <td>
-                        <button className="btn-tiny" onClick={() => handleOpenConfig(v)}>
+                        <Button type="button" variant="secondary" size="sm" className="btn-tiny" onClick={() => handleOpenConfig(v)}>
                           ⚙️ Config
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -802,9 +806,9 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
           >
             <header className="modal-header">
               <h2 id="tco-modal-title">Vehicle Valuation & Financing</h2>
-              <button className="modal-close" onClick={() => setShowConfigModal(false)}>
+              <Button type="button" variant="ghost" size="sm" className="modal-close" onClick={() => setShowConfigModal(false)} aria-label="Close valuation settings">
                 ✕
-              </button>
+              </Button>
             </header>
 
             <form onSubmit={handleSaveConfig} className="modal-form">
@@ -887,17 +891,18 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
               </FormField>
 
               <div className="modal-actions">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   className="btn-secondary"
                   onClick={() => setShowConfigModal(false)}
                   disabled={savingConfig}
                 >
                   Cancel
-                </button>
-                <button type="submit" className="btn-primary" disabled={savingConfig}>
+                </Button>
+                <Button type="submit" variant="primary" className="btn-primary" disabled={savingConfig}>
                   {savingConfig ? 'Saving...' : 'Save Financial Settings'}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
