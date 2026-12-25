@@ -10,7 +10,7 @@ export interface SegmentedControlOption {
 export interface SegmentedControlProps {
   /** Accessible name for the group of mutually exclusive actions. */
   'aria-label': string;
-  options: SegmentedControlOption[];
+  options: readonly SegmentedControlOption[];
   value: string;
   onChange: (value: string) => void;
   className?: string;
