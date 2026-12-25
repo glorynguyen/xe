@@ -145,7 +145,7 @@ export default function FuelTracker({ onNavigate, initialVehicleId }: FuelTracke
             <form className="fuel-form" onSubmit={handleSubmit}>
               <h2>{t('logFillUp')}</h2>
               <FormField id="fuel-vehicle" label={t('vehicle')} className="form-group">
-<Select
+                <Select
                   id="fuel-vehicle"
                   value={effectiveFormVehicleId}
                   onChange={(event) => setFormVehicleId(event.target.value)}
