@@ -340,7 +340,7 @@ export interface SyncOutboxEntry {
   userId: string;
   entityType: SyncEntityType;
   localId: string;
-  remoteId?: string;
+  remoteId: string;
   operationType: SyncOperationType;
   payload: Record<string, unknown> | null;
   baseRevision?: number;
