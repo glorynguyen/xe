@@ -261,3 +261,7 @@
   }
 }
 
+/* Keep Parts Inventory's page-specific field spacing after moving control styles to FormField. */
+.parts-form > .ui-form-field {
+  margin-bottom: var(--space-4);
+}
