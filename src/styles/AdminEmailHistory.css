@@ -36,16 +36,19 @@
   font-weight: 600;
 }
 
-.email-history-filters input,
-.email-history-filters select {
+.email-history-filters input {
   width: 100%;
   min-height: 42px;
-  padding: 0.6rem 2.75rem 0.6rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--border-color, #ddd);
   border-radius: var(--border-radius-sm, 6px);
   background-color: var(--input-bg, var(--card-bg, #fff));
   color: var(--text-primary, #222);
   font: inherit;
+}
+
+.email-history-filters .ui-select {
+  width: 100%;
 }
 
 .email-history-list {
