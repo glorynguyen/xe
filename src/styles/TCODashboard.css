@@ -83,22 +83,8 @@
   white-space: nowrap;
 }
 
-.vehicle-dropdown {
+.tco-page .vehicle-dropdown {
   flex: 1;
-  background-color: var(--input-bg, #0f172a);
-  color: var(--text-primary, #f8fafc);
-  border: 1px solid var(--border-color, #334155);
-  border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.2s ease;
-}
-
-.vehicle-dropdown:focus {
-  border-color: #6366f1;
 }
 
 .config-btn {
