@@ -8,6 +8,7 @@ import { useLanguage } from '../contexts/LanguageProvider';
 import { idsMatch } from '../utils/id';
 import { getWarrantyStatus, WarrantyStatus } from '../utils/warranty';
 import { MaintenanceRecord, Page, ReminderType, Vehicle } from '../types';
+import { Button } from '../components/ui';
 import '../styles/WarrantyCenter.css';
 
 interface WarrantyCenterProps {
@@ -94,13 +95,14 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
   return (
     <div className="warranty-center-page">
       <header className="warranty-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboardLower')}
         >
           ←
-        </button>
+        </Button>
         <div>
           <h1>{t('warrantyCenter')}</h1>
           <p>{t('warrantySubtitle')}</p>
@@ -119,8 +121,8 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
           <p>
             {t('warrantyEmptyHint')}
           </p>
-          <button
-            className="btn-primary"
+          <Button
+            variant="primary"
             onClick={() => {
               if (vehicles.length > 0) {
                 onNavigate('add-maintenance-record', vehicles[0].id);
@@ -130,7 +132,7 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
             }}
           >
             {vehicles.length > 0 ? t('warrantyAddRecord') : t('addVehicleAction')}
-          </button>
+          </Button>
         </div>
       ) : (
         <main className="warranty-content">
