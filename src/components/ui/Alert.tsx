@@ -11,7 +11,7 @@ export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'role'>
 const DEFAULT_ROLES: Record<AlertVariant, AriaRole> = {
   error: 'alert',
   success: 'status',
-  warning: 'alert',
+  warning: 'status',
   info: 'status',
 };
 
