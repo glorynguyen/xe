@@ -417,6 +417,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
         userId: 'account-b',
         entityType: 'vehicle',
         localId: '42',
+        remoteId: 'firestore-vehicle-b',
         operationType: 'create',
         payload: { nickname: 'Other account' },
         createdAt: new Date(),
