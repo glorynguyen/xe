@@ -5,7 +5,7 @@ import { ReminderType, Page } from '../types';
 import '../styles/ManageReminderTypes.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField, Modal } from '../components/ui';
+import { Button, FormField, Modal, Select } from '../components/ui';
 
 interface ManageReminderTypesProps {
   onNavigate: (
@@ -224,7 +224,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
           </FormField>
 
           <FormField id="vehicle" label={t('specificVehicle')} hint={t('typeVehicleHint')}>
-            <select
+            <Select
               value={selectedVehicleId}
               onChange={(e) => setSelectedVehicleId(e.target.value)}
               className="form-select"
@@ -235,7 +235,7 @@ export default function ManageReminderTypes({ onNavigate }: ManageReminderTypesP
                   {v.nickname}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
 
           <div className="manage-reminder-types__intervals">

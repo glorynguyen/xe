@@ -4,6 +4,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { useDistanceUnit } from '../hooks/useDistanceUnit';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { SUPPORTED_CURRENCIES } from '../utils/currencies';
+import { Select } from '../components/ui';
 import '../styles/PreferencesControls.css';
 
 const THEME_OPTIONS = [
@@ -33,7 +34,7 @@ export default function PreferencesControls() {
     <div className="preferences-controls">
       <div className="menu-pref">
         <label htmlFor={languageId} className="menu-pref-label">{t('language')}</label>
-        <select
+        <Select
           id={languageId}
           className="menu-pref-select"
           value={language}
@@ -42,7 +43,7 @@ export default function PreferencesControls() {
         >
           <option value="vi">{t('vietnamese')}</option>
           <option value="en">{t('english')}</option>
-        </select>
+        </Select>
       </div>
 
       <div className="menu-pref" role="group" aria-labelledby={themeLabelId}>
@@ -81,7 +82,7 @@ export default function PreferencesControls() {
 
       <div className="menu-pref">
         <label htmlFor={currencyId} className="menu-pref-label">{t('currency')}</label>
-        <select
+        <Select
           id={currencyId}
           className="menu-pref-select"
           value={currency}
@@ -93,7 +94,7 @@ export default function PreferencesControls() {
           {SUPPORTED_CURRENCIES.map((option) => (
             <option key={option.code} value={option.code}>{option.label}</option>
           ))}
-        </select>
+        </Select>
       </div>
     </div>
   );

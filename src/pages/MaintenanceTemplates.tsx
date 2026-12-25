@@ -8,7 +8,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currencies';
 import { validateDate, validateOdometer, validateCost, ValidationError } from '../utils/validation';
 import { idsMatch } from '../utils/id';
 import { Page, ReminderType } from '../types';
-import { Button } from '../components/ui';
+import { Button, Select } from '../components/ui';
 import FormField from '../components/ui/FormField';
 import '../styles/MaintenanceTemplates.css';
 import { useFormatDistance } from '../hooks/useFormatDistance';
@@ -234,7 +234,7 @@ export default function MaintenanceTemplates({
       <form className="templates-layout" onSubmit={handleSubmit}>
         <section className="templates-panel">
           <FormField id="template-vehicle" label={t('vehicle')} className="form-group templates-form-field">
-            <select
+            <Select
               value={activeVehicleId}
               onChange={(event) => {
                 setSelectedVehicleId(event.target.value);
@@ -247,7 +247,7 @@ export default function MaintenanceTemplates({
                   {item.model ? ` (${item.model})` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
 
           <div className="template-card-grid" role="radiogroup" aria-label={t('maintenanceTemplate')}>

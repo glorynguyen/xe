@@ -33,8 +33,6 @@
   font-size: 0.875rem;
 }
 
-.fuel-header select,
-.fuel-form select,
 .fuel-form input,
 .fuel-form textarea {
   min-height: 42px;
@@ -42,13 +40,17 @@
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-sm);
   padding: 0.625rem 0.75rem;
-  background: var(--input-bg, #f8fafc);
+  background-color: var(--input-bg, #f8fafc);
   color: var(--text-primary);
   font: inherit;
 }
 
-.fuel-header select {
+.fuel-header .ui-select {
   width: min(220px, 35vw);
+}
+
+.fuel-form .ui-select {
+  width: 100%;
 }
 
 .fuel-content {
@@ -219,7 +221,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .fuel-header select {
+  .fuel-header .ui-select {
     grid-column: 1 / -1;
     width: 100%;
   }

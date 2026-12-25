@@ -32,7 +32,7 @@
 /* Default control treatment shared by every FormField consumer. */
 .ui-form-field :is(
   input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
-  select,
+  select:not(.ui-select),
   textarea
 ) {
   box-sizing: border-box;
@@ -49,7 +49,7 @@
   transition: var(--transition, border-color 150ms ease, box-shadow 150ms ease);
 }
 
-.ui-form-field select {
+.ui-form-field select:not(.ui-select) {
   padding-right: 2.75rem;
   appearance: none;
   -webkit-appearance: none;
@@ -67,7 +67,7 @@
 
 .ui-form-field :is(
   input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
-  select,
+  select:not(.ui-select),
   textarea
 ):focus {
   border-color: var(--primary-color);
@@ -75,7 +75,7 @@
 
 .ui-form-field :is(
   input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
-  select,
+  select:not(.ui-select),
   textarea
 )[aria-invalid='true'] {
   border-color: var(--color-danger, var(--danger-color));
@@ -83,7 +83,7 @@
 
 .ui-form-field :is(
   input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
-  select,
+  select:not(.ui-select),
   textarea
 ):focus-visible {
   outline: 2px solid var(--focus-ring, var(--primary-color));

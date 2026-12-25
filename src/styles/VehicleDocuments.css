@@ -29,14 +29,10 @@
   font-size: 0.9rem;
 }
 
-.documents-header select {
+.documents-header .ui-select {
+  width: auto;
+  max-width: min(45vw, 220px);
   margin-left: auto;
-  min-height: 40px;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  background: var(--card-bg);
-  color: var(--text-primary);
 }
 
 .documents-content {
@@ -349,7 +345,7 @@
     flex-wrap: wrap;
   }
 
-  .documents-header select {
+  .documents-header .ui-select {
     margin-left: 0;
   }
 }

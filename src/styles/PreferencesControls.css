@@ -48,19 +48,8 @@
   box-shadow: var(--shadow-xs);
 }
 
-.segmented-option:focus-visible,
-.menu-pref-select:focus-visible {
+.segmented-option:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 1px;
 }
 
-.menu-pref-select {
-  min-height: 40px;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background: var(--bg-color);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 0.95rem;
-}

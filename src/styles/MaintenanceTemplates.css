@@ -53,16 +53,19 @@
 }
 
 .templates-panel input,
-.templates-panel textarea,
-.templates-panel select {
+.templates-panel textarea {
   width: 100%;
   min-height: 44px;
   padding: 0.75rem;
   border: 1px solid var(--input-border);
   border-radius: var(--border-radius-sm);
-  background: var(--input-bg);
+  background-color: var(--input-bg);
   color: var(--text-primary);
   font: inherit;
+}
+
+.templates-panel .ui-select {
+  width: 100%;
 }
 
 .templates-panel textarea {

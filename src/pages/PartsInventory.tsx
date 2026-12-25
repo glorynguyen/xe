@@ -16,7 +16,7 @@ import { validateCost, validateDate, ValidationError } from '../utils/validation
 import { Page, Part } from '../types';
 import '../styles/PartsInventory.css';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 
 interface PartsInventoryProps {
   onNavigate: (page: Page, vehicleId?: string) => void;
@@ -154,7 +154,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
 
               <div className="parts-form-grid">
                 <FormField id="part-vehicle" label={t('partsVehicle')}>
-                  <select
+                  <Select
                     value={formVehicleId}
                     onChange={(event) => setFormVehicleId(event.target.value)}
                   >
@@ -164,7 +164,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                         {vehicle.nickname}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
 
                 <FormField id="part-number" label={t('partsNumber')}>
@@ -257,7 +257,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                   )}
                 </div>
 
-                <select
+                <Select
                   value={selectedVehicleId}
                   onChange={(event) => setSelectedVehicleId(event.target.value)}
                   aria-label={t('partsFilterVehicle')}
@@ -269,9 +269,9 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                       {vehicle.nickname}
                     </option>
                   ))}
-                </select>
+                </Select>
 
-                <select
+                <Select
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value as PartStatusFilter)}
                   aria-label={t('partsFilterStatus')}
@@ -280,7 +280,7 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                   <option value="stocked">{t('partsInStock')}</option>
                   <option value="low">{t('partsLow')}</option>
                   <option value="out">{t('partsOut')}</option>
-                </select>
+                </Select>
               </div>
 
               {parts.length === 0 ? (

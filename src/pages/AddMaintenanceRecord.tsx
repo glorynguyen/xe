@@ -15,7 +15,7 @@ import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
@@ -267,7 +267,7 @@ export default function AddMaintenanceRecord({
 
       <form onSubmit={handleSubmit} className="form-container">
         <FormField id="type" label="Maintenance Type" required className="form-group">
-          <select
+          <Select
             value={form.reminderTypeId}
             onChange={(e) => form.setReminderTypeId(e.target.value)}
             required
@@ -278,7 +278,7 @@ export default function AddMaintenanceRecord({
                 {type.icon} {type.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
 
         <FormField id="date" label="Date" required className="form-group">
@@ -359,7 +359,7 @@ export default function AddMaintenanceRecord({
           <h2>{t('serviceProvider')}</h2>
           {providerSuggestions.length > 0 && (
             <FormField id="known-provider" label={t('knownProviders')} hint={t('providerHint')} className="form-group provider-suggestion-group">
-              <select
+              <Select
                 value={selectedProviderKey}
                 onChange={(e) => handleProviderSuggestionChange(e.target.value)}
               >
@@ -369,7 +369,7 @@ export default function AddMaintenanceRecord({
                     {provider.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
           )}
 

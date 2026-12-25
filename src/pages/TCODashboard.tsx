@@ -10,7 +10,7 @@ import { useFormatDistance } from '../hooks/useFormatDistance';
 import { idsMatch } from '../utils/id';
 import { Page, Vehicle } from '../types';
 import toast from 'react-hot-toast';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 import '../styles/TCODashboard.css';
 
 interface TCODashboardProps {
@@ -568,7 +568,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
       <div className="tco-filter-bar">
         <div className="filter-group">
           <label htmlFor="tco-vehicle-select">Select Vehicle:</label>
-          <select
+          <Select
             id="tco-vehicle-select"
             value={selectedVehicleId}
             onChange={(e) => setSelectedVehicleId(e.target.value)}
@@ -580,7 +580,7 @@ export default function TCODashboard({ onNavigate, initialVehicleId }: TCODashbo
                 {v.nickname} {v.model ? `(${v.model})` : ''}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <Button

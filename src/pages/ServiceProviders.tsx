@@ -7,7 +7,7 @@ import { formatDateShort } from '../services/maintenance';
 import { formatCurrency } from '../utils/formatting';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 import {
   buildServiceProviderEntries,
   saveServiceProviderDraft,
@@ -156,7 +156,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
               label={t('providersSort')}
               className="providers-sort-field"
             >
-              <select
+              <Select
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value as ProviderSort)}
                 aria-label={t('providersSort')}
@@ -164,7 +164,7 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
                 <option value="recent">{t('providersRecent')}</option>
                 <option value="spend">{t('providersHighestSpend')}</option>
                 <option value="visits">{t('providersMostVisits')}</option>
-              </select>
+              </Select>
             </FormField>
           </section>
 
