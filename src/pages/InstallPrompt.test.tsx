@@ -14,6 +14,14 @@ describe('InstallPrompt Component', () => {
     (isAppInstalled as any).mockReturnValue(false);
   });
 
+  test('uses shared buttons for all prompt actions', () => {
+    render(<InstallPrompt />);
+
+    expect(screen.getByRole('button', { name: 'Close install prompt' })).toHaveClass('ui-button');
+    expect(screen.getByRole('button', { name: "Don't show again" })).toHaveClass('ui-button');
+    expect(screen.getByRole('button', { name: 'Got it' })).toHaveClass('ui-button');
+  });
+
   test('renders when not installed and not dismissed', () => {
     render(<InstallPrompt />);
     expect(screen.getByText('Install Oil Change Reminder')).toBeInTheDocument();
@@ -33,7 +41,14 @@ describe('InstallPrompt Component', () => {
 
   test('dismisses when close button is clicked', () => {
     render(<InstallPrompt />);
-    fireEvent.click(screen.getByText('×'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close install prompt' }));
+    expect(screen.queryByText('Install Oil Change Reminder')).not.toBeInTheDocument();
+    expect(localStorage.getItem('installPromptDismissed')).toBe('true');
+  });
+
+  test('dismisses when Got it is clicked', () => {
+    render(<InstallPrompt />);
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByText('Install Oil Change Reminder')).not.toBeInTheDocument();
     expect(localStorage.getItem('installPromptDismissed')).toBe('true');
   });
