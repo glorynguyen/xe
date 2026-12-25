@@ -702,7 +702,7 @@
 .dashboard-sort-select {
   min-height: 38px;
   min-width: 220px;
-  padding: 0.45rem 0.75rem;
+  padding: 0.45rem 2.75rem 0.45rem 0.75rem;
   border: 1.5px solid var(--border-color);
   border-radius: var(--border-radius-sm);
   background-color: var(--card-bg);
