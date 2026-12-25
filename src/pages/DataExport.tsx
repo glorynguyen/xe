@@ -13,6 +13,7 @@ import { formatCsvDate } from '../utils/csvDate';
 import { Page } from '../types';
 import toast from 'react-hot-toast';
 import '../styles/DataExport.css';
+import Button from '../components/ui/Button';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface DataExportProps {
@@ -767,9 +768,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
   return (
     <div className="data-export-page">
       <header className="export-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button type="button" variant="ghost" size="sm" className="back-btn" onClick={() => onNavigate('dashboard')}>
           ← Back
-        </button>
+        </Button>
         <h1>Data Management</h1>
       </header>
 
@@ -812,13 +813,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
               style={{ display: 'none' }}
               onChange={handleFileSelection}
             />
-            <button
-              className="btn-secondary"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={importing}
-            >
+            <Button type="button" variant="secondary" className="btn-secondary" onClick={() => fileInputRef.current?.click()} disabled={importing}>
               {selectedFile ? selectedFile.name : 'Select File'}
-            </button>
+            </Button>
 
             {/* Hidden elements for Cypress tests */}
             <div style={{ display: 'none' }}>
@@ -839,13 +836,9 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           </div>
 
           <div className="import-control-group" style={{ marginTop: '10px' }}>
-            <button
-              className="btn-primary"
-              onClick={handleImportProcess}
-              disabled={importing || !selectedFile}
-            >
+            <Button type="button" variant="primary" className="btn-primary" onClick={handleImportProcess} disabled={importing || !selectedFile}>
               {importing ? 'Importing...' : 'Import'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -977,20 +970,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
           <div className="section-header-with-actions">
             <h4>Select Vehicles:</h4>
             <div className="selection-actions">
-              <button
-                className="btn-text"
-                onClick={selectAllVehicles}
-                disabled={vehicles.length === 0}
-              >
+              <Button type="button" variant="ghost" size="sm" className="btn-text" onClick={selectAllVehicles} disabled={vehicles.length === 0}>
                 Select All
-              </button>
-              <button
-                className="btn-text"
-                onClick={deselectAllVehicles}
-                disabled={effectiveSelectedVehicleIds.length === 0}
-              >
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="btn-text" onClick={deselectAllVehicles} disabled={effectiveSelectedVehicleIds.length === 0}>
                 Clear All
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -1032,14 +1017,12 @@ export default function DataExport({ onNavigate }: DataExportProps) {
 
         {/* Export Actions */}
         <div className="export-actions">
-          <button
-            className="btn-secondary"
-            onClick={() => onNavigate('dashboard')}
-            disabled={exporting}
-          >
+          <Button type="button" variant="secondary" className="btn-secondary" onClick={() => onNavigate('dashboard')} disabled={exporting}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
             className="btn-primary"
             onClick={handleExport}
             disabled={
@@ -1049,7 +1032,7 @@ export default function DataExport({ onNavigate }: DataExportProps) {
             }
           >
             {exporting ? 'Exporting...' : `Export ${selectedFormat.toUpperCase()}`}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

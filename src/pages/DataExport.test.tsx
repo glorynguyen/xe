@@ -179,6 +179,26 @@ describe('DataExport Page', () => {
     return exportedBlob.text();
   };
 
+  test('uses shared buttons for data management actions', () => {
+    render(<DataExport onNavigate={mockNavigate} />);
+    const labels = ['← Back', 'Select File', 'Import', 'Select All', 'Clear All', 'Cancel', 'Export CSV'];
+    const buttons = labels.map((name) => screen.getByRole('button', { name }));
+    buttons.forEach((button) => expect(button).toHaveClass('ui-button'));
+    expect(buttons[2]).toBeDisabled();
+    expect(buttons[6]).toBeEnabled();
+
+    fireEvent.click(buttons[4]);
+    const vehicleCheckboxes = screen.getAllByRole('checkbox').filter((checkbox) => checkbox.closest('.vehicle-selection-item'));
+    expect(vehicleCheckboxes.every((checkbox) => !(checkbox as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(buttons[3]);
+    expect(vehicleCheckboxes.every((checkbox) => (checkbox as HTMLInputElement).checked)).toBe(true);
+
+    fireEvent.click(buttons[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('dashboard');
+    fireEvent.click(buttons[5]);
+    expect(mockNavigate).toHaveBeenCalledTimes(2);
+  });
+
   test('renders correctly and calculates stats', () => {
     render(<DataExport onNavigate={mockNavigate} />);
     expect(screen.getByRole('heading', { name: 'Data Management' })).toBeInTheDocument();
