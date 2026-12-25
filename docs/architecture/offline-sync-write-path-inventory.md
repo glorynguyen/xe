@@ -192,3 +192,69 @@ Before declaring the inventory exhaustive or enabling Vehicle outbox writes:
 - Add real IndexedDB tests for owner-check + update + outbox atomicity and cascade rollback before implementing production replay.
 
 **Stop condition:** do not enable Vehicle outbox writes or switch Vehicle reads to Dexie while any supported mutation bypasses the transaction boundary, downloaded Vehicle identity is not durable, a cache-replacement path can discard pending intent, or the Vehicle field/legacy-delete contracts remain ambiguous.
+
+
+## PR #101 — Vehicle source sweep and delete/data contract
+
+A repository-tree-driven source sweep fetched and inspected all 134 non-test runtime files under `src/` with TypeScript/TSX/JavaScript/JSX extensions at the audited `main` revision. The scan looked for `localDb` imports and exported Vehicle table aliases. The Dexie schema-upgrade callbacks were also inspected for dynamic table-name writes. GitHub's code-search index returned no results for the attempted exact terms, so the source-file sweep—not the search index—is the evidence.
+
+The sweep found these Vehicle-related local write paths:
+
+| Location | Write behavior | Classification |
+| --- | --- | --- |
+| `src/services/providers/IndexedDBVehicleProvider.ts` | `addVehicle` → `vehiclesTable.add`; `updateVehicle` → `get` / owner check / `update`; `deleteVehicle` → local cascade and parent delete | User mutation boundary; create/update currently lack a shared transaction with identity/outbox; delete already has one local Dexie transaction |
+| `src/services/syncService.ts` | `claimUnclaimedLocalData` and `claimLegacyDataForReturningAccount` modify ownership; `downloadCloudDataToLocal` clears and recreates Vehicle rows | Explicit ownership/backfill and remote materialization, not ordinary user edits |
+| `src/services/localDb.ts` | The v11 upgrade iterates a `scopedTables` list that includes `vehicles`, then calls `tx.table(tableName).toCollection().modify(...)` to backfill `userId` | Schema migration/backfill, not user intent |
+| `src/services/syncService.ts` | `performInitialMigration` writes deterministic Vehicle documents to Firestore | Legacy cloud migration, not an incremental outbox write |
+| `src/App.tsx` | Reads `vehiclesTable.toArray()` for initial navigation when signed out | Read-only; not a writer |
+
+No other runtime source file in the 134-file sweep referenced `vehiclesTable`, another Vehicle table alias, or `localDb` for Vehicle writes. Other `localDb` consumers found in the sweep write different local-only or sync-supported tables (for example Fuel, Parts, Inspection, Maintenance, and receipt-photo data). `src/utils/migration.ts` reads/writes legacy oil-change, maintenance-record, and reminder-type tables; it does not write Vehicles. This is a complete *static source-file sweep at the audited revision*, not runtime instrumentation or proof against dynamically loaded code outside the scanned source tree.
+
+### Complete Vehicle field contract
+
+The domain `Vehicle` and `VehicleData` contract contains the following persisted fields. The online Firestore provider spreads `VehicleData` into the document; the offline provider also spreads it into the Dexie row at runtime. However, the legacy migration and cloud-download payloads currently copy only the subset listed in the final column.
+
+| Field | `LocalVehicle` declared? | Initial migration payload | Cloud download payload |
+| --- | --- | --- | --- |
+| `nickname`, `model`, `year` | Yes | Yes | Yes |
+| `oilChangeIntervalKm`, `oilChangeIntervalDays` | Yes | Yes (with truthy defaults) | Yes |
+| `averageWeeklyKm`, `isAverageWeeklyKmManual` | Yes | No | No |
+| `currentOdometer`, `currentOdometerUpdatedAt` | **No** | No | No |
+| `purchasePrice`, `purchaseDate`, `purchaseOdometer` | Yes | No | No |
+| `estimatedResaleValue`, `monthlyLoanPayment`, `loanTermMonths` | Yes | No | No |
+| `reminderIntervals` | Yes | Yes (reminder type IDs remapped) | Yes (reminder type IDs remapped) |
+| `userId`, `createdAt`, `updatedAt` | Yes / timestamps | Yes | Yes |
+
+Consequences:
+
+- The incomplete `LocalVehicle` interface is a TypeScript contract defect for current-odometer fields. The offline provider's spread can still persist runtime properties, but the declared local model and downstream migration/download code do not describe or preserve them.
+- Both legacy migration and cloud download can lose average-distance, odometer, and purchase/finance metadata. The field mapper must preserve optional values (including explicit `null` and `0`) and convert Firestore Timestamp values to local Dates for date fields.
+- A future sync mapper must be tested in both directions against a fixture containing every supported field; checking only a nickname/model happy path is insufficient.
+
+### Vehicle delete compatibility contract
+
+The current remote deletion behavior is more specific than a generic parent delete:
+
+1. Verify the Vehicle belongs to the active account.
+2. Query each cloud child collection by `userId` and `vehicleId`, accepting both string and numeric representations for numeric IDs: `oilChanges`, `maintenanceRecords`, `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
+3. Delete child documents in Firestore batches of at most 450 writes.
+4. Re-read and re-check ownership immediately before deleting the parent Vehicle.
+
+The future Vehicle delete replay must preserve this account-scoped, retry-safe behavior, including legacy cloud `oilChanges`. Legacy oil changes remain excluded from normal entity sync; that exclusion must not silently remove the established cleanup on Vehicle deletion. A single logical Vehicle-delete outbox operation can own a resumable remote cascade: on each attempt it re-queries remaining children, deletes bounded chunks, rechecks the parent owner, and is acknowledged only after the parent is absent/deleted. It must execute after earlier pending child operations for the same Vehicle so those operations cannot recreate children after the cascade. This approach avoids requiring individual identity-map entries for legacy `oilChanges` solely to preserve the existing cascade; confirm the final worker implementation against the emulator before enabling replay.
+
+The local Dexie delete transaction has a separate preservation contract: it deletes local oil-change rows, maintenance records, vehicle-scoped custom reminder types, inspection state/logs, vehicle documents, Fuel records, Parts, and the Vehicle; it also deletes receipt-photo blobs only when no remaining maintenance/document row references them. Fuel, Parts, and blobs remain outside normal cloud sync. Preserve the local cascade atomically while not emitting remote entity operations for those local-only rows.
+
+### Real IndexedDB test gap and required proof
+
+The existing Vitest setup mocks the Dexie module; `IndexedDBVehicleProvider.test.ts` uses mocked tables and a mocked transaction callback. Those tests verify calls and branching but cannot demonstrate rollback or transaction scope in IndexedDB. The Playwright migration test opens a real browser IndexedDB database and proves schema upgrade/persistence, while PR #96 proves the current offline Vehicle create remains local after reconnect; neither currently proves atomic Vehicle mutation + identity + outbox behavior.
+
+Before production replay, add browser tests against the actual Dexie database (not the Vitest Dexie mock) for:
+
+- Create: Vehicle row, identity-map row, and outbox intent all persist after close/reopen; a forced failure after any write aborts all three.
+- Update: owner lookup/check, Vehicle update, identity lookup, and outbox insert occur in one read-write transaction; another account cannot mutate the row; a forced outbox failure rolls back the Vehicle update.
+- Delete: local cascade and remote-delete intent commit together; injected failure during child/photo cleanup or outbox insertion restores all local rows and leaves no partial intent; shared receipt photos survive while referenced by another record.
+- Cache replacement: account-scoped identity rows are replaced consistently, and cache clear/download is blocked or explicitly resolved while pending operations exist.
+
+Do not treat a unit test that merely asserts `transaction()` was called as rollback proof. The test must inspect actual IndexedDB state after the transaction rejects and after a database close/reopen.
+
+**Updated stop condition:** the static runtime source sweep now accounts for Vehicle table writers at this revision. Runtime instrumentation is still outstanding; do not enable Vehicle outbox replay or switch Vehicle reads to Dexie until identity backfill, complete field mapping, pending-operation-safe cache replacement, atomic mutation tests, and the remote delete-cascade contract are implemented and verified.
