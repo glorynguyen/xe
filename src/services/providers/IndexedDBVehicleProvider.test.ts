@@ -13,6 +13,12 @@ const mockTable = vi.hoisted(() => {
   table.get = vi.fn().mockResolvedValue(null);
   return table;
 });
+const mockReminderTypesTable = vi.hoisted(() => ({
+  toArray: vi.fn().mockResolvedValue([]),
+  toCollection: vi.fn(() => ({
+    filter: vi.fn(() => ({ delete: vi.fn().mockResolvedValue(0) })),
+  })),
+}));
 const mockIdentityQuery = vi.hoisted(() => ({
   first: vi.fn().mockResolvedValue(undefined),
   toArray: vi.fn().mockResolvedValue([]),
@@ -41,7 +47,7 @@ vi.mock('../localDb', () => ({
   vehiclesTable: mockTable,
   oilChangesTable: mockTable,
   maintenanceRecordsTable: mockTable,
-  reminderTypesTable: mockTable,
+  reminderTypesTable: mockReminderTypesTable,
   inspectionChecklistStatesTable: mockTable,
   inspectionLogsTable: mockTable,
   vehicleDocumentsTable: mockTable,
@@ -63,6 +69,7 @@ describe('IndexedDBVehicleProvider', () => {
     vi.clearAllMocks();
     mockSubscribe.mockReturnValue({ unsubscribe: vi.fn() });
     mockTable.toArray.mockResolvedValue([]);
+    mockReminderTypesTable.toArray.mockResolvedValue([]);
     mockTable.get.mockResolvedValue(null);
     mockIdentityQuery.first.mockResolvedValue(undefined);
     mockIdentityQuery.toArray.mockResolvedValue([]);
@@ -202,6 +209,55 @@ describe('IndexedDBVehicleProvider', () => {
         .rejects.toThrow('has no remote identity');
       expect(mockTable.update).not.toHaveBeenCalled();
       expect(mockOutboxTable.add).not.toHaveBeenCalled();
+    });
+
+    test('fails closed when a custom reminder interval has no remote identity', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Existing',
+        reminderIntervals: { 'custom-brakes': { km: 12000 } },
+      });
+      mockReminderTypesTable.toArray.mockResolvedValue([
+        { id: 'custom-brakes', isCustom: true, userId: 'account-a' },
+      ]);
+      mockIdentityQuery.toArray.mockResolvedValue([]);
+
+      await expect(provider.updateVehicle('5', { nickname: 'Changed' }))
+        .rejects.toThrow('has no remote identity');
+      expect(mockOutboxTable.add).not.toHaveBeenCalled();
+      expect(mockTable.update).not.toHaveBeenCalled();
+    });
+
+    test('translates mapped custom reminder interval IDs to remote IDs', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Existing',
+        reminderIntervals: { 'custom-brakes': { km: 12000 } },
+      });
+      mockReminderTypesTable.toArray.mockResolvedValue([
+        { id: 'custom-brakes', isCustom: true, userId: 'account-a' },
+      ]);
+      mockIdentityQuery.toArray.mockResolvedValue([
+        { entityType: 'reminderType', localId: 'custom-brakes', remoteId: 'legacy_account-a_reminderType_custom-brakes' },
+      ]);
+      mockIdentityQuery.first.mockResolvedValue({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+      });
+
+      await provider.updateVehicle('5', { nickname: 'Changed' });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        payload: expect.objectContaining({
+          reminderIntervals: { 'legacy_account-a_reminderType_custom-brakes': { km: 12000 } },
+        }),
+      }));
     });
 
     test('does not update another account vehicle', async () => {

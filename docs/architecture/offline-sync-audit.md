@@ -381,3 +381,23 @@ The first account-scoped Vehicle mutation path now writes local state, durable i
 - Device-local (`userId = local`) writes remain local-only and do not create cloud identity or outbox entries.
 
 Real-browser proof must verify transaction rollback after an outbox insert has already occurred, then close/reopen IndexedDB and inspect the resulting state. This phase does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.
+
+
+## Legacy Vehicle identity recovery boundary
+
+Automatic identity backfill for historical Vehicle rows is intentionally not enabled.
+
+The old migration marker is account-wide, not per-record provenance. Historical local rows may come from either:
+- the original deterministic migration, where the local numeric ID was used to construct `legacy_<uid>_vehicle_<localId>`; or
+- an older cloud download, where Firestore document IDs were not retained while Dexie assigned new auto-increment IDs.
+
+Those origins cannot be distinguished reliably after the fact. A matching deterministic document ID, owner, and `createdAt` timestamp still do not prove that a given local row originated from that document: local IDs can be reused, timestamps are business data rather than identity, and historical records may have been edited before any future immutability rule existed.
+
+Therefore:
+- Do not infer or backfill an identity for an unmapped historical Vehicle.
+- Keep account-scoped Vehicle updates fail-closed when no persisted identity mapping exists.
+- Preserve existing local data; do not replace it with a cloud download merely to reconstruct IDs.
+- New migrations and cloud downloads must persist identity mappings in the same operation that materializes local rows. This is the forward-looking provenance boundary.
+- A future recovery path must rely on durable per-record provenance written at the time the local row is created/downloaded, or on an explicit user-mediated reconciliation with a separately proven matching contract. An account-wide migration marker or mutable field comparison is insufficient.
+
+This limitation is deliberate data-integrity protection, not a transient network error. It does not enable outbox replay or change Vehicle delete behavior.
