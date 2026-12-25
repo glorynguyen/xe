@@ -16,6 +16,15 @@ describe('LandingPage', () => {
     (useAuth as any).mockReturnValue({ signInWithGoogle: mockSignIn });
   });
 
+
+  test('uses shared buttons for all landing page actions', () => {
+    render(<LandingPage onNavigate={mockNavigate} />);
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(4);
+    buttons.forEach((button) => expect(button).toHaveClass('ui-button'));
+  });
+
   test('renders correctly', () => {
     render(<LandingPage onNavigate={mockNavigate} />);
     expect(
