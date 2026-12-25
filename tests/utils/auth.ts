@@ -55,6 +55,7 @@ export async function signInTestUser(page: Page, email: string, password: string
   await context.patch(
     `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${localId}`,
     {
+      headers: { Authorization: `Bearer ${idToken}` },
       data: {
         fields: {
           uid: { stringValue: localId },
@@ -102,6 +103,9 @@ export async function signInTestUser(page: Page, email: string, password: string
     },
     { localId, email, idToken, refreshToken, API_KEY },
   );
+
+  await context.dispose();
+  return { localId, idToken };
 }
 
 export async function getUserFromDatabase(userId: string) {
