@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { Button } from '../components/ui';
 import '../styles/LandingPage.css';
 
 interface LandingPageProps {
@@ -15,7 +16,7 @@ const GoogleSignInButton = ({
   onClick: () => void;
   loading: boolean;
 }) => (
-  <button className="google-signin-btn" onClick={onClick} disabled={loading}>
+  <Button className="google-signin-btn" variant="secondary" onClick={onClick} disabled={loading}>
     {loading ? (
       <span>Signing in...</span>
     ) : (
@@ -41,7 +42,7 @@ const GoogleSignInButton = ({
         <span>{text}</span>
       </>
     )}
-  </button>
+  </Button>
 );
 
 export default function LandingPage({ onNavigate }: LandingPageProps) {
@@ -79,9 +80,9 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
             <a href="#maintenance-types">Maintenance</a>
             <a href="#how-it-works">How It Works</a>
             <a href="#faq">FAQ</a>
-            <button className="btn-signin" onClick={handleGoogleSignIn}>
+            <Button className="btn-signin" variant="primary" onClick={handleGoogleSignIn}>
               {loading ? 'Signing in...' : 'Sign In'}
-            </button>
+            </Button>
           </nav>
         </div>
       </header>
@@ -101,13 +102,14 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
                 loading={loading}
               />
               <div className="or-divider">OR</div>
-              <button
+              <Button
                 className="btn-secondary"
+                variant="secondary"
                 onClick={handleEnterApp}
                 data-testid="try-without-account-btn"
               >
                 Try Without Account
-              </button>
+              </Button>
               <p className="sub-cta">✨ No credit card. No ads. No premium tiers.</p>
               {error && <p className="error-message">{error}</p>}
             </div>
