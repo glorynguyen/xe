@@ -77,8 +77,25 @@ describe('ViewMaintenanceRecord Page', () => {
     expect(screen.getByText('Test note')).toBeInTheDocument();
   });
 
-  test('shows a back action when the record or vehicle is unavailable', () => {
+  test('shows a back action when the record is unavailable', () => {
     (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [] });
+
+    render(
+      <ViewMaintenanceRecord
+        vehicleId={mockVehicleId}
+        oilChangeId={mockRecordId}
+        onNavigate={mockNavigate}
+      />,
+    );
+
+    const backButton = screen.getByRole('button', { name: 'Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+    fireEvent.click(backButton);
+    expect(mockNavigate).toHaveBeenCalledWith('vehicle-detail', mockVehicleId);
+  });
+
+  test('shows a back action when the vehicle is unavailable', () => {
+    (useVehicles as any).mockReturnValue({ vehicles: [] });
 
     render(
       <ViewMaintenanceRecord
