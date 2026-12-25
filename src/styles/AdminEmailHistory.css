@@ -43,7 +43,7 @@
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border-color, #ddd);
   border-radius: var(--border-radius-sm, 6px);
-  background: var(--input-bg, var(--card-bg, #fff));
+  background-color: var(--input-bg, var(--card-bg, #fff));
   color: var(--text-primary, #222);
   font: inherit;
 }
