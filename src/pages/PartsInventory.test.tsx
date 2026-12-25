@@ -160,6 +160,24 @@ describe('PartsInventory Page', () => {
     expect(mockDeletePart).toHaveBeenCalledWith('p2');
   });
 
+
+  test('uses shared Button for back navigation and clearing search', () => {
+    render(<PartsInventory onNavigate={mockNavigate} />);
+
+    expect(screen.getByRole('button', { name: 'Back to dashboard' })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+      'back-btn',
+    );
+
+    const search = screen.getByLabelText('Search parts');
+    fireEvent.change(search, { target: { value: 'oil' } });
+    const clearButton = screen.getByRole('button', { name: 'Clear search' });
+    expect(clearButton).toHaveClass('ui-button', 'ui-button--ghost', 'parts-search-clear');
+    fireEvent.click(clearButton);
+    expect(search).toHaveValue('');
+  });
+
   test('renders empty state', () => {
     vi.mocked(useParts).mockReturnValue({
       parts: [],
