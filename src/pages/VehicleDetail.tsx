@@ -189,7 +189,11 @@ export default function VehicleDetail({
   return (
     <div className="vehicle-detail">
       <header className="detail-header">
-        <Button variant="ghost" className="back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button
+          variant="ghost"
+          className="back-btn"
+          onClick={() => onNavigate('dashboard')}
+        >
           ← {t('back')}
         </Button>
         <h1>{vehicle.nickname}</h1>
@@ -199,6 +203,7 @@ export default function VehicleDetail({
             className="edit-btn"
             onClick={() => onNavigate('edit-vehicle', vehicleId)}
             title={t('editVehicle')}
+            aria-label={t('editVehicle')}
           >
             ✏️
           </Button>
@@ -207,10 +212,17 @@ export default function VehicleDetail({
             className="delete-btn"
             onClick={() => setShowDeleteConfirm(true)}
             title={t('deleteVehicle')}
+            aria-label={t('deleteVehicle')}
           >
             🗑️
           </Button>
-          <Button variant="ghost" className="print-btn" onClick={() => window.print()} title={t('printExportHistory')}>
+          <Button
+            variant="ghost"
+            className="print-btn"
+            onClick={() => window.print()}
+            title={t('printExportHistory')}
+            aria-label={t('printExportHistory')}
+          >
             🖨️
           </Button>
           <Button
@@ -218,6 +230,7 @@ export default function VehicleDetail({
             className="template-btn"
             onClick={() => onNavigate('maintenance-templates', vehicleId)}
             title={t('useMaintenanceTemplate')}
+            aria-label={t('useMaintenanceTemplate')}
           >
             🧰
           </Button>
@@ -226,6 +239,7 @@ export default function VehicleDetail({
             className="settings-btn"
             onClick={() => onNavigate('vehicle-settings', vehicleId)}
             title={t('vehicleSettings')}
+            aria-label={t('vehicleSettings')}
           >
             ⚙️
           </Button>
