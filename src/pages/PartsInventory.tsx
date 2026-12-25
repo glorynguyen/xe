@@ -110,13 +110,14 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
   return (
     <div className="parts-page">
       <header className="parts-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboardLower')}
         >
           ←
-        </button>
+        </Button>
         <div>
           <h1>{t('partsInventory')}</h1>
           <p>{t('partsSubtitle')}</p>
@@ -243,13 +244,16 @@ export default function PartsInventory({ onNavigate }: PartsInventoryProps) {
                     aria-label={t('partsSearchLabel')}
                   />
                   {searchQuery && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="parts-search-clear"
                       onClick={() => setSearchQuery('')}
                       aria-label={t('partsClearSearch')}
                     >
                       ×
-                    </button>
+                    </Button>
                   )}
                 </div>
 
