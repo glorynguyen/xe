@@ -131,7 +131,11 @@ describe('VehicleSettings Page', () => {
       expect(screen.getByText('Manually set')).toBeInTheDocument();
       expect(screen.queryByText('Auto-calculated')).not.toBeInTheDocument();
       expect(getWeeklyInput()).toHaveValue(300);
-      expect(queryResetButton()).toBeInTheDocument();
+      expect(queryResetButton()).toHaveClass(
+        'ui-button',
+        'ui-button--ghost',
+        'settings-km-reset',
+      );
     });
 
     test('switches to Manual mode when the user edits the weekly km input', () => {
