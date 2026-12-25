@@ -87,8 +87,8 @@ describe('ManageReminderTypes Page', () => {
   test('exposes accessible names for icon-only actions', () => {
     renderWithProviders(<ManageReminderTypes onNavigate={mockNavigate} />);
 
-    expect(screen.getByRole('button', { name: 'Edit Oil Change' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete Spark Plugs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Type: Oil Change' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete: Spark Plugs' })).toBeInTheDocument();
   });
 
   test('opens add modal', () => {
