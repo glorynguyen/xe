@@ -46,7 +46,8 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   await page.locator('input#nickname').fill(vehicleName);
   await page.locator('form').getByRole('button', { name: 'Add Vehicle', exact: true }).click();
 
-  await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toBeVisible();
+  const vehicleCard = page.locator('.vehicle-card').filter({ hasText: vehicleName });
+  await expect(vehicleCard).toBeVisible();
   await expect
     .poll(async () => {
       const rows = (await readIndexedDB(page, DB_NAME, 'vehicles')) as Array<{
@@ -57,13 +58,42 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
     })
     .toBe(true);
 
-  // Reconnect and reload while online. The Firestore Emulator query below is the
-  // authoritative cloud-state assertion; avoid relying on a transient UI spinner that
-  // may not render when the provider reuses a cached snapshot.
+  // Observe a real Dashboard loading cycle triggered by useVehicles handling the online
+  // event. Waiting for this cycle prevents an immediate "not visible" assertion from
+  // passing before the Firestore provider has replaced the IndexedDB provider.
+  const dashboardLoadCycle = page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        let sawLoading = Boolean(document.querySelector('.dashboard .loading-state'));
+        const observer = new MutationObserver(() => {
+          const isLoading = Boolean(document.querySelector('.dashboard .loading-state'));
+          if (isLoading) sawLoading = true;
+          if (sawLoading && !isLoading) {
+            observer.disconnect();
+            window.clearTimeout(timeout);
+            resolve();
+          }
+        });
+        const timeout = window.setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('Dashboard did not complete its provider-switch loading cycle'));
+        }, 15000);
+        observer.observe(document.body, { childList: true, subtree: true });
+      }),
+  );
+
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine === true);
+  await dashboardLoadCycle;
+
+  // The online event has now caused the Dashboard to receive its Firestore-backed state.
+  // The offline-only record is hidden by the provider switch, not deleted from IndexedDB.
+  await expect(vehicleCard).toHaveCount(0);
+
+  // Reload while online to verify the same state survives a fresh application startup.
   await page.reload();
   await ensureOnDashboard(page);
+  await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toHaveCount(0);
 
   // Confirm the data was not delivered to the cloud, independently of the UI.
   const cloudResponse = await request.post(
@@ -96,7 +126,7 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
     'offline-created vehicle must not exist in Firestore before an outbox/replay implementation',
   ).toBe(false);
 
-  // The local record remains on-device; the provider switch hides it rather than deleting it.
+  // Confirm the record is still present locally under the signed-in account.
   const localRows = (await readIndexedDB(page, DB_NAME, 'vehicles')) as Array<{
     userId?: string;
     nickname: string;
