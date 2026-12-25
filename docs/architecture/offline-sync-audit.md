@@ -189,11 +189,11 @@ This section deliberately challenges the audit's own conclusions. Answers distin
 
 ### 1. Is this a real defect, or did we infer it from provider structure?
 
-**Answer:** The architectural gap is supported by source inspection: signed-in offline factories select IndexedDB providers; those providers write directly to Dexie; the inspected reconnect handlers rebuild providers but do not enqueue or replay those Dexie writes; and the sign-in migration can return early after its completion marker is set. However, this PR has not yet reproduced the complete scenario in a browser or emulator. Therefore the claim is a high-confidence source-level defect, not a verified production incident. The implementation PR must add a failing regression test before changing behavior.
+**Answer:** The architectural gap is supported by source inspection and now reproduced by PR #96: signed-in offline factories select IndexedDB providers; those providers write directly to Dexie; reconnect rebuilds providers but does not replay those writes; and the sign-in migration can return early after its completion marker is set. The browser test verifies that the local row remains while the Firestore-backed UI and authenticated cloud query do not contain it. This confirms the failure mode in the emulator test environment; it is not a claim about a measured production incident, nor does it prove the future fix.
 
 ### 2. Why not simply keep using Firestore while offline?
 
-**Answer:** Firestore persistent local caching is already configured and its SDK can queue Firestore writes while disconnected. But the current application deliberately selects IndexedDB providers when `navigator.onLine` is false. Changing that selection is not automatically safe: local-only or legacy records, existing local IDs, and account ownership still need reconciliation. A future design may simplify the architecture around Firestore's queue, but it must first prove that all required operations, PWA lifecycle behavior, and local-first UX remain correct.
+**Answer:** Firestore persistent local caching is already configured and its SDK can queue writes that are sent through Firestore. However, our agreed target is not to route all writes through Firestore: it is to keep Dexie as the local source of truth for UI reads and writes, with Firestore as the remote replication target. That preserves local-first behavior and makes connectivity affect replication timing rather than UI persistence selection. The transition remains incremental because local-only/legacy records, existing local IDs, account ownership, remote reconciliation, and PWA lifecycle behavior still require proof.
 
 ### 3. Why not call `performUserSignInSync` whenever the browser fires `online`?
 
