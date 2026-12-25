@@ -43,7 +43,7 @@ async function persistSyncIdentity(
   localId: string | number,
   remoteId: string,
 ): Promise<void> {
-  const key = [userId, entityType, String(localId)] as const;
+  const key = [userId, entityType, String(localId)];
   const existing = await syncIdentityMapTable
     .where('[userId+entityType+localId]')
     .equals(key)
