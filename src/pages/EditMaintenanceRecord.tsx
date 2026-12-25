@@ -13,7 +13,7 @@ import '../styles/Form.css';
 import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 
 interface EditMaintenanceRecordProps {
   vehicleId: string;
@@ -135,7 +135,7 @@ export default function EditMaintenanceRecord({
 
       <form onSubmit={handleSubmit} className="form-container">
         <FormField id="type" label={t('maintenanceType')} required className="form-group">
-          <select
+          <Select
             value={form.reminderTypeId}
             onChange={(e) => form.setReminderTypeId(e.target.value)}
             required
@@ -146,7 +146,7 @@ export default function EditMaintenanceRecord({
                 {type.icon} {type.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
 
         <FormField id="date" label={t('date')} required className="form-group">
