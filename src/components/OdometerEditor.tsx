@@ -78,7 +78,6 @@ export default function OdometerEditor({
         <Button
           type="submit"
           variant="primary"
-          size="sm"
           className={`odo-${variant}-save-btn`}
           aria-label="Save odometer reading"
         >
@@ -87,7 +86,6 @@ export default function OdometerEditor({
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           className={`odo-${variant}-cancel-btn`}
           onClick={() => setIsEditing(false)}
           aria-label="Cancel odometer edit"
