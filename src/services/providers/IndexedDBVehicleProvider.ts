@@ -67,7 +67,11 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       'rw',
       [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
-        localId = await vehiclesTable.add(newVehicle);
+        const generatedId = await vehiclesTable.add(newVehicle);
+        if (typeof generatedId !== 'number' || !Number.isSafeInteger(generatedId)) {
+          throw new Error('Dexie did not return a valid numeric Vehicle ID');
+        }
+        localId = generatedId;
         const remoteId = createStableId();
         await syncIdentityMapTable.add({
           userId: this.userId,
