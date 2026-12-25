@@ -135,8 +135,8 @@ describe('VehicleDocuments Page', () => {
       );
     });
 
-    expect(screen.getByLabelText('Title')).toBeInTheDocument();
-    expect(screen.getByLabelText('Expiry Date')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Title/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Expiry Date/)).toBeInTheDocument();
     expect(document.getElementById('doc-scan')?.parentElement).toHaveClass('form-group');
     expect(screen.getByRole('button', { name: 'Save Document' })).toHaveClass('ui-button', 'ui-button--primary', 'btn-primary');
   });
@@ -272,10 +272,10 @@ describe('VehicleDocuments Page', () => {
   test('submits form to add a new vehicle document successfully', async () => {
     render(<VehicleDocuments onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Title'), {
+    fireEvent.change(screen.getByLabelText(/^Title/), {
       target: { value: 'Inspection Certificate' },
     });
-    fireEvent.change(screen.getByLabelText('Expiry Date'), { target: { value: '2026-10-10' } });
+    fireEvent.change(screen.getByLabelText(/^Expiry Date/), { target: { value: '2026-10-10' } });
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'TUV' } });
     fireEvent.change(screen.getByLabelText('Cost'), { target: { value: '150.50' } });
 
@@ -298,7 +298,7 @@ describe('VehicleDocuments Page', () => {
   test('shows validation error when title is empty', async () => {
     render(<VehicleDocuments onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Expiry Date'), { target: { value: '2027-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^Expiry Date/), { target: { value: '2027-01-01' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Save Document' }));
 
     await waitFor(() => {
@@ -310,7 +310,7 @@ describe('VehicleDocuments Page', () => {
   test('shows validation error when expiry date is missing', async () => {
     render(<VehicleDocuments onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Test Doc' } });
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Test Doc' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Save Document' }));
 
     await waitFor(() => {
@@ -323,8 +323,8 @@ describe('VehicleDocuments Page', () => {
     mockAddDocument.mockRejectedValueOnce(new Error('Network error'));
     render(<VehicleDocuments onNavigate={mockNavigate} />);
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Test Doc' } });
-    fireEvent.change(screen.getByLabelText('Expiry Date'), { target: { value: '2027-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Test Doc' } });
+    fireEvent.change(screen.getByLabelText(/^Expiry Date/), { target: { value: '2027-01-01' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Save Document' }));
 
     await waitFor(() => {
@@ -350,7 +350,7 @@ describe('VehicleDocuments Page', () => {
     const editBtn = screen.getAllByRole('button', { name: 'Edit' })[0];
     fireEvent.click(editBtn);
 
-    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    const titleInput = screen.getByLabelText(/^Title/) as HTMLInputElement;
     expect(titleInput.value).toBe('Insurance Policy A');
 
     fireEvent.change(titleInput, { target: { value: 'Updated Insurance Policy' } });
@@ -448,8 +448,8 @@ describe('VehicleDocuments Page', () => {
     const vehicleSelect = screen.getByLabelText('Vehicle') as HTMLSelectElement;
     fireEvent.change(vehicleSelect, { target: { value: 'v2' } });
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My Doc' } });
-    fireEvent.change(screen.getByLabelText('Expiry Date'), { target: { value: '2027-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'My Doc' } });
+    fireEvent.change(screen.getByLabelText(/^Expiry Date/), { target: { value: '2027-01-01' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Save Document' }));
 
     await waitFor(() => {
