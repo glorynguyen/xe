@@ -368,3 +368,10 @@
   font-size: inherit;
   font-weight: 500;
 }
+
+/* Keep the compact remove-scan control size when using the shared Button. */
+.ui-button.documents-photo-remove {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+}
