@@ -15,15 +15,30 @@ import { mapLocalVehicleToFirestore } from '../../utils/vehicleSyncMapper';
 function mapReminderIntervalsToRemote(
   intervals: NonNullable<LocalVehicle['reminderIntervals']>,
   identities: Array<{ entityType: string; localId: string; remoteId: string }>,
+  reminderTypes: Array<{ id?: string; isCustom: boolean; userId?: string }>,
+  userId: string,
 ): NonNullable<LocalVehicle['reminderIntervals']> {
   const reminderTypeIds = new Map(
     identities.filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
-  return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => [
-    reminderTypeIds.get(localId) ?? localId,
-    value,
-  ]));
+  const localTypes = new Map(reminderTypes.map((type) => [String(type.id), type]));
+
+  return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => {
+    const localType = localTypes.get(localId);
+    if (!localType) {
+      throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
+    }
+    if (!localType.isCustom) return [localId, value];
+    if ((localType.userId ?? 'local') !== userId) {
+      throw new Error(`Vehicle reminder interval references a custom type outside account ${userId}`);
+    }
+    const remoteId = reminderTypeIds.get(localId);
+    if (!remoteId) {
+      throw new Error(`Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`);
+    }
+    return [remoteId, value];
+  }));
 }
 
 function createStableId(): string {
@@ -81,10 +96,15 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           createdAt: now,
           updatedAt: now,
         });
-        const identities = await syncIdentityMapTable.where('userId').equals(this.userId).toArray();
+        const [identities, reminderTypes] = await Promise.all([
+          syncIdentityMapTable.where('userId').equals(this.userId).toArray(),
+          reminderTypesTable.toArray(),
+        ]);
         const reminderIntervals = mapReminderIntervalsToRemote(
           newVehicle.reminderIntervals ?? {},
           identities,
+          reminderTypes,
+          this.userId,
         );
         await syncOutboxTable.add({
           operationId: createStableId(),
@@ -133,10 +153,15 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             );
           }
 
-          const identities = await syncIdentityMapTable.where('userId').equals(this.userId).toArray();
+          const [identities, reminderTypes] = await Promise.all([
+            syncIdentityMapTable.where('userId').equals(this.userId).toArray(),
+            reminderTypesTable.toArray(),
+          ]);
           const reminderIntervals = mapReminderIntervalsToRemote(
             updatedVehicle.reminderIntervals ?? {},
             identities,
+            reminderTypes,
+            this.userId,
           );
           await syncOutboxTable.add({
             operationId: createStableId(),
