@@ -8,7 +8,7 @@ import { useLanguage } from '../contexts/LanguageProvider';
 import { idsMatch } from '../utils/id';
 import { getWarrantyStatus, WarrantyStatus } from '../utils/warranty';
 import { MaintenanceRecord, Page, ReminderType, Vehicle } from '../types';
-import { Button } from '../components/ui';
+import { Badge, Button } from '../components/ui';
 import '../styles/WarrantyCenter.css';
 
 interface WarrantyCenterProps {
@@ -181,13 +181,13 @@ export default function WarrantyCenter({ onNavigate }: WarrantyCenterProps) {
                   }
                 >
                   <div className="warranty-row-main">
-                    <span className={`warranty-badge ${entry.status}`}>
+                    <Badge variant={entry.status === 'active' ? 'success' : 'warning'} className="warranty-badge">
                       {entry.status === 'active'
                         ? entry.group === 'expiring'
                           ? t('documentsExpiringSoon')
                           : t('warrantyActive')
                         : t('warrantyExpired')}
-                    </span>
+                    </Badge>
                     <h2>{entry.reminderType?.name || t('warrantyMaintenanceRecord')}</h2>
                     <p>
                       {entry.vehicle?.nickname || t('warrantyUnknownVehicle')}
