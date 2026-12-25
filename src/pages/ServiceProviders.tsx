@@ -85,7 +85,6 @@ export default function ServiceProviders({ onNavigate }: ServiceProvidersProps) 
       <header className="providers-header">
         <Button
           variant="ghost"
-          size="sm"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboardLower')}
