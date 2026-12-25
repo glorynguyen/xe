@@ -11,6 +11,7 @@ import { Vehicle } from '../../types';
 import { liveQuery } from 'dexie';
 import localDb from '../localDb';
 import { mapLocalVehicleToFirestore } from '../../utils/vehicleSyncMapper';
+import { DEFAULT_REMINDER_TYPES } from '../defaults';
 
 function mapReminderIntervalsToRemote(
   intervals: NonNullable<LocalVehicle['reminderIntervals']>,
@@ -22,7 +23,9 @@ function mapReminderIntervalsToRemote(
     identities.filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
-  const localTypes = new Map(reminderTypes.map((type) => [String(type.id), type]));
+  const localTypes = new Map(
+    [...DEFAULT_REMINDER_TYPES, ...reminderTypes].map((type) => [String(type.id), type]),
+  );
 
   return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => {
     const localType = localTypes.get(localId);
@@ -130,7 +133,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     const now = new Date();
     await localDb.transaction(
       'rw',
-      [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+      [vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const existing = await vehiclesTable.get(id);
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
