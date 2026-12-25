@@ -272,7 +272,11 @@ export default function Today({ onNavigate }: TodayProps) {
           </h1>
         </div>
         {!loading && attentionCount > 0 && (
-          <Badge variant="danger" className="today-badge" aria-label={`${attentionCount} ${t('itemsNeedAttention')}`}>
+          <Badge
+            variant="danger"
+            className="today-badge"
+            aria-label={`${attentionCount} ${t('itemsNeedAttention')}`}
+          >
             {attentionCount} {t('due')}
           </Badge>
         )}
