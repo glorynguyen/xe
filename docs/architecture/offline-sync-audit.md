@@ -387,10 +387,11 @@ Real-browser proof must verify transaction rollback after an outbox insert has a
 Returning accounts with a completed migration marker now attempt a conservative identity repair before normal signed-in use:
 
 - For each account-owned local Vehicle without an identity mapping, derive only the deterministic document ID used by the original initial migration: `legacy_<uid>_vehicle_<localId>`.
-- Read that exact Firestore document and require both its stored `userId` and immutable `createdAt` timestamp to match the local Vehicle before creating the mapping. The timestamp check guards against an IndexedDB database being recreated and its auto-increment local IDs being reused.
-- Re-check local Vehicle ownership and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping.
+- Read that exact Firestore document and require its stored `userId` and `createdAt` to match the local Vehicle. The deterministic document path plus account ownership identify the candidate; `createdAt` is only a secondary mismatch guard against a local auto-increment ID being reused, never an identity lookup key or standalone proof. Firestore Rules now prevent subsequent updates from changing `createdAt`.
+- Re-check local Vehicle ownership, the original `createdAt` fingerprint, and the existing identity mapping inside a Dexie read-write transaction before inserting the mapping. If the row was replaced while the Firestore read was in flight, leave it unmapped.
 - Never query/search by nickname, odometer, or other mutable Vehicle fields; never guess a cloud ID; never create or overwrite a Firestore document during backfill. `createdAt` is used only as a corroborating equality check after reading the deterministic document.
-- Offline reads, missing documents, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
+- Offline reads, missing documents, changed local rows, and unverified ownership leave the Vehicle unmapped. Account updates therefore continue to fail closed for those rows.
+- Vehicle updates in Firestore Rules must preserve the original `createdAt`, including updates performed by admins. This protects the secondary reuse guard from future mutation; it does not retroactively prove that older documents were never modified.
 - Older cloud-downloaded cache rows whose original Firestore document IDs were not retained cannot be safely repaired by this deterministic method. They require a separate lossless reconciliation strategy; do not silently replace their local data just to recreate mappings.
 
 This is a narrow repair for legacy deterministic-migration records, not a general identity reconciliation algorithm. It does not enable outbox replay or change Vehicle delete behavior.
