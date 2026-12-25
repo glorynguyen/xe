@@ -242,9 +242,9 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
       )}
 
       {pendingDelete && (
-        <div className="confirm-overlay" role="dialog" aria-modal="true">
+        <div className="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-confirmation-title">
           <div className="confirm-modal">
-            <h3>Delete {pendingDelete.type}?</h3>
+            <h3 id="delete-confirmation-title">Delete {pendingDelete.type}?</h3>
             <p>
               You are about to delete <strong>{pendingDelete.label}</strong>
               {pendingDelete.type === 'vehicle' && ' and all of its maintenance records'}. This
