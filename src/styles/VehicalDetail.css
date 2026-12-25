@@ -82,6 +82,10 @@
   opacity: 1;
 }
 
+.ui-button.settings-btn-small:hover:not(:disabled) {
+  transform: rotate(45deg);
+}
+
 .vehicle-info-card {
   max-width: 800px;
   margin: 0 auto 2rem;
@@ -441,6 +445,10 @@
 
 .odo-inline-edit-btn:hover {
   opacity: 1;
+  transform: scale(1.15);
+}
+
+.ui-button.odo-inline-edit-btn:hover:not(:disabled) {
   transform: scale(1.15);
 }
 
