@@ -347,7 +347,7 @@ export default function AddMaintenanceRecord({
             <Button
               type="button"
               variant="secondary"
-              className="btn-secondary quick-fill-btn"
+              className="quick-fill-btn"
               onClick={handleUsePreviousDetails}
             >
               {t('usePreviousDetails')}
