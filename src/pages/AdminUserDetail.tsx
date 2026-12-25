@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserDetail } from '../services/adminService';
 import { MaintenanceRecord, Page, Vehicle } from '../types';
 import '../styles/AdminUserDetail.css';
-import { Button } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AdminUserDetailProps {
@@ -204,7 +204,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
         <h1>User Detail</h1>
       </header>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Alert variant="error" className="error-banner">{error}</Alert>}
 
       {detail && (
         <>

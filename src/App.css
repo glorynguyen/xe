@@ -288,14 +288,7 @@
 
 /* ── Error Message ──────────────────────────────────────────── */
 .error-message {
-  color: var(--danger-color, #ef4444);
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(220, 38, 38, 0.06) 100%);
-  border: 1px solid rgba(239, 68, 68, 0.25);
-  padding: 0.75rem 1rem;
-  border-radius: var(--border-radius-sm, 8px);
   margin: 1rem 0;
-  font-size: 0.875rem;
-  font-weight: 500;
 }
 
 /* ── Modal Overlay ──────────────────────────────────────────── */
@@ -401,6 +394,11 @@
 }
 
 /* ── Offline Indicator ──────────────────────────────────────── */
+.offline-indicator.ui-alert {
+  border: 0;
+  border-radius: 0;
+}
+
 .offline-indicator {
   position: fixed;
   top: 0;

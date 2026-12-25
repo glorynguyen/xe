@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, ErrorReportRecord } from '../services/adminService';
 import { Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import '../styles/AdminDashboard.css';
 import '../styles/AdminErrorReports.css';
 
@@ -56,7 +56,7 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
         <h1>{t('adminErrorReports')}</h1>
         <span>{t('adminReportsCount').replace('{count}', String(reports.length))}</span>
       </header>
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Alert variant="error" className="error-banner">{error}</Alert>}
       {loading ? <div className="admin-container loading">{t('adminLoadingReports')}</div> : (
         <section className="admin-user-list">
           {reports.length === 0 ? <p className="empty-state">{t('adminNoErrorReports')}</p> : (

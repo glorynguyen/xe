@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal } from './ui';
+import { Alert, Button, Modal } from './ui';
 import { SyncService } from '../services/syncService';
 import { AuthUser } from '../types';
 import '../styles/DataSyncModal.css';
@@ -128,7 +128,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
         </div>
       </div>
 
-      {error && <div className="sync-error" role="alert">⚠️ {error}</div>}
+      {error && <Alert variant="error" className="sync-error">⚠️ {error}</Alert>}
     </Modal>
   );
 }

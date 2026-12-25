@@ -7,7 +7,7 @@ import {
 } from '../services/adminService';
 import { Page } from '../types';
 import '../styles/AdminEmailHistory.css';
-import { Button, Select } from '../components/ui';
+import { Alert, Button, Select } from '../components/ui';
 
 interface AdminEmailHistoryProps {
   onNavigate: (page: Page) => void;
@@ -126,7 +126,7 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
         <p>Sent replies and admin test emails. Delivery status is updated from verified Resend webhooks.</p>
       </section>
 
-      {error && <div className="error-banner" role="alert">{error}</div>}
+      {error && <Alert variant="error" className="error-banner">{error}</Alert>}
 
       <section className="email-history-filters" aria-label="Email history filters">
         <label>

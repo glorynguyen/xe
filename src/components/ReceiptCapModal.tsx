@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, FormField, Modal } from './ui';
+import { Alert, Button, FormField, Modal } from './ui';
 import { useAuth } from '../contexts/AuthContext';
 import { PHOTOS_PER_VEHICLE_CAP, TOTAL_BYTES_CAP } from '../services/photoService';
 import '../styles/ReceiptCapModal.css';
@@ -49,9 +49,9 @@ export default function ReceiptCapModal({ reason, onClose }: ReceiptCapModalProp
         </p>
 
         {submitted ? (
-          <p className="receipt-cap-modal__success" role="status">
+          <Alert variant="success" className="receipt-cap-modal__success">
             ✓ You're on the list! We'll notify you at <strong>{email}</strong>.
-          </p>
+          </Alert>
         ) : (
           <form onSubmit={handleWaitlist} className="receipt-cap-modal__form">
             <FormField id="receipt-waitlist-email" label="Email address" required>

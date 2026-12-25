@@ -15,7 +15,7 @@ import { ValidationError } from '../utils/validation';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 import { calculateAverageWeeklyKm, estimateCurrentOdometer } from '../services/maintenance';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button, FormField, Select } from '../components/ui';
+import { Alert, Button, FormField, Select } from '../components/ui';
 
 interface AddMaintenanceRecordProps {
   vehicleId: string;
@@ -465,7 +465,7 @@ export default function AddMaintenanceRecord({
           <ReceiptCapModal reason={form.capReason} onClose={() => form.setCapReason(null)} />
         )}
 
-        {form.error && <p className="error-message">{form.error}</p>}
+        {form.error && <Alert variant="error" className="error-message">{form.error}</Alert>}
 
         <div className="form-actions">
           <Button

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Button } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import '../styles/LandingPage.css';
 
 interface LandingPageProps {
@@ -111,7 +111,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
                 Try Without Account
               </Button>
               <p className="sub-cta">✨ No credit card. No ads. No premium tiers.</p>
-              {error && <p className="error-message">{error}</p>}
+              {error && <Alert variant="error" className="error-message">{error}</Alert>}
             </div>
           </div>
         </section>

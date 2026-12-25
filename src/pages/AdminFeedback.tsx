@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, FormField, Modal } from '../components/ui';
+import { Alert, Button, FormField, Modal } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { adminService } from '../services/adminService';
 import { Feedback, Page } from '../types';
@@ -158,7 +158,7 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
         </Button>
       </header>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Alert variant="error" className="error-banner">{error}</Alert>}
 
       <section className="feedback-overview" aria-label="Feedback overview">
         <article className="feedback-overview-card feedback-overview-primary">
@@ -183,8 +183,16 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
           <span className="feedback-tool-label">EMAIL CONFIGURATION</span>
           <h2 id="feedback-test-email-heading">Test email delivery</h2>
           <p>Verify the reply pipeline by sending a test message to <strong>{user?.email || 'No email address available'}</strong>.</p>
-          {testEmailNotice && <p className="feedback-reply-notice" role="status">{testEmailNotice}</p>}
-          {testEmailError && <p className="feedback-reply-error" role="alert">{testEmailError}</p>}
+          {testEmailNotice && (
+            <Alert variant="success" className="feedback-reply-notice">
+              {testEmailNotice}
+            </Alert>
+          )}
+          {testEmailError && (
+            <Alert variant="error" className="feedback-reply-error">
+              {testEmailError}
+            </Alert>
+          )}
         </div>
         <Button
           className="feedback-test-email-button"
@@ -358,8 +366,16 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                         required
                       />
                     </FormField>
-                    {replyNotice && <p className="feedback-reply-notice" role="status">{replyNotice}</p>}
-                    {replyError && <p className="feedback-reply-error" role="alert">{replyError}</p>}
+                    {replyNotice && (
+                      <Alert variant="success" className="feedback-reply-notice">
+                        {replyNotice}
+                      </Alert>
+                    )}
+                    {replyError && (
+                      <Alert variant="error" className="feedback-reply-error">
+                        {replyError}
+                      </Alert>
+                    )}
                     <Button
                       type="submit"
                       loading={sendingReply}
