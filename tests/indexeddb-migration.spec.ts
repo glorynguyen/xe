@@ -281,7 +281,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
 
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('OilReminderDB', 1100);
+      const request = indexedDB.open('OilReminderDB', 110);
       request.onerror = () => reject(request.error);
       request.onupgradeneeded = () => {
         const db = request.result;
