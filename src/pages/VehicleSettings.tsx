@@ -285,8 +285,10 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
                   {t('weeklyMileageHint')}
                 </small>
                 {isAverageWeeklyKmManual && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     className="settings-km-reset"
                     onClick={() => {
                       setIsAverageWeeklyKmManual(false);
@@ -294,7 +296,7 @@ export default function VehicleSettings({ vehicleId, onNavigate }: VehicleSettin
                     }}
                   >
                     {t('resetToAuto')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
