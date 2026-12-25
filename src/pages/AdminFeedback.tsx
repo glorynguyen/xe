@@ -183,8 +183,16 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
           <span className="feedback-tool-label">EMAIL CONFIGURATION</span>
           <h2 id="feedback-test-email-heading">Test email delivery</h2>
           <p>Verify the reply pipeline by sending a test message to <strong>{user?.email || 'No email address available'}</strong>.</p>
-          {testEmailNotice && <Alert variant="success" className="feedback-reply-notice">{testEmailNotice}</Alert>}
-          {testEmailError && <Alert variant="error" className="feedback-reply-error">{testEmailError}</Alert>}
+          {testEmailNotice && (
+            <Alert variant="success" className="feedback-reply-notice">
+              {testEmailNotice}
+            </Alert>
+          )}
+          {testEmailError && (
+            <Alert variant="error" className="feedback-reply-error">
+              {testEmailError}
+            </Alert>
+          )}
         </div>
         <Button
           className="feedback-test-email-button"
@@ -358,8 +366,16 @@ export default function AdminFeedback({ onNavigate }: AdminFeedbackProps) {
                         required
                       />
                     </FormField>
-                    {replyNotice && <Alert variant="success" className="feedback-reply-notice">{replyNotice}</Alert>}
-                    {replyError && <Alert variant="error" className="feedback-reply-error">{replyError}</Alert>}
+                    {replyNotice && (
+                      <Alert variant="success" className="feedback-reply-notice">
+                        {replyNotice}
+                      </Alert>
+                    )}
+                    {replyError && (
+                      <Alert variant="error" className="feedback-reply-error">
+                        {replyError}
+                      </Alert>
+                    )}
                     <Button
                       type="submit"
                       loading={sendingReply}
