@@ -7,7 +7,7 @@ import {
 } from '../services/adminService';
 import { Page } from '../types';
 import '../styles/AdminEmailHistory.css';
-import { Button } from '../components/ui';
+import { Button, Select } from '../components/ui';
 
 interface AdminEmailHistoryProps {
   onNavigate: (page: Page) => void;
@@ -140,12 +140,12 @@ export default function AdminEmailHistory({ onNavigate }: AdminEmailHistoryProps
         </label>
         <label>
           Delivery status
-          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+          <Select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
             <option value="all">All statuses</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
-          </select>
+          </Select>
         </label>
       </section>
 
