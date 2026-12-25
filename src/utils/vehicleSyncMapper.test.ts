@@ -72,7 +72,7 @@ describe('Vehicle sync field contract', () => {
       averageWeeklyKm: 0,
       isAverageWeeklyKmManual: false,
       currentOdometer: null,
-      currentOdometerUpdatedAt: { toDate: () => new Date('2026-01-01T00:00:00.000Z') },
+      currentOdometerUpdatedAt: null,
       purchasePrice: null,
       purchaseDate: { toDate: () => purchaseDate },
       purchaseOdometer: 0,
