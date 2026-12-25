@@ -4,7 +4,7 @@ import { idsMatch } from '../utils/id';
 import { Vehicle, Page } from '../types';
 import { useLanguage } from '../contexts/LanguageProvider';
 import '../styles/Form.css';
-import { Button, FormField } from '../components/ui';
+import { Alert, Button, FormField } from '../components/ui';
 
 interface EditVehicleProps {
   vehicleId: string;
@@ -125,7 +125,7 @@ export default function EditVehicle({ vehicleId, onNavigate }: EditVehicleProps)
           />
         </FormField>
 
-        {error && <p className="error-message">{error}</p>}
+        {error && <Alert variant="error" className="error-message">{error}</Alert>}
 
         <div className="form-actions">
           <Button
