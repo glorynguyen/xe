@@ -115,6 +115,32 @@ describe('AdminUserDetail', () => {
     await waitFor(() => expect(screen.queryByText('Honda Service')).not.toBeInTheDocument());
   });
 
+  test('deletes a vehicle and its maintenance records after confirmation', async () => {
+    (useAuth as any).mockReturnValue({
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
+    });
+    (adminService.deleteVehicle as any).mockResolvedValue(undefined);
+
+    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
+    await waitFor(() => expect(screen.getByText('Civic')).toBeInTheDocument());
+
+    const deleteVehicleButton = screen.getByRole('button', { name: 'Delete vehicle' });
+    expect(deleteVehicleButton).toHaveClass('ui-button', 'ui-button--danger', 'delete-button');
+    fireEvent.click(deleteVehicleButton);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('and all of its maintenance records');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(adminService.deleteVehicle).toHaveBeenCalledWith('veh1'));
+    await waitFor(() => {
+      expect(screen.queryByText('Civic')).not.toBeInTheDocument();
+      expect(screen.queryByText('Honda Service')).not.toBeInTheDocument();
+    });
+  });
+
   test('cancelling the confirmation keeps the record', async () => {
     (useAuth as any).mockReturnValue({
       user: { uid: 'me' },
