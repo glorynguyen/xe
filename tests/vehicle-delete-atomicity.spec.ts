@@ -17,10 +17,10 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
   await page.goto('/');
 
   const result = await page.evaluate(async () => {
-    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-    const { IndexedDBVehicleProvider } = await import(
-      /* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'
-    );
+    const localDbModulePath = '/src/services/localDb.ts';
+    const providerModulePath = '/src/services/providers/IndexedDBVehicleProvider.ts';
+    const localDb = await import(/* @vite-ignore */ localDbModulePath);
+    const { IndexedDBVehicleProvider } = await import(/* @vite-ignore */ providerModulePath);
     const database = localDb.default;
     await database.open();
 
