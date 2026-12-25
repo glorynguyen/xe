@@ -4,7 +4,7 @@ import { adminService } from '../services/adminService';
 import { User, Page } from '../types';
 import '../styles/AdminDashboard.css';
 import { useLanguage } from '../contexts/LanguageProvider';
-import { Button } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 
 interface AdminDashboardProps {
   onNavigate: (
@@ -159,7 +159,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         </div>
       </header>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Alert variant="error" className="error-banner">{error}</Alert>}
 
       <section className="admin-metrics">
         <div className="metric-card">
