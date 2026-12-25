@@ -31,6 +31,12 @@ jobs:
       - name: Run unit tests
         run: yarn test:unit
 
+      - name: Install Chromium for IndexedDB integration tests
+        run: yarn playwright install --with-deps chromium
+
+      - name: Run real IndexedDB migration tests
+        run: yarn test:pw tests/indexeddb-migration.spec.ts --project=chromium
+
       - name: Type check
         run: yarn tsc -b
 
