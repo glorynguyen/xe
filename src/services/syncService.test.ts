@@ -29,6 +29,7 @@ vi.mock('./localDb', () => ({
   vehiclesTable: {
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
+    get: vi.fn(),
     clear: vi.fn(),
     add: vi.fn().mockResolvedValue(1),
   },
@@ -94,6 +95,7 @@ vi.mock('./firebase', () => ({
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
   getDocs: vi.fn(),
+  getDoc: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
   limit: vi.fn(),
@@ -120,7 +122,7 @@ import {
   inspectionLogsTable,
   vehicleDocumentsTable,
 } from './localDb';
-import { getDocs, setDoc, writeBatch } from 'firebase/firestore';
+import { getDoc, getDocs, setDoc, writeBatch } from 'firebase/firestore';
 
 describe('SyncService', () => {
   const userId = 'user123';
@@ -129,6 +131,8 @@ describe('SyncService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIdentityQuery.first.mockResolvedValue(undefined);
+    (vehiclesTable.get as any).mockResolvedValue(undefined);
+    (getDoc as any).mockReset();
     mockIdentityQuery.delete.mockResolvedValue(0);
     mockOutboxQuery.count.mockResolvedValue(0);
     mockIdentityTable.add.mockResolvedValue(1);
@@ -184,6 +188,77 @@ describe('SyncService', () => {
 
       await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(false);
       expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('backfillLegacyVehicleIdentities', () => {
+    test('backfills only a verified deterministic migration document', async () => {
+      const vehicle = { id: 42, userId, nickname: 'Legacy car' };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (vehiclesTable.get as any).mockResolvedValue(vehicle);
+      (getDoc as any).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ userId, nickname: 'Legacy car' }),
+      });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(getDoc).toHaveBeenCalledWith(
+        expect.anything(),
+        'vehicles',
+        'legacy_user123_vehicle_42',
+      );
+      expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        userId,
+        entityType: 'vehicle',
+        localId: '42',
+        remoteId: 'legacy_user123_vehicle_42',
+      }));
+      expect(result).toEqual({ backfilled: 1, skipped: 0 });
+    });
+
+    test('does not map a deterministic document owned by another account', async () => {
+      const vehicle = { id: 42, userId, nickname: 'Legacy car' };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (getDoc as any).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ userId: 'different-account' }),
+      });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(mockIdentityTable.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ backfilled: 0, skipped: 1 });
+    });
+
+    test('leaves cloud-downloaded records unmapped when deterministic document is absent', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([
+        { id: 42, userId, nickname: 'Downloaded car' },
+      ]);
+      (getDoc as any).mockResolvedValue({ exists: () => false });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(mockIdentityTable.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ backfilled: 0, skipped: 1 });
+    });
+
+    test('does not overwrite an existing identity mapping', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([
+        { id: 42, userId, nickname: 'Mapped car' },
+      ]);
+      mockIdentityQuery.first.mockResolvedValueOnce({
+        userId,
+        entityType: 'vehicle',
+        localId: '42',
+        remoteId: 'existing-cloud-id',
+      });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(getDoc).not.toHaveBeenCalled();
+      expect(mockIdentityTable.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ backfilled: 0, skipped: 0 });
     });
   });
 
