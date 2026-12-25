@@ -394,6 +394,11 @@
 }
 
 /* ── Offline Indicator ──────────────────────────────────────── */
+.offline-indicator.ui-alert {
+  border: 0;
+  border-radius: 0;
+}
+
 .offline-indicator {
   position: fixed;
   top: 0;
