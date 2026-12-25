@@ -163,12 +163,6 @@
   color: var(--text-primary) !important;
 }
 
-
-
-
-
-
-
 .part-row-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -251,7 +245,6 @@
 .parts-form > .ui-form-field {
   margin-bottom: var(--space-4);
 }
-
 
 /* Preserve the compact clear-search affordance with the shared Button base styles. */
 .parts-search .ui-button.parts-search-clear {
