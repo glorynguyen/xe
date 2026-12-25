@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserDetail } from '../services/adminService';
 import { MaintenanceRecord, Page, Vehicle } from '../types';
 import '../styles/AdminUserDetail.css';
+import { Button } from '../components/ui';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AdminUserDetailProps {
@@ -92,17 +93,17 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
   };
 
   if (profileStatus === 'loading') {
-    return <div className="admin-container loading">Loading...</div>;
+    return <div className="admin-container admin-user-detail-page loading">Loading...</div>;
   }
 
   if (profileStatus === 'error') {
     return (
-      <div className="admin-container error-state">
+      <div className="admin-container admin-user-detail-page error-state">
         <h2>Couldn&apos;t load your profile</h2>
         <p>Check your connection and reload the page to try again.</p>
-        <button className="primary-button" onClick={() => onNavigate('dashboard')}>
+        <Button variant="primary" onClick={() => onNavigate('dashboard')}>
           Back to Dashboard
-        </button>
+        </Button>
       </div>
     );
   }
@@ -136,14 +137,16 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                 ` · ${formatDistance(vehicle.currentOdometer)}`}
             </p>
           </div>
-          <button
+          <Button
+            variant="danger"
+            size="sm"
             className="delete-button"
             onClick={() =>
               setPendingDelete({ type: 'vehicle', id: vehicle.id, label: vehicle.nickname })
             }
           >
             Delete vehicle
-          </button>
+          </Button>
         </div>
 
         {records.length === 0 ? (
@@ -168,7 +171,9 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                       <span className="user-record-provider">{record.serviceProviderName}</span>
                     )}
                   </div>
-                  <button
+                  <Button
+                    variant="danger"
+                    size="sm"
                     className="delete-button small"
                     aria-label={`Delete record ${type?.name || record.reminderTypeId}`}
                     onClick={() =>
@@ -180,7 +185,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                     }
                   >
                     Delete
-                  </button>
+                  </Button>
                 </li>
               );
             })}
@@ -191,11 +196,11 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
   };
 
   return (
-    <div className="admin-container">
+    <div className="admin-container admin-user-detail-page">
       <header className="admin-header">
-        <button className="back-button" onClick={() => onNavigate('admin-dashboard')}>
+        <Button variant="ghost" size="sm" className="back-button" onClick={() => onNavigate('admin-dashboard')}>
           ← Back
-        </button>
+        </Button>
         <h1>User Detail</h1>
       </header>
 
@@ -246,16 +251,24 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
               cannot be undone.
             </p>
             <div className="confirm-actions">
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 className="secondary-button"
                 onClick={() => setPendingDelete(null)}
                 disabled={deleting}
               >
                 Cancel
-              </button>
-              <button className="delete-button" onClick={confirmDelete} disabled={deleting}>
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                className="delete-button"
+                onClick={confirmDelete}
+                disabled={deleting}
+              >
                 {deleting ? 'Deleting…' : 'Delete'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
