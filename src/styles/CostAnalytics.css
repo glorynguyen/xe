@@ -54,23 +54,6 @@
   display: none;
 }
 
-.vehicle-dropdown {
-  background-color: var(--input-bg, #f3f4f6);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  padding: 0.5rem 1.5rem 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  outline: none;
-  transition: var(--transition-fast);
-}
-
-.vehicle-dropdown:focus {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px var(--border-subtle);
-}
 
 /* States styling */
 .loading-state,
