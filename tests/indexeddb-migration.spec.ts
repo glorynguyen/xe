@@ -76,6 +76,26 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   await page.unroute('**/*');
 
   const result = await page.evaluate(async () => {
+    const readRawReceiptPhotos = async () => {
+      const connection = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('OilReminderDB');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+      try {
+        return await new Promise<Array<{ id: string; size: number }>>((resolve, reject) => {
+          const transaction = connection.transaction('receiptPhotos', 'readonly');
+          const request = transaction.objectStore('receiptPhotos').getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      } finally {
+        connection.close();
+      }
+    };
+
+    // Capture the browser's native IndexedDB view before Dexie opens/upgrades it.
+    const receiptPhotosBeforeDexie = await readRawReceiptPhotos();
     const modulePath = '/src/services/localDb.ts';
     const localDb = await import(/* @vite-ignore */ modulePath);
     const database = localDb.default;
@@ -118,7 +138,17 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     }
     const rolledBackCount = await localDb.vehiclesTable.where('nickname').equals('must-rollback').count();
 
-    return { version: database.verno, records, schema, rollbackObserved, rolledBackCount };
+    const receiptPhotosAfterDexie = await readRawReceiptPhotos();
+
+    return {
+      version: database.verno,
+      records,
+      schema,
+      rollbackObserved,
+      rolledBackCount,
+      receiptPhotosBeforeDexie,
+      receiptPhotosAfterDexie,
+    };
   });
 
   expect(result.version).toBe(11);
@@ -127,6 +157,12 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
   ]));
 
+  expect(result.receiptPhotosBeforeDexie).toEqual([
+    expect.objectContaining({ id: 'legacy-photo', size: 12 }),
+  ]);
+  expect(result.receiptPhotosAfterDexie).toEqual([
+    expect.objectContaining({ id: 'legacy-photo', size: 12 }),
+  ]);
   expect(result.records.receiptPhotosTable).toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
