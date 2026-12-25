@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import toast from 'react-hot-toast';
+import { Button } from '../components/ui';
 import { APP_VERSION_INFO, consumeVersionChange, fetchDeployedVersion } from '../utils/appVersion';
 
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -90,24 +91,26 @@ export default function UpdatePrompt() {
         {nextVersion ? `New version v${nextVersion} available` : 'A new version is available'}
       </span>
       <div className="update-prompt-actions">
-        <button
+        <Button
           type="button"
+          variant="primary"
           className="update-prompt-btn primary"
           onClick={handleUpdate}
           disabled={isUpdating}
           data-testid="update-prompt-reload"
         >
           {isUpdating ? 'Updating…' : 'Update'}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           className="update-prompt-btn"
           onClick={() => setNeedRefresh(false)}
           disabled={isUpdating}
           data-testid="update-prompt-dismiss"
         >
           Later
-        </button>
+        </Button>
       </div>
     </div>
   );
