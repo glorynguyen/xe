@@ -319,7 +319,7 @@ This section turns the audit's broad recommendations into a reviewable target de
 Dexie database version 12 adds two stores:
 
 - `syncIdentityMap`: one durable mapping per account + entity type + stringified local ID, and one remote document mapping per account + entity type + remote ID. Both compound identities are unique. Local IDs are serialized as strings so numeric Dexie keys and existing string keys share one representation.
-- `syncOutbox`: monotonically increasing local sequence, globally unique stable operation ID, account/entity/local/optional remote identity, operation type, immutable payload snapshot, optional base revision and dependency operation IDs, creation time, and mutable delivery metadata (status, attempt count, retry time, acknowledgement time, blocked reason).
+- `syncOutbox`: monotonically increasing local sequence, globally unique stable operation ID, account/entity/local/remote identity, operation type, immutable payload snapshot, optional base revision and dependency operation IDs, creation time, and mutable delivery metadata (status, attempt count, retry time, acknowledgement time, blocked reason).
 
 The outbox indexes support account/status/creation-time scans and per-account/per-entity sequence ordering. Supported entity types are explicitly limited to the account-migrated scope: vehicle, maintenance record, custom reminder type, inspection checklist state, inspection log, and vehicle document. Payloads are metadata only; blobs are excluded.
 
