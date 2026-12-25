@@ -196,7 +196,7 @@ Before declaring the inventory exhaustive or enabling Vehicle outbox writes:
 
 ## PR #101 — Vehicle source sweep and delete/data contract
 
-A repository-tree-driven source sweep fetched and inspected all 134 non-test runtime files under `src/` with TypeScript/TSX/JavaScript/JSX extensions at the audited `main` revision. The scan looked for `localDb` imports, Vehicle table aliases, direct table access, and dynamic Dexie table access. GitHub's code-search index returned no results for the attempted exact terms, so the source-file sweep—not the search index—is the evidence.
+A repository-tree-driven source sweep fetched and inspected all 134 non-test runtime files under `src/` with TypeScript/TSX/JavaScript/JSX extensions at the audited `main` revision. The scan looked for `localDb` imports and exported Vehicle table aliases. The Dexie schema-upgrade callbacks were also inspected for dynamic table-name writes. GitHub's code-search index returned no results for the attempted exact terms, so the source-file sweep—not the search index—is the evidence.
 
 The sweep found these Vehicle-related local write paths:
 
@@ -204,7 +204,7 @@ The sweep found these Vehicle-related local write paths:
 | --- | --- | --- |
 | `src/services/providers/IndexedDBVehicleProvider.ts` | `addVehicle` → `vehiclesTable.add`; `updateVehicle` → `get` / owner check / `update`; `deleteVehicle` → local cascade and parent delete | User mutation boundary; create/update currently lack a shared transaction with identity/outbox; delete already has one local Dexie transaction |
 | `src/services/syncService.ts` | `claimUnclaimedLocalData` and `claimLegacyDataForReturningAccount` modify ownership; `downloadCloudDataToLocal` clears and recreates Vehicle rows | Explicit ownership/backfill and remote materialization, not ordinary user edits |
-| `src/services/localDb.ts` | v10/v11 upgrades use `tx.table('vehicles')` within schema upgrades to backfill `userId` | Schema migration/backfill, not user intent |
+| `src/services/localDb.ts` | The v11 upgrade iterates a `scopedTables` list that includes `vehicles`, then calls `tx.table(tableName).toCollection().modify(...)` to backfill `userId` | Schema migration/backfill, not user intent |
 | `src/services/syncService.ts` | `performInitialMigration` writes deterministic Vehicle documents to Firestore | Legacy cloud migration, not an incremental outbox write |
 | `src/App.tsx` | Reads `vehiclesTable.toArray()` for initial navigation when signed out | Read-only; not a writer |
 
