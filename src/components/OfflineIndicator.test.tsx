@@ -28,8 +28,8 @@ describe('OfflineIndicator', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     render(<OfflineIndicator />);
     expect(
-      screen.getByText('You are offline. Changes will sync when reconnected.'),
-    ).toBeInTheDocument();
+      screen.getByRole('alert'),
+    ).toHaveTextContent('You are offline. Changes will sync when reconnected.');
   });
 
   test('shows offline icon when offline', () => {
@@ -48,7 +48,7 @@ describe('OfflineIndicator', () => {
       window.dispatchEvent(new Event('online'));
     });
 
-    expect(screen.getByText('Back online!')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Back online!');
     expect(screen.getByText('✓')).toBeInTheDocument();
   });
 
