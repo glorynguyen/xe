@@ -161,7 +161,7 @@ export default function VehicleDetail({
     return (
       <div className="vehicle-detail">
         <p>{t('vehicleNotFound')}</p>
-        <button onClick={() => onNavigate('dashboard')}>{t('backToDashboard')}</button>
+        <Button variant="ghost" onClick={() => onNavigate('dashboard')}>{t('backToDashboard')}</Button>
       </div>
     );
   }
@@ -189,42 +189,46 @@ export default function VehicleDetail({
   return (
     <div className="vehicle-detail">
       <header className="detail-header">
-        <button className="back-btn" onClick={() => onNavigate('dashboard')}>
+        <Button variant="ghost" className="back-btn" onClick={() => onNavigate('dashboard')}>
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{vehicle.nickname}</h1>
         <div className="vehicle-actions">
-          <button
+          <Button
+            variant="ghost"
             className="edit-btn"
             onClick={() => onNavigate('edit-vehicle', vehicleId)}
             title={t('editVehicle')}
           >
             ✏️
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             className="delete-btn"
             onClick={() => setShowDeleteConfirm(true)}
             title={t('deleteVehicle')}
           >
             🗑️
-          </button>
-          <button className="print-btn" onClick={() => window.print()} title={t('printExportHistory')}>
+          </Button>
+          <Button variant="ghost" className="print-btn" onClick={() => window.print()} title={t('printExportHistory')}>
             🖨️
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             className="template-btn"
             onClick={() => onNavigate('maintenance-templates', vehicleId)}
             title={t('useMaintenanceTemplate')}
           >
             🧰
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             className="settings-btn"
             onClick={() => onNavigate('vehicle-settings', vehicleId)}
             title={t('vehicleSettings')}
           >
             ⚙️
-          </button>
+          </Button>
         </div>
       </header>
 
