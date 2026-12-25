@@ -274,12 +274,17 @@ export class SyncService {
           continue;
         }
 
-        await localDb.transaction(
+        const mappingPersisted = await localDb.transaction(
           'rw',
           [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
           async () => {
             const currentVehicle = await vehiclesTable.get(vehicle.id!);
-            if (!currentVehicle || !this.isOwnedLocalRecord(currentVehicle)) return;
+            if (!currentVehicle || !this.isOwnedLocalRecord(currentVehicle)) return false;
+
+            // The local row may have been deleted and its auto-increment ID reused
+            // while the Firestore read was in flight. Revalidate the same snapshot
+            // fingerprint inside the transaction before installing the mapping.
+            if (firestoreDateMillis(currentVehicle.createdAt) !== localCreatedAt) return false;
 
             // Re-check inside the transaction so a concurrent backfill or
             // account-scoped mutation cannot install a conflicting mapping.
@@ -289,9 +294,11 @@ export class SyncService {
               vehicle.id!,
               expectedRemoteId,
             );
+            return true;
           },
         );
-        backfilled++;
+        if (mappingPersisted) backfilled++;
+        else skipped++;
       } catch (error) {
         // Sign-in should remain usable while offline. The provider continues
         // to fail closed for this Vehicle until a verified mapping is available.
