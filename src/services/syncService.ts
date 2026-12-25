@@ -293,6 +293,17 @@ export class SyncService {
     let typesMigrated = 0;
 
     try {
+      const pendingOperations = await syncOutboxTable
+        .where('userId')
+        .equals(this.userId)
+        .filter((operation) => operation.status !== 'acknowledged')
+        .count();
+      if (pendingOperations > 0) {
+        throw new Error(
+          `Cannot run the initial migration while ${pendingOperations} sync operation(s) are pending; replay or reconcile them first.`,
+        );
+      }
+
       // Get all local data
       const localVehicles = (await vehiclesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
       const localRecords = (await maintenanceRecordsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
