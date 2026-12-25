@@ -323,7 +323,7 @@ Dexie database version 12 adds two stores:
 
 The outbox indexes support account/status/creation-time scans and per-account/per-entity sequence ordering. Supported entity types are explicitly limited to the account-migrated scope: vehicle, maintenance record, custom reminder type, inspection checklist state, inspection log, and vehicle document. Payloads are metadata only; blobs are excluded.
 
-The v12 upgrade only creates these stores and indexes. It does not rewrite, backfill, delete, or reassign any existing entity rows. It does not add identity rows or outbox operations automatically. Real-browser IndexedDB migration coverage must verify v11 data preservation, unique account-scoped identity constraints, and stable operation-ID uniqueness before any production mutation is instrumented.
+The v12 upgrade only creates these stores and indexes. It does not rewrite, backfill, delete, or reassign any existing entity rows. It does not add identity rows or outbox operations automatically. Real-browser IndexedDB migration coverage verifies the v10 → v12 and v11 → v12 paths preserve existing data and ownership, leave both new stores empty immediately after upgrade, and enforce unique account-scoped identity constraints and stable operation-ID uniqueness. A separate close/reopen test verifies identity and outbox records survive a Dexie connection restart.
 
 This schema is a storage contract, not a completed sync engine. Cross-tab account leases, bounded retention/compaction policy, replay state transitions, remote revision semantics, and reconciliation remain separate implementation/proof requirements. Do not infer exactly-once delivery from the schema.
 
