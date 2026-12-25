@@ -148,7 +148,9 @@ describe('Today page', () => {
     const snoozeButton = screen.getByRole('button', { name: 'Snooze Oil Change' });
     expect(snoozeButton).toHaveClass('ui-button', 'ui-button--secondary', 'today-action');
     fireEvent.click(snoozeButton);
-    fireEvent.click(screen.getByRole('button', { name: '1 week' }));
+    const oneWeekButton = screen.getByRole('button', { name: '1 week' });
+    expect(oneWeekButton).toHaveClass('ui-button', 'ui-button--ghost', 'today-chip');
+    fireEvent.click(oneWeekButton);
 
     expect(screen.queryByRole('region', { name: /Overdue/ })).not.toBeInTheDocument();
     expect(screen.getByText(/all caught up/)).toBeInTheDocument();
@@ -159,8 +161,10 @@ describe('Today page', () => {
 
     const renderToast = vi.mocked(toast).mock.calls[0][0] as (t: { id: string }) => ReactElement;
     const { getByRole } = render(renderToast({ id: 'toast-1' }));
+    const undoButton = getByRole('button', { name: 'Undo' });
+    expect(undoButton).toHaveClass('ui-button', 'ui-button--ghost', 'today-toast-undo');
     act(() => {
-      fireEvent.click(getByRole('button', { name: 'Undo' }));
+      fireEvent.click(undoButton);
     });
 
     expect(toast.dismiss).toHaveBeenCalledWith('toast-1');
@@ -175,7 +179,9 @@ describe('Today page', () => {
     render(<Today onNavigate={navigate} />);
 
     expect(screen.queryByRole('region', { name: /Overdue/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show again' }));
+    const showAgainButton = screen.getByRole('button', { name: 'Show again' });
+    expect(showAgainButton).toHaveClass('ui-button', 'ui-button--ghost', 'today-link');
+    fireEvent.click(showAgainButton);
     expect(screen.getByRole('region', { name: /Overdue/ })).toBeInTheDocument();
   });
 
@@ -187,6 +193,10 @@ describe('Today page', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent("You're all caught up");
     expect(screen.getByText(/1 service on/)).toBeInTheDocument();
+    const garageLink = screen.getByRole('button', { name: /Go to garage/i });
+    expect(garageLink).toHaveClass('ui-button', 'ui-button--ghost', 'today-link');
+    fireEvent.click(garageLink);
+    expect(navigate).toHaveBeenCalledWith('dashboard');
   });
 
   test('routes document renewals to the documents page for that vehicle', () => {
