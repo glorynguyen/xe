@@ -250,7 +250,11 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           </div>
 
           {permissionStatus === 'denied' && (
-            <Alert variant="warning" className="alert" style={{ marginTop: '1rem' }}>
+            <Alert
+              variant="warning"
+              className="alert"
+              style={{ marginTop: '1rem' }}
+            >
               <strong>⚠️ {t('notificationsBlocked')}</strong>
               <p>{t('blockedInstructions')}</p>
               <Button
@@ -266,13 +270,21 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           )}
 
           {error && (
-            <Alert variant="error" className="alert" style={{ marginTop: '1rem' }}>
+            <Alert
+              variant="error"
+              className="alert"
+              style={{ marginTop: '1rem' }}
+            >
               {error}
             </Alert>
           )}
 
           {successMessage && (
-            <Alert variant="success" className="alert" style={{ marginTop: '1rem' }}>
+            <Alert
+              variant="success"
+              className="alert"
+              style={{ marginTop: '1rem' }}
+            >
               {successMessage}
             </Alert>
           )}
