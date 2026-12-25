@@ -159,13 +159,15 @@ export default function EditMaintenanceRecord({
           />
         </FormField>
 
-        <div className="form-group">
-          <label htmlFor="odometer">
-            {t('odometerReading')} ({distanceLabel}) <span className="required">*</span>
-          </label>
+        <FormField
+          id="odometer"
+          label={`${t('odometerReading')} (${distanceLabel})`}
+          required
+          hint={t('enterCurrentOdometer').replace('{unit}', distanceLabel === 'km' ? t('kilometers') : t('miles'))}
+          className="form-group"
+        >
           <input
             type="number"
-            id="odometer"
             value={form.odometer}
             onChange={(e) => form.setOdometer(e.target.value)}
             placeholder={t('odometerExample')}
@@ -173,10 +175,7 @@ export default function EditMaintenanceRecord({
             min="0"
             step="1"
           />
-          <small>
-            {t('enterCurrentOdometer').replace('{unit}', distanceLabel === 'km' ? t('kilometers') : t('miles'))}
-          </small>
-        </div>
+        </FormField>
 
         <div className="form-group">
           <label htmlFor="cost">{t('serviceCost')} ({t('optional')})</label>
@@ -252,18 +251,20 @@ export default function EditMaintenanceRecord({
           </div>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="notes">{t('notes')} ({t('optional')})</label>
+        <FormField
+          id="notes"
+          label={`${t('notes')} (${t('optional')})`}
+          hint={`${form.notes.length}/500 characters`}
+          className="form-group"
+        >
           <textarea
-            id="notes"
             value={form.notes}
             onChange={(e) => form.setNotes(e.target.value)}
             placeholder={t('maintenanceNotesExample')}
             rows={4}
             maxLength={500}
           />
-          <small>{form.notes.length}/500 characters</small>
-        </div>
+        </FormField>
 
         <div className="form-group">
           <label>{t('receiptPhotos')} ({t('optional')})</label>
