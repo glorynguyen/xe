@@ -251,6 +251,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
         className="admin-user-detail-delete-modal"
         closeOnBackdrop={!deleting}
         closeOnEscape={!deleting}
+        closeDisabled={deleting}
         footer={
           <>
             <Button
