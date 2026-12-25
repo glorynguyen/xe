@@ -93,9 +93,37 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   // its first snapshot; now the local-only vehicle must be absent.
   await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toHaveCount(0);
 
+  // Observe the next document's dashboard load from before application code runs.
+  // This avoids treating the initial empty/loading render after reload as a cloud result.
+  await page.addInitScript(() => {
+    const state = { sawLoading: false, completed: false };
+    Object.defineProperty(window, '__offlineSyncDashboardLoad', { value: state });
+    const observer = new MutationObserver(() => {
+      const loading = document.querySelector('.dashboard .loading-state');
+      if (loading) {
+        state.sawLoading = true;
+      } else if (state.sawLoading) {
+        state.completed = true;
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'style'],
+    });
+  });
+
   // A reload must still select Firestore for the signed-in online user.
   await page.reload();
   await ensureOnDashboard(page);
+  await page.waitForFunction(
+    () =>
+      (window as Window & { __offlineSyncDashboardLoad?: { completed: boolean } })
+        .__offlineSyncDashboardLoad?.completed === true,
+    { timeout: 30000 },
+  );
   await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toHaveCount(0);
 
   // Confirm the data was not delivered to the cloud, independently of the UI.
