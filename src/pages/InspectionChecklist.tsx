@@ -4,7 +4,7 @@ import { useInspectionData } from '../hooks/useInspectionData';
 import { useLanguage } from '../contexts/LanguageProvider';
 import { InspectionLog, Page } from '../types';
 import toast from 'react-hot-toast';
-import FormField from '../components/ui/FormField';
+import { Button, FormField } from '../components/ui';
 import '../styles/Checklist.css';
 
 interface InspectionChecklistProps {
@@ -205,13 +205,14 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
   return (
     <div className="checklist-page-container">
       <header className="checklist-header">
-        <button
+        <Button
+          variant="ghost"
           className="back-btn"
           onClick={() => onNavigate('dashboard')}
           aria-label={t('backToDashboard')}
         >
           ← {t('back')}
-        </button>
+        </Button>
         <h1>{t('inspectionTitle')}</h1>
       </header>
 
@@ -225,9 +226,9 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
           <div className="empty-icon">🚗</div>
           <h2>{t('inspectionNoVehicles')}</h2>
           <p>{t('inspectionNoVehiclesHint')}</p>
-          <button className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
+          <Button variant="primary" className="btn-primary" onClick={() => onNavigate('add-vehicle')}>
             {t('addVehicleAction')}
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -266,13 +267,14 @@ export default function InspectionChecklist({ onNavigate }: InspectionChecklistP
               </div>
             </div>
 
-            <button
+            <Button
+              variant="primary"
               className="btn-complete-inspection"
               disabled={checkedItemsCount === 0}
               onClick={handleCompleteInspection}
             >
               {t('inspectionCompleteLog')}
-            </button>
+            </Button>
           </div>
 
           {/* Checklist Sections */}
