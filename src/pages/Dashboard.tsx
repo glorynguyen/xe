@@ -14,7 +14,7 @@ import {
   isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
-import { Card, FormField } from '../components/ui';
+import { Card, FormField, Select } from '../components/ui';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
@@ -522,7 +522,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 label={t('serviceType')}
                 className="service-type-filter"
               >
-                <select
+                <Select
                   value={effectiveSelectedReminderTypeId}
                   onChange={(e) => setSelectedReminderTypeId(e.target.value)}
                   className="service-type-select"
@@ -534,14 +534,14 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       {type.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </FormField>
               <FormField
                 id="dashboard-sort"
                 label={t('sortBy')}
                 className="dashboard-sort-filter"
               >
-                <select
+                <Select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as DashboardSortOption)}
                   className="dashboard-sort-select"
@@ -550,7 +550,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   <option value="name-asc">{t('nameAZ')}</option>
                   <option value="year-desc">{t('newestYear')}</option>
                   <option value="odometer-desc">{t('highestOdometer')}</option>
-                </select>
+                </Select>
               </FormField>
             </div>
 
