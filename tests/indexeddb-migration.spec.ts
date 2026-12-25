@@ -213,7 +213,10 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   expect(result.receiptPhotosBeforeDexie).toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
-  expect(result.receiptPhotosImmediatelyAfterDexieOpen, 'receiptPhotos immediately after Dexie opens').toEqual([
+  expect(
+    result.receiptPhotosImmediatelyAfterDexieOpen,
+    `receiptPhotos immediately after Dexie opens; database state: ${JSON.stringify(result.databaseStateImmediatelyAfterDexieOpen)}`,
+  ).toEqual([
     expect.objectContaining({ id: 'legacy-photo', size: 12 }),
   ]);
   expect(result.receiptPhotosAfterTableReads, `receiptPhotos after Dexie table reads; snapshots: ${JSON.stringify(result.receiptPhotoSnapshotsByTable)}`).toEqual([
