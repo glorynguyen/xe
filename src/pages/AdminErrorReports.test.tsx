@@ -91,6 +91,8 @@ describe('AdminErrorReports', () => {
     expect(await screen.findByText('Cannot read property')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Error Reports' })).toBeInTheDocument();
     expect(screen.getByText('Reports: 1')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Error Reports' })).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(4);
 
     const backButton = screen.getByRole('button', { name: '← Back to Admin' });
     expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-button');

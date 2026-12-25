@@ -62,7 +62,8 @@ export default function AdminErrorReports({ onNavigate }: AdminErrorReportsProps
           {reports.length === 0 ? <p className="empty-state">{t('adminNoErrorReports')}</p> : (
             <div className="table-container">
               <table className="admin-table">
-                <thead><tr><th>{t('adminTime')}</th><th>{t('adminError')}</th><th>{t('adminSource')}</th><th>{t('adminVersionCommit')}</th></tr></thead>
+                <caption className="visually-hidden">{t('adminErrorReports')}</caption>
+                <thead><tr><th scope="col">{t('adminTime')}</th><th scope="col">{t('adminError')}</th><th scope="col">{t('adminSource')}</th><th scope="col">{t('adminVersionCommit')}</th></tr></thead>
                 <tbody>
                   {reports.map((report) => (
                     <tr key={report.id}>
