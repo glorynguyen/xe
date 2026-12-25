@@ -171,6 +171,8 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       name: table.name,
       indexes: table.schema.indexes.map((index) => index.name),
     }));
+    const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
+    const migrationOutboxCount = await localDb.syncOutboxTable.count();
 
     let rollbackObserved = false;
     try {
@@ -193,6 +195,8 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       version: database.verno,
       records,
       schema,
+      migrationIdentityCount,
+      migrationOutboxCount,
       rollbackObserved,
       rolledBackCount,
       receiptPhotosBeforeDexie,
@@ -205,6 +209,8 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   });
 
   expect(result.version).toBe(12);
+  expect(result.migrationIdentityCount).toBe(0);
+  expect(result.migrationOutboxCount).toBe(0);
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
@@ -361,6 +367,11 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       primaryKey: table.schema.primKey.name,
       indexes: table.schema.indexes.map((index) => ({ name: index.name, unique: index.unique })),
     }));
+
+    // Capture the state immediately after the v11 -> v12 upgrade, before this
+    // test deliberately inserts identity and outbox fixtures for index checks.
+    const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
+    const migrationOutboxCount = await localDb.syncOutboxTable.count();
 
     const isConstraintError = (error: unknown) =>
       typeof error === 'object' &&
@@ -534,6 +545,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
         blobText: await photo.blob.text(),
       }))),
       schema,
+      migrationIdentityCount,
+      migrationOutboxCount,
       identityCount: await localDb.syncIdentityMapTable.count(),
       outboxCount: await localDb.syncOutboxTable.count(),
       localIdentityUnique,
@@ -584,6 +597,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ name: '[userId+entityType+localId+sequence]' }),
   ]));
 
+  expect(result.migrationIdentityCount).toBe(0);
+  expect(result.migrationOutboxCount).toBe(0);
   expect(result.identityCount).toBe(3);
   expect(result.outboxCount).toBe(5);
   expect(result.localIdentityUnique).toBe(true);
@@ -600,4 +615,99 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
   expect(result.accountAPendingOperationIds).toEqual(expect.arrayContaining(['operation-a', 'operation-b', 'operation-d']));
   expect(result.accountAPendingOperationIds).toHaveLength(3);
   expect(result.accountAPendingOperationIds).not.toContain('operation-e');
+});
+
+
+test('persists sync identity and outbox entries after closing and reopening IndexedDB', async ({ page }) => {
+  // Keep a blank app-origin document so importing localDb does not race with
+  // unrelated application startup or sign-in migration behavior.
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const modulePath = '/src/services/localDb.ts';
+    const localDb = await import(/* @vite-ignore */ modulePath);
+    const database = localDb.default;
+    await database.open();
+
+    const createdAt = new Date('2026-01-02T03:04:05.000Z');
+    await database.transaction(
+      'rw',
+      localDb.syncIdentityMapTable,
+      localDb.syncOutboxTable,
+      async () => {
+        await localDb.syncIdentityMapTable.add({
+          userId: 'persistence-account',
+          entityType: 'vehicle',
+          localId: 'local-vehicle-7',
+          remoteId: 'remote-vehicle-7',
+          createdAt,
+          updatedAt: createdAt,
+        });
+        await localDb.syncOutboxTable.add({
+          operationId: 'persistence-operation-7',
+          userId: 'persistence-account',
+          entityType: 'vehicle',
+          localId: 'local-vehicle-7',
+          remoteId: 'remote-vehicle-7',
+          operationType: 'update',
+          payload: { nickname: 'Persisted vehicle' },
+          baseRevision: 4,
+          dependsOnOperationIds: ['persistence-operation-6'],
+          createdAt,
+          status: 'pending',
+          attemptCount: 2,
+          nextAttemptAt: new Date('2026-01-02T03:05:05.000Z'),
+        });
+      },
+    );
+
+    database.close();
+    await database.open();
+
+    const identities = await localDb.syncIdentityMapTable.toArray();
+    const operations = await localDb.syncOutboxTable.toArray();
+    return {
+      identities,
+      operations,
+      version: database.verno,
+    };
+  });
+
+  expect(result.version).toBe(12);
+  expect(result.identities).toHaveLength(1);
+  expect(result.identities[0]).toEqual(expect.objectContaining({
+    userId: 'persistence-account',
+    entityType: 'vehicle',
+    localId: 'local-vehicle-7',
+    remoteId: 'remote-vehicle-7',
+    createdAt: '2026-01-02T03:04:05.000Z',
+    updatedAt: '2026-01-02T03:04:05.000Z',
+  }));
+  expect(result.operations).toHaveLength(1);
+  expect(result.operations[0]).toEqual(expect.objectContaining({
+    operationId: 'persistence-operation-7',
+    userId: 'persistence-account',
+    entityType: 'vehicle',
+    localId: 'local-vehicle-7',
+    remoteId: 'remote-vehicle-7',
+    operationType: 'update',
+    payload: { nickname: 'Persisted vehicle' },
+    baseRevision: 4,
+    dependsOnOperationIds: ['persistence-operation-6'],
+    createdAt: '2026-01-02T03:04:05.000Z',
+    status: 'pending',
+    attemptCount: 2,
+    nextAttemptAt: '2026-01-02T03:05:05.000Z',
+  }));
 });
