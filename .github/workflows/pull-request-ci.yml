@@ -41,6 +41,9 @@ jobs:
       - name: Run real IndexedDB migration tests
         run: yarn test:pw tests/indexeddb-migration.spec.ts --project=chromium
 
+      - name: Run real IndexedDB Vehicle cascade rollback tests
+        run: yarn test:pw tests/vehicle-delete-atomicity.spec.ts --project=chromium
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
