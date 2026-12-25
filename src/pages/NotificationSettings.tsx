@@ -354,10 +354,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           </div>
 
           <Button
-            className="btn-primary"
+            className="btn-primary notification-full-width"
             onClick={handleSaveReminderTiming}
             loading={savingTiming}
-            className="notification-full-width"
           >
             {savingTiming ? t('saving') : t('saveReminderTiming')}
           </Button>
@@ -390,10 +389,9 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
                   {t('testNotificationHint')}
                 </p>
                 <Button
-                  className="btn-primary"
+                  className="btn-primary notification-full-width notification-test-action"
                   onClick={handleTestNotification}
                   loading={testingNotification}
-                  className="notification-full-width notification-test-action"
                 >
                   {testingNotification ? (
                     <>
