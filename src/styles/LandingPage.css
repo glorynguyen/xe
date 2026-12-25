@@ -566,6 +566,8 @@
 }
 
 .landing-page .landing-header .ui-button.btn-signin {
+  min-height: 0;
+  line-height: normal;
   background-color: var(--primary-color);
   color: white;
   border: none;
