@@ -119,7 +119,7 @@ test('atomically commits Vehicle, identity and outbox; rolls all three back on o
   expect(result.createOperation).toEqual(expect.objectContaining({
     operationType: 'create',
     status: 'pending',
-    remoteId: result.createdIdentity.remoteId,
+    remoteId: result.createdIdentity?.remoteId,
     payload: expect.objectContaining({ nickname: 'Atomic vehicle' }),
   }));
 
@@ -134,7 +134,7 @@ test('atomically commits Vehicle, identity and outbox; rolls all three back on o
   expect(result.finalOperations).toHaveLength(2);
   expect(result.finalOperations[1]).toEqual(expect.objectContaining({
     operationType: 'update',
-    remoteId: result.createdIdentity.remoteId,
+    remoteId: result.createdIdentity?.remoteId,
     payload: expect.objectContaining({ nickname: 'Committed update' }),
   }));
 });
