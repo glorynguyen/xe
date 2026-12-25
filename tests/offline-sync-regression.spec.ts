@@ -22,7 +22,7 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   await clearFirestoreData();
 
   const createdUser = await createTestUser(email, password);
-  expect(createdUser, 'Auth Emulator must create the test account').toBeTruthy();
+  if (!createdUser) throw new Error('Auth Emulator must create the test account');
 
   await page.addInitScript((uid: string) => {
     window.localStorage.setItem('installPromptDismissed', 'permanent');
@@ -31,7 +31,9 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
     window.localStorage.setItem(`migration_completed_${uid}`, 'true');
   }, createdUser.localId);
   const signedIn = await signInTestUser(page, email, password);
-  expect(signedIn?.localId, 'Auth Emulator must return a user ID').toBeTruthy();
+  expect(signedIn.localId, 'Auth Emulator sign-in must return the created user ID').toBe(
+    createdUser.localId,
+  );
 
   // The auth state and migration marker are initialized before application code.
   await page.goto('/');
