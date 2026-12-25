@@ -240,6 +240,30 @@ describe('SyncService', () => {
       expect(result).toEqual({ backfilled: 0, skipped: 1 });
     });
 
+    test('does not map a replacement local Vehicle after the Firestore read', async () => {
+      const originalCreatedAt = new Date('2024-03-01T12:00:00.000Z');
+      const replacement = {
+        id: 42,
+        userId,
+        nickname: 'Replacement after local ID reuse',
+        createdAt: new Date('2025-01-01T12:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([
+        { id: 42, userId, nickname: 'Original legacy car', createdAt: originalCreatedAt },
+      ]);
+      (vehiclesTable.get as any).mockResolvedValue(replacement);
+      (getDoc as any).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ userId, createdAt: { toDate: () => originalCreatedAt } }),
+      });
+
+      const result = await syncService.backfillLegacyVehicleIdentities();
+
+      expect(vehiclesTable.get).toHaveBeenCalledWith(42);
+      expect(mockIdentityTable.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ backfilled: 0, skipped: 1 });
+    });
+
     test('does not map a deterministic document owned by another account', async () => {
       const vehicle = { id: 42, userId, nickname: 'Legacy car', createdAt: new Date('2024-03-01T12:00:00.000Z') };
       (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
