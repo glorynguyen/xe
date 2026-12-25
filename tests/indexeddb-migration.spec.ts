@@ -338,7 +338,8 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
   await page.unroute('**/*');
 
   const result = await page.evaluate(async () => {
-    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const modulePath = '/src/services/localDb.ts';
+    const localDb = await import(/* @vite-ignore */ modulePath);
     const database = localDb.default;
     await database.open();
 
