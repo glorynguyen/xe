@@ -157,6 +157,23 @@ db.version(11).stores({
   }
 });
 
+// Version 12: Add durable identity and mutation-intent storage. This migration is
+// intentionally schema-only: existing entity rows are neither rewritten nor copied.
+db.version(12).stores({
+  vehicles: '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  syncIdentityMap: '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox: '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence]',
+});
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
@@ -293,6 +310,50 @@ export interface LocalVehicleDocument {
   updatedAt: Date;
 }
 
+export type SyncEntityType =
+  | 'vehicle'
+  | 'maintenanceRecord'
+  | 'reminderType'
+  | 'inspectionChecklistState'
+  | 'inspectionLog'
+  | 'vehicleDocument';
+
+export type SyncOperationType = 'create' | 'update' | 'delete';
+export type SyncOperationStatus = 'pending' | 'inFlight' | 'blocked' | 'acknowledged';
+
+/** Durable association between an account-owned local row and its cloud document. */
+export interface SyncIdentityMapEntry {
+  id?: number;
+  userId: string;
+  entityType: SyncEntityType;
+  /** Local primary key serialized as a string to support numeric and string IDs. */
+  localId: string;
+  remoteId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Immutable mutation intent plus mutable delivery metadata; payloads must not contain blobs. */
+export interface SyncOutboxEntry {
+  sequence?: number;
+  operationId: string;
+  userId: string;
+  entityType: SyncEntityType;
+  localId: string;
+  remoteId?: string;
+  operationType: SyncOperationType;
+  payload: Record<string, unknown> | null;
+  baseRevision?: number;
+  dependsOnOperationIds?: string[];
+  createdAt: Date;
+  status: SyncOperationStatus;
+  attemptCount: number;
+  nextAttemptAt?: Date;
+  lastAttemptAt?: Date;
+  acknowledgedAt?: Date;
+  blockedReason?: string;
+}
+
 export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
@@ -307,3 +368,6 @@ export const partsTable = db.table<LocalPart>('parts');
 export const vehicleDocumentsTable = db.table<LocalVehicleDocument>('vehicleDocuments');
 
 export default db;
+
+export const syncIdentityMapTable = db.table<SyncIdentityMapEntry>('syncIdentityMap');
+export const syncOutboxTable = db.table<SyncOutboxEntry>('syncOutbox');
