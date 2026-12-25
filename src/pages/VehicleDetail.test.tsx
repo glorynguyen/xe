@@ -87,10 +87,28 @@ describe('VehicleDetail Page', () => {
     expect(screen.getAllByText('2020')[0]).toBeInTheDocument();
   });
 
+  test('uses the shared Button primitive for vehicle header actions', () => {
+    render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
+
+    const backButton = screen.getByRole('button', { name: '← Back' });
+    expect(backButton).toHaveClass('ui-button', 'ui-button--ghost', 'back-btn');
+
+    const headerActions = document.querySelectorAll('.vehicle-actions button');
+    expect(headerActions).toHaveLength(5);
+    headerActions.forEach((button) => {
+      expect(button).toHaveClass('ui-button', 'ui-button--ghost');
+      expect(button).toHaveAttribute('aria-label', button.getAttribute('title'));
+    });
+  });
+
   test('shows "Vehicle not found" if vehicle is missing', () => {
     (useVehicles as any).mockReturnValue({ vehicles: [], loading: false });
     render(<VehicleDetail vehicleId={mockVehicleId} onNavigate={mockNavigate} />);
     expect(screen.getByText('Vehicle not found')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to Dashboard' })).toHaveClass(
+      'ui-button',
+      'ui-button--ghost',
+    );
   });
 
   test('switches tabs and saves to localStorage', () => {
