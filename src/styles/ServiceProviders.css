@@ -121,15 +121,6 @@
   font-size: 1.25rem;
 }
 
-.providers-tools select {
-  min-height: 44px;
-  padding: 0 2.75rem 0 0.75rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-  font-size: 0.95rem;
-}
 
 .providers-layout {
   display: grid;
