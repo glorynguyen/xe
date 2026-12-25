@@ -130,7 +130,7 @@
   font-weight: 600;
 }
 
-.fuel-checkbox input {
+.fuel-checkbox .ui-checkbox {
   width: 18px;
   min-height: 18px;
 }
