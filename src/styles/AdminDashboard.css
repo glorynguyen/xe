@@ -379,3 +379,33 @@
     margin-left: 0;
   }
 }
+
+/* Keep sortable table headers keyboard-operable without changing their layout. */
+.admin-table th.sortable-header {
+  padding: 0;
+}
+
+.admin-table th .ui-button.admin-sort-button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  justify-content: inherit;
+  padding: 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
+.admin-table th .ui-button.admin-sort-button:hover:not(:disabled) {
+  background: var(--border-color, #eee);
+  transform: none;
+  box-shadow: none;
+}
+
+.admin-table th .ui-button.admin-sort-button:focus-visible {
+  outline: 3px solid var(--primary-color, #2196f3);
+  outline-offset: -3px;
+}
