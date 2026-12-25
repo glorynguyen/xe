@@ -466,10 +466,23 @@ export default function NotificationSettings({ onNavigate }: NotificationSetting
           flex-shrink: 0;
         }
 
-        .toggle-switch input {
+        .toggle-switch .ui-checkbox {
           opacity: 0;
           width: 0;
           height: 0;
+        }
+
+        .toggle-switch .ui-checkbox:disabled {
+          opacity: 0;
+        }
+
+        .toggle-switch .ui-checkbox:focus-visible {
+          outline: none;
+        }
+
+        .toggle-switch .ui-checkbox:focus-visible + .toggle-slider {
+          outline: 2px solid var(--focus-ring, var(--primary-color));
+          outline-offset: 2px;
         }
 
         .toggle-slider {
