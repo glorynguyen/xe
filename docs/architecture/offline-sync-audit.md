@@ -368,3 +368,16 @@ Important findings before the first Vehicle mutation implementation:
 - The local delete cascade also removes device-local Fuel/Parts rows and performs shared receipt-photo reference cleanup; preserve this local behavior without turning excluded entities/blobs into outbox entities.
 
 The source-level UI caller trace is documented, but a complete local-checkout/static search and runtime instrumentation are still required before calling the inventory exhaustive. No production mutation, replay, provider switching, or UI behavior changed in this audit.
+
+## PR — Atomic Vehicle create/update foundation
+
+The first account-scoped Vehicle mutation path now writes local state, durable identity, and immutable outbox intent in one Dexie read-write transaction.
+
+- A new signed-in offline Vehicle receives a stable remote document ID before the transaction commits. The transaction inserts the Vehicle row, account-scoped identity mapping, and a full create snapshot in the outbox.
+- An update requires an existing account-scoped Vehicle identity. The transaction reads and verifies ownership, creates a full updated snapshot using the mapped remote Vehicle ID, inserts the outbox intent, and updates the Vehicle row. Missing identity fails closed rather than guessing a remote document or creating a duplicate.
+- Reminder interval keys are translated through persisted custom reminder-type identity mappings; built-in IDs remain unchanged.
+- Initial legacy migration and cloud download now persist Vehicle and custom reminder-type identity mappings. Cache replacement refuses to clear account data while non-acknowledged outbox operations exist, and identity rows are replaced in the same cache transaction.
+- Initial migration also refuses to run while non-acknowledged outbox operations exist, preventing the bootstrap path from duplicating pending local creates or updates.
+- Device-local (`userId = local`) writes remain local-only and do not create cloud identity or outbox entries.
+
+Real-browser proof must verify transaction rollback after an outbox insert has already occurred, then close/reopen IndexedDB and inspect the resulting state. This phase does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.

@@ -4,10 +4,31 @@ import {
   inspectionChecklistStatesTable, inspectionLogsTable, vehicleDocumentsTable,
   fuelRecordsTable, partsTable, receiptPhotosTable,
   LocalVehicle,
+  syncIdentityMapTable,
+  syncOutboxTable,
 } from '../localDb';
 import { Vehicle } from '../../types';
 import { liveQuery } from 'dexie';
 import localDb from '../localDb';
+import { mapLocalVehicleToFirestore } from '../../utils/vehicleSyncMapper';
+
+function mapReminderIntervalsToRemote(
+  intervals: NonNullable<LocalVehicle['reminderIntervals']>,
+  identities: Array<{ entityType: string; localId: string; remoteId: string }>,
+): NonNullable<LocalVehicle['reminderIntervals']> {
+  const reminderTypeIds = new Map(
+    identities.filter((entry) => entry.entityType === 'reminderType')
+      .map((entry) => [entry.localId, entry.remoteId]),
+  );
+  return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => [
+    reminderTypeIds.get(localId) ?? localId,
+    value,
+  ]));
+}
+
+function createStableId(): string {
+  return crypto.randomUUID();
+}
 
 export class IndexedDBVehicleProvider implements IVehicleProvider {
   constructor(private readonly userId = 'local') {}
@@ -35,16 +56,105 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       createdAt: now,
       updatedAt: now,
     };
-    const id = await vehiclesTable.add(newVehicle);
-    return String(id);
+
+    if (this.userId === 'local') {
+      const id = await localDb.transaction('rw', [vehiclesTable], () => vehiclesTable.add(newVehicle));
+      return String(id);
+    }
+
+    let localId = 0;
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const generatedId = await vehiclesTable.add(newVehicle);
+        if (typeof generatedId !== 'number' || !Number.isSafeInteger(generatedId)) {
+          throw new Error('Dexie did not return a valid numeric Vehicle ID');
+        }
+        localId = generatedId;
+        const remoteId = createStableId();
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'vehicle',
+          localId: String(localId),
+          remoteId,
+          createdAt: now,
+          updatedAt: now,
+        });
+        const identities = await syncIdentityMapTable.where('userId').equals(this.userId).toArray();
+        const reminderIntervals = mapReminderIntervalsToRemote(
+          newVehicle.reminderIntervals ?? {},
+          identities,
+        );
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'vehicle',
+          localId: String(localId),
+          remoteId,
+          operationType: 'create',
+          payload: mapLocalVehicleToFirestore(newVehicle, this.userId, reminderIntervals, now),
+          createdAt: now,
+          status: 'pending',
+          attemptCount: 0,
+        });
+      },
+    );
+    return String(localId);
   }
 
   public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
     const id = Number(vehicleId);
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid vehicle ID: ${vehicleId}`);
-    const existing = await vehiclesTable.get(id);
-    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-    await vehiclesTable.update(id, { ...updates, updatedAt: new Date() });
+
+    const now = new Date();
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const existing = await vehiclesTable.get(id);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+
+        const updatedVehicle: LocalVehicle = {
+          ...existing,
+          ...updates,
+          userId: this.userId,
+          updatedAt: now,
+        };
+
+        if (this.userId !== 'local') {
+          const identity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'vehicle', String(id)])
+            .first();
+          if (!identity) {
+            throw new Error(
+              `Vehicle ${vehicleId} has no remote identity; refusing to enqueue an update that could create or overwrite the wrong cloud document.`,
+            );
+          }
+
+          const identities = await syncIdentityMapTable.where('userId').equals(this.userId).toArray();
+          const reminderIntervals = mapReminderIntervalsToRemote(
+            updatedVehicle.reminderIntervals ?? {},
+            identities,
+          );
+          await syncOutboxTable.add({
+            operationId: createStableId(),
+            userId: this.userId,
+            entityType: 'vehicle',
+            localId: String(id),
+            remoteId: identity.remoteId,
+            operationType: 'update',
+            payload: mapLocalVehicleToFirestore(updatedVehicle, this.userId, reminderIntervals, now),
+            createdAt: now,
+            status: 'pending',
+            attemptCount: 0,
+          });
+        }
+
+        await vehiclesTable.update(id, { ...updates, updatedAt: now });
+      },
+    );
   }
 
   public async deleteVehicle(vehicleId: string): Promise<void> {

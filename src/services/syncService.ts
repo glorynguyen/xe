@@ -13,6 +13,8 @@ import {
   inspectionChecklistStatesTable,
   inspectionLogsTable,
   vehicleDocumentsTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
 } from './localDb';
 import {
   collection,
@@ -33,6 +35,34 @@ import localDb from './localDb';
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
   // A deterministic document ID makes retrying a partially completed migration idempotent.
   return `legacy_${userId}_${entity}_${encodeURIComponent(String(localId))}`;
+}
+
+async function persistSyncIdentity(
+  userId: string,
+  entityType: 'vehicle' | 'reminderType',
+  localId: string | number,
+  remoteId: string,
+): Promise<void> {
+  const key = [userId, entityType, String(localId)];
+  const existing = await syncIdentityMapTable
+    .where('[userId+entityType+localId]')
+    .equals(key)
+    .first();
+  if (existing) {
+    if (existing.remoteId !== remoteId) {
+      throw new Error(`Conflicting remote identity for ${entityType} ${localId}`);
+    }
+    return;
+  }
+  const now = new Date();
+  await syncIdentityMapTable.add({
+    userId,
+    entityType,
+    localId: String(localId),
+    remoteId,
+    createdAt: now,
+    updatedAt: now,
+  });
 }
 
 interface SyncStatus {
@@ -263,6 +293,17 @@ export class SyncService {
     let typesMigrated = 0;
 
     try {
+      const pendingOperations = await syncOutboxTable
+        .where('userId')
+        .equals(this.userId)
+        .filter((operation) => operation.status !== 'acknowledged')
+        .count();
+      if (pendingOperations > 0) {
+        throw new Error(
+          `Cannot run the initial migration while ${pendingOperations} sync operation(s) are pending; replay or reconcile them first.`,
+        );
+      }
+
       // Get all local data
       const localVehicles = (await vehiclesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
       const localRecords = (await maintenanceRecordsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
@@ -316,6 +357,7 @@ export class SyncService {
 
           if (type.id) {
             typeIdMap.set(type.id, newTypeId);
+            await persistSyncIdentity(this.userId, 'reminderType', type.id, newTypeId);
           }
           typesMigrated++;
         } catch (error) {
@@ -359,6 +401,7 @@ export class SyncService {
           // Map old local ID to new Firebase ID
           if (vehicle.id) {
             vehicleIdMap.set(vehicle.id, newVehicleId);
+            await persistSyncIdentity(this.userId, 'vehicle', vehicle.id, newVehicleId);
           }
 
           vehiclesMigrated++;
@@ -579,6 +622,7 @@ export class SyncService {
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
     await reminderTypesTable.toCollection().filter((type) => type.isCustom && belongsToThisAccount(type)).delete();
+    await syncIdentityMapTable.where('userId').equals(this.userId).delete();
     console.log('Local data cleared for the active account');
   }
 
@@ -616,8 +660,20 @@ export class SyncService {
           inspectionChecklistStatesTable,
           inspectionLogsTable,
           vehicleDocumentsTable,
+          syncIdentityMapTable,
+          syncOutboxTable,
         ],
         async () => {
+          const pendingOperations = await syncOutboxTable
+            .where('userId')
+            .equals(this.userId)
+            .filter((operation) => operation.status !== 'acknowledged')
+            .count();
+          if (pendingOperations > 0) {
+            throw new Error(
+              `Cannot replace the local cache while ${pendingOperations} Vehicle or related sync operation(s) are pending.`,
+            );
+          }
           await this.clearLocalData();
 
       const vehicleIdMap = new Map<string, number>();
@@ -638,6 +694,14 @@ export class SyncService {
           defaultIntervalDays: data.defaultIntervalDays,
         });
         reminderTypeIdMap.set(docSnap.id, String(localTypeId));
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'reminderType',
+          localId: String(localTypeId),
+          remoteId: docSnap.id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
       }
 
       // Download vehicles
@@ -651,6 +715,14 @@ export class SyncService {
           throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);
         }
         vehicleIdMap.set(docSnap.id, numericLocalId);
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'vehicle',
+          localId: String(numericLocalId),
+          remoteId: docSnap.id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
       }
 
       // Download maintenance records

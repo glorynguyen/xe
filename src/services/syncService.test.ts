@@ -1,5 +1,24 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 
+const mockIdentityQuery = vi.hoisted(() => ({
+  first: vi.fn().mockResolvedValue(undefined),
+  delete: vi.fn().mockResolvedValue(0),
+}));
+const mockIdentityTable = vi.hoisted(() => ({
+  add: vi.fn().mockResolvedValue(1),
+  where: vi.fn(() => ({
+    equals: vi.fn(() => mockIdentityQuery),
+  })),
+}));
+const mockOutboxQuery = vi.hoisted(() => ({
+  filter: vi.fn().mockReturnThis(),
+  count: vi.fn().mockResolvedValue(0),
+}));
+const mockOutboxTable = vi.hoisted(() => ({
+  where: vi.fn(() => ({
+    equals: vi.fn(() => mockOutboxQuery),
+  })),
+}));
 const mockScopedCollection = vi.hoisted(() => ({
   filter: vi.fn().mockReturnThis(),
   delete: vi.fn().mockResolvedValue(0),
@@ -58,6 +77,8 @@ vi.mock('./localDb', () => ({
     clear: vi.fn(),
     put: vi.fn(),
   },
+  syncIdentityMapTable: mockIdentityTable,
+  syncOutboxTable: mockOutboxTable,
   default: {
     transaction: vi.fn(async (...args: unknown[]) => {
       const callback = args[args.length - 1] as () => Promise<unknown>;
@@ -107,6 +128,10 @@ describe('SyncService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIdentityQuery.first.mockResolvedValue(undefined);
+    mockIdentityQuery.delete.mockResolvedValue(0);
+    mockOutboxQuery.count.mockResolvedValue(0);
+    mockIdentityTable.add.mockResolvedValue(1);
     (writeBatch as any).mockImplementation(() => ({
       set: vi.fn(),
       commit: vi.fn().mockResolvedValue(undefined),

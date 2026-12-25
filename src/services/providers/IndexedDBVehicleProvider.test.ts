@@ -13,6 +13,19 @@ const mockTable = vi.hoisted(() => {
   table.get = vi.fn().mockResolvedValue(null);
   return table;
 });
+const mockIdentityQuery = vi.hoisted(() => ({
+  first: vi.fn().mockResolvedValue(undefined),
+  toArray: vi.fn().mockResolvedValue([]),
+}));
+const mockIdentityTable = vi.hoisted(() => ({
+  add: vi.fn().mockResolvedValue(1),
+  where: vi.fn(() => ({
+    equals: vi.fn(() => mockIdentityQuery),
+  })),
+}));
+const mockOutboxTable = vi.hoisted(() => ({
+  add: vi.fn().mockResolvedValue(1),
+}));
 const mockTransaction = vi.hoisted(() =>
   vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<void>) => callback()),
 );
@@ -35,6 +48,8 @@ vi.mock('../localDb', () => ({
   fuelRecordsTable: mockTable,
   partsTable: mockTable,
   receiptPhotosTable: mockTable,
+  syncIdentityMapTable: mockIdentityTable,
+  syncOutboxTable: mockOutboxTable,
   default: { transaction: mockTransaction },
 }));
 
@@ -49,6 +64,10 @@ describe('IndexedDBVehicleProvider', () => {
     mockSubscribe.mockReturnValue({ unsubscribe: vi.fn() });
     mockTable.toArray.mockResolvedValue([]);
     mockTable.get.mockResolvedValue(null);
+    mockIdentityQuery.first.mockResolvedValue(undefined);
+    mockIdentityQuery.toArray.mockResolvedValue([]);
+    mockIdentityTable.add.mockResolvedValue(1);
+    mockOutboxTable.add.mockResolvedValue(1);
     mockTransaction.mockImplementation(async (_mode, _tables, callback) => callback());
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     provider = new IndexedDBVehicleProvider();
@@ -107,6 +126,31 @@ describe('IndexedDBVehicleProvider', () => {
         updatedAt: expect.any(Date),
       }));
     });
+
+    test('atomically creates account identity and immutable create intent', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      await provider.addVehicle({ nickname: 'My Car' });
+
+      expect(mockTransaction).toHaveBeenCalledWith(
+        'rw',
+        expect.arrayContaining([mockIdentityTable, mockOutboxTable]),
+        expect.any(Function),
+      );
+      expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '1',
+        remoteId: expect.any(String),
+      }));
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '1',
+        operationType: 'create',
+        status: 'pending',
+        payload: expect.objectContaining({ nickname: 'My Car', userId: 'account-a' }),
+      }));
+    });
   });
 
   describe('updateVehicle', () => {
@@ -117,6 +161,47 @@ describe('IndexedDBVehicleProvider', () => {
         nickname: 'Updated Name',
         updatedAt: expect.any(Date),
       }));
+    });
+
+    test('atomically enqueues a full update snapshot for a mapped account vehicle', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Old name',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      mockIdentityQuery.first.mockResolvedValue({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+      });
+
+      await provider.updateVehicle('5', { nickname: 'Updated Name' });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+        operationType: 'update',
+        payload: expect.objectContaining({ nickname: 'Updated Name' }),
+      }));
+      expect(mockTable.update).toHaveBeenCalledWith(5, expect.objectContaining({
+        nickname: 'Updated Name',
+      }));
+    });
+
+    test('refuses account update without remote identity instead of risking duplicate cloud data', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({ id: 5, userId: 'account-a', nickname: 'Existing' });
+
+      await expect(provider.updateVehicle('5', { nickname: 'Changed' }))
+        .rejects.toThrow('has no remote identity');
+      expect(mockTable.update).not.toHaveBeenCalled();
+      expect(mockOutboxTable.add).not.toHaveBeenCalled();
     });
 
     test('does not update another account vehicle', async () => {
