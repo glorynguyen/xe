@@ -351,6 +351,7 @@ export interface SyncOutboxEntry {
   nextAttemptAt?: Date;
   lastAttemptAt?: Date;
   acknowledgedAt?: Date;
+  lastError?: string;
   blockedReason?: string;
 }
 
