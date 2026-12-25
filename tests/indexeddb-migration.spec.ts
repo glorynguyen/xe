@@ -65,6 +65,9 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   const result = await page.evaluate(async () => {
     const modulePath = '/src/services/localDb.ts';
     const localDb = await import(/* @vite-ignore */ modulePath);
+    const database = localDb.default;
+    if (!database) throw new Error('Expected localDb.ts to export the Dexie database as its default export');
+
     const tableNames = [
       'vehiclesTable',
       'receiptPhotosTable',
@@ -82,14 +85,14 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       records[name] = await localDb[name].toArray();
     }
 
-    const schema = localDb.db.tables.map((table: { name: string; schema: { indexes: Array<{ name: string }> } }) => ({
+    const schema = database.tables.map((table: { name: string; schema: { indexes: Array<{ name: string }> } }) => ({
       name: table.name,
       indexes: table.schema.indexes.map((index) => index.name),
     }));
 
     let rollbackObserved = false;
     try {
-      await localDb.db.transaction('rw', localDb.vehiclesTable, async () => {
+      await database.transaction('rw', localDb.vehiclesTable, async () => {
         await localDb.vehiclesTable.add({
           nickname: 'must-rollback',
           createdAt: new Date(),
@@ -102,7 +105,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     }
     const rolledBackCount = await localDb.vehiclesTable.where('nickname').equals('must-rollback').count();
 
-    return { version: localDb.db.verno, records, schema, rollbackObserved, rolledBackCount };
+    return { version: database.verno, records, schema, rollbackObserved, rolledBackCount };
   });
 
   expect(result.version).toBe(11);
