@@ -29,7 +29,6 @@ vi.mock('./localDb', () => ({
   vehiclesTable: {
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn(),
-    get: vi.fn(),
     clear: vi.fn(),
     add: vi.fn().mockResolvedValue(1),
   },
@@ -130,7 +129,6 @@ describe('SyncService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIdentityQuery.first.mockResolvedValue(undefined);
-    (vehiclesTable.get as any).mockResolvedValue(undefined);
     mockIdentityQuery.delete.mockResolvedValue(0);
     mockOutboxQuery.count.mockResolvedValue(0);
     mockIdentityTable.add.mockResolvedValue(1);
