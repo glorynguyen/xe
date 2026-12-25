@@ -14,7 +14,7 @@ import {
   isValidDateValue,
 } from '../services/maintenance';
 import FeedbackModal from '../components/FeedbackModal';
-import { FormField } from '../components/ui';
+import { Card, FormField } from '../components/ui';
 import SettingsMenu from '../components/SettingsMenu';
 import DashboardStats from '../components/DashboardStats';
 import OdometerEditor from '../components/OdometerEditor';
@@ -580,8 +580,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   );
 
                   return (
-                    <div
+                    <Card
                       key={vehicle.id}
+                      padding="lg"
                       className={`vehicle-card ${anyDue ? 'due' : ''}`}
                       onClick={() => onNavigate('vehicle-detail', vehicle.id)}
                     >
@@ -716,7 +717,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                           );
                         })}
                       </div>
-                    </div>
+                    </Card>
                   );
                 })}
               </div>

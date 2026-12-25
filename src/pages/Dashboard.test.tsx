@@ -566,6 +566,19 @@ describe('Dashboard Page', () => {
     expect(mockNavigate).toHaveBeenCalledWith('add-vehicle');
   });
 
+  test('renders vehicle cards with the shared Card primitive', () => {
+    (useVehicles as any).mockReturnValue({
+      vehicles: [{ id: 'v1', nickname: 'Civic' }],
+      loading: false,
+    });
+
+    const { container } = render(<Dashboard onNavigate={mockNavigate} />);
+
+    const vehicleCard = container.querySelector('.vehicle-card');
+    expect(vehicleCard).toHaveClass('ui-card', 'ui-card--padding-lg');
+    expect(vehicleCard).toHaveClass('vehicle-card');
+  });
+
   test('navigates to vehicle detail and settings', () => {
     const mockVehicles = [{ id: 'v1', nickname: 'Civic' }];
     (useVehicles as any).mockReturnValue({ vehicles: mockVehicles, loading: false });
