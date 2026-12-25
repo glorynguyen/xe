@@ -363,7 +363,10 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     }));
 
     const isConstraintError = (error: unknown) =>
-      error instanceof DOMException && error.name === 'ConstraintError';
+      typeof error === 'object' &&
+      error !== null &&
+      'name' in error &&
+      error.name === 'ConstraintError';
     let localIdentityUnique = false;
     let remoteIdentityUnique = false;
     await localDb.syncIdentityMapTable.add({
