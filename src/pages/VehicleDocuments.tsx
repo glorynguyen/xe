@@ -21,7 +21,7 @@ import {
 } from '../utils/vehicleDocuments';
 import { validateCost, validateOptionalDate, ValidationError } from '../utils/validation';
 import { Page, ReceiptPhotoRef, VehicleDocument, VehicleDocumentType } from '../types';
-import { Button, FormField } from '../components/ui';
+import { Button, FormField, Select } from '../components/ui';
 import '../styles/VehicleDocuments.css';
 
 interface VehicleDocumentsProps {
@@ -254,7 +254,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
           <h1>{t('documentsTitle')}</h1>
           <p>{t('documentsSubtitle')}</p>
         </div>
-        <select
+        <Select
           value={filterVehicleId}
           onChange={(event) => setFilterVehicleId(event.target.value)}
           aria-label={t('documentsFilterVehicle')}
@@ -265,7 +265,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               {vehicle.nickname}
             </option>
           ))}
-        </select>
+        </Select>
       </header>
 
       {isLoading ? (
@@ -295,7 +295,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
               <h2>{editingId ? t('documentsEdit') : t('documentsAdd')}</h2>
 
               <FormField id="doc-vehicle" label={t('vehicle')} className="form-group documents-form-field">
-                <select
+                <Select
                   id="doc-vehicle"
                   value={effectiveFormVehicleId}
                   onChange={(event) => setFormVehicleId(event.target.value)}
@@ -305,11 +305,11 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       {vehicle.nickname}
                     </option>
                   ))}
-                </select>
+                </Select>
                               </FormField>
 
               <FormField id="doc-type" label={t('documentsType')} className="form-group documents-form-field">
-                <select
+                <Select
                   id="doc-type"
                   value={form.type}
                   onChange={(event) =>
@@ -324,7 +324,7 @@ export default function VehicleDocuments({ onNavigate, initialVehicleId }: Vehic
                       {DOCUMENT_TYPE_META[type].icon} {DOCUMENT_TYPE_META[type].label}
                     </option>
                   ))}
-                </select>
+                </Select>
                               </FormField>
 
               <FormField id="doc-title" label={t('documentsTitleLabel')} className="form-group documents-form-field">
