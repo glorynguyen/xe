@@ -310,4 +310,4 @@ Stop the rollout if any write path bypasses the outbox, any operation can replay
 | Attachments | Defer blob sync explicitly | High | Later Storage contract |
 | Entity scope | Keep current migration scope | High | Verify every writer in implementation inventory |
 
-The mapping-table and append-only-outbox choices are the recommended starting point, not immutable doctrine. If the schema prototype reveals a simpler design with the same identity, atomicity, and recovery guarantees, revise this ADR before enabling replay.
+The mapping-table and ordered-outbox choices are the recommended starting point, not immutable doctrine. If the schema prototype reveals a simpler design with the same identity, atomicity, and recovery guarantees, revise this ADR before enabling replay.
