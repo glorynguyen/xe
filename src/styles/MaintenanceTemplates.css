@@ -157,10 +157,6 @@
 }
 
 .template-warning {
-  padding: 1rem;
-  background: var(--warning-bg);
-  color: var(--warning-text);
-  border-radius: var(--border-radius-sm);
   margin-bottom: 1.5rem;
 }
 
