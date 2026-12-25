@@ -248,7 +248,9 @@ export default function AddMaintenanceRecord({
     return (
       <div className="form-page">
         <p>{t('vehicleNotFound')}</p>
-        <button onClick={() => onNavigate('vehicle-detail', vehicleId)}>{t('back')}</button>
+        <Button variant="ghost" onClick={() => onNavigate('vehicle-detail', vehicleId)}>
+          {t('back')}
+        </Button>
       </div>
     );
   }
@@ -342,13 +344,14 @@ export default function AddMaintenanceRecord({
               <strong>{t('previousDetailsAvailable')}</strong>
               <span>{previousServiceDetails.serviceProviderName || t('lastMatchingService')}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="secondary"
               className="btn-secondary quick-fill-btn"
               onClick={handleUsePreviousDetails}
             >
               {t('usePreviousDetails')}
-            </button>
+            </Button>
           </div>
         )}
 
