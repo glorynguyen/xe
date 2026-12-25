@@ -24,9 +24,18 @@ function mapReminderIntervalsToRemote(
     identities.filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
-  const localTypes = new Map(
-    [...DEFAULT_REMINDER_TYPES, ...reminderTypes].map((type) => [String(type.id), type]),
-  );
+  // Normalize built-in and account-owned rows before combining them: the
+  // built-in definitions intentionally have no userId field.
+  const localTypes = new Map<string, { isCustom: boolean; userId?: string }>();
+  DEFAULT_REMINDER_TYPES.forEach((type) => {
+    localTypes.set(String(type.id), { isCustom: false });
+  });
+  reminderTypes.forEach((type) => {
+    localTypes.set(String(type.id), {
+      isCustom: type.isCustom,
+      userId: type.userId,
+    });
+  });
 
   return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => {
     const localType = localTypes.get(localId);
