@@ -16,7 +16,6 @@ describe('LandingPage', () => {
     (useAuth as any).mockReturnValue({ signInWithGoogle: mockSignIn });
   });
 
-
   test('uses shared buttons for all landing page actions', () => {
     render(<LandingPage onNavigate={mockNavigate} />);
 
