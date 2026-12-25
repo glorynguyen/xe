@@ -119,8 +119,10 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       'vehicleDocumentsTable',
     ];
     const records: Record<string, Array<Record<string, unknown>>> = {};
+    const receiptPhotoSnapshotsByTable: Record<string, Array<{ id: string; size: number }>> = {};
     for (const name of tableNames) {
       records[name] = await localDb[name].toArray();
+      receiptPhotoSnapshotsByTable[name] = await readRawReceiptPhotos();
     }
 
     const receiptPhotosAfterTableReads = await readRawReceiptPhotos();
@@ -156,6 +158,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       receiptPhotosBeforeDexie,
       receiptPhotosImmediatelyAfterDexieOpen,
       receiptPhotosAfterTableReads,
+      receiptPhotoSnapshotsByTable,
       receiptPhotosAfterRollback,
     };
   });
