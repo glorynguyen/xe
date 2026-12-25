@@ -71,8 +71,9 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     });
   });
 
+  // Keep the blank document loaded: importing the database module directly isolates
+  // the schema upgrade from unrelated application startup and migration side effects.
   await page.unroute('**/*');
-  await page.goto('/');
 
   const result = await page.evaluate(async () => {
     const modulePath = '/src/services/localDb.ts';
