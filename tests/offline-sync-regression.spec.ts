@@ -67,15 +67,29 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   await expect(page.locator('.vehicle-card').filter({ hasText: vehicleName })).toHaveCount(0);
 
   // Confirm the data was not delivered to the cloud, independently of the UI.
-  const cloudResponse = await request.get(
-    `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/vehicles`,
+  const cloudResponse = await request.post(
+    `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
     {
       headers: { Authorization: `Bearer ${signedIn.idToken}` },
+      data: {
+        structuredQuery: {
+          from: [{ collectionId: 'vehicles' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'userId' },
+              op: 'EQUAL',
+              value: { stringValue: signedIn.localId },
+            },
+          },
+        },
+      },
     },
   );
-  expect(cloudResponse.ok(), 'Firestore Emulator listDocuments request should succeed').toBe(true);
+  expect(cloudResponse.ok(), 'Firestore Emulator owner-scoped query should succeed').toBe(true);
   const cloudData = await cloudResponse.json();
-  const cloudVehicles = cloudData.documents ?? [];
+  const cloudVehicles = Array.isArray(cloudData)
+    ? cloudData.map((entry: { document?: Record<string, unknown> }) => entry.document).filter(Boolean)
+    : [];
   expect(
     cloudVehicles.some((document: { fields?: { nickname?: { stringValue?: string } } }) =>
       document.fields?.nickname?.stringValue === vehicleName,
