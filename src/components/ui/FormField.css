@@ -11,7 +11,9 @@
   font-weight: 650;
 }
 
-.ui-form-field__required { color: var(--color-danger, var(--danger-color)); }
+.ui-form-field__required {
+  color: var(--color-danger, var(--danger-color));
+}
 
 .ui-form-field__hint {
   margin: 0;
@@ -27,18 +29,63 @@
   line-height: 1.45;
 }
 
-.ui-form-field input,
-.ui-form-field select,
-.ui-form-field textarea {
+/* Default control treatment shared by every FormField consumer. */
+.ui-form-field :is(
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea
+) {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
+  padding: 0.75rem;
+  border: 1px solid var(--input-border, var(--border-color, #d8d8e8));
+  border-radius: var(--border-radius-sm, 8px);
+  background-color: var(--input-bg, var(--card-bg, #fff));
+  color: var(--text-primary, #213547);
+  font-family: inherit;
+  font-size: 1rem;
+  transition: var(--transition, border-color 150ms ease, box-shadow 150ms ease);
 }
 
-.ui-form-field :is(input, select, textarea)[aria-invalid='true'] {
+.ui-form-field select {
+  padding-right: 2.75rem;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1em;
+}
+
+.ui-form-field textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.ui-form-field :is(
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea
+):focus {
+  border-color: var(--primary-color);
+}
+
+.ui-form-field :is(
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea
+)[aria-invalid='true'] {
   border-color: var(--color-danger, var(--danger-color));
 }
 
-.ui-form-field :is(input, select, textarea):focus-visible {
+.ui-form-field :is(
+  input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea
+):focus-visible {
   outline: 2px solid var(--focus-ring, var(--primary-color));
   outline-offset: 2px;
 }
