@@ -23,18 +23,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         ? 'dark'
         : 'light';
       root.classList.add(`theme-${systemTheme}`);
+      root.style.colorScheme = systemTheme;
 
       // Listen for system changes
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       const handleChange = (e: MediaQueryListEvent) => {
         root.classList.remove('theme-light', 'theme-dark');
-        root.classList.add(e.matches ? 'theme-dark' : 'theme-light');
+        const nextTheme = e.matches ? 'dark' : 'light';
+        root.classList.add(`theme-${nextTheme}`);
+        root.style.colorScheme = nextTheme;
       };
 
       mediaQuery.addEventListener('change', handleChange);
       return () => mediaQuery.removeEventListener('change', handleChange);
     } else {
       root.classList.add(`theme-${theme}`);
+      root.style.colorScheme = theme;
     }
   }, [theme]);
 
