@@ -166,12 +166,12 @@ Do not implement replay or deploy the new Rules until the following contract tes
 ### Write fencing and races
 
 7. Vehicle update after reservation is rejected.
-8. Child create and update after reservation are rejected for every in-scope child collection.
+8. Vehicle-bound child create/update after reservation are rejected in every in-scope collection, including Vehicle-scoped reminder types; user-wide reminder types without `vehicleId` remain unaffected.
 9. A child write racing reservation has only two valid outcomes: it commits before reservation and is later removed, or it is rejected after reservation.
 10. Ordinary child delete by the owner remains allowed while the parent is active; cascade child deletes are allowed while it is deleting; unauthorized deletes are rejected in both states.
 11. Direct client parent deletion is rejected. The trusted finalizer refuses to delete a parent while any matching child remains.
 12. After parent deletion, no child create/update can succeed for that Vehicle.
-13. Rules cover legacy `oilChanges` and both supported Vehicle ID representations without broadening owner access.
+13. Rules require a string remote Vehicle ID for child create/update; the owner-scoped cascade still drains both string and numeric legacy `vehicleId` representations without broadening access.
 
 ### Cascade, retries, and crash recovery
 
