@@ -188,6 +188,18 @@ async function reserveVehicleDeleteHandler(request) {
     }
 
     const revision = currentRevision(vehicle);
+    if (revision === Number.MAX_SAFE_INTEGER) {
+      fail('failed-precondition', 'The Vehicle revision cannot be incremented safely.', 'REVISION_EXHAUSTED');
+    }
+
+    if (vehicle.deleteOperationId !== undefined || vehicle.deleteRequestedAt !== undefined) {
+      fail(
+        'failed-precondition',
+        'The active Vehicle contains stale delete reservation fields.',
+        'INCONSISTENT_LIFECYCLE',
+      );
+    }
+
     if (revision !== baseRevision) {
       fail(
         'failed-precondition',
@@ -276,11 +288,5 @@ async function finalizeVehicleDeleteHandler(request) {
   });
 }
 
-exports.reserveVehicleDelete = onCall(
-  { enforceAppCheck: false },
-  reserveVehicleDeleteHandler,
-);
-exports.finalizeVehicleDelete = onCall(
-  { enforceAppCheck: false },
-  finalizeVehicleDeleteHandler,
-);
+exports.reserveVehicleDelete = onCall(reserveVehicleDeleteHandler);
+exports.finalizeVehicleDelete = onCall(finalizeVehicleDeleteHandler);

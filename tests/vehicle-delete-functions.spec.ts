@@ -2,10 +2,8 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { createTestUser } from './utils/auth';
 
 const PROJECT_ID = 'demo-test-project';
-const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
 const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
 const FUNCTIONS_EMULATOR_URL = 'http://127.0.0.1:5001';
-const API_KEY = 'fake-api-key';
 const CASCADE_COLLECTIONS = [
   'oilChanges',
   'maintenanceRecords',
@@ -82,6 +80,7 @@ test('reserves a Vehicle once, rejects stale bases and prevents operation takeov
     vehicleId,
     operationId,
     baseRevision: 7,
+    uid: 'caller-supplied-uid-must-be-ignored',
   });
   expect(first.response.ok()).toBe(true);
   expect(first.body.result).toMatchObject({
@@ -128,6 +127,7 @@ test('reserves a Vehicle once, rejects stale bases and prevents operation takeov
   expect(stored.fields.revision.integerValue).toBe('8');
   expect(stored.fields.lifecycle.stringValue).toBe('deleting');
   expect(stored.fields.deleteOperationId.stringValue).toBe(operationId);
+  expect(stored.fields.deleteRequestedAt.timestampValue).toBeTruthy();
 });
 
 test('finalizer checks every cascade collection, numeric legacy IDs and immutable receipts', async ({
