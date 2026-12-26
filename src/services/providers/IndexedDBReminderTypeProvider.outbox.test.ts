@@ -9,12 +9,9 @@ const mocks = vi.hoisted(() => {
   let identityKey: unknown[] = [];
   const identityQuery = {
     equals: vi.fn((key: unknown[]) => { identityKey = key; return identityQuery; }),
-    first: vi.fn(async () => {
-      if (identityKey[1] === 'vehicle') return { remoteId: 'remote-vehicle-7' };
-      if (identityKey[1] === 'reminderType' && identityKey[2] === 'air-filter') return undefined;
-      if (identityKey[1] === 'reminderType') return { remoteId: 'remote-reminder-type' };
-      return undefined;
-    }),
+    first: vi.fn(async () => identityKey[1] === 'vehicle'
+      ? { remoteId: 'remote-vehicle-7' }
+      : undefined),
   };
   const syncIdentityMapTable = { where: vi.fn(() => identityQuery), add: vi.fn().mockResolvedValue(undefined) };
   const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
@@ -89,6 +86,16 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
   });
 
   test('updates a custom reminder type and combines type and Vehicle dependencies', async () => {
+    mocks.reminderTypesTable.get.mockResolvedValue({
+      id: 'air-filter', userId: 'account-1', isCustom: true, name: 'Air Filter',
+      icon: 'filter', vehicleId: 7, defaultIntervalKm: 10000, defaultIntervalDays: 365,
+    });
+    mocks.identityQuery.first.mockImplementation(async () => {
+      const key = (mocks.identityQuery.equals.mock.calls.at(-1)?.[0] ?? []) as unknown[];
+      return key[1] === 'vehicle'
+        ? { remoteId: 'remote-vehicle-7' }
+        : { remoteId: 'remote-reminder-type' };
+    });
     await provider.update('air-filter', { name: 'Updated filter', defaultIntervalKm: 12000 });
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
@@ -103,6 +110,16 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
   });
 
   test('deletes a custom reminder type and queues its delete operation', async () => {
+    mocks.reminderTypesTable.get.mockResolvedValue({
+      id: 'air-filter', userId: 'account-1', isCustom: true, name: 'Air Filter',
+      icon: 'filter', vehicleId: 7, defaultIntervalKm: 10000, defaultIntervalDays: 365,
+    });
+    mocks.identityQuery.first.mockImplementation(async () => {
+      const key = (mocks.identityQuery.equals.mock.calls.at(-1)?.[0] ?? []) as unknown[];
+      return key[1] === 'vehicle'
+        ? { remoteId: 'remote-vehicle-7' }
+        : { remoteId: 'remote-reminder-type' };
+    });
     await provider.delete('air-filter');
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
@@ -115,6 +132,8 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
   });
 
   test('rejects invalid, foreign-owned, and pending-delete Vehicle dependencies', async () => {
+    mocks.reminderTypesTable.get.mockResolvedValue(undefined);
+    mocks.identityQuery.first.mockResolvedValue(undefined);
     await expect(provider.create({
       name: 'No parent', isCustom: true, vehicleId: 'invalid',
     } as any)).rejects.toThrow('Invalid local Vehicle ID');
