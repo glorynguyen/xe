@@ -112,6 +112,22 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   expect(await claimFromPage(secondPage, fixtures.liveLeaseSequence, 'new-owner')).toBeNull();
   const expiredClaim = await claimFromPage(page, fixtures.expiredLeaseSequence, 'recovered-owner');
   expect(expiredClaim).toMatchObject({ claimToken: 'recovered-owner', userId: 'account-a' });
+  const staleFinish = await page.evaluate(async (sequence) => {
+    const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
+    return finishOutboxClaim({
+      userId: 'account-a', sequence, claimToken: 'expired-owner', status: 'acknowledged',
+      updates: { acknowledgedAt: new Date('2026-12-26T12:00:01.000Z') },
+    });
+  }, fixtures.expiredLeaseSequence);
+  expect(staleFinish).toBe(false);
+  const currentFinish = await page.evaluate(async (sequence) => {
+    const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
+    return finishOutboxClaim({
+      userId: 'account-a', sequence, claimToken: 'recovered-owner', status: 'acknowledged',
+      updates: { acknowledgedAt: new Date('2026-12-26T12:00:02.000Z') },
+    });
+  }, fixtures.expiredLeaseSequence);
+  expect(currentFinish).toBe(true);
 
   expect(await claimFromPage(page, fixtures.legacySequence, 'legacy-recovery')).toBeNull();
   expect(await claimFromPage(page, fixtures.pendingSequence, 'wrong-account', 'account-b')).toBeNull();
@@ -124,6 +140,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   expect(pendingRow?.status).toBe('inFlight');
   expect(['tab-a', 'tab-b']).toContain(pendingRow?.claimToken);
   expect(finalRows.find((row) => row.operationId === 'atomic-claim-live')?.claimToken).toBe('live-owner');
-  expect(finalRows.find((row) => row.operationId === 'atomic-claim-expired')?.claimToken).toBe('recovered-owner');
+  expect(finalRows.find((row) => row.operationId === 'atomic-claim-expired')?.status).toBe('acknowledged');
+  expect(finalRows.find((row) => row.operationId === 'atomic-claim-expired')?.claimToken).toBeUndefined();
   expect(finalRows.find((row) => row.operationId === 'atomic-claim-legacy')?.status).toBe('inFlight');
 });
