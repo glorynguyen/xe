@@ -94,4 +94,15 @@ test('authenticated users can probe missing Inspection IDs but cannot read anoth
     { headers: { Authorization: `Bearer ${owner.idToken}` } },
   );
   expect(checklistMissing.status()).toBe(404);
+
+  const ownedLogId = `receipt-log-${Date.now()}`;
+  await seedLog(request, ownedLogId, owner.localId, 'owned-vehicle');
+  const tamperReceipt = await request.patch(
+    `${documentUrl(ownedLogId)}?updateMask.fieldPaths=createOperationId`,
+    {
+      headers: { Authorization: `Bearer ${owner.idToken}` },
+      data: { fields: { createOperationId: { stringValue: 'forged-operation' } } },
+    },
+  );
+  expect(tamperReceipt.status()).toBe(403);
 });
