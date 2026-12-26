@@ -1,15 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
-test('initial migration maps numeric Dexie reminder IDs to remote IDs consistently', async ({ page }) => {
-  const email = `migration-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const user = await createTestUser(email, 'password123');
-  expect(user).toBeTruthy();
-  await signInTestUser(page, email, 'password123');
+async function prepareBlankAuthenticatedPage(page: Parameters<typeof test>[0] extends never ? never : any) {
+  // Surface errors swallowed by the migration's per-record recovery so CI shows
+  // the original Firestore Rules/transaction failure instead of only counts.
+  page.on('console', (message: any) => {
+    if (message.type() === 'error') console.log(`[browser console] ${message.text()}`);
+  });
+  page.on('pageerror', (error: Error) => {
+    console.log(`[browser pageerror] ${error.stack || error.message}`);
+  });
 
-  // Keep the app origin blank so application startup cannot race the test's
-  // explicit Auth, IndexedDB and Firestore emulator setup.
-  await page.route('**/*', async (route) => {
+  await page.route('**/*', async (route: any) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({
         status: 200,
@@ -22,6 +24,14 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   });
   await page.goto('/');
   await page.unroute('**/*');
+}
+
+test('initial migration maps numeric Dexie reminder IDs to remote IDs consistently', async ({ page }) => {
+  const email = `migration-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const user = await createTestUser(email, 'password123');
+  expect(user).toBeTruthy();
+  await signInTestUser(page, email, 'password123');
+  await prepareBlankAuthenticatedPage(page);
 
   const result = await page.evaluate(async (userId) => {
     const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
@@ -52,26 +62,38 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(reminderType.id).not.toBe(result.localReminderTypeId);
 });
 
-
 test('initial migration recovers an interrupted legacy reminder type link without changing its document ID', async ({ page }) => {
   const email = `migration-recovery-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const user = await createTestUser(email, 'password123');
   expect(user).toBeTruthy();
   await signInTestUser(page, email, 'password123');
+  await prepareBlankAuthenticatedPage(page);
 
-  await page.route('**/*', async (route) => {
-    if (route.request().isNavigationRequest()) {
+  // The fixture uses the Emulator owner credential. Proxy the browser request
+  // through Playwright's Node-side request so the cross-origin browser CORS
+  // preflight does not make a valid Emulator REST call fail in Chromium.
+  await page.route('http://127.0.0.1:8081/**', async (route: any) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
       await route.fulfill({
-        status: 200,
-        contentType: 'text/html',
-        body: '<!doctype html><html><head></head><body></body></html>',
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+          'access-control-allow-headers': 'authorization,content-type',
+        },
       });
       return;
     }
-    await route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        'access-control-allow-origin': '*',
+      },
+    });
   });
-  await page.goto('/');
-  await page.unroute('**/*');
 
   const result = await page.evaluate(async (userId) => {
     const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
