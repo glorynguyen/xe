@@ -43,6 +43,14 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
       .equals([userId, 'vehicle', vehicleId])
       .first();
 
+    // Simulate a checklist row created by the older offline provider before
+    // identity journaling existed. Its first outbox mutation must be a create.
+    await localDbModule.inspectionChecklistStatesTable.put({
+      vehicleId,
+      userId,
+      checkedItems: {},
+      updatedAt: new Date(),
+    });
     await inspection.saveChecklistState(vehicleId, { 'oil-level': true });
     const checklistIdentity = await localDbModule.syncIdentityMapTable
       .where('[userId+entityType+localId]')
