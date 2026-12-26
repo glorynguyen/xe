@@ -1,0 +1,71 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { createTestUser } from './utils/auth';
+
+const PROJECT_ID = 'demo-test-project';
+const FIRESTORE = 'http://127.0.0.1:8081';
+const documentUrl = (id: string) =>
+  `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents/inspectionLogs/${id}`;
+
+async function seedLog(
+  request: APIRequestContext,
+  id: string,
+  userId: string,
+  vehicleId: string,
+) {
+  const response = await request.patch(documentUrl(id), {
+    headers: { Authorization: 'Bearer owner' },
+    data: {
+      fields: {
+        userId: { stringValue: userId },
+        vehicleId: { stringValue: vehicleId },
+        vehicleName: { stringValue: 'Inspection rules test' },
+        itemCount: { integerValue: '2' },
+        totalItems: { integerValue: '14' },
+      },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function runQuery(request: APIRequestContext, token: string, userId?: string) {
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: 'inspectionLogs' }],
+  };
+  if (userId) {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: 'userId' },
+        op: 'EQUAL',
+        value: { stringValue: userId },
+      },
+    };
+  }
+  return request.post(
+    `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { structuredQuery },
+    },
+  );
+}
+
+test('Inspection logs allow owner-scoped list queries and deny unscoped queries', async ({ request }) => {
+  const owner = await createTestUser(`inspection-rules-owner-${Date.now()}@example.com`, 'password123');
+  const other = await createTestUser(`inspection-rules-other-${Date.now()}@example.com`, 'password123');
+  if (!owner || !other) throw new Error('Auth Emulator must create test accounts');
+
+  await seedLog(request, `inspection-own-${Date.now()}`, owner.localId, 'vehicle-own');
+  await seedLog(request, `inspection-other-${Date.now()}`, other.localId, 'vehicle-other');
+
+  const scoped = await runQuery(request, owner.idToken, owner.localId);
+  expect(scoped.ok(), await scoped.text()).toBe(true);
+  const ownRows = await scoped.json();
+  expect(ownRows).toHaveLength(1);
+  expect(ownRows[0].document.fields.userId.stringValue).toBe(owner.localId);
+
+  const unscoped = await runQuery(request, owner.idToken);
+  expect(unscoped.status()).toBe(403);
+
+  const foreignScoped = await runQuery(request, owner.idToken, other.localId);
+  expect(foreignScoped.status()).toBe(403);
+});
