@@ -315,6 +315,67 @@ test('Vehicle creation requires active lifecycle and forbids client reservation 
   expect(valid.ok()).toBe(true);
 });
 
+
+test('owners can query their own Vehicles while cross-account and unscoped list queries are denied', async ({ request }) => {
+  const owner = await createOwner();
+  const other = await createOwner();
+  const ownVehicleId = `owner-list-${Date.now()}`;
+  const foreignVehicleId = `foreign-list-${Date.now()}`;
+
+  // Seed as the Emulator's privileged test principal; assertions below use real Auth tokens.
+  await seed(request, 'vehicles', ownVehicleId, {
+    userId: owner.localId,
+    revision: 1,
+    lifecycle: 'active',
+  });
+  await seed(request, 'vehicles', foreignVehicleId, {
+    userId: other.localId,
+    revision: 1,
+    lifecycle: 'active',
+  });
+
+  const runQuery = (token: string, userId?: string) =>
+    request.post(`${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        structuredQuery: {
+          from: [{ collectionId: 'vehicles' }],
+          ...(userId
+            ? {
+                where: {
+                  fieldFilter: {
+                    field: { fieldPath: 'userId' },
+                    op: 'EQUAL',
+                    value: { stringValue: userId },
+                  },
+                },
+              }
+            : {}),
+        },
+      },
+    });
+
+  const ownQuery = await runQuery(owner.idToken, owner.localId);
+  expect(ownQuery.ok(), await ownQuery.text()).toBe(true);
+  const ownRows = await ownQuery.json();
+  expect(
+    ownRows.some((row: { document?: { name?: string } }) =>
+      row.document?.name?.endsWith(`/vehicles/${ownVehicleId}`),
+    ),
+  ).toBe(true);
+  expect(
+    ownRows.some((row: { document?: { name?: string } }) =>
+      row.document?.name?.endsWith(`/vehicles/${foreignVehicleId}`),
+    ),
+  ).toBe(false);
+
+  const crossAccountQuery = await runQuery(owner.idToken, other.localId);
+  expect(crossAccountQuery.status()).toBe(403);
+
+  const unscopedQuery = await runQuery(owner.idToken);
+  expect(unscopedQuery.status()).toBe(403);
+});
+
 test('admins may delete children while the owner remains the only parent writer', async ({ request }) => {
   const owner = await createOwner();
   const admin = await createOwner();
