@@ -34,6 +34,20 @@ service cloud.firestore {
         && request.resource.data.get('deleteOperationId', null) == resource.data.get('deleteOperationId', null)
         && request.resource.data.get('deleteRequestedAt', null) == resource.data.get('deleteRequestedAt', null);
     }
+    function isVehicleDeleteReservation() {
+      return resource.data.get('lifecycle', 'active') == 'active'
+        && !('deleteOperationId' in resource.data)
+        && !('deleteRequestedAt' in resource.data)
+        && request.resource.data.get('lifecycle', null) == 'deleting'
+        && request.resource.data.get('deleteOperationId', null) is string
+        && request.resource.data.deleteOperationId.size() > 0
+        && request.resource.data.deleteOperationId.size() <= 128
+        && request.resource.data.get('deleteRequestedAt', null) == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lifecycle', 'deleteOperationId', 'deleteRequestedAt', 'revision'
+        ])
+        && hasNextVehicleRevision();
+    }
     function hasInitialVehicleRevision() {
       return request.resource.data.revision is int && request.resource.data.revision == 1;
     }
@@ -106,9 +120,14 @@ service cloud.firestore {
       allow delete: if false;
       allow update: if (isOwnerExisting() || isAdmin())
         && isUserIdUnchanged()
-        && resource.data.get('lifecycle', 'active') == 'active'
-        && reservationFieldsUnchanged()
-        && hasNextVehicleRevision();
+        && (
+          (
+            resource.data.get('lifecycle', 'active') == 'active'
+            && reservationFieldsUnchanged()
+            && hasNextVehicleRevision()
+          )
+          || (isOwnerExisting() && isVehicleDeleteReservation())
+        );
       allow list: if isOwnerExisting() || isAdmin();
     }
     match /oilChanges/{changeId} {
@@ -183,9 +202,6 @@ service cloud.firestore {
     match /errorReports/{reportId} {
       allow create: if isAuthenticated() && isValidErrorReport();
       allow read, list: if isAdmin();
-    }
-    match /vehicleDeleteReceipts/{operationId} {
-      allow read, write: if false;
     }
   }
 }
