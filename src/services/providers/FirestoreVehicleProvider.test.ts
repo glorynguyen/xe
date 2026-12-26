@@ -229,6 +229,14 @@ describe('FirestoreVehicleProvider', () => {
       expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
     });
 
+    test('does not query numeric legacy IDs for non-canonical Vehicle IDs', async () => {
+      await provider.deleteVehicle('123.0');
+
+      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123.0');
+      expect(mockWhere).not.toHaveBeenCalledWith('vehicleId', '==', 123);
+      expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    });
+
     test('treats a matching server receipt as an already-completed delete', async () => {
       mockGetDoc.mockResolvedValueOnce({ exists: () => false, data: () => undefined });
       mockReserveVehicleDelete.mockResolvedValueOnce({ data: { status: 'already_completed' } });
