@@ -54,6 +54,14 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
       },
     };
     const updated = await deliverVehicleMutation(db, updateOperation);
+    // A normal online client update may occur after the outbox write but before
+    // its local acknowledgement is persisted. The outbox receipt must still prove
+    // that its own revision was committed.
+    const { doc, getDoc, updateDoc } = await import('firebase/firestore');
+    await updateDoc(doc(db, 'vehicles', remoteId), {
+      nickname: 'Later online update',
+      revision: 3,
+    });
     const retriedUpdate = await deliverVehicleMutation(db, updateOperation);
 
     let staleConflict: { name: string; expectedRevision?: number; actualRevision?: number } | null = null;
@@ -74,12 +82,11 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
         : null;
     }
 
-    const { doc, getDoc, updateDoc } = await import('firebase/firestore');
     let createReceiptMutationDenied = false;
     try {
       await updateDoc(doc(db, 'vehicles', remoteId), {
         createOperationId: 'tampered-create-receipt',
-        revision: 3,
+        revision: 4,
       });
     } catch {
       createReceiptMutationDenied = true;
@@ -89,7 +96,7 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
       await updateDoc(doc(db, 'vehicles', remoteId), {
         lastMutationOperationId: 'malformed-receipt',
         lastMutationRevision: 99,
-        revision: 3,
+        revision: 4,
       });
     } catch {
       malformedMutationReceiptDenied = true;
@@ -140,11 +147,11 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
   expect(result.staleConflict).toEqual({
     name: 'VehicleRevisionConflictError',
     expectedRevision: 1,
-    actualRevision: 2,
+    actualRevision: 3,
   });
   expect(result.remote).toEqual({
-    nickname: 'Updated Outbox Vehicle',
-    revision: 2,
+    nickname: 'Later online update',
+    revision: 3,
     createOperationId: `vehicle-create-${uniqueId}`,
     lastMutationOperationId: `vehicle-update-${uniqueId}`,
     lastMutationRevision: 2,
