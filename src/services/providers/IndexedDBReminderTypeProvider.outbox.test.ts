@@ -127,7 +127,10 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
 
   test('rejects invalid, foreign-owned, and pending-delete Vehicle dependencies', async () => {
     mocks.reminderTypesTable.get.mockResolvedValue(null);
-    mocks.identityQuery.first.mockResolvedValue(undefined);
+    mocks.identityQuery.first.mockImplementation(async () => {
+      const key = (mocks.identityQuery.equals.mock.calls.at(-1)?.[0] ?? []) as unknown[];
+      return key[1] === 'vehicle' ? { remoteId: 'remote-vehicle-7' } : undefined;
+    });
     await expect(provider.create({
       name: 'No parent', isCustom: true, vehicleId: 'invalid',
     } as any)).rejects.toThrow('Invalid local Vehicle ID');
