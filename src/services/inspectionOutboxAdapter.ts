@@ -1,6 +1,7 @@
 import { doc, runTransaction } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
+import { cleanData } from '../utils/cleanData';
 
 export type InspectionOutboxOperation = Pick<
   SyncOutboxEntry,
@@ -55,6 +56,9 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
       throw new InspectionOutboxOperationError('Checklist remote ID does not match its account and Vehicle.');
     }
     if (operation.operationType !== 'delete') {
+      if (!(payload.updatedAt instanceof Date)) {
+        throw new InspectionOutboxOperationError('Checklist mutation requires a valid updatedAt date.');
+      }
       if (!payload.checkedItems || typeof payload.checkedItems !== 'object' || Array.isArray(payload.checkedItems)) {
         throw new InspectionOutboxOperationError('Checklist mutation requires a checkedItems object.');
       }
@@ -63,7 +67,7 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
       }
     }
   } else if (operation.entityType === 'inspectionLog') {
-    if (operation.remoteId !== operation.remoteId.trim()) {
+    if (operation.remoteId !== operation.remoteId.trim() || operation.remoteId.length > 128) {
       throw new InspectionOutboxOperationError('Inspection log remote ID is invalid.');
     }
     if (operation.operationType === 'update') {
@@ -137,8 +141,8 @@ export async function deliverInspectionMutation(
       const existing = snapshot.data();
       assertOwnerAndParent(existing, operation, payload);
       if (
-        existing.createOperationId === operation.operationId ||
-        existing.lastMutationOperationId === operation.operationId
+        (operation.operationType === 'create' && existing.createOperationId === operation.operationId) ||
+        (operation.operationType === 'update' && existing.lastMutationOperationId === operation.operationId)
       ) {
         return { status: 'acknowledged', alreadyApplied: true };
       }
@@ -161,9 +165,9 @@ export async function deliverInspectionMutation(
         : {}),
     };
     if (operation.operationType === 'update') {
-      transaction.update(reference, write);
+      transaction.update(reference, cleanData(write));
     } else {
-      transaction.set(reference, write);
+      transaction.set(reference, cleanData(write));
     }
     return { status: 'acknowledged', alreadyApplied: false };
   });
