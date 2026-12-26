@@ -37,6 +37,13 @@ test('Vehicle delete fence blocks parent deletion and vehicle-bound writes after
   const parentDelete = await request.delete(url('vehicles', vehicleId), { headers: auth });
   expect(parentDelete.status()).toBe(403);
 
+  const admin = await createOwner();
+  await seed(request, 'users', admin.localId, { role: 'admin' });
+  const adminDelete = await request.delete(url('vehicles', vehicleId), {
+    headers: { Authorization: `Bearer ${admin.idToken}` },
+  });
+  expect(adminDelete.status()).toBe(403);
+
   for (const collection of ['oilChanges', 'maintenanceRecords', 'inspectionChecklistStates', 'inspectionLogs', 'vehicleDocuments']) {
     const create = await request.patch(url(collection, `new-${collection}`), {
       headers: auth,
@@ -96,31 +103,46 @@ test('active parent permits valid child writes; deleting parent still permits ow
   const auth = { Authorization: `Bearer ${owner.idToken}` };
   await seed(request, 'vehicles', vehicleId, { userId: owner.localId, revision: 1, lifecycle: 'active' });
 
-  const childId = `child-${Date.now()}`;
-  const create = await request.patch(url('maintenanceRecords', childId), {
-    headers: auth,
-    data: { fields: {
-      userId: { stringValue: owner.localId },
-      vehicleId: { stringValue: vehicleId },
-    } },
-  });
-  expect(create.ok()).toBe(true);
+  const childCollections = [
+    'oilChanges',
+    'maintenanceRecords',
+    'reminderTypes',
+    'inspectionChecklistStates',
+    'inspectionLogs',
+    'vehicleDocuments',
+  ];
+  const childIds = new Map<string, string>();
+  for (const collection of childCollections) {
+    const childId = `child-${collection}-${Date.now()}`;
+    const create = await request.patch(url(collection, childId), {
+      headers: auth,
+      data: { fields: {
+        userId: { stringValue: owner.localId },
+        vehicleId: { stringValue: vehicleId },
+      } },
+    });
+    expect(create.ok(), collection).toBe(true);
+    childIds.set(collection, childId);
+  }
 
   await seed(request, 'vehicles', vehicleId, {
     userId: owner.localId, revision: 2, lifecycle: 'deleting', deleteOperationId: 'delete-op',
   });
-  const blockedUpdate = await request.patch(url('maintenanceRecords', childId), {
-    headers: auth,
-    data: { fields: {
-      userId: { stringValue: owner.localId },
-      vehicleId: { stringValue: vehicleId },
-      note: { stringValue: 'must be blocked after reservation' },
-    } },
-  });
-  expect(blockedUpdate.status()).toBe(403);
+  for (const collection of childCollections) {
+    const childId = childIds.get(collection)!;
+    const blockedUpdate = await request.patch(url(collection, childId), {
+      headers: auth,
+      data: { fields: {
+        userId: { stringValue: owner.localId },
+        vehicleId: { stringValue: vehicleId },
+        note: { stringValue: 'must be blocked after reservation' },
+      } },
+    });
+    expect(blockedUpdate.status(), collection).toBe(403);
 
-  const childDelete = await request.delete(url('maintenanceRecords', childId), { headers: auth });
-  expect(childDelete.ok()).toBe(true);
+    const childDelete = await request.delete(url(collection, childId), { headers: auth });
+    expect(childDelete.ok(), collection).toBe(true);
+  }
 
   const missingParentChild = await request.patch(url('maintenanceRecords', 'missing-parent-child'), {
     headers: auth,
