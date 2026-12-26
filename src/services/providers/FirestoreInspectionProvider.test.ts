@@ -129,7 +129,7 @@ describe('FirestoreInspectionProvider', () => {
       userId: 'user-1', vehicleId: '42', checkedItems: { lights: true }, updatedAt: expect.any(Date),
     }));
     expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
-      userId: 'user-1', entityType: 'inspectionChecklistState', localId: 'vehicle-1',
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: '42',
       remoteId: 'user-1_vehicle-1',
     }));
 
