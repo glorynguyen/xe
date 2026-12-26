@@ -120,7 +120,7 @@ A follow-up read of the sync and migration services found important table writes
 
 1. Each in-scope local mutation API produces exactly one durable operation with the expected account, entity type, local ID, operation type, and payload snapshot.
 2. Entity mutation and outbox insertion commit or roll back together for every create/update/delete path.
-3. Vehicle cascade deletion creates durable delete intent for every in-scope cloud-backed child and the parent, while preserving the existing local transaction and receipt-photo reference cleanup.
+3. Vehicle deletion preserves the atomic local Dexie cascade and durable account-scoped delete intent; remote execution must reserve a retained Vehicle tombstone and drain cloud children, never physically delete the remote parent.
 4. Account A's pending operations are invisible to and never replayed by account B.
 5. Repeated writes and reconnects retain stable operation IDs and remote IDs; retries do not create duplicate remote documents.
 6. No outbox operation is created for fuel, parts, legacy oil-change rows, or receipt-photo blobs in this phase.
