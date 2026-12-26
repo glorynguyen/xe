@@ -236,6 +236,22 @@ test('finalizer checks every cascade collection, numeric legacy IDs and immutabl
   await request.delete(documentUrl('maintenanceRecords', legacyChildId), {
     headers: { Authorization: 'Bearer owner' },
   });
+  const foreignChildId = `foreign-child-${Date.now()}`;
+  await seedDocument(request, 'oilChanges', foreignChildId, {
+    userId: 'another-account',
+    vehicleId: numericVehicleId,
+  });
+  const otherVehicleChildId = `other-vehicle-child-${Date.now()}`;
+  await seedDocument(request, 'maintenanceRecords', otherVehicleChildId, {
+    userId: owner.localId,
+    vehicleId: 'different-vehicle',
+  });
+  const userWideReminderId = `user-wide-reminder-${Date.now()}`;
+  await seedDocument(request, 'reminderTypes', userWideReminderId, {
+    userId: owner.localId,
+    name: 'User-wide reminder',
+  });
+
   const finalized = await callFunction(request, owner.idToken, 'finalizeVehicleDelete', {
     vehicleId: numericVehicleId,
     operationId: numericOperationId,
@@ -258,6 +274,17 @@ test('finalizer checks every cascade collection, numeric legacy IDs and immutabl
     userId: { stringValue: owner.localId },
     vehicleId: { stringValue: numericVehicleId },
   });
+
+  for (const [collection, documentId] of [
+    ['oilChanges', foreignChildId],
+    ['maintenanceRecords', otherVehicleChildId],
+    ['reminderTypes', userWideReminderId],
+  ]) {
+    const preserved = await request.get(documentUrl(collection, documentId), {
+      headers: { Authorization: 'Bearer owner' },
+    });
+    expect(preserved.ok(), `${collection}/${documentId} must remain outside the cascade scope`).toBe(true);
+  }
 
   const retry = await callFunction(request, owner.idToken, 'finalizeVehicleDelete', {
     vehicleId: numericVehicleId,
