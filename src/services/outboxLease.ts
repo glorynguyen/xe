@@ -79,3 +79,61 @@ export async function claimOutboxOperation({
     };
   });
 }
+
+
+export type OutboxClaimResultStatus = Exclude<SyncOutboxEntry['status'], 'inFlight'>;
+
+export interface FinishOutboxClaimOptions {
+  userId: string;
+  sequence: number;
+  claimToken: string;
+  status: OutboxClaimResultStatus;
+  updates?: Partial<
+    Pick<
+      SyncOutboxEntry,
+      | 'attemptCount'
+      | 'nextAttemptAt'
+      | 'lastAttemptAt'
+      | 'acknowledgedAt'
+      | 'acknowledgedRevision'
+      | 'lastError'
+      | 'blockedReason'
+    >
+  >;
+}
+
+/**
+ * Applies a delivery result only while the caller still owns the fencing token.
+ * A worker whose lease was reclaimed cannot acknowledge or release newer work.
+ */
+export async function finishOutboxClaim({
+  userId,
+  sequence,
+  claimToken,
+  status,
+  updates = {},
+}: FinishOutboxClaimOptions): Promise<boolean> {
+  if (!userId.trim()) throw new Error('An authenticated user ID is required');
+  if (!claimToken.trim()) throw new Error('A claim token is required');
+
+  return db.transaction('rw', syncOutboxTable, async () => {
+    const entry = await syncOutboxTable.get(sequence);
+    if (
+      !entry ||
+      entry.userId !== userId ||
+      entry.status !== 'inFlight' ||
+      entry.claimToken !== claimToken
+    ) {
+      return false;
+    }
+
+    await syncOutboxTable.update(sequence, {
+      ...updates,
+      status,
+      claimToken: undefined,
+      claimedAt: undefined,
+      leaseExpiresAt: undefined,
+    });
+    return true;
+  });
+}
