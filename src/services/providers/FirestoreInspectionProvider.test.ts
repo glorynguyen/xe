@@ -1,0 +1,170 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const mockOnSnapshot = vi.hoisted(() => vi.fn());
+const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockDoc = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ args })));
+const mockCollection = vi.hoisted(() => vi.fn(() => 'collection-ref'));
+const mockQuery = vi.hoisted(() => vi.fn(() => 'query-ref'));
+const mockWhere = vi.hoisted(() => vi.fn(() => 'where-constraint'));
+const mockOrderBy = vi.hoisted(() => vi.fn(() => 'order-constraint'));
+
+vi.mock('firebase/firestore', () => ({
+  collection: (...args: unknown[]) => mockCollection(...args),
+  deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
+  doc: (...args: unknown[]) => mockDoc(...args),
+  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
+  orderBy: (...args: unknown[]) => mockOrderBy(...args),
+  query: (...args: unknown[]) => mockQuery(...args),
+  setDoc: (...args: unknown[]) => mockSetDoc(...args),
+  Timestamp: {
+    now: () => 'server-now',
+    fromDate: (date: Date) => ({ toDate: () => date }),
+  },
+  where: (...args: unknown[]) => mockWhere(...args),
+}));
+
+vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('../../utils/cleanData', () => ({ cleanData: (value: unknown) => value }));
+
+import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
+
+describe('FirestoreInspectionProvider', () => {
+  let provider: FirestoreInspectionProvider;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    provider = new FirestoreInspectionProvider('user-1');
+  });
+
+  test('requires an account ID', () => {
+    expect(() => new FirestoreInspectionProvider('')).toThrow(
+      'FirestoreInspectionProvider requires a user ID.',
+    );
+  });
+
+  test('maps a checklist snapshot and returns its unsubscribe function', () => {
+    const updatedAt = new Date('2026-01-01T00:00:00Z');
+    const unsubscribe = vi.fn();
+    mockOnSnapshot.mockImplementation((_ref, next) => {
+      next({
+        id: 'user-1_vehicle-1',
+        exists: () => true,
+        data: () => ({ vehicleId: 'vehicle-1', checkedItems: { brakes: true }, updatedAt: { toDate: () => updatedAt } }),
+      });
+      return unsubscribe;
+    });
+
+    const onUpdate = vi.fn();
+    expect(provider.getChecklistState('vehicle-1', onUpdate)).toBe(unsubscribe);
+    expect(mockDoc).toHaveBeenCalledWith({}, 'inspectionChecklistStates', 'user-1_vehicle-1');
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'user-1_vehicle-1',
+      vehicleId: 'vehicle-1',
+      checkedItems: { brakes: true },
+      updatedAt,
+    }));
+  });
+
+  test('emits null when checklist state is missing or observation fails', () => {
+    mockOnSnapshot.mockImplementationOnce((_ref, next) => {
+      next({ exists: () => false });
+      return vi.fn();
+    });
+    const onMissing = vi.fn();
+    provider.getChecklistState('vehicle-1', onMissing);
+    expect(onMissing).toHaveBeenCalledWith(null);
+
+    mockOnSnapshot.mockImplementationOnce((_ref, _next, error) => {
+      error(new Error('offline'));
+      return vi.fn();
+    });
+    const onError = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    provider.getChecklistState('vehicle-1', onError);
+    expect(onError).toHaveBeenCalledWith(null);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  test('saves and clears a checklist state using the account-scoped document ID', async () => {
+    await provider.saveChecklistState('vehicle-1', { lights: true });
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'] },
+      expect.objectContaining({
+        userId: 'user-1',
+        vehicleId: 'vehicle-1',
+        checkedItems: { lights: true },
+        updatedAt: 'server-now',
+      }),
+      { merge: true },
+    );
+
+    await provider.clearChecklistState('vehicle-1');
+    expect(mockDeleteDoc).toHaveBeenCalledWith({
+      args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'],
+    });
+  });
+
+  test('maps inspection logs and handles listener errors', () => {
+    const date = new Date('2026-02-03T00:00:00Z');
+    const unsubscribe = vi.fn();
+    mockOnSnapshot.mockImplementationOnce((_query, next) => {
+      next({
+        docs: [{
+          id: 'log-1',
+          data: () => ({ vehicleId: 'vehicle-1', vehicleName: 'Car', date: { toDate: () => date }, itemCount: 2, totalItems: 5 }),
+        }],
+      });
+      return unsubscribe;
+    });
+    const onUpdate = vi.fn();
+    expect(provider.getInspectionLogs(onUpdate)).toBe(unsubscribe);
+    expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user-1');
+    expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
+    expect(onUpdate).toHaveBeenCalledWith([expect.objectContaining({
+      id: 'log-1',
+      date,
+      vehicleName: 'Car',
+    })]);
+
+    mockOnSnapshot.mockImplementationOnce((_query, _next, error) => {
+      error(new Error('offline'));
+      return vi.fn();
+    });
+    const onError = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    provider.getInspectionLogs(onError);
+    expect(onError).toHaveBeenCalledWith([]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  test('writes an inspection log with a stable document ID and converted date', async () => {
+    const date = new Date('2026-03-04T00:00:00Z');
+    await provider.addInspectionLog({
+      id: 'log-1',
+      vehicleId: 'vehicle-1',
+      vehicleName: 'Car',
+      date,
+      itemCount: 3,
+      totalItems: 8,
+    });
+
+    expect(mockDoc).toHaveBeenCalledWith({}, 'inspectionLogs', 'log-1');
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { args: [{}, 'inspectionLogs', 'log-1'] },
+      expect.objectContaining({
+        id: 'log-1',
+        userId: 'user-1',
+        date: { toDate: expect.any(Function) },
+      }),
+    );
+    expect(mockDeleteDoc).not.toHaveBeenCalled();
+  });
+
+  test('deletes an inspection log by its document ID', async () => {
+    await provider.deleteInspectionLog('log-1');
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ args: [{}, 'inspectionLogs', 'log-1'] });
+  });
+});
