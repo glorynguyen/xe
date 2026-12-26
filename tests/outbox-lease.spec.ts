@@ -255,3 +255,76 @@ test('enforces dependency ordering and one in-flight delivery per account', asyn
   expect(childClaim?.operationId).toBe('dependency-child');
   expect(await claim(sequences.laterSameEntity, 'account-a', 'update-still-waits')).toBeNull();
 });
+
+
+test('renews only a live lease owned by the matching account and fencing token', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const sequence = await page.evaluate(async () => {
+    const localDb = await import('/src/services/localDb.ts');
+    await localDb.default.open();
+    await localDb.syncOutboxTable.clear();
+    return localDb.syncOutboxTable.add({
+      operationId: 'lease-renewal-operation',
+      userId: 'account-a',
+      entityType: 'vehicle',
+      localId: 'vehicle-renewal',
+      remoteId: 'remote-renewal',
+      operationType: 'create',
+      payload: {},
+      createdAt: new Date('2026-12-26T12:00:00.000Z'),
+      status: 'pending',
+      attemptCount: 0,
+    });
+  });
+
+  const claim = await page.evaluate(async (sequence) => {
+    const { claimOutboxOperation } = await import('/src/services/outboxLease.ts');
+    return claimOutboxOperation({
+      userId: 'account-a',
+      sequence,
+      claimToken: 'renewal-owner',
+      now: new Date('2026-12-26T12:00:00.000Z'),
+      leaseDurationMs: 30_000,
+    });
+  }, sequence);
+  expect(claim?.leaseExpiresAt).toBe('2026-12-26T12:00:30.000Z');
+
+  const renew = (userId: string, token: string, at: string) =>
+    page.evaluate(async ({ sequence, userId, token, at }) => {
+      const { renewOutboxClaim } = await import('/src/services/outboxLease.ts');
+      return renewOutboxClaim({
+        userId,
+        sequence,
+        claimToken: token,
+        now: new Date(at),
+        leaseDurationMs: 30_000,
+      });
+    }, { sequence, userId, token, at });
+
+  expect(await renew('account-b', 'renewal-owner', '2026-12-26T12:00:10.000Z')).toBe(false);
+  expect(await renew('account-a', 'stale-owner', '2026-12-26T12:00:10.000Z')).toBe(false);
+  expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:10.000Z')).toBe(true);
+
+  const renewedExpiry = await page.evaluate(async (sequence) => {
+    const localDb = await import('/src/services/localDb.ts');
+    const entry = await localDb.syncOutboxTable.get(sequence);
+    return entry?.leaseExpiresAt?.toISOString();
+  }, sequence);
+  expect(renewedExpiry).toBe('2026-12-26T12:00:40.000Z');
+
+  // At the exact expiry boundary, renewal must fail rather than resurrect ownership.
+  expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:40.000Z')).toBe(false);
+  expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:39.999Z')).toBe(true);
+});
