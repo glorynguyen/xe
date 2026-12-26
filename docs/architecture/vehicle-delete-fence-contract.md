@@ -22,7 +22,7 @@ Additional invariants:
 6. Local Dexie cascade atomicity and local receipt-photo reference cleanup remain unchanged.
 7. Fuel, Parts, and receipt-photo blobs remain local-only. Legacy cloud `oilChanges` remain included in the established remote Vehicle delete cascade for compatibility, even though they are not normal sync entities.
 
-## 2. Proposed remote lifecycle
+## 2. Remote lifecycle contract
 
 The Vehicle document has two logical lifecycle states:
 
@@ -44,7 +44,7 @@ These fields are the agreed wire contract, not a claim that they already exist. 
 
 Reservation is a privileged state transition and must not be performed by a client Firestore write. The replay worker calls the authenticated callable `reserveVehicleDelete` with `{ vehicleId, operationId, baseRevision }`; the backend derives the UID from the verified callable auth context and performs the reservation in a Firestore transaction:
 
-1. Validate the authenticated UID, non-empty stable remote Vehicle document ID, and stable operation ID. Never accept a caller-supplied UID as authority.
+1. Validate the authenticated UID, non-empty stable remote Vehicle document ID, and stable operation ID (non-empty, at most 128 characters, and containing no `/`). Require `baseRevision` to be a non-negative integer. Never accept a caller-supplied UID as authority.
 2. Read the parent by its persisted remote document ID and verify that its `userId` equals the authenticated UID.
 3. If the parent is absent, require a matching server-owned receipt for this operation ID, UID, and remote Vehicle ID before treating the operation as complete. Without that receipt, return a missing-parent conflict; do not recreate or silently acknowledge it.
 4. If lifecycle is `deleting` with the same `deleteOperationId`, return idempotent `already_reserved` without incrementing revision again.
@@ -74,7 +74,7 @@ The exact Rules implementation must account for all six cascade collections and 
 
 ### 2.3 Drain children
 
-After reservation, the worker processes the existing remote delete compatibility set, scoped by both owner UID and Vehicle ID:
+After reservation, the worker processes the existing remote delete compatibility set, scoped by both owner UID and Vehicle ID. For `reminderTypes`, only documents with a matching `vehicleId` are in scope; user-wide reminder types without `vehicleId` are preserved:
 
 1. `oilChanges`
 2. `maintenanceRecords`
@@ -102,7 +102,7 @@ After every child collection has been re-queried and found empty, call the authe
 
 1. Verifies the caller owns the parent and that it is still reserved by this exact operation ID.
 2. Queries all six cascade collections using both owner UID and Vehicle ID filters, including both historical string/numeric query forms where applicable. It refuses finalization if any matching child remains.
-3. Starts a server-side Firestore transaction, re-reads the parent, and verifies the same owner, `lifecycle: deleting`, and `deleteOperationId`. It then creates the server-owned receipt and deletes the parent in that same transaction. If the parent is already absent, it returns idempotent success only if the receipt at the deterministic operation path matches the authenticated UID and remote Vehicle ID; otherwise it returns a missing-parent conflict.
+3. Starts a server-side Firestore transaction and reads both the parent and `vehicleDeleteReceipts/{operationId}` before writing. It verifies the same owner, `lifecycle: deleting`, and `deleteOperationId`; it also requires that no receipt already exists for a different UID or Vehicle. It then creates the server-owned receipt and deletes the parent in that same transaction. If the parent is already absent, it returns idempotent success only if the receipt at the deterministic operation path matches the authenticated UID and remote Vehicle ID; otherwise it returns a missing-parent or receipt-collision conflict.
 4. Only after the callable reports success does the client durably acknowledge the outbox operation in Dexie. Local acknowledgement is idempotent and cannot remove unrelated operations.
 
 If the parent is present but the reservation does not match, block rather than deleting it. The worker must never finalize a different operation's reservation.
@@ -183,16 +183,16 @@ Do not implement replay or deploy the new Rules until the following contract tes
 19. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion only through the matching receipt and acknowledges exactly once.
 20. A reused operation ID with a receipt for a different UID or Vehicle is a hard conflict; no receipt is overwritten or treated as success.
 21. A privileged Admin SDK child writer racing reservation either commits before the reservation or aborts/rejects after it; it cannot commit a child after the fence.
-20. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
-21. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
-22. Repeated retries do not delete records belonging to another UID or another Vehicle.
+22. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
+23. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
+24. Repeated retries do not delete records belonging to another UID or another Vehicle.
 
 ### Local atomicity and account recovery
 
-23. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
-24. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
-25. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
-26. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
+25. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
+26. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
+27. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
+28. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
 
 ## 7. Rollout and stop conditions
 
