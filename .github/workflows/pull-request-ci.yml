@@ -78,6 +78,13 @@ jobs:
           --only auth,firestore,functions
           "yarn playwright test tests/vehicle-delete-functions.spec.ts --project=chromium"
 
+      - name: Verify Vehicle delete Firestore Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-delete-rules.spec.ts --project=chromium"
+
       - name: Type check
         run: yarn tsc -b
 
