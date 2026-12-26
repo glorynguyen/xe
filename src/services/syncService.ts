@@ -358,7 +358,7 @@ export class SyncService {
       for (const type of localTypes) {
         if (type.id != null) {
           typeIdMap.set(
-            type.id,
+            String(type.id),
             doc(db, 'reminderTypes', migrationDocumentId(this.userId, 'reminderType', type.id)).id,
           );
         }
@@ -383,7 +383,7 @@ export class SyncService {
           const newReminderIntervals: Record<string, { km?: number; days?: number }> = {};
           if (vehicle.reminderIntervals) {
             for (const [oldTypeId, interval] of Object.entries(vehicle.reminderIntervals)) {
-              const newTypeId = typeIdMap.get(oldTypeId) || oldTypeId;
+              const newTypeId = typeIdMap.get(String(oldTypeId)) || oldTypeId;
               newReminderIntervals[newTypeId] = interval;
             }
           }
@@ -431,7 +431,7 @@ export class SyncService {
             continue;
           }
 
-          const newTypeId = typeIdMap.get(type.id);
+          const newTypeId = typeIdMap.get(String(type.id));
           if (!newTypeId) {
             errors.push(`Failed to allocate remote reminder type ID: ${type.name}`);
             continue;
@@ -490,7 +490,7 @@ export class SyncService {
           );
 
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
-          const newTypeId = typeIdMap.get(record.reminderTypeId) || record.reminderTypeId;
+          const newTypeId = typeIdMap.get(String(record.reminderTypeId)) || record.reminderTypeId;
 
           if (!newVehicleId) {
             console.error('Could not find new vehicle ID for maintenance record:', record);
