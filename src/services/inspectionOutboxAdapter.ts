@@ -1,6 +1,6 @@
 import { doc, runTransaction } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
-import type { SyncOutboxEntry } from './providers/localDb';
+import type { SyncOutboxEntry } from './localDb';
 
 export type InspectionOutboxOperation = Pick<
   SyncOutboxEntry,
@@ -43,7 +43,7 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
   }
 
   const payload = operation.payload as InspectionPayload;
-  if (payload.userId !== operation.userId) {
+  if (operation.operationType !== 'delete' && payload.userId !== operation.userId) {
     throw new InspectionOutboxOperationError('Inspection payload owner does not match the outbox account.');
   }
   if (typeof payload.vehicleId !== 'string' || !payload.vehicleId.trim()) {
