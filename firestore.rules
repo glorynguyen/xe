@@ -178,7 +178,7 @@ service cloud.firestore {
     match /oilChanges/{changeId} {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /maintenanceRecords/{recordId} {
