@@ -1,11 +1,11 @@
 import { doc, runTransaction } from 'firebase/firestore';
-import type { Firestore } from 'firebase/firestore';
+import type { Firestore, Timestamp } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
 
 export type InspectionOutboxOperation = Pick<
   SyncOutboxEntry,
-  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload'
+  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload' | 'createdAt'
 > & {
   entityType: 'inspectionChecklistState' | 'inspectionLog';
   operationType: 'create' | 'update' | 'delete';
@@ -14,10 +14,16 @@ export type InspectionOutboxOperation = Pick<
 export interface InspectionMutationAcknowledgement {
   status: 'acknowledged';
   alreadyApplied: boolean;
+  outcome?: 'applied' | 'superseded';
 }
 
+export type InspectionOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
+
 export class InspectionOutboxOperationError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public readonly kind: InspectionOutboxFailureKind = 'permanent',
+  ) {
     super(message);
     this.name = 'InspectionOutboxOperationError';
   }
@@ -25,21 +31,27 @@ export class InspectionOutboxOperationError extends Error {
 
 type InspectionPayload = Record<string, unknown>;
 
+function validDate(value: unknown): value is Date {
+  return value instanceof Date && Number.isFinite(value.getTime());
+}
+
+function remoteMillis(value: unknown): number | null {
+  if (value instanceof Date) return validDate(value) ? value.getTime() : null;
+  if (value && typeof value === 'object' && 'toMillis' in value &&
+      typeof (value as Timestamp).toMillis === 'function') {
+    return (value as Timestamp).toMillis();
+  }
+  return null;
+}
+
 function validateOperation(operation: InspectionOutboxOperation): InspectionPayload {
-  if (
-    operation.entityType !== 'inspectionChecklistState' &&
-    operation.entityType !== 'inspectionLog'
-  ) {
+  if (operation.entityType !== 'inspectionChecklistState' && operation.entityType !== 'inspectionLog') {
     throw new InspectionOutboxOperationError('Inspection adapter received an unsupported entity type.');
   }
   if (!['create', 'update', 'delete'].includes(operation.operationType)) {
     throw new InspectionOutboxOperationError('Inspection adapter received an unsupported operation type.');
   }
-  if (
-    typeof operation.operationId !== 'string' ||
-    !operation.operationId.trim() ||
-    operation.operationId.length > 128
-  ) {
+  if (typeof operation.operationId !== 'string' || !operation.operationId.trim() || operation.operationId.length > 128) {
     throw new InspectionOutboxOperationError('Inspection operation ID must contain 1–128 characters.');
   }
   if (typeof operation.userId !== 'string' || !operation.userId.trim()) {
@@ -47,6 +59,9 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
   }
   if (typeof operation.remoteId !== 'string' || !operation.remoteId.trim()) {
     throw new InspectionOutboxOperationError('Inspection operation requires its persisted remote ID.');
+  }
+  if (!validDate(operation.createdAt)) {
+    throw new InspectionOutboxOperationError('Inspection operation requires a valid createdAt date.');
   }
   if (!operation.payload || typeof operation.payload !== 'object' || Array.isArray(operation.payload)) {
     throw new InspectionOutboxOperationError('Inspection operation requires an object payload.');
@@ -65,7 +80,7 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
       throw new InspectionOutboxOperationError('Checklist remote ID does not match its account and Vehicle.');
     }
     if (operation.operationType !== 'delete') {
-      if (!(payload.updatedAt instanceof Date)) {
+      if (!validDate(payload.updatedAt)) {
         throw new InspectionOutboxOperationError('Checklist mutation requires a valid updatedAt date.');
       }
       if (!payload.checkedItems || typeof payload.checkedItems !== 'object' || Array.isArray(payload.checkedItems)) {
@@ -75,50 +90,48 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
         throw new InspectionOutboxOperationError('Checklist checkedItems values must be boolean.');
       }
     }
-  } else if (operation.entityType === 'inspectionLog') {
+  } else {
     if (operation.remoteId !== operation.remoteId.trim() || operation.remoteId.length > 128) {
       throw new InspectionOutboxOperationError('Inspection log remote ID is invalid.');
     }
     if (operation.operationType === 'update') {
       throw new InspectionOutboxOperationError('Inspection log update operations are unsupported.');
     }
-    if (operation.operationType === 'create') {
-      if (
-        !Number.isSafeInteger(payload.itemCount) ||
-        !Number.isSafeInteger(payload.totalItems) ||
-        Number(payload.itemCount) < 0 ||
-        Number(payload.totalItems) < Number(payload.itemCount) ||
-        typeof payload.vehicleName !== 'string' ||
-        !(payload.date instanceof Date)
-      ) {
-        throw new InspectionOutboxOperationError('Inspection log create payload is malformed.');
-      }
+    if (operation.operationType === 'create' && (
+      !Number.isSafeInteger(payload.itemCount) ||
+      !Number.isSafeInteger(payload.totalItems) ||
+      Number(payload.itemCount) < 0 ||
+      Number(payload.totalItems) < Number(payload.itemCount) ||
+      typeof payload.vehicleName !== 'string' ||
+      !validDate(payload.date)
+    )) {
+      throw new InspectionOutboxOperationError('Inspection log create payload is malformed.');
     }
   }
-
   return payload;
 }
 
-function assertOwnerAndParent(
-  data: Record<string, unknown>,
-  operation: InspectionOutboxOperation,
-  payload: InspectionPayload,
-): void {
+function assertOwnerAndParent(data: Record<string, unknown>, operation: InspectionOutboxOperation, payload: InspectionPayload): void {
   if (data.userId !== operation.userId) {
-    throw new InspectionOutboxOperationError('Remote Inspection record belongs to another account.');
+    throw new InspectionOutboxOperationError('Remote Inspection record belongs to another account.', 'conflict');
   }
   if (data.vehicleId !== payload.vehicleId) {
-    throw new InspectionOutboxOperationError('Remote Inspection record has a different Vehicle parent.');
+    throw new InspectionOutboxOperationError('Remote Inspection record has a different Vehicle parent.', 'conflict');
   }
 }
 
+function isSuperseded(data: Record<string, unknown>, operation: InspectionOutboxOperation, payload: InspectionPayload): boolean {
+  const current = remoteMillis(data.updatedAt);
+  const incoming = operation.operationType === 'delete'
+    ? operation.createdAt.getTime()
+    : remoteMillis(payload.updatedAt);
+  return current !== null && incoming !== null && current > incoming;
+}
+
 /**
- * Delivers only persisted Inspection intents. It does not claim outbox rows,
- * retry requests, or start a replay loop; callers must hold a valid lease.
- *
- * Checklist state uses its deterministic account/Vehicle document ID. Logs use
- * their persisted UUID. Create receipts prove an ambiguous create retry, while
- * delete retries are acknowledged only after a read confirms the target absent.
+ * Checklist writes are timestamp-ordered upserts. An older retry is acknowledged
+ * as superseded and cannot overwrite a newer cloud state. Delete intents use their
+ * durable outbox creation time as a tombstone ordering value.
  */
 export async function deliverInspectionMutation(
   firestore: Firestore,
@@ -132,19 +145,19 @@ export async function deliverInspectionMutation(
 
   return runTransaction(firestore, async (transaction) => {
     const snapshot = await transaction.get(reference);
-
-    if (operation.operationType === 'delete') {
-      if (!snapshot.exists()) {
-        return { status: 'acknowledged', alreadyApplied: true };
-      }
-      const existing = snapshot.data();
-      assertOwnerAndParent(existing, operation, payload);
-      transaction.delete(reference);
-      return { status: 'acknowledged', alreadyApplied: false };
+    if (operation.entityType === 'inspectionLog' && operation.operationType !== 'create' && operation.operationType !== 'delete') {
+      throw new InspectionOutboxOperationError('Inspection log supports create and delete only.');
     }
 
-    if (operation.entityType === 'inspectionLog' && operation.operationType !== 'create') {
-      throw new InspectionOutboxOperationError('Inspection log supports create and delete only.');
+    if (operation.operationType === 'delete') {
+      if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true, outcome: 'applied' };
+      const existing = snapshot.data();
+      assertOwnerAndParent(existing, operation, payload);
+      if (isSuperseded(existing, operation, payload)) {
+        return { status: 'acknowledged', alreadyApplied: true, outcome: 'superseded' };
+      }
+      transaction.delete(reference);
+      return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
     }
 
     if (snapshot.exists()) {
@@ -154,31 +167,33 @@ export async function deliverInspectionMutation(
         (operation.operationType === 'create' && existing.createOperationId === operation.operationId) ||
         (operation.operationType === 'update' && existing.lastMutationOperationId === operation.operationId)
       ) {
-        return { status: 'acknowledged', alreadyApplied: true };
+        return { status: 'acknowledged', alreadyApplied: true, outcome: 'applied' };
       }
-      if (operation.operationType === 'create') {
+      if (operation.entityType === 'inspectionLog') {
         throw new InspectionOutboxOperationError(
-          'Remote Inspection ID already exists without this operation’s create receipt.',
+          'Remote Inspection log ID already exists without this operation’s create receipt.',
+          'conflict',
         );
       }
-    } else if (operation.operationType === 'update') {
-      throw new InspectionOutboxOperationError(
-        'Remote checklist state does not exist; update cannot create it.',
-      );
+      if (isSuperseded(existing, operation, payload)) {
+        return { status: 'acknowledged', alreadyApplied: true, outcome: 'superseded' };
+      }
+      // Upsert checklist state without changing its immutable original create receipt.
+      transaction.set(reference, cleanData({
+        ...payload,
+        ...(existing.createOperationId ? { createOperationId: existing.createOperationId } : {}),
+        lastMutationOperationId: operation.operationId,
+      }), { merge: true });
+      return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
     }
 
-    const write = {
+    // An update may recreate a checklist after an online delete; checklist is
+    // explicitly upsert-like. Its deterministic ID and timestamp order fence stale retries.
+    transaction.set(reference, cleanData({
       ...payload,
+      createOperationId: operation.operationId,
       lastMutationOperationId: operation.operationId,
-      ...(operation.operationType === 'create'
-        ? { createOperationId: operation.operationId }
-        : {}),
-    };
-    if (operation.operationType === 'update') {
-      transaction.update(reference, cleanData(write));
-    } else {
-      transaction.set(reference, cleanData(write));
-    }
-    return { status: 'acknowledged', alreadyApplied: false };
+    }));
+    return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
   });
 }
