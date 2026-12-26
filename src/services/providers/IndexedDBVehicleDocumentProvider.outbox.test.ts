@@ -131,7 +131,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'delete',
-      remoteId: 'remote-vehicle-7',
+      remoteId: 'remote-document-1',
       payload: { vehicleId: 'remote-vehicle-7' },
       dependsOnOperationIds: ['prior-pending'],
     }));
