@@ -208,7 +208,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.migrationIdentityCount).toBe(0);
   expect(result.migrationOutboxCount).toBe(0);
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
@@ -269,7 +269,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
 });
 
 
-test('upgrades a real v11 database with account-scoped sync identity and outbox stores', async ({ page }) => {
+test('upgrades a real v11 database with account-scoped sync and lease schema', async ({ page }) => {
   // Seed the exact v11 schema before importing application code so Dexie cannot
   // open the database before the legacy fixture is ready.
   await page.route('**/*', async (route) => {
@@ -368,7 +368,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       indexes: table.schema.indexes.map((index) => ({ name: index.name, unique: index.unique })),
     }));
 
-    // Capture the state immediately after the v11 -> v12 upgrade, before this
+    // Capture the state immediately after the v11 -> v13 upgrade, before this
     // test deliberately inserts identity and outbox fixtures for index checks.
     const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
     const migrationOutboxCount = await localDb.syncOutboxTable.count();
@@ -560,7 +560,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.vehicles).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
@@ -595,6 +595,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ name: 'operationId', unique: true }),
     expect.objectContaining({ name: '[userId+status+createdAt]' }),
     expect.objectContaining({ name: '[userId+entityType+localId+sequence]' }),
+    expect.objectContaining({ name: '[userId+status+leaseExpiresAt]' }),
   ]));
 
   expect(result.migrationIdentityCount).toBe(0);
@@ -684,7 +685,7 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.identities).toHaveLength(1);
   expect(result.identities[0]).toEqual(expect.objectContaining({
     userId: 'persistence-account',
@@ -709,5 +710,123 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     status: 'pending',
     attemptCount: 2,
     nextAttemptAt: new Date('2026-01-02T03:05:05.000Z'),
+  }));
+});
+
+
+test('upgrades a real v12 outbox without rewriting inFlight operations and persists lease metadata', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('OilReminderDB', 120);
+      request.onerror = () => reject(request.error);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        const definitions: Array<[string, string, boolean, Array<[string, string | string[], boolean?]>]> = [
+          ['vehicles', 'id', true, [['userId', 'userId'], ['nickname', 'nickname'], ['model', 'model'], ['year', 'year'], ['oilChangeIntervalKm', 'oilChangeIntervalKm'], ['oilChangeIntervalDays', 'oilChangeIntervalDays'], ['createdAt', 'createdAt'], ['updatedAt', 'updatedAt']]],
+          ['oilChanges', 'id', true, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date'], ['odometer', 'odometer'], ['notes', 'notes'], ['createdAt', 'createdAt']]],
+          ['maintenanceRecords', 'id', true, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['reminderTypeId', 'reminderTypeId'], ['date', 'date'], ['odometer', 'odometer'], ['cost', 'cost'], ['currency', 'currency'], ['notes', 'notes'], ['createdAt', 'createdAt']]],
+          ['reminderTypes', 'id', true, [['userId', 'userId'], ['name', 'name'], ['isCustom', 'isCustom'], ['vehicleId', 'vehicleId'], ['defaultIntervalKm', 'defaultIntervalKm'], ['defaultIntervalDays', 'defaultIntervalDays']]],
+          ['receiptPhotos', 'id', false, [['size', 'size'], ['createdAt', 'createdAt']]],
+          ['inspectionChecklistStates', 'vehicleId', false, [['userId', 'userId'], ['updatedAt', 'updatedAt']]],
+          ['inspectionLogs', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date']]],
+          ['fuelRecords', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date'], ['odometer', 'odometer'], ['createdAt', 'createdAt']]],
+          ['parts', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['name', 'name'], ['partNumber', 'partNumber'], ['quantity', 'quantity'], ['updatedAt', 'updatedAt']]],
+          ['vehicleDocuments', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['type', 'type'], ['expiryDate', 'expiryDate'], ['updatedAt', 'updatedAt']]],
+          ['syncIdentityMap', 'id', true, [['[userId+entityType+localId]', ['userId', 'entityType', 'localId'], true], ['[userId+entityType+remoteId]', ['userId', 'entityType', 'remoteId'], true], ['userId', 'userId'], ['entityType', 'entityType'], ['localId', 'localId'], ['remoteId', 'remoteId'], ['createdAt', 'createdAt'], ['updatedAt', 'updatedAt']]],
+          ['syncOutbox', 'sequence', true, [['operationId', 'operationId', true], ['userId', 'userId'], ['entityType', 'entityType'], ['localId', 'localId'], ['remoteId', 'remoteId'], ['operationType', 'operationType'], ['status', 'status'], ['createdAt', 'createdAt'], ['nextAttemptAt', 'nextAttemptAt'], ['[userId+status+createdAt]', ['userId', 'status', 'createdAt']], ['[userId+entityType+localId+sequence]', ['userId', 'entityType', 'localId', 'sequence']]]],
+        ];
+        for (const [name, keyPath, autoIncrement, indexes] of definitions) {
+          const store = database.createObjectStore(name, { keyPath, autoIncrement });
+          for (const [indexName, indexPath, unique] of indexes) {
+            store.createIndex(indexName, indexPath, { unique: unique ?? false });
+          }
+        }
+      };
+      request.onsuccess = () => {
+        const database = request.result;
+        const transaction = database.transaction('syncOutbox', 'readwrite');
+        transaction.objectStore('syncOutbox').add({
+          operationId: 'legacy-inflight-operation',
+          userId: 'account-a',
+          entityType: 'vehicle',
+          localId: 'vehicle-1',
+          remoteId: 'remote-vehicle-1',
+          operationType: 'update',
+          payload: { nickname: 'Keep this payload' },
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          status: 'inFlight',
+          attemptCount: 2,
+        });
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error ?? new Error('v12 outbox seed transaction aborted'));
+      };
+    });
+  });
+
+  await page.unroute('**/*');
+
+  const result = await page.evaluate(async () => {
+    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const database = localDb.default;
+    await database.open();
+    const beforeClaim = await localDb.syncOutboxTable.toArray();
+    const leaseIndex =
+      database.tables
+        .find((table: { name: string }) => table.name === 'syncOutbox')
+        ?.schema.indexes.some(
+          (index: { name: string }) => index.name === '[userId+status+leaseExpiresAt]',
+        ) ?? false;
+
+    await localDb.syncOutboxTable.update(beforeClaim[0].sequence, {
+      claimToken: 'claim-token-1',
+      claimedAt: new Date('2026-01-01T00:01:00.000Z'),
+      leaseExpiresAt: new Date('2026-01-01T00:02:00.000Z'),
+    });
+    database.close();
+    await database.open();
+    const afterReopen = await localDb.syncOutboxTable.toArray();
+
+    return {
+      version: database.verno,
+      leaseIndex,
+      beforeClaim: beforeClaim[0],
+      afterReopen: afterReopen[0],
+    };
+  });
+
+  expect(result.version).toBe(13);
+  expect(result.leaseIndex).toBe(true);
+  expect(result.beforeClaim).toEqual(expect.objectContaining({
+    operationId: 'legacy-inflight-operation',
+    status: 'inFlight',
+    attemptCount: 2,
+    payload: { nickname: 'Keep this payload' },
+  }));
+  expect(result.beforeClaim.claimToken).toBeUndefined();
+  expect(result.beforeClaim.claimedAt).toBeUndefined();
+  expect(result.beforeClaim.leaseExpiresAt).toBeUndefined();
+  expect(result.afterReopen).toEqual(expect.objectContaining({
+    operationId: 'legacy-inflight-operation',
+    status: 'inFlight',
+    claimToken: 'claim-token-1',
+    claimedAt: new Date('2026-01-01T00:01:00.000Z'),
+    leaseExpiresAt: new Date('2026-01-01T00:02:00.000Z'),
   }));
 });

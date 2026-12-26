@@ -204,6 +204,27 @@ db.version(12).stores({
     '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence]',
 });
 
+// Version 13: Add durable outbox claim metadata. This is schema-only: existing
+// operations (including legacy inFlight rows) are preserved without rewriting.
+db.version(13).stores({
+  vehicles:
+    '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords:
+    '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  syncIdentityMap:
+    '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox:
+    '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+});
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
@@ -383,6 +404,12 @@ export interface SyncOutboxEntry {
   attemptCount: number;
   nextAttemptAt?: Date;
   lastAttemptAt?: Date;
+  /** Opaque fencing token for the current delivery claim. */
+  claimToken?: string;
+  /** Time the current delivery claim was acquired. */
+  claimedAt?: Date;
+  /** Claim expiry; a worker may reclaim only after this timestamp has passed. */
+  leaseExpiresAt?: Date;
   acknowledgedAt?: Date;
   acknowledgedRevision?: number;
   lastError?: string;

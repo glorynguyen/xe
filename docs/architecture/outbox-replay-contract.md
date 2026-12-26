@@ -1,17 +1,17 @@
 # Outbox replay contract
 
 **Status:** Proposed implementation contract; no runtime behavior changes.
-**Baseline:** `main` after PR #120.
+**Baseline:** `main` after PR #121.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
 ## 1. Current source facts
 
-The current Dexie v12 schema defines:
+The current Dexie v13 schema defines:
 
 - `syncOutbox` with an auto-increment `sequence`, unique `operationId`, account/entity/local/remote identity, operation type, immutable payload snapshot, optional `baseRevision`, dependency operation IDs, delivery status, attempt count, retry timestamps, acknowledgement metadata, and error/block metadata.
 - Statuses: `pending`, `inFlight`, `blocked`, and `acknowledged`.
-- Account/entity/local-ID/sequence and account/status/createdAt indexes.
+- Account/entity/local-ID/sequence, account/status/createdAt, and account/status/lease-expiry indexes.
 - `syncIdentityMap` with unique account-scoped local and remote identity pairs.
 
 The signed-in IndexedDB providers now journal the supported user mutations atomically with local changes. Parent and same-entity dependencies are persisted. Vehicle deletion persists one logical delete intent while preserving the atomic local Dexie cascade.
@@ -45,7 +45,9 @@ There is currently no replay worker consuming these operations. `SyncService` re
 | inFlight | Worker lease expired after crash/termination | pending | Reclaim only after proving the prior lease expired |
 | blocked | Explicitly resolved by a future supported recovery action | pending | Preserve operation ID and audit the resolution |
 
-The current schema has no claim owner or lease expiry field. A worker must not blindly reset every `inFlight` row on startup: another tab may still be delivering it. Before implementation, add and test a durable lease/claim contract (for example, worker token plus expiry) or prove an equivalent cross-tab-safe claim mechanism. The lease must be acquired and updated transactionally in Dexie.
+Dexie v13 now provides schema fields for a durable claim: `claimToken` (fencing token), `claimedAt`, and `leaseExpiresAt`, plus an account/status/lease-expiry index. This migration is schema-only and deliberately does not rewrite existing rows. Existing `inFlight` rows therefore remain unchanged and have no lease metadata; because no replay worker has existed before this schema, they are legacy unleased work, but a future worker must handle that state explicitly rather than assuming every `inFlight` row is safe to reset.
+
+The schema does not yet provide atomic claim behavior. A worker must compare the exact claim token when renewing or completing a claim, and must not let a stale worker acknowledge an operation after another worker has reclaimed it. Claim acquisition, renewal, recovery, and completion must be implemented transactionally and tested across tabs before any replay is enabled.
 
 ## 4. Scheduling and concurrency
 
