@@ -74,10 +74,32 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
         : null;
     }
 
-    const { doc, getDoc } = await import('firebase/firestore');
+    const { doc, getDoc, updateDoc } = await import('firebase/firestore');
+    let createReceiptMutationDenied = false;
+    try {
+      await updateDoc(doc(db, 'vehicles', remoteId), {
+        createOperationId: 'tampered-create-receipt',
+        revision: 3,
+      });
+    } catch {
+      createReceiptMutationDenied = true;
+    }
+    let malformedMutationReceiptDenied = false;
+    try {
+      await updateDoc(doc(db, 'vehicles', remoteId), {
+        lastMutationOperationId: 'malformed-receipt',
+        lastMutationRevision: 99,
+        revision: 3,
+      });
+    } catch {
+      malformedMutationReceiptDenied = true;
+    }
+
     const snapshot = await getDoc(doc(db, 'vehicles', remoteId));
     const remote = snapshot.data();
     return {
+      createReceiptMutationDenied,
+      malformedMutationReceiptDenied,
       created,
       retriedCreate,
       updated,
@@ -93,6 +115,8 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
     };
   }, { uid: user.localId, uniqueId });
 
+  expect(result.createReceiptMutationDenied).toBe(true);
+  expect(result.malformedMutationReceiptDenied).toBe(true);
   expect(result.created).toEqual({
     status: 'acknowledged',
     revision: 1,
