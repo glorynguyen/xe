@@ -10,7 +10,7 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
   await page.goto('/robots.txt');
   const user = await createTestUser(email, password);
   if (!user) throw new Error('Auth Emulator must create the test account');
-  const signedIn = await signInTestUser(page, email, password);
+  await signInTestUser(page, email, password);
   await page.goto('/');
   await ensureOnDashboard(page);
 
