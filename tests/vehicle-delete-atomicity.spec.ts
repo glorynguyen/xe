@@ -35,6 +35,18 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
       updatedAt: now,
     });
 
+    // Signed-in deletes require a persisted identity before the cascade begins.
+    // Keep this mapping so the test reaches receipt-photo cleanup and verifies
+    // rollback without weakening the production fail-closed identity guard.
+    await localDb.syncIdentityMapTable.add({
+      userId,
+      entityType: 'vehicle',
+      localId: String(vehicleId),
+      remoteId: 'remote-rollback-vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+
     await localDb.oilChangesTable.add({
       userId,
       vehicleId,
@@ -167,6 +179,7 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
       vehicleDocuments,
       fuelRecords,
       parts,
+      identityMappings: await localDb.syncIdentityMapTable.toArray(),
       receiptPhotoExists: Boolean(receiptPhoto),
       receiptBlobText: receiptPhoto ? await receiptPhoto.blob.text() : null,
     };
@@ -184,6 +197,14 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
   expect(result.vehicleDocuments).toHaveLength(1);
   expect(result.fuelRecords).toHaveLength(1);
   expect(result.parts).toHaveLength(1);
+  expect(result.identityMappings).toEqual([
+    expect.objectContaining({
+      userId: 'vehicle-delete-rollback-account',
+      entityType: 'vehicle',
+      localId: String(result.vehicleId),
+      remoteId: 'remote-rollback-vehicle',
+    }),
+  ]);
   expect(result.receiptPhotoExists).toBe(true);
   expect(result.receiptBlobText).toBe('receipt bytes');
 });
