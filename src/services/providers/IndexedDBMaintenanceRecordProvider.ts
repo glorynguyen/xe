@@ -111,7 +111,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       // reminderTypes uses an auto-increment numeric Dexie key, while
       // MaintenanceRecord.reminderTypeId is serialized as a string. Resolve
       // numeric local IDs using the same key type Dexie stored.
-      const localReminderTypeKey = /^\\d+$/.test(reminderTypeId)
+      const localReminderTypeKey = /^\d+$/.test(reminderTypeId)
         ? Number(reminderTypeId)
         : reminderTypeId;
       const reminderType = await reminderTypesTable.get(localReminderTypeKey);
