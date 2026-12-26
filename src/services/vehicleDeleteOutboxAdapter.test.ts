@@ -49,7 +49,7 @@ vi.mock('firebase/firestore', () => ({
     mockRunTransaction(firestore, callback),
   serverTimestamp: () => mockServerTimestamp(),
   where: (...args: unknown[]) => mockWhere(...args),
-  writeBatch: (...args: unknown[]) => mockWriteBatch(...args),
+  writeBatch: () => mockWriteBatch(),
 }));
 
 import { deliverVehicleDelete } from './vehicleDeleteOutboxAdapter';
