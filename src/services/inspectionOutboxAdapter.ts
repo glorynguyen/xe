@@ -160,7 +160,11 @@ export async function deliverInspectionMutation(
         ? { createOperationId: operation.operationId }
         : {}),
     };
-    transaction.set(reference, write);
+    if (operation.operationType === 'update') {
+      transaction.update(reference, write);
+    } else {
+      transaction.set(reference, write);
+    }
     return { status: 'acknowledged', alreadyApplied: false };
   });
 }
