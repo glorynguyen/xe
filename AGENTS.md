@@ -58,3 +58,10 @@ A change is not ready to merge until:
 - The final diff has been reviewed against the project architecture and ADRs.
 - CI has completed successfully; pending, skipped, or failed required checks are not a pass.
 - Deployment/rollout gates are respected. Merging source changes does not imply permission to deploy security rules or incompatible clients.
+
+
+## 7. Missing-document reads and transaction preconditions
+
+- Before adding Firestore transactions that read a deterministic document ID before create, inspect the Rules for that exact collection. A get on a missing document is still an authorization operation and is denied unless explicitly allowed.
+- If authenticated missing-document checks are required, allow only the minimum operation (get), return no document data, and keep existing-document reads owner/admin-scoped. Do not widen list or collection queries as a workaround.
+- Add Emulator coverage for missing-document get (allowed/404), existing owner get (allowed), and existing foreign-owner get (denied).
