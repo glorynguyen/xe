@@ -145,7 +145,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
   }
 
   async create(typeData: ReminderTypeData): Promise<string> {
-    const idBase = typeData.name.toLowerCase().replace(/\\s+/g, '-');
+    const idBase = typeData.name.toLowerCase().replace(/\s+/g, '-');
 
     if (this.userId === 'local' || !typeData.isCustom) {
       const existing = await reminderTypesTable.get(idBase);
@@ -243,7 +243,16 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
           );
         }
 
-        if (updates.isCustom !== undefined && updates.isCustom !== true) {\n          throw new Error('Custom reminder types must remain custom.');\n        }\n\n        const updatedType: LocalReminderType = {\n          ...existing,\n          ...updates,\n          isCustom: true,\n          userId: this.userId,\n        };
+        if (updates.isCustom !== undefined && updates.isCustom !== true) {
+          throw new Error('Custom reminder types must remain custom.');
+        }
+
+        const updatedType: LocalReminderType = {
+          ...existing,
+          ...updates,
+          isCustom: true,
+          userId: this.userId,
+        };
         const vehicleDependency = await this.getVehicleDependency(updatedType.vehicleId);
         const previousTypeDependencies = await this.getPendingTypeDependencies(id);
         const dependencies = Array.from(
