@@ -1,17 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
-async function prepareBlankAuthenticatedPage(page: Parameters<typeof test>[0] extends never ? never : any) {
+async function prepareBlankAuthenticatedPage(page: Page) {
   // Surface errors swallowed by the migration's per-record recovery so CI shows
   // the original Firestore Rules/transaction failure instead of only counts.
-  page.on('console', (message: any) => {
+  page.on('console', (message) => {
     if (message.type() === 'error') console.log(`[browser console] ${message.text()}`);
   });
-  page.on('pageerror', (error: Error) => {
+  page.on('pageerror', (error) => {
     console.log(`[browser pageerror] ${error.stack || error.message}`);
   });
 
-  await page.route('**/*', async (route: any) => {
+  await page.route('**/*', async (route) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({
         status: 200,
@@ -72,7 +72,7 @@ test('initial migration recovers an interrupted legacy reminder type link withou
   // The fixture uses the Emulator owner credential. Proxy the browser request
   // through Playwright's Node-side request so the cross-origin browser CORS
   // preflight does not make a valid Emulator REST call fail in Chromium.
-  await page.route('http://127.0.0.1:8081/**', async (route: any) => {
+  await page.route('http://127.0.0.1:8081/**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') {
       await route.fulfill({
