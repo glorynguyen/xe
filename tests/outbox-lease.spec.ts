@@ -48,7 +48,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
     });
     const liveLeaseSequence = await localDb.syncOutboxTable.add({
       operationId: 'atomic-claim-live',
-      userId: 'account-a',
+      userId: 'account-b',
       entityType: 'vehicle',
       localId: 'vehicle-2',
       remoteId: 'remote-2',
@@ -63,7 +63,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
     });
     const expiredLeaseSequence = await localDb.syncOutboxTable.add({
       operationId: 'atomic-claim-expired',
-      userId: 'account-a',
+      userId: 'account-c',
       entityType: 'vehicle',
       localId: 'vehicle-3',
       remoteId: 'remote-3',
@@ -78,7 +78,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
     });
     const legacySequence = await localDb.syncOutboxTable.add({
       operationId: 'atomic-claim-legacy',
-      userId: 'account-a',
+      userId: 'account-d',
       entityType: 'vehicle',
       localId: 'vehicle-4',
       remoteId: 'remote-4',
@@ -109,13 +109,13 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   ]);
   expect([claimA, claimB].filter(Boolean)).toHaveLength(1);
 
-  expect(await claimFromPage(secondPage, fixtures.liveLeaseSequence, 'new-owner')).toBeNull();
-  const expiredClaim = await claimFromPage(page, fixtures.expiredLeaseSequence, 'recovered-owner');
+  expect(await claimFromPage(secondPage, fixtures.liveLeaseSequence, 'new-owner', 'account-b')).toBeNull();
+  const expiredClaim = await claimFromPage(page, fixtures.expiredLeaseSequence, 'recovered-owner', 'account-c');
   expect(expiredClaim).toMatchObject({ claimToken: 'recovered-owner', userId: 'account-a' });
   const staleFinish = await page.evaluate(async (sequence) => {
     const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
     return finishOutboxClaim({
-      userId: 'account-a', sequence, claimToken: 'expired-owner', status: 'acknowledged',
+      userId: 'account-c', sequence, claimToken: 'expired-owner', status: 'acknowledged',
       updates: { acknowledgedAt: new Date('2026-12-26T12:00:01.000Z') },
     });
   }, fixtures.expiredLeaseSequence);
@@ -123,13 +123,13 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   const currentFinish = await page.evaluate(async (sequence) => {
     const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
     return finishOutboxClaim({
-      userId: 'account-a', sequence, claimToken: 'recovered-owner', status: 'acknowledged',
+      userId: 'account-c', sequence, claimToken: 'recovered-owner', status: 'acknowledged',
       updates: { acknowledgedAt: new Date('2026-12-26T12:00:02.000Z') },
     });
   }, fixtures.expiredLeaseSequence);
   expect(currentFinish).toBe(true);
 
-  expect(await claimFromPage(page, fixtures.legacySequence, 'legacy-recovery')).toBeNull();
+  expect(await claimFromPage(page, fixtures.legacySequence, 'legacy-recovery', 'account-d')).toBeNull();
   expect(await claimFromPage(page, fixtures.pendingSequence, 'wrong-account', 'account-b')).toBeNull();
 
   const finalRows = await page.evaluate(async () => {
