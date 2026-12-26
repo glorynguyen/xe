@@ -98,8 +98,8 @@ service cloud.firestore {
         && !('deleteOperationId' in request.resource.data)
         && !('deleteRequestedAt' in request.resource.data);
       // A missing Vehicle contains no data to disclose. Permit authenticated get()
-      // so first-write transactions can check whether their deterministic ID exists;
-      // keep existing documents owner/admin-only and collection queries admin-only.
+      // so first-write transactions can check whether their deterministic ID exists.
+      // Existing documents remain owner/admin-only, including owner-scoped collection queries.
       allow get: if resource == null
         ? isAuthenticated()
         : isOwnerExisting() || isAdmin();
@@ -109,7 +109,7 @@ service cloud.firestore {
         && resource.data.get('lifecycle', 'active') == 'active'
         && reservationFieldsUnchanged()
         && hasNextVehicleRevision();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /oilChanges/{changeId} {
       allow create: if canCreateVehicleChild(false);
