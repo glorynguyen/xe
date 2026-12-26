@@ -460,3 +460,18 @@ The signed-in IndexedDB Inspection provider now journals checklist-state and ins
 - Device-local behavior remains local-only. This is mutation-intent and identity coverage only; it does not enable replay, provider switching, reconciliation, or deployment.
 
 The real-IndexedDB browser test covers checklist create/update/delete, log create/delete, identity mapping, parent and same-entity dependency ordering, Vehicle-delete ordering, and transaction rollback. A Firestore Emulator test covers owner-scoped Inspection log queries and rejects unscoped or foreign-account queries.
+
+
+## Vehicle document outbox foundation
+
+The signed-in IndexedDB Vehicle document provider now journals create, update, and delete intent atomically with the local document mutation.
+
+- New documents receive a stable remote document ID and account-scoped identity mapping in the same Dexie transaction as the local row and create operation.
+- Create/update payloads use the mapped remote Vehicle ID and preserve document metadata, including receipt-photo references only. Blob bytes remain excluded under the existing attachment deferral.
+- Updates and deletes require an existing account-scoped document identity; unknown provenance fails closed rather than guessing a cloud document ID.
+- A Vehicle document cannot be moved to a different Vehicle through update. Parent ownership and Vehicle identity are validated inside the same transaction as the mutation.
+- Operations depend on pending parent Vehicle operations and earlier operations for the same document. Vehicle deletion now waits for pending Vehicle document operations targeting that remote Vehicle.
+- Initial legacy migration and cloud materialization persist Vehicle document identity mappings. Cloud cache replacement retains its existing pending-outbox guard.
+- Device-local writes remain local-only. No replay worker, reconciliation, provider switching, Firebase Functions, or deployment is included.
+
+The real-IndexedDB browser test covers create/update/delete, remote identity mapping, local/remote Vehicle ID translation, dependency ordering, Vehicle-delete ordering, and rollback after an injected outbox failure. The Firebase Emulator migration harness additionally verifies deterministic migration identity and cloud-materialization identity. These tests establish durable mutation intent and identity only; they do not prove remote delivery or cross-device photo availability.

@@ -58,6 +58,7 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(result.maintenanceRecords).toHaveLength(1);
   expect(result.inspectionStates).toHaveLength(1);
   expect(result.inspectionLogs).toHaveLength(1);
+  expect(result.vehicleDocuments).toHaveLength(1);
 
   const vehicle = result.vehicles[0];
   const reminderType = result.reminderTypes[0];
@@ -101,6 +102,28 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
     expect.objectContaining({
       entityType: 'inspectionLog',
       remoteId: `legacy_${user!.localId}_inspectionLog_${encodeURIComponent(result.localInspectionLogId)}`,
+    }),
+  ]));
+  const migratedDocument = result.vehicleDocuments[0];
+  const expectedDocumentId = `legacy_${user!.localId}_vehicleDocument_migration-vehicle-document`;
+  expect(migratedDocument).toEqual(expect.objectContaining({
+    id: expectedDocumentId,
+    userId: user!.localId,
+    vehicleId: vehicle.id,
+    title: 'Migration insurance policy',
+  }));
+  expect(result.migrationVehicleDocumentIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'vehicleDocument',
+      localId: 'migration-vehicle-document',
+      remoteId: expectedDocumentId,
+    }),
+  ]));
+  expect(result.materializedVehicleDocumentIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'vehicleDocument',
+      localId: expectedDocumentId,
+      remoteId: expectedDocumentId,
     }),
   ]));
 });

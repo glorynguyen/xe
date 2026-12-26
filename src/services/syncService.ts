@@ -41,7 +41,7 @@ function migrationDocumentId(userId: string, entity: string, localId: string | n
 
 async function persistSyncIdentity(
   userId: string,
-  entityType: 'vehicle' | 'reminderType' | 'inspectionChecklistState' | 'inspectionLog',
+  entityType: 'vehicle' | 'reminderType' | 'inspectionChecklistState' | 'inspectionLog' | 'vehicleDocument',
   localId: string | number,
   remoteId: string,
 ): Promise<void> {
@@ -659,6 +659,12 @@ export class SyncService {
               updatedAt: Timestamp.now(),
             }),
           );
+          await persistSyncIdentity(
+            this.userId,
+            'vehicleDocument',
+            docObj.id,
+            docRef.id,
+          );
           docsMigrated++;
         } catch (error) {
           console.error('Error migrating vehicle document:', docObj, error);
@@ -932,6 +938,14 @@ export class SyncService {
               receiptPhotos: data.receiptPhotos || [],
               createdAt: data.createdAt?.toDate() || new Date(),
               updatedAt: data.updatedAt?.toDate() || new Date(),
+            });
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'vehicleDocument',
+              localId: docSnap.id,
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
             });
           }
         },
