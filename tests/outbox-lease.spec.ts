@@ -115,7 +115,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   const staleFinish = await page.evaluate(async (sequence) => {
     const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
     return finishOutboxClaim({
-      userId: 'account-c', sequence, claimToken: 'expired-owner', status: 'acknowledged',
+      userId: 'account-c', sequence, claimToken: 'expired-owner', now: new Date('2026-12-26T12:00:02.000Z'), status: 'acknowledged',
       updates: { acknowledgedAt: new Date('2026-12-26T12:00:01.000Z') },
     });
   }, fixtures.expiredLeaseSequence);
@@ -123,7 +123,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   const currentFinish = await page.evaluate(async (sequence) => {
     const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
     return finishOutboxClaim({
-      userId: 'account-c', sequence, claimToken: 'recovered-owner', status: 'acknowledged',
+      userId: 'account-c', sequence, claimToken: 'recovered-owner', now: new Date('2026-12-26T12:00:02.000Z'), status: 'acknowledged',
       updates: { acknowledgedAt: new Date('2026-12-26T12:00:02.000Z') },
     });
   }, fixtures.expiredLeaseSequence);
@@ -245,6 +245,7 @@ test('enforces dependency ordering and one in-flight delivery per account', asyn
       userId,
       sequence,
       claimToken: token,
+      now: new Date('2026-12-26T12:00:01.000Z'),
       status: 'acknowledged',
       updates: { acknowledgedAt: new Date('2026-12-26T12:00:01.000Z') },
     });
@@ -327,4 +328,16 @@ test('renews only a live lease owned by the matching account and fencing token',
   // At the exact expiry boundary, renewal must fail rather than resurrect ownership.
   expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:40.000Z')).toBe(false);
   expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:39.999Z')).toBe(true);
+
+  const lateFinish = await page.evaluate(async (sequence) => {
+    const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
+    return finishOutboxClaim({
+      userId: 'account-a',
+      sequence,
+      claimToken: 'renewal-owner',
+      now: new Date('2026-12-26T12:00:40.000Z'),
+      status: 'acknowledged',
+    });
+  }, sequence);
+  expect(lateFinish).toBe(false);
 });
