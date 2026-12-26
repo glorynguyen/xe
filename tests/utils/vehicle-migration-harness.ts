@@ -7,6 +7,7 @@ import {
   vehiclesTable,
   inspectionChecklistStatesTable,
   inspectionLogsTable,
+  vehicleDocumentsTable,
   syncIdentityMapTable,
 } from '../../src/services/localDb';
 import localDb from '../../src/services/localDb';
@@ -80,6 +81,17 @@ export async function migrateNumericReminderTypeReferences(
       itemCount: 1,
       totalItems: 14,
     });
+    await vehicleDocumentsTable.add({
+      id: 'migration-vehicle-document',
+      userId,
+      vehicleId: String(vehicleId),
+      type: 'insurance',
+      title: 'Migration insurance policy',
+      provider: 'Example insurer',
+      expiryDate: new Date('2027-12-31T00:00:00.000Z'),
+      createdAt: now,
+      updatedAt: now,
+    });
 
     let legacyReminderTypeDocumentId: string | undefined;
     if (seedLegacyPartialMigration) {
@@ -122,23 +134,29 @@ export async function migrateNumericReminderTypeReferences(
     }
 
     const migration = await new SyncService(userId).performInitialMigration();
-    const [vehicles, reminderTypes, maintenanceRecords, inspectionStates, inspectionLogs] = await Promise.all([
+    const [vehicles, reminderTypes, maintenanceRecords, inspectionStates, inspectionLogs, vehicleDocuments] = await Promise.all([
       getDocs(query(collection(db, 'vehicles'), where('userId', '==', userId))),
       getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', userId))),
       getDocs(query(collection(db, 'maintenanceRecords'), where('userId', '==', userId))),
       getDocs(query(collection(db, 'inspectionChecklistStates'), where('userId', '==', userId))),
       getDocs(query(collection(db, 'inspectionLogs'), where('userId', '==', userId))),
+      getDocs(query(collection(db, 'vehicleDocuments'), where('userId', '==', userId))),
     ]);
     const migrationInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
       .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
+    const migrationVehicleDocumentIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
+      .filter((entry) => entry.entityType === 'vehicleDocument');
 
     // Exercise cloud materialization too: it must rebuild the same durable local-to-remote
     // identity mappings after atomically replacing the account cache.
     let materializedInspectionIdentities: typeof migrationInspectionIdentities = [];
+    let materializedVehicleDocumentIdentities: typeof migrationVehicleDocumentIdentities = [];
     if (!seedLegacyPartialMigration) {
       await new SyncService(userId).downloadCloudDataToLocal();
       materializedInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
         .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
+      materializedVehicleDocumentIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
+        .filter((entry) => entry.entityType === 'vehicleDocument');
     }
 
     return {
@@ -152,7 +170,10 @@ export async function migrateNumericReminderTypeReferences(
       maintenanceRecords: maintenanceRecords.docs.map((snapshot) => snapshot.data()),
       inspectionStates: inspectionStates.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       inspectionLogs: inspectionLogs.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
+      vehicleDocuments: vehicleDocuments.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       migrationInspectionIdentities,
       materializedInspectionIdentities,
+      migrationVehicleDocumentIdentities,
+      materializedVehicleDocumentIdentities,
     };
 }
