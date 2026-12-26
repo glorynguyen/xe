@@ -78,3 +78,11 @@ A failing test, broken screen, or CI error is a symptom—not a root-cause diagn
 - After fixing, rerun the exact failing test first, then the relevant integration/E2E/security suites, then the full required CI. Verify the result against the current branch HEAD—not an earlier commit.
 - Before reporting completion, perform a final source-and-diff review and explain: observed symptom, proven root cause, code change, regression coverage, and exact verification result.
 - If a proposed change causes a previously passing regression test to fail, treat that as a blocker. Revert or correct the change; never dismiss the failure without evidence and explicit justification.
+## 9. Deployment side effects and security rollout gates
+
+- Before merging any change to `main`, inspect every workflow triggered by the resulting push, including reusable workflows and deployment jobs.
+- Explicitly list production side effects: Hosting, Cloud Functions, Firestore Rules, indexes, Storage Rules, secrets/configuration, and external services.
+- A source merge must not implicitly deploy security Rules or other compatibility-sensitive infrastructure. Keep those deployments behind a separate manually dispatched workflow with an explicit production confirmation.
+- Deploy backend callable/API dependencies before publishing frontend code that invokes them.
+- For security-contract changes, verify the deployed Rules release and the minimum supported client compatibility plan; CI success alone is not rollout approval.
+- After a deployment, inspect the exact Actions step logs and report which resources were actually released. Do not infer deployment state from workflow start or overall status alone.
