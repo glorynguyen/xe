@@ -335,7 +335,7 @@ test('renews only a live lease owned by the matching account and fencing token',
       userId: 'account-a',
       sequence,
       claimToken: 'renewal-owner',
-      now: new Date('2026-12-26T12:00:40.000Z'),
+      now: new Date('2026-12-26T12:01:09.999Z'),
       status: 'acknowledged',
     });
   }, sequence);
