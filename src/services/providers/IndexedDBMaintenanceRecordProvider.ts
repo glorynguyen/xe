@@ -60,10 +60,9 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     return () => subscription.unsubscribe();
   }
 
-  private async getRemoteReferences(
+  private async getRemoteVehicleReference(
     localVehicleId: number,
-    reminderTypeId: string,
-  ): Promise<{ remoteVehicleId: string; remoteReminderTypeId: string; dependencies: string[] }> {
+  ): Promise<{ remoteVehicleId: string; dependencies: string[] }> {
     const vehicle = await vehiclesTable.get(localVehicleId);
     if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) {
       throw new Error('The maintenance record must reference a Vehicle owned by this account.');
@@ -93,9 +92,20 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       throw new Error('Cannot create or update a maintenance record for a Vehicle pending deletion.');
     }
 
+    return {
+      remoteVehicleId: vehicleIdentity.remoteId,
+      dependencies: pendingVehicleOperations.map((operation) => operation.operationId),
+    };
+  }
+
+  private async getRemoteReferences(
+    localVehicleId: number,
+    reminderTypeId: string,
+  ): Promise<{ remoteVehicleId: string; remoteReminderTypeId: string; dependencies: string[] }> {
+    const vehicleReference = await this.getRemoteVehicleReference(localVehicleId);
     let remoteReminderTypeId = reminderTypeId;
     const isBuiltIn = DEFAULT_REMINDER_TYPES.some((type) => String(type.id) === reminderTypeId);
-    const dependencies = pendingVehicleOperations.map((operation) => operation.operationId);
+    const dependencies = [...vehicleReference.dependencies];
 
     if (!isBuiltIn) {
       const reminderType = await reminderTypesTable.get(reminderTypeId);
@@ -135,7 +145,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     }
 
     return {
-      remoteVehicleId: vehicleIdentity.remoteId,
+      remoteVehicleId: vehicleReference.remoteVehicleId,
       remoteReminderTypeId,
       dependencies: Array.from(new Set(dependencies)),
     };
@@ -365,7 +375,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           );
         }
 
-        const references = await this.getRemoteReferences(existing.vehicleId, existing.reminderTypeId);
+        const references = await this.getRemoteVehicleReference(existing.vehicleId);
         const previousOperations = await syncOutboxTable
           .where('[userId+entityType+localId+sequence]')
           .between(
