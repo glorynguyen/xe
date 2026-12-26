@@ -197,3 +197,144 @@ test('scoped reminder type migration creates the child with its final remote Veh
   expect(document.fields.name.stringValue).toBe('Vehicle-scoped reminder');
   expect(document.fields.vehicleId.stringValue).toBe(vehicleId);
 });
+
+
+test('Rules preserve legacy compatibility and reject invalid or cross-account child references', async ({ request }) => {
+  const owner = await createOwner();
+  const other = await createOwner();
+  const auth = { Authorization: `Bearer ${owner.idToken}` };
+  const legacyVehicleId = `legacy-active-${Date.now()}`;
+  const unknownVehicleId = `unknown-state-${Date.now()}`;
+  const foreignVehicleId = `foreign-parent-${Date.now()}`;
+
+  // Missing lifecycle is active only for legacy parent documents.
+  await seed(request, 'vehicles', legacyVehicleId, { userId: owner.localId, revision: 1 });
+  const legacyChild = await request.patch(url('maintenanceRecords', `legacy-child-${Date.now()}`), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: legacyVehicleId },
+    } },
+  });
+  expect(legacyChild.ok()).toBe(true);
+
+  // Unknown lifecycle values fail closed.
+  await seed(request, 'vehicles', unknownVehicleId, {
+    userId: owner.localId, revision: 1, lifecycle: 'archived',
+  });
+  const unknownChild = await request.patch(url('maintenanceRecords', `unknown-child-${Date.now()}`), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: unknownVehicleId },
+    } },
+  });
+  expect(unknownChild.status()).toBe(403);
+
+  // A parent owned by another account cannot authorize this user's child.
+  await seed(request, 'vehicles', foreignVehicleId, {
+    userId: other.localId, revision: 1, lifecycle: 'active',
+  });
+  const crossAccountChild = await request.patch(url('maintenanceRecords', `foreign-child-${Date.now()}`), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: foreignVehicleId },
+    } },
+  });
+  expect(crossAccountChild.status()).toBe(403);
+
+  // Child ownership and parent association are immutable after creation.
+  const activeVehicleId = `immutable-parent-${Date.now()}`;
+  const otherActiveVehicleId = `other-active-parent-${Date.now()}`;
+  await seed(request, 'vehicles', activeVehicleId, {
+    userId: owner.localId, revision: 1, lifecycle: 'active',
+  });
+  await seed(request, 'vehicles', otherActiveVehicleId, {
+    userId: owner.localId, revision: 1, lifecycle: 'active',
+  });
+  const childId = `immutable-child-${Date.now()}`;
+  const childCreate = await request.patch(url('maintenanceRecords', childId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: activeVehicleId },
+    } },
+  });
+  expect(childCreate.ok()).toBe(true);
+
+  const changeOwner = await request.patch(url('maintenanceRecords', childId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: other.localId },
+      vehicleId: { stringValue: activeVehicleId },
+    } },
+  });
+  expect(changeOwner.status()).toBe(403);
+
+  const changeParent = await request.patch(url('maintenanceRecords', childId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: otherActiveVehicleId },
+    } },
+  });
+  expect(changeParent.status()).toBe(403);
+});
+
+test('Vehicle creation requires active lifecycle and forbids client reservation fields', async ({ request }) => {
+  const owner = await createOwner();
+  const auth = { Authorization: `Bearer ${owner.idToken}` };
+  const create = (id: string, fields: Record<string, unknown>) =>
+    request.patch(url('vehicles', id), {
+      headers: auth,
+      data: { fields: {
+        userId: { stringValue: owner.localId },
+        revision: { integerValue: '1' },
+        ...fields,
+      } },
+    });
+
+  const missingLifecycle = await create(`missing-lifecycle-${Date.now()}`, {});
+  expect(missingLifecycle.status()).toBe(403);
+
+  const unknownLifecycle = await create(`unknown-lifecycle-${Date.now()}`, {
+    lifecycle: { stringValue: 'archived' },
+  });
+  expect(unknownLifecycle.status()).toBe(403);
+
+  const clientReservation = await create(`client-reservation-${Date.now()}`, {
+    lifecycle: { stringValue: 'active' },
+    deleteOperationId: { stringValue: 'client-chosen-operation' },
+  });
+  expect(clientReservation.status()).toBe(403);
+
+  const valid = await create(`valid-active-${Date.now()}`, {
+    lifecycle: { stringValue: 'active' },
+  });
+  expect(valid.ok()).toBe(true);
+});
+
+test('admins may delete children while the owner remains the only parent writer', async ({ request }) => {
+  const owner = await createOwner();
+  const admin = await createOwner();
+  const vehicleId = `admin-child-parent-${Date.now()}`;
+  const childId = `admin-child-${Date.now()}`;
+  await seed(request, 'users', admin.localId, { role: 'admin' });
+  await seed(request, 'vehicles', vehicleId, {
+    userId: owner.localId, revision: 1, lifecycle: 'active',
+  });
+  await seed(request, 'maintenanceRecords', childId, {
+    userId: owner.localId, vehicleId,
+  });
+
+  const adminDelete = await request.delete(url('maintenanceRecords', childId), {
+    headers: { Authorization: `Bearer ${admin.idToken}` },
+  });
+  expect(adminDelete.ok()).toBe(true);
+
+  const adminParentDelete = await request.delete(url('vehicles', vehicleId), {
+    headers: { Authorization: `Bearer ${admin.idToken}` },
+  });
+  expect(adminParentDelete.status()).toBe(403);
+});
