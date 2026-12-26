@@ -57,6 +57,21 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(result.reminderTypes).toHaveLength(1);
   expect(result.maintenanceRecords).toHaveLength(1);
   expect(result.inspectionStates).toHaveLength(1);
+
+  const expectedMaintenanceRecordId = `legacy_${user!.localId}_maintenanceRecord_${encodeURIComponent(result.localMaintenanceRecordId)}`;
+  expect(result.migrationMaintenanceIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'maintenanceRecord',
+      localId: result.localMaintenanceRecordId,
+      remoteId: expectedMaintenanceRecordId,
+    }),
+  ]));
+  expect(result.materializedMaintenanceIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'maintenanceRecord',
+      remoteId: expectedMaintenanceRecordId,
+    }),
+  ]));
   expect(result.inspectionLogs).toHaveLength(1);
   expect(result.vehicleDocuments).toHaveLength(1);
 
