@@ -260,3 +260,73 @@ Remaining proof before replay:
 - Add the sync worker, account guard, idempotency, acknowledgement persistence, cross-tab lease, remote reconciliation, and conflict behavior before switching UI reads to Dexie.
 
 The complete Vehicle field mapper is now in `src/utils/vehicleSyncMapper.ts`; the earlier field-coverage gap described in this inventory is resolved for Vehicle mapping. The static runtime source sweep remains source-level evidence, not runtime instrumentation.
+
+
+## Post-PR #118 write-path audit (2026-12-26)
+
+**Baseline:** `main` at merge commit `5df6655d9b677d97612cb40347062c303491c240` (PR #118).  
+**Method:** Source inspection of provider factories, Firestore and IndexedDB providers, public hooks/repositories, SyncService migration/materialization, legacy migrations, photo storage, and admin helpers. This is a source-level audit, not a dynamic trace of every UI event or a successful replay test.
+
+### Mutation-path matrix
+
+| Data | Signed-in online path | Signed-in offline path | Outbox status / scope |
+| --- | --- | --- | --- |
+| Vehicle | `FirestoreVehicleProvider` writes directly to Firestore; delete uses the retained tombstone + child cascade | `IndexedDBVehicleProvider` writes local row + identity + outbox atomically | Outbox covered only when IndexedDB provider is selected |
+| Maintenance record | `FirestoreMaintenanceRecordProvider` uses `addDoc/updateDoc/deleteDoc` | `IndexedDBMaintenanceRecordProvider` journals create/update/delete atomically | Outbox covered only when IndexedDB provider is selected |
+| Custom reminder type | `FirestoreReminderTypeProvider` writes directly to Firestore | `IndexedDBReminderTypeProvider` journals create/update/delete atomically | Outbox covered only when IndexedDB provider is selected |
+| Inspection checklist/log | `FirestoreInspectionProvider` uses `setDoc/deleteDoc` | `IndexedDBInspectionProvider` journals checklist/log mutations atomically | Outbox covered only when IndexedDB provider is selected |
+| Vehicle document | `FirestoreVehicleDocumentProvider` writes directly to Firestore | `IndexedDBVehicleDocumentProvider` journals create/update/delete atomically | Outbox covered only when IndexedDB provider is selected |
+| Fuel | No Firestore provider; direct Dexie writes in `useFuelRecords` | Same direct Dexie writes | Explicitly device-local; excluded |
+| Parts | No Firestore provider; direct Dexie writes in `useParts` | Same direct Dexie writes | Explicitly device-local; excluded |
+| Legacy oil changes | Legacy Firestore provider still has direct CRUD methods | Legacy IndexedDB provider writes directly to Dexie | Excluded from normal sync; preserve only as legacy/migration compatibility |
+| Receipt-photo blobs | No cloud upload; `uploadPhotoCloud` is a no-op | `photoService` writes/reads/deletes blobs in `receiptPhotos` | Device-local; only metadata references appear in outbox payloads |
+
+The six repository factories still select Firestore whenever `user && !isOffline`, and IndexedDB otherwise. Therefore **the existence of an outbox implementation for six entities does not mean all signed-in mutations are journaled**: every signed-in online CRUD call still bypasses Dexie and the outbox. This is the primary architectural blocker to replay and the Dexie-first ADR rollout. Do not remove provider switching until each entity has proven Dexie reads, all mutation paths, replay, and remote reconciliation.
+
+### Additional system and privileged writers
+
+| Path | Mutation | Treatment |
+| --- | --- | --- |
+| `SyncService.performInitialMigration` | Direct Firestore writes for Vehicles, reminder types, maintenance records, inspection state/logs, and documents; persists identity mappings for most entity types | Historical bootstrap, not user-intent outbox. Must be deterministic/retry-safe and leave a complete identity map |
+| `SyncService.downloadCloudDataToLocal` | Clears/rebuilds account-owned Dexie cache and identity map in one transaction | Cloud materialization, not user intent. It checks for non-acknowledged outbox operations before replacing the cache |
+| `SyncService.claimUnclaimedLocalData` / `claimLegacyDataForReturningAccount` | Reassigns ownership on selected Dexie rows | Explicit ownership transition, not CRUD. Never emit ordinary user-intent operations for these backfills |
+| `migrateOilChangesToMaintenanceRecords` | Seeds built-in reminder types and bulk-adds local maintenance rows from legacy oil-change rows | Local historical migration; output remains unclaimed/device-local until an explicit account-claim flow |
+| `migrateFirestoreOilChangesToMaintenanceRecords` | Reads legacy cloud `oilChanges` and creates cloud `maintenanceRecords` with `addDoc` | One-time legacy cloud migration, not incremental replay; its resulting records need normal cloud-to-local identity materialization before IndexedDB outbox edits |
+| `photoService.savePhotoLocal/deletePhotoLocal` | Writes/deletes Blob rows in Dexie | Attachment bytes remain local-only; no outbox or Firebase Storage implementation |
+| `adminService.deleteMaintenanceRecord/deleteVehicle` | Direct privileged Firestore deletes | Outside ordinary user providers and bypasses the outbox. The Vehicle helper attempts physical parent deletion, while current Rules deny Vehicle deletes and the accepted lifecycle contract requires a retained tombstone. Confirm whether these helpers have live callers before relying on them; any supported admin mutation needs an explicit reconciliation/tombstone path |
+
+Vehicle local deletion remains a special atomic Dexie cascade: it removes local child rows, including excluded Fuel/Parts/legacy oil changes, and cleans up unreferenced receipt-photo blobs. That local cleanup does not add those entities or blobs to cloud sync. The Firestore Vehicle provider separately reserves the parent tombstone and drains cloud child collections, including legacy cloud `oilChanges`; it does not physically delete the parent.
+
+### Maintenance identity and field-mapping defect
+
+The post-#118 audit found that the signed-in IndexedDB Maintenance provider correctly requires an account-scoped `maintenanceRecord` identity for update/delete, and new offline-created Maintenance records create that identity atomically. However, the system materialization paths had not created the same mapping:
+
+- Initial migration wrote Maintenance documents with deterministic `legacy_<uid>_maintenanceRecord_<localId>` IDs but did not persist the local-to-remote identity.
+- Cloud download inserted Maintenance rows into Dexie but did not persist the returned local ID → Firestore document ID mapping.
+- Both paths also omitted supported Maintenance metadata: service-provider name/phone/address and warranty-until date/odometer.
+
+This made migrated/downloaded Maintenance records readable but caused outbox update/delete to fail closed due to missing identity, and could drop metadata during migration/materialization.
+
+**Fix in the accompanying follow-up change:** persist each Maintenance identity only after its Firestore batch commits; create cloud-download identity rows in the same Dexie transaction as materialization; preserve all five omitted metadata fields in both directions; and extend the Firebase Emulator migration test to assert identity and metadata round-trip. The Firestore write and local identity write cannot be one cross-system transaction; deterministic remote IDs make a retry safe if the process stops between those steps.
+
+### Replay readiness: blockers remain
+
+1. **No replay worker exists.** Current runtime code writes outbox operations and reads them for dependencies/pending-operation guards; no consumer advances operations through in-flight, retry, blocked, or acknowledged states and no reconnect/startup replay is wired.
+2. **Online CRUD still bypasses the outbox** for all six account-synced entity types, as shown above.
+3. **Remote reconciliation is not implemented.** There is no general remote snapshot-to-Dexie reconciliation that protects pending local edits and applies server changes.
+4. **Conflict handling is incomplete.** Vehicle has a revision/tombstone contract prototype; other entity types do not yet have an equivalent proven base-version/conflict contract. Do not silently use last-write-wins.
+5. **Admin mutations need an explicit contract.** Direct privileged deletes can bypass local pending operations; the Vehicle admin helper also conflicts with current Rules/tombstone semantics.
+6. **Attachments remain local-only.** Firestore metadata references do not back up the Blob bytes.
+7. **Fuel, Parts, and legacy oil changes remain intentionally outside normal account sync.** Their local/legacy behavior must remain visible and must not be accidentally swept into the first replay scope.
+
+### Go/no-go decision
+
+**NO-GO for enabling replay or switching reads to Dexie.** The current work establishes mutation intent for the signed-in IndexedDB path, but does not make all writes flow through that path and does not implement replay/reconciliation/conflict handling. The next safe sequence is:
+
+1. Complete the identity/mapping fix and emulator regression coverage for migrated/materialized Maintenance records.
+2. Design the Dexie-first cutover for one entity at a time, starting with a deliberate online-write migration rather than a global provider-factory flip.
+3. Define and test privileged admin mutation behavior and remote-to-local reconciliation.
+4. Implement account-guarded, multi-tab-safe, idempotent replay with retry/blocked/acknowledgement states.
+5. Only then switch the corresponding entity's UI reads to Dexie and retire its connectivity-based provider split.
+
+No replay worker, provider switching, Rules change, Firebase Functions, or production deployment is part of this audit/fix.
