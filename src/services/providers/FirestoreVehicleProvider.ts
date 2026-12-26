@@ -156,7 +156,11 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
     // Preserve cleanup compatibility for legacy rows that stored numeric IDs.
     const numericVehicleId = Number(vehicleId);
     const vehicleIdValues: Array<string | number> = [vehicleId];
-    if (Number.isSafeInteger(numericVehicleId) && numericVehicleId >= 0) {
+    if (
+      Number.isSafeInteger(numericVehicleId) &&
+      numericVehicleId >= 0 &&
+      String(numericVehicleId) === vehicleId
+    ) {
       vehicleIdValues.push(numericVehicleId);
     }
 
