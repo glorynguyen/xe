@@ -124,7 +124,7 @@ function isSuperseded(data: Record<string, unknown>, operation: InspectionOutbox
   const incoming = operation.operationType === 'delete'
     ? operation.createdAt.getTime()
     : remoteMillis(payload.updatedAt);
-  return current !== null && incoming !== null && current > incoming;
+  return current !== null && incoming !== null && current >= incoming;
 }
 
 /**
@@ -194,5 +194,17 @@ export async function deliverInspectionMutation(
       lastMutationOperationId: operation.operationId,
     }));
     return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
+  }).catch((error: unknown) => {
+    if (error instanceof InspectionOutboxOperationError) throw error;
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+    const retryable = ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal'].some(
+      (candidate) => code.endsWith(candidate),
+    );
+    throw new InspectionOutboxOperationError(
+      error instanceof Error ? error.message : 'Inspection remote mutation failed.',
+      retryable ? 'retryable' : 'permanent',
+    );
   });
 }
