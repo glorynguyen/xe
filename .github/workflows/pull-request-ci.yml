@@ -65,6 +65,19 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-revision-contract.spec.ts --project=chromium"
 
+      - name: Install Firebase Functions dependencies
+        run: npm install --prefix functions --no-audit --no-fund
+
+      - name: Validate Firebase Functions source
+        run: npm run lint --prefix functions
+
+      - name: Verify Vehicle delete callables against Firebase Emulators
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore,functions
+          "yarn playwright test tests/vehicle-delete-functions.spec.ts --project=chromium"
+
       - name: Type check
         run: yarn tsc -b
 
