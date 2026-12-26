@@ -1,0 +1,145 @@
+# Outbox replay contract
+
+**Status:** Proposed implementation contract; no runtime behavior changes.
+**Baseline:** `main` after PR #120.
+**Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
+**Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
+
+## 1. Current source facts
+
+The current Dexie v12 schema defines:
+
+- `syncOutbox` with an auto-increment `sequence`, unique `operationId`, account/entity/local/remote identity, operation type, immutable payload snapshot, optional `baseRevision`, dependency operation IDs, delivery status, attempt count, retry timestamps, acknowledgement metadata, and error/block metadata.
+- Statuses: `pending`, `inFlight`, `blocked`, and `acknowledged`.
+- Account/entity/local-ID/sequence and account/status/createdAt indexes.
+- `syncIdentityMap` with unique account-scoped local and remote identity pairs.
+
+The signed-in IndexedDB providers now journal the supported user mutations atomically with local changes. Parent and same-entity dependencies are persisted. Vehicle deletion persists one logical delete intent while preserving the atomic local Dexie cascade.
+
+There is currently no replay worker consuming these operations. `SyncService` remains an initial migration and cloud-download service. Its pending-outbox guards prevent migration/cache replacement from silently overwriting unacknowledged work; they do not deliver that work.
+
+## 2. Required invariants
+
+1. **Account isolation:** A replay invocation receives the authenticated UID explicitly. It may read, claim, send, retry, block, or acknowledge only rows whose `userId` exactly matches that UID. Re-check the active authenticated UID immediately before each remote write and before persisting its result.
+2. **Durable intent:** Never delete an operation merely because a request was attempted. Keep its payload and identity until the remote effect is acknowledged or a deliberate user-mediated resolution is implemented.
+3. **At-least-once delivery:** Network ambiguity can cause a request to be repeated. Every adapter must make the remote effect idempotent using the persisted `remoteId` and operation semantics. Do not claim exactly-once delivery.
+4. **Dependency ordering:** An operation is eligible only when every listed dependency exists for the same account and is `acknowledged`. Missing, foreign-account, blocked, or unresolved dependencies must not be treated as success.
+5. **Per-entity ordering:** Do not send a later operation for the same account/entity/local ID while an earlier sequence remains unacknowledged. Preserve the dependency graph as well as sequence order.
+6. **Parent-before-child:** Child operations may run only after the required Vehicle and custom reminder-type operations have been acknowledged. Never translate a local numeric Vehicle ID into a guessed remote ID during replay; use the persisted identity/payload.
+7. **Acknowledgement:** Mark an operation `acknowledged` only after the adapter confirms the intended remote effect. Persist acknowledgement metadata and any resulting revision/identity changes durably.
+8. **Fail closed:** Unknown entity types, malformed payloads, missing identity, invalid ownership, unresolved dependencies, and unsupported operation combinations must be blocked with a diagnostic reason, not silently skipped or rewritten.
+9. **No local data loss:** Replay failure, permission denial, account switching, app restart, and partial batch failure must not clear local records or pending intent.
+10. **No implicit rollout:** Implementing the worker must not switch UI reads/providers or deploy Firestore Rules/indexes. Those remain separate, explicitly reviewed rollout steps.
+
+## 3. Operation state machine
+
+| Current state | Condition | Next state | Required behavior |
+| --- | --- | --- | --- |
+| pending | Due, dependencies acknowledged, account still active, claim acquired | inFlight | Claim atomically before network I/O |
+| pending | Retry time is in the future | pending | Leave untouched |
+| pending | Dependency is pending/inFlight | pending | Wait; do not send |
+| pending | Dependency is blocked/missing/foreign | blocked | Persist actionable reason |
+| inFlight | Remote effect confirmed | acknowledged | Persist acknowledgement and revision |
+| inFlight | Transient network/unavailable error | pending | Increment attempt count and schedule bounded backoff |
+| inFlight | Permission/validation/conflict/unsupported error | blocked | Preserve operation and explain why |
+| inFlight | Worker lease expired after crash/termination | pending | Reclaim only after proving the prior lease expired |
+| blocked | Explicitly resolved by a future supported recovery action | pending | Preserve operation ID and audit the resolution |
+
+The current schema has no claim owner or lease expiry field. A worker must not blindly reset every `inFlight` row on startup: another tab may still be delivering it. Before implementation, add and test a durable lease/claim contract (for example, worker token plus expiry) or prove an equivalent cross-tab-safe claim mechanism. The lease must be acquired and updated transactionally in Dexie.
+
+## 4. Scheduling and concurrency
+
+- Trigger replay on authenticated app startup and browser `online`; do not rerun `performUserSignInSync` as a reconnect mechanism.
+- Serialize replay for a given account across tabs. A Dexie transaction may protect an individual claim, but the implementation must prove that two tabs cannot concurrently deliver the same operation and that expired claims recover after termination.
+- Process a bounded number of operations per pass to avoid monopolizing the main thread or Firestore connection.
+- Select only due `pending` rows for the authenticated account. Use sequence/dependency checks before claiming.
+- Do not hold a Dexie transaction open across Firestore network I/O. Claim transaction, remote call, then result transaction.
+- Use bounded exponential backoff with jitter for transient failures; cap the delay and retain `nextAttemptAt`. Define retryable error codes explicitly in tests rather than treating every exception as transient.
+- Stop promptly when auth changes, the account signs out, or connectivity is lost. A request already in flight may have an ambiguous remote result; the next attempt must therefore be idempotent.
+
+## 5. Remote adapter contract
+
+The worker must dispatch to entity-specific adapters. It must not assume every entity can be handled by a generic `setDoc` or `deleteDoc`.
+
+Each adapter must:
+
+- Validate operation shape and payload before sending.
+- Use the persisted `remoteId`, not a newly generated document ID.
+- Verify owner and immutable parent references according to existing Firestore Rules.
+- Define create/update/delete behavior and idempotent retry semantics.
+- Return a structured acknowledgement (including remote revision where applicable), or a typed retryable/permanent/conflict failure.
+- Never mutate the local entity payload to make an invalid operation pass.
+
+### Vehicle
+
+- Create must write the persisted remote document ID with `revision: 1` and `lifecycle: 'active'`.
+- Update must use a Firestore transaction and the persisted `baseRevision`; a stale revision must become an explicit conflict/blocked state, not last-write-wins.
+- Delete must use the accepted client tombstone contract in `vehicle-delete-fence-contract.md`: reserve `active → deleting` with the **outbox operation's persisted `operationId`** as `deleteOperationId`, then drain child collections in bounded batches and re-query. Do not generate a new tombstone operation ID on retry; the same outbox operation must resume the existing tombstone. Retain the parent tombstone permanently. Never physically delete the remote Vehicle.
+- Child writes must not overtake a pending Vehicle delete. The existing dependency edges are part of this safety fence.
+
+### Maintenance records, reminder types, inspection state/logs, vehicle documents
+
+- Use each entity's persisted remote ID and mapped remote Vehicle/custom reminder-type IDs.
+- Preserve immutable owner and parent references.
+- Deletes must be owner-scoped and idempotent. A repeated delete may be acknowledged only when the adapter can prove the target is already absent or is otherwise in the intended terminal state.
+- Inspection checklist state is an upsert-like entity with a deterministic account/Vehicle remote ID; adapter semantics must preserve this contract.
+- Vehicle-scoped custom reminder types must respect their Vehicle dependency and immutable parent reference.
+
+## 6. Reconciliation and provider boundary
+
+This worker delivers mutations; it does not by itself make provider switching safe.
+
+- Do not clear or replace account-local Dexie rows while any relevant operation is pending, inFlight, or blocked.
+- Do not switch a signed-in user from IndexedDB to a Firestore-only UI view merely because the browser is online.
+- Do not remove acknowledged identity mappings needed by later updates/deletes.
+- Remote changes from another device need a separate reconciliation/conflict policy. Do not silently overwrite local pending mutations.
+- Receipt-photo references in payloads are metadata only. Blob upload/download remains explicitly out of scope; UI and copy must not imply cross-device photo backup.
+
+## 7. Required test matrix before enabling replay
+
+### Unit tests
+
+- Eligibility: due/not-due, dependency pending/acknowledged/blocked/missing/foreign, same-entity sequence ordering.
+- Atomic claim: concurrent workers/tabs cannot claim and send the same operation simultaneously.
+- Lease: worker crash, stale lease reclamation, live lease protection, clock boundary behavior.
+- Account switch/sign-out before claim, between claim and request, and before acknowledgement.
+- Typed transient vs permanent vs conflict errors; bounded backoff and attempt metadata.
+- Idempotent create/update/delete retry using the same remote ID and operation ID.
+- Unknown entity/operation/payload fails closed.
+- Partial remote success followed by local acknowledgement failure is safely retried.
+
+### Firebase Emulator tests
+
+- Owner-only writes and cross-account denial for every adapter.
+- Vehicle revision create/update and stale revision conflict.
+- Vehicle tombstone reservation, child-write fence, bounded cascade, retry after interrupted cleanup, and retained parent.
+- Parent/custom reminder-type dependency ordering.
+- Repeated replay does not duplicate remote documents or resurrect deleted data.
+- A blocked operation does not cause dependent operations to be delivered.
+
+### Browser/IndexedDB tests
+
+- Real Dexie transaction claim and lease behavior across two browser contexts.
+- App reload/close while a request is in flight, then recovery and idempotent replay.
+- Offline create/update/delete, reconnect, reload, and verify authoritative Firestore state.
+- Multiple dependent records for one Vehicle preserve references and order.
+- Account A pending work is never visible or delivered while account B is active.
+- Partial failure leaves local rows and durable operations recoverable.
+- Mobile Safari/PWA background/foreground lifecycle remains a separate release gate.
+
+## 8. Implementation sequence
+
+1. Add the lease/claim schema and migration with real IndexedDB upgrade/rollback tests.
+2. Implement a pure eligibility/dependency selector and unit tests.
+3. Implement transactionally safe claim, lease renewal/recovery, and per-account serialization.
+4. Implement typed entity adapters, starting with Vehicle create/update and its revision contract; implement Vehicle delete only through the tombstone cascade.
+5. Add remaining entity adapters and emulator authorization/idempotency tests.
+6. Wire startup/reconnect triggers without changing provider selection.
+7. Run browser-level offline/reconnect and account-isolation tests against Firebase Emulators.
+8. Review all CI steps and the exact PR head. Keep replay behind a deliberate enablement gate until all tests and the mobile/PWA smoke test pass.
+
+## 9. Merge and rollout gates
+
+The replay worker is not ready to enable until every supported entity write path is accounted for, lease recovery and cross-tab serialization are proven, all adapter tests pass against Firebase Emulators, the browser test proves cloud delivery and account isolation, and the final source/diff review confirms no provider-switch or deployment side effects.
+
+A source merge is not production deployment approval. Do not deploy Firestore Rules or publish a frontend that assumes new Rules until the compatibility and minimum-supported-client plan is separately approved.
