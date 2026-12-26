@@ -41,7 +41,13 @@ function migrationDocumentId(userId: string, entity: string, localId: string | n
 
 async function persistSyncIdentity(
   userId: string,
-  entityType: 'vehicle' | 'reminderType' | 'inspectionChecklistState' | 'inspectionLog' | 'vehicleDocument',
+  entityType:
+    | 'vehicle'
+    | 'reminderType'
+    | 'maintenanceRecord'
+    | 'inspectionChecklistState'
+    | 'inspectionLog'
+    | 'vehicleDocument',
   localId: string | number,
   remoteId: string,
 ): Promise<void> {
@@ -506,6 +512,7 @@ export class SyncService {
       // future migration metadata and commit deterministic chunks for safe retries.
       let batch = writeBatch(db);
       let writesInBatch = 0;
+      let batchIdentityMappings: Array<{ localId: string; remoteId: string }> = [];
       const MAX_BATCH_WRITES = 450;
 
       // Migrate maintenance records with updated vehicle IDs and type IDs
@@ -541,12 +548,18 @@ export class SyncService {
               odometer: record.odometer,
               cost: record.cost,
               currency: record.currency,
+              serviceProviderName: record.serviceProviderName,
+              serviceProviderPhone: record.serviceProviderPhone,
+              serviceProviderAddress: record.serviceProviderAddress,
+              warrantyUntilDate: record.warrantyUntilDate,
+              warrantyUntilOdometer: record.warrantyUntilOdometer,
               notes: record.notes,
               receiptPhotos: record.receiptPhotos || [],
               createdAt: record.createdAt,
             }),
           );
 
+          batchIdentityMappings.push({ localId: String(record.id), remoteId: recordRef.id });
           recordsMigrated++;
           writesInBatch++;
           shouldCommitBatch = writesInBatch === MAX_BATCH_WRITES;
@@ -558,6 +571,15 @@ export class SyncService {
         // Commit outside the per-record catch so a failed batch aborts migration.
         if (shouldCommitBatch) {
           await batch.commit();
+          for (const mapping of batchIdentityMappings) {
+            await persistSyncIdentity(
+              this.userId,
+              'maintenanceRecord',
+              mapping.localId,
+              mapping.remoteId,
+            );
+          }
+          batchIdentityMappings = [];
           batch = writeBatch(db);
           writesInBatch = 0;
         }
@@ -566,6 +588,14 @@ export class SyncService {
       // Commit the final partial chunk. Deterministic IDs make retries idempotent.
       if (writesInBatch > 0) {
         await batch.commit();
+        for (const mapping of batchIdentityMappings) {
+          await persistSyncIdentity(
+            this.userId,
+            'maintenanceRecord',
+            mapping.localId,
+            mapping.remoteId,
+          );
+        }
       }
 
       for (const state of localInspectionStates) {
@@ -831,7 +861,7 @@ export class SyncService {
               );
             }
 
-            await maintenanceRecordsTable.add({
+            const localMaintenanceRecordId = await maintenanceRecordsTable.add({
               userId: this.userId,
               vehicleId: localVehicleId,
               reminderTypeId: reminderTypeIdMap.get(data.reminderTypeId) || data.reminderTypeId,
@@ -839,9 +869,22 @@ export class SyncService {
               odometer: data.odometer,
               cost: data.cost,
               currency: data.currency,
+              serviceProviderName: data.serviceProviderName,
+              serviceProviderPhone: data.serviceProviderPhone,
+              serviceProviderAddress: data.serviceProviderAddress,
+              warrantyUntilDate: data.warrantyUntilDate?.toDate(),
+              warrantyUntilOdometer: data.warrantyUntilOdometer,
               notes: data.notes,
               receiptPhotos: data.receiptPhotos || [],
               createdAt: data.createdAt?.toDate() || new Date(),
+            });
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'maintenanceRecord',
+              localId: String(localMaintenanceRecordId),
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
             });
           }
 

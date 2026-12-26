@@ -57,6 +57,55 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(result.reminderTypes).toHaveLength(1);
   expect(result.maintenanceRecords).toHaveLength(1);
   expect(result.inspectionStates).toHaveLength(1);
+
+  const expectedMaintenanceRecordId = `legacy_${user!.localId}_maintenanceRecord_${encodeURIComponent(
+    result.localMaintenanceRecordId,
+  )}`;
+  expect(result.migrationMaintenanceIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'maintenanceRecord',
+      localId: result.localMaintenanceRecordId,
+      remoteId: expectedMaintenanceRecordId,
+    }),
+  ]));
+  expect(result.materializedMaintenanceIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'maintenanceRecord',
+      remoteId: expectedMaintenanceRecordId,
+    }),
+  ]));
+
+  expect(result.maintenanceRecords[0]).toEqual(expect.objectContaining({
+    serviceProviderName: 'Migration Garage',
+    serviceProviderPhone: '+1-555-0100',
+    serviceProviderAddress: '10 Test Street',
+    warrantyUntilDate: '2027-12-26T00:00:00.000Z',
+    warrantyUntilOdometer: 22000,
+  }));
+  expect(result.materializedMaintenanceRecords[0]).toEqual(expect.objectContaining({
+    serviceProviderName: 'Migration Garage',
+    serviceProviderPhone: '+1-555-0100',
+    serviceProviderAddress: '10 Test Street',
+    warrantyUntilDate: '2027-12-26T00:00:00.000Z',
+    warrantyUntilOdometer: 22000,
+  }));
+
+  expect(result.materializedMaintenanceUpdateOperation).toEqual(
+    expect.objectContaining({
+      operationType: 'update',
+      remoteId: expectedMaintenanceRecordId,
+      payload: expect.objectContaining({ notes: 'Updated after cloud materialization' }),
+    }),
+  );
+  expect(result.materializedMaintenanceDeleteOperation).toEqual(
+    expect.objectContaining({
+      operationType: 'delete',
+      remoteId: expectedMaintenanceRecordId,
+      dependsOnOperationIds: expect.arrayContaining([
+        result.materializedMaintenanceUpdateOperation.operationId,
+      ]),
+    }),
+  );
   expect(result.inspectionLogs).toHaveLength(1);
   expect(result.vehicleDocuments).toHaveLength(1);
 
