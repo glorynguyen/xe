@@ -41,7 +41,13 @@ function migrationDocumentId(userId: string, entity: string, localId: string | n
 
 async function persistSyncIdentity(
   userId: string,
-  entityType: 'vehicle' | 'reminderType' | 'maintenanceRecord' | 'inspectionChecklistState' | 'inspectionLog' | 'vehicleDocument',
+  entityType:
+    | 'vehicle'
+    | 'reminderType'
+    | 'maintenanceRecord'
+    | 'inspectionChecklistState'
+    | 'inspectionLog'
+    | 'vehicleDocument',
   localId: string | number,
   remoteId: string,
 ): Promise<void> {
