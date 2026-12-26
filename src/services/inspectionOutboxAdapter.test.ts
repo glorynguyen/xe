@@ -118,7 +118,7 @@ describe('Inspection outbox adapter', () => {
     mocks.state.data = {
       userId: 'account-1',
       vehicleId: 'remote-vehicle-1',
-      updatedAt: new Date('2026-12-26T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-25T00:00:00.000Z'),
     };
     await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
