@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
+import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
 import { db } from '../firebase';
 import { IInspectionProvider, InspectionLogData } from './types';
 
@@ -57,20 +58,51 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     checkedItems: Record<string, boolean>,
   ): Promise<void> {
     const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId));
+    const updatedAt = new Date();
     await setDoc(
       stateRef,
       cleanData({
         userId: this.userId,
         vehicleId,
         checkedItems,
-        updatedAt: Timestamp.now(),
+        updatedAt: Timestamp.fromDate(updatedAt),
       }),
       { merge: true },
     );
+
+    // Keep the same-device IndexedDB cache coherent while online. If the user
+    // later goes offline, the provider can enqueue an update/upsert from this state.
+    await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
+      await inspectionChecklistStatesTable.put({
+        userId: this.userId,
+        vehicleId,
+        checkedItems,
+        updatedAt,
+      });
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([this.userId, 'inspectionChecklistState', vehicleId])
+        .first();
+      if (identity) {
+        await syncIdentityMapTable.update(identity.id!, { remoteId: this.stateDocId(vehicleId), updatedAt });
+      } else {
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'inspectionChecklistState',
+          localId: vehicleId,
+          remoteId: this.stateDocId(vehicleId),
+          createdAt: updatedAt,
+          updatedAt,
+        });
+      }
+    });
   }
 
   public async clearChecklistState(vehicleId: string): Promise<void> {
     await deleteDoc(doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)));
+    // Preserve the identity mapping so a subsequent offline save can upsert the
+    // deterministic document after this online delete.
+    await inspectionChecklistStatesTable.delete(vehicleId);
   }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {
