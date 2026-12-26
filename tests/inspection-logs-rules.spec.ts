@@ -21,6 +21,7 @@ async function seedLog(
         vehicleName: { stringValue: 'Inspection rules test' },
         itemCount: { integerValue: '2' },
         totalItems: { integerValue: '14' },
+        date: { timestampValue: '2026-12-26T00:00:00.000Z' },
       },
     },
   });
@@ -30,6 +31,7 @@ async function seedLog(
 async function runQuery(request: APIRequestContext, token: string, userId?: string) {
   const structuredQuery: Record<string, unknown> = {
     from: [{ collectionId: 'inspectionLogs' }],
+    orderBy: [{ field: { fieldPath: 'date' }, direction: 'DESCENDING' }],
   };
   if (userId) {
     structuredQuery.where = {
