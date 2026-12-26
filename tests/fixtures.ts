@@ -71,6 +71,16 @@ export async function ensureOnDashboard(page: any) {
   await waitForAppEntryPoint(dashboardHeader, tryWithoutBtn, todayPage);
   await waitForSplashToStopBlocking(page);
 
+  // The install prompt is a full-screen overlay and must be dismissed before
+  // interacting with navigation controls (including the Garage button).
+  const installPrompt = page.locator('.install-prompt-overlay');
+  if (await installPrompt.isVisible()) {
+    const closeBtn = installPrompt.locator('button.close-btn');
+    await base.expect(closeBtn).toBeVisible({ timeout: 15000 });
+    await closeBtn.click();
+    await base.expect(installPrompt).toBeHidden({ timeout: 15000 });
+  }
+
   // Returning users land on "Today"; switch to the Garage (vehicle dashboard).
   if (await todayPage.isVisible()) {
     await page.getByTestId('dashboard-btn').filter({ visible: true }).first().click();
@@ -84,11 +94,6 @@ export async function ensureOnDashboard(page: any) {
     await waitForSplashToStopBlocking(page);
   }
 
-  // Handle install prompt if it appears
-  const closeBtn = page.locator('button.close-btn');
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-  }
 
   // Verify we are on dashboard
   await base.expect(dashboardHeader).toBeVisible({ timeout: 15000 });
