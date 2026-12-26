@@ -162,3 +162,44 @@ test('active parent permits valid child writes; deleting parent still permits ow
   });
   expect(numericLegacyUpdate.status()).toBe(403);
 });
+
+test('scoped reminder type can be migrated before its Vehicle and linked after the parent exists', async ({ request }) => {
+  const owner = await createOwner();
+  const auth = { Authorization: `Bearer ${owner.idToken}` };
+  const reminderTypeId = `migration-reminder-${Date.now()}`;
+  const vehicleId = `migration-vehicle-${Date.now()}`;
+
+  // Initial migration creates reminder types before Vehicles. The first write
+  // must therefore be user-wide and omit vehicleId rather than sending a
+  // numeric IndexedDB primary key.
+  const createReminderType = await request.patch(url('reminderTypes', reminderTypeId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      name: { stringValue: 'Vehicle-scoped reminder' },
+      isCustom: { booleanValue: true },
+    } },
+  });
+  expect(createReminderType.ok(), await createReminderType.text()).toBe(true);
+
+  // Once the Vehicle has a stable remote ID, the migration's second pass links
+  // the reminder type to that existing, same-owner active parent.
+  await seed(request, 'vehicles', vehicleId, {
+    userId: owner.localId,
+    revision: 1,
+    lifecycle: 'active',
+  });
+  const linkReminderType = await request.patch(url('reminderTypes', reminderTypeId), {
+    headers: auth,
+    data: { fields: { vehicleId: { stringValue: vehicleId } } },
+  });
+  expect(linkReminderType.ok(), await linkReminderType.text()).toBe(true);
+
+  const migratedReminderType = await request.get(url('reminderTypes', reminderTypeId), {
+    headers: auth,
+  });
+  expect(migratedReminderType.ok()).toBe(true);
+  const document = await migratedReminderType.json();
+  expect(document.fields.userId.stringValue).toBe(owner.localId);
+  expect(document.fields.vehicleId.stringValue).toBe(vehicleId);
+});
