@@ -233,14 +233,15 @@ Consequences:
 
 ### Vehicle delete compatibility contract
 
-The current remote deletion behavior is more specific than a generic parent delete:
+The current remote deletion behavior is:
 
-1. Verify the Vehicle belongs to the active account.
-2. Query each cloud child collection by `userId` and `vehicleId`, accepting both string and numeric representations for numeric IDs: `oilChanges`, `maintenanceRecords`, `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
-3. Delete child documents in Firestore batches of at most 450 writes.
-4. Re-read and re-check ownership immediately before deleting the parent Vehicle.
+1. Verify the Vehicle belongs to the active account in a Firestore transaction.
+2. Transition `active` → `deleting`, persist a stable `deleteOperationId` and server timestamp, and increment the revision exactly once.
+3. Query each cloud child collection by both `userId` and `vehicleId`, accepting string and canonical numeric representations: `oilChanges`, `maintenanceRecords`, Vehicle-scoped `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
+4. Delete child documents in batches of at most 450 writes and re-query until empty.
+5. Keep the parent tombstone permanently; a later app session resumes cleanup using its stored operation ID.
 
-The future Vehicle delete replay must preserve this account-scoped, retry-safe behavior, including legacy cloud `oilChanges`. Legacy oil changes remain excluded from normal entity sync; that exclusion must not silently remove the established cleanup on Vehicle deletion. A single logical Vehicle-delete outbox operation can own a resumable remote cascade: on each attempt it re-queries remaining children, deletes bounded chunks, rechecks the parent owner, and is acknowledged only after the parent is absent/deleted. It must execute after earlier pending child operations for the same Vehicle so those operations cannot recreate children after the cascade. This approach avoids requiring individual identity-map entries for legacy `oilChanges` solely to preserve the existing cascade; confirm the final worker implementation against the emulator before enabling replay.
+Legacy cloud oil changes remain excluded from normal entity sync but are included in this cleanup. User-wide reminder types without `vehicleId`, other accounts' records, Fuel, Parts, and receipt-photo blobs are outside the remote cascade. Firestore Rules block child creates/updates once the tombstone commits and allow owner child deletes during cleanup. The remote parent is not physically deleted, even after all known children have been drained.
 
 The local Dexie delete transaction has a separate preservation contract: it deletes local oil-change rows, maintenance records, vehicle-scoped custom reminder types, inspection state/logs, vehicle documents, Fuel records, Parts, and the Vehicle; it also deletes receipt-photo blobs only when no remaining maintenance/document row references them. Fuel, Parts, and blobs remain outside normal cloud sync. Preserve the local cascade atomically while not emitting remote entity operations for those local-only rows.
 
