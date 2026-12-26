@@ -2,7 +2,12 @@ import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 import { ensureOnDashboard } from './fixtures';
 
-test('Inspection outbox create/update/delete retries are owner-scoped and idempotent', async ({ page }) => {
+const PROJECT_ID = 'demo-test-project';
+const FIRESTORE = 'http://127.0.0.1:8081';
+const documentUrl = (collection: string, id: string) =>
+  `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${collection}/${id}`;
+
+test('Inspection outbox create/update/delete retries are owner-scoped and idempotent', async ({ page, request }) => {
   const uniqueId = Date.now().toString();
   const email = `inspection-outbox-${uniqueId}@example.com`;
   const password = 'password123';
@@ -104,10 +109,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const logDeleted = await deliverInspectionMutation(db, logDelete);
     const logDeleteRetried = await deliverInspectionMutation(db, logDelete);
 
-    const { doc, getDoc } = await import('firebase/firestore');
-    const checklistSnapshot = await getDoc(doc(db, 'inspectionChecklistStates', checklistId));
-    const logSnapshot = await getDoc(doc(db, 'inspectionLogs', logId));
     return {
+      checklistId,
+      logId,
       checklistCreated,
       checklistRetried,
       checklistUpdated,
@@ -118,10 +122,14 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
       checklistDeleteRetried,
       logDeleted,
       logDeleteRetried,
-      checklistExistsAfterDelete: checklistSnapshot.exists(),
-      logExistsAfterDelete: logSnapshot.exists(),
     };
   }, { uid: user.localId, uniqueId });
+
+  const authHeaders = { Authorization: `Bearer ${user.idToken}` };
+  const [checklistSnapshot, logSnapshot] = await Promise.all([
+    request.get(documentUrl('inspectionChecklistStates', result.checklistId), { headers: authHeaders }),
+    request.get(documentUrl('inspectionLogs', result.logId), { headers: authHeaders }),
+  ]);
 
   expect(result.checklistCreated).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.checklistRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
@@ -133,6 +141,6 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(result.checklistDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
   expect(result.logDeleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.logDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
-  expect(result.checklistExistsAfterDelete).toBe(false);
-  expect(result.logExistsAfterDelete).toBe(false);
+  expect(checklistSnapshot.status()).toBe(404);
+  expect(logSnapshot.status()).toBe(404);
 });
