@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed replay contract with isolated Vehicle create/update adapter; no replay worker or delivery trigger is wired.
-**Baseline:** `main` after PR #125; see the Vehicle adapter section for the isolated create/update implementation.
+**Status:** Proposed replay contract with isolated Vehicle create/update/delete adapters; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #126; see the Vehicle adapter section for isolated create/update/delete implementations.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -74,7 +74,7 @@ Each adapter must:
 
 ### Vehicle
 
-Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; it is not wired to a worker.
+Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; Vehicle delete delivery is implemented separately in `vehicleDeleteOutboxAdapter.ts`. Neither adapter is wired to a worker.
 
 - Create uses the persisted `remoteId` and starts at revision 1. The remote document stores immutable `createOperationId`; retry is acknowledged only when that receipt matches the same operation and owner. An occupied ID without the matching receipt fails closed.
 - Update requires `baseRevision`, active lifecycle, and matching owner. The transaction increments revision exactly once and records `lastMutationOperationId` plus `lastMutationRevision`. A retry is acknowledged only when the same operation receipt is present at its expected resulting revision; otherwise stale bases raise `VehicleRevisionConflictError`.
@@ -85,6 +85,8 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 - Create must write the persisted remote document ID with `revision: 1` and `lifecycle: 'active'`.
 - Update must use a Firestore transaction and the persisted `baseRevision`; a stale revision must become an explicit conflict/blocked state, not last-write-wins.
 - Delete must use the accepted client tombstone contract in `vehicle-delete-fence-contract.md`: reserve `active → deleting` with the **outbox operation's persisted `operationId`** as `deleteOperationId`, then drain child collections in bounded batches and re-query. Do not generate a new tombstone operation ID on retry; the same outbox operation must resume the existing tombstone. Retain the parent tombstone permanently. Never physically delete the remote Vehicle.
+- `vehicleDeleteOutboxAdapter.ts` implements this isolated delete delivery: it validates the persisted operation and base revision, reserves the tombstone transactionally with the same operation ID, resumes only a tombstone owned by that exact operation, drains all six owner-scoped child collections in batches of at most 450, and acknowledges only after re-query confirms they are empty. A missing parent, foreign owner, different tombstone operation ID, unsupported lifecycle, or stale base revision fails closed. The parent is never physically deleted.
+- The local Vehicle delete intent projects its `baseRevision` through all earlier unresolved Vehicle updates (and a pending create baseline), so the delete's expected revision matches the ordered remote history.
 - Child writes must not overtake a pending Vehicle delete. The existing dependency edges are part of this safety fence.
 
 ### Maintenance records, reminder types, inspection state/logs, vehicle documents
