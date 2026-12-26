@@ -138,6 +138,7 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
     } as any)).rejects.toThrow('owned by this account');
 
     mocks.vehiclesTable.get.mockResolvedValueOnce({ id: 7, userId: 'account-1' });
+    mocks.identityQuery.first.mockResolvedValueOnce({ remoteId: 'remote-vehicle-7' });
     mocks.outboxQuery.toArray.mockResolvedValueOnce([
       { operationId: 'vehicle-delete', operationType: 'delete', status: 'pending' },
     ]);
