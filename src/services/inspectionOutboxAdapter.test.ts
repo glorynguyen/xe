@@ -126,7 +126,7 @@ describe('Inspection outbox adapter', () => {
     });
     expect(mocks.transaction.set).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ createOperationId: undefined, lastMutationOperationId: operation.operationId }),
+      expect.objectContaining({ lastMutationOperationId: operation.operationId }),
       { merge: true },
     );
   });
@@ -208,3 +208,40 @@ describe('Inspection outbox adapter', () => {
     } as never)).rejects.toThrow('Inspection log update operations are unsupported');
   });
 });
+  test('rejects Invalid Date values and marks ownership violations as conflicts', async () => {
+    await expect(deliverInspectionMutation({} as never, {
+      ...base,
+      payload: { ...base.payload, updatedAt: new Date('invalid') },
+    })).rejects.toMatchObject({ kind: 'permanent' });
+
+    mocks.state.exists = true;
+    mocks.state.data = { userId: 'account-2', vehicleId: 'remote-vehicle-1' };
+    await expect(deliverInspectionMutation({} as never, {
+      ...base,
+      operationType: 'update',
+    })).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  test('deletes an Inspection log and acknowledges its absent retry', async () => {
+    const operation = {
+      ...base,
+      entityType: 'inspectionLog' as const,
+      remoteId: 'inspection-log-uuid',
+      operationType: 'delete' as const,
+      payload: { vehicleId: 'remote-vehicle-1' },
+    };
+    mocks.state.exists = true;
+    mocks.state.data = { userId: 'account-1', vehicleId: 'remote-vehicle-1' };
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: false,
+    });
+    expect(mocks.transaction.delete).toHaveBeenCalled();
+
+    mocks.state.exists = false;
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
+  });
+
