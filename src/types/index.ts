@@ -69,6 +69,8 @@ export interface Vehicle {
   estimatedResaleValue?: number | null;
   monthlyLoanPayment?: number | null;
   loanTermMonths?: number | null;
+  /** Monotonic Firestore revision used for optimistic concurrency and delete reservation. */
+  revision?: number;
   // New: Custom intervals per reminder type
   reminderIntervals?: {
     [reminderTypeId: string]: {
