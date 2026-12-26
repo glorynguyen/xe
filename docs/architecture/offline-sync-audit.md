@@ -380,7 +380,15 @@ The first account-scoped Vehicle mutation path now writes local state, durable i
 - Initial migration also refuses to run while non-acknowledged outbox operations exist, preventing the bootstrap path from duplicating pending local creates or updates.
 - Device-local (`userId = local`) writes remain local-only and do not create cloud identity or outbox entries.
 
-Real-browser proof must verify transaction rollback after an outbox insert has already occurred, then close/reopen IndexedDB and inspect the resulting state. This phase does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.
+`tests/vehicle-mutation-atomicity.spec.ts` now verifies rollback after an outbox insert has occurred, then closes/reopens IndexedDB and inspects persisted state. This phase still does not implement replay, remote revision checks, conflict handling, or reconciliation. Do not enable replay or switch Vehicle UI reads to Dexie until those later proofs pass.
+
+## Vehicle delete intent foundation
+
+Signed-in IndexedDB Vehicle deletion now requires a persisted account-scoped Vehicle identity and writes one logical Vehicle-delete outbox operation in the same Dexie transaction as the existing local cascade. The operation stores the mapped remote document ID, uses a null payload, and depends on earlier non-acknowledged outbox operations for that Vehicle. The identity mapping is retained while the delete is pending so replay can resolve the durable target.
+
+The local cascade contract remains unchanged, including local cleanup of legacy oil changes, Fuel/Parts, reminder types, inspection data, vehicle documents, and unreferenced receipt-photo blobs. A real IndexedDB browser test verifies that a failure after the outbox insert rolls back both the intent and the entire local cascade. The earlier cascade-cleanup failure test remains in place.
+
+This adds durable delete intent but not remote delete replay. Once implemented, replay must preserve the existing Firestore account-owner checks, bounded child batches, legacy `oilChanges` cleanup, and retry-safe parent deletion. Vehicle UI reads still switch providers with connectivity; do not treat a queued delete as remotely applied or enable replay until worker, reconciliation, and account-isolation proofs pass.
 
 
 ## Legacy Vehicle identity recovery boundary

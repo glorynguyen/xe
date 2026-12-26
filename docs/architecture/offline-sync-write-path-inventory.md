@@ -244,17 +244,18 @@ The future Vehicle delete replay must preserve this account-scoped, retry-safe b
 
 The local Dexie delete transaction has a separate preservation contract: it deletes local oil-change rows, maintenance records, vehicle-scoped custom reminder types, inspection state/logs, vehicle documents, Fuel records, Parts, and the Vehicle; it also deletes receipt-photo blobs only when no remaining maintenance/document row references them. Fuel, Parts, and blobs remain outside normal cloud sync. Preserve the local cascade atomically while not emitting remote entity operations for those local-only rows.
 
-### Real IndexedDB test gap and required proof
+### Real IndexedDB proof status and remaining work
 
-The existing Vitest setup mocks the Dexie module; `IndexedDBVehicleProvider.test.ts` uses mocked tables and a mocked transaction callback. Those tests verify calls and branching but cannot demonstrate rollback or transaction scope in IndexedDB. The Playwright migration test opens a real browser IndexedDB database and proves schema upgrade/persistence, while PR #96 proves the current offline Vehicle create remains local after reconnect; neither currently proves atomic Vehicle mutation + identity + outbox behavior.
+Playwright tests now use the actual Dexie database and close/reopen it before inspecting state:
 
-Before production replay, add browser tests against the actual Dexie database (not the Vitest Dexie mock) for:
+- Create/update: `tests/vehicle-mutation-atomicity.spec.ts` proves local Vehicle state, identity, and outbox intent commit together and roll back after an injected outbox failure.
+- Delete: `tests/vehicle-delete-atomicity.spec.ts` proves the local cascade rolls back after receipt-photo cleanup failure and that a signed-in delete intent rolls back with the cascade if outbox insertion fails. It also verifies the delete targets the mapped remote ID and depends on earlier pending Vehicle operations.
 
-- Create: Vehicle row, identity-map row, and outbox intent all persist after close/reopen; a forced failure after any write aborts all three.
-- Update: owner lookup/check, Vehicle update, identity lookup, and outbox insert occur in one read-write transaction; another account cannot mutate the row; a forced outbox failure rolls back the Vehicle update.
-- Delete: local cascade and remote-delete intent commit together; injected failure during child/photo cleanup or outbox insertion restores all local rows and leaves no partial intent; shared receipt photos survive while referenced by another record.
-- Cache replacement: account-scoped identity rows are replaced consistently, and cache clear/download is blocked or explicitly resolved while pending operations exist.
+Remaining proof before replay:
 
-Do not treat a unit test that merely asserts `transaction()` was called as rollback proof. The test must inspect actual IndexedDB state after the transaction rejects and after a database close/reopen.
+- Test account ownership boundaries for Vehicle delete and pending operation dependencies, including blocked/prior child operations as those writers are introduced.
+- Verify cache replacement and initial migration behavior with pending operations and identity mappings using real IndexedDB.
+- Implement and emulator-test retry-safe remote delete replay, including child batches, legacy `oilChanges`, ownership re-checks, and partial failure recovery.
+- Add the sync worker, account guard, idempotency, acknowledgement persistence, cross-tab lease, remote reconciliation, and conflict behavior before switching UI reads to Dexie.
 
-**Updated stop condition:** the static runtime source sweep now accounts for Vehicle table writers at this revision. Runtime instrumentation is still outstanding; do not enable Vehicle outbox replay or switch Vehicle reads to Dexie until identity backfill, complete field mapping, pending-operation-safe cache replacement, atomic mutation tests, and the remote delete-cascade contract are implemented and verified.
+The complete Vehicle field mapper is now in `src/utils/vehicleSyncMapper.ts`; the earlier field-coverage gap described in this inventory is resolved for Vehicle mapping. The static runtime source sweep remains source-level evidence, not runtime instrumentation.

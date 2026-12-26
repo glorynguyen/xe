@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-test('rolls back the complete local Vehicle cascade when receipt-photo cleanup fails', async ({ page }) => {
+test('rolls back the complete local Vehicle cascade when receipt-photo cleanup fails', async ({
+  page,
+}) => {
   // Use a blank app-origin document so importing the real Dexie modules does not
   // race with React startup, auth state, or the sign-in migration flow.
   await page.route('**/*', async (route) => {
@@ -184,4 +186,166 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
   expect(result.parts).toHaveLength(1);
   expect(result.receiptPhotoExists).toBe(true);
   expect(result.receiptBlobText).toBe('receipt bytes');
+});
+
+test('atomically records a Vehicle delete after earlier Vehicle operations', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const { IndexedDBVehicleProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'
+    );
+    const database = localDb.default;
+    await database.open();
+
+    const userId = 'vehicle-delete-outbox-account';
+    const now = new Date('2026-12-25T12:00:00.000Z');
+    const vehicleId = await localDb.vehiclesTable.add({
+      userId,
+      nickname: 'Delete vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const remoteId = 'remote-delete-vehicle';
+    await localDb.syncIdentityMapTable.add({
+      userId,
+      entityType: 'vehicle',
+      localId: String(vehicleId),
+      remoteId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await localDb.syncOutboxTable.add({
+      operationId: 'pending-vehicle-create',
+      userId,
+      entityType: 'vehicle',
+      localId: String(vehicleId),
+      remoteId,
+      operationType: 'create',
+      payload: { nickname: 'Delete vehicle' },
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    await localDb.maintenanceRecordsTable.add({
+      userId,
+      vehicleId,
+      reminderTypeId: 'oil-change',
+      date: now,
+      odometer: 1000,
+      receiptPhotos: [{ id: 'delete-photo', size: 13 }],
+      createdAt: now,
+    });
+    await localDb.receiptPhotosTable.add({
+      id: 'delete-photo',
+      blob: new Blob(['delete receipt'], { type: 'text/plain' }),
+      size: 13,
+      createdAt: now,
+    });
+
+    const outbox = localDb.syncOutboxTable;
+    const originalAdd = outbox.add.bind(outbox);
+    outbox.add = async (entry: unknown) => {
+      await originalAdd(entry);
+      throw new Error('injected delete outbox failure');
+    };
+    let failure = '';
+    try {
+      await new IndexedDBVehicleProvider(userId).deleteVehicle(String(vehicleId));
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    } finally {
+      outbox.add = originalAdd;
+    }
+
+    database.close();
+    await database.open();
+    const afterFailure = {
+      vehicle: await localDb.vehiclesTable.get(vehicleId),
+      maintenanceCount: await localDb.maintenanceRecordsTable.count(),
+      receiptPhotoExists: Boolean(await localDb.receiptPhotosTable.get('delete-photo')),
+      operations: await outbox.toArray(),
+      identityCount: await localDb.syncIdentityMapTable.count(),
+    };
+
+    const provider = new IndexedDBVehicleProvider(userId);
+    const unmappedVehicleId = await localDb.vehiclesTable.add({
+      userId,
+      nickname: 'Unmapped vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+    let missingIdentityError = '';
+    try {
+      await provider.deleteVehicle(String(unmappedVehicleId));
+    } catch (error) {
+      missingIdentityError = error instanceof Error ? error.message : String(error);
+    }
+    const unmappedVehiclePreserved = Boolean(await localDb.vehiclesTable.get(unmappedVehicleId));
+    await localDb.vehiclesTable.delete(unmappedVehicleId);
+
+    await provider.deleteVehicle(String(vehicleId));
+    const finalState = {
+      vehicle: await localDb.vehiclesTable.get(vehicleId),
+      maintenanceCount: await localDb.maintenanceRecordsTable.count(),
+      receiptPhotoExists: Boolean(await localDb.receiptPhotosTable.get('delete-photo')),
+      identityCount: await localDb.syncIdentityMapTable.count(),
+      operations: await outbox.toArray(),
+    };
+
+    database.close();
+    return {
+      failure,
+      missingIdentityError,
+      unmappedVehiclePreserved,
+      vehicleId,
+      remoteId,
+      afterFailure,
+      finalState,
+    };
+  });
+
+  expect(result.failure).toContain('injected delete outbox failure');
+  expect(result.missingIdentityError).toContain('has no remote identity');
+  expect(result.unmappedVehiclePreserved).toBe(true);
+  expect(result.afterFailure.vehicle).toEqual(
+    expect.objectContaining({
+      id: result.vehicleId,
+      nickname: 'Delete vehicle',
+    }),
+  );
+  expect(result.afterFailure.maintenanceCount).toBe(1);
+  expect(result.afterFailure.receiptPhotoExists).toBe(true);
+  expect(result.afterFailure.identityCount).toBe(1);
+  expect(result.afterFailure.operations).toHaveLength(1);
+
+  expect(result.finalState.vehicle).toBeUndefined();
+  expect(result.finalState.maintenanceCount).toBe(0);
+  expect(result.finalState.receiptPhotoExists).toBe(false);
+  expect(result.finalState.identityCount).toBe(1);
+  expect(result.finalState.operations).toHaveLength(2);
+  expect(result.finalState.operations[1]).toEqual(
+    expect.objectContaining({
+      userId: 'vehicle-delete-outbox-account',
+      entityType: 'vehicle',
+      localId: String(result.vehicleId),
+      remoteId: result.remoteId,
+      operationType: 'delete',
+      status: 'pending',
+      payload: null,
+      dependsOnOperationIds: ['pending-vehicle-create'],
+    }),
+  );
 });

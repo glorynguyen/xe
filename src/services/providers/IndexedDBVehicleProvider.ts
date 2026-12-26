@@ -1,8 +1,15 @@
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import {
-  vehiclesTable, oilChangesTable, maintenanceRecordsTable, reminderTypesTable,
-  inspectionChecklistStatesTable, inspectionLogsTable, vehicleDocumentsTable,
-  fuelRecordsTable, partsTable, receiptPhotosTable,
+  vehiclesTable,
+  oilChangesTable,
+  maintenanceRecordsTable,
+  reminderTypesTable,
+  inspectionChecklistStatesTable,
+  inspectionLogsTable,
+  vehicleDocumentsTable,
+  fuelRecordsTable,
+  partsTable,
+  receiptPhotosTable,
   LocalVehicle,
   LocalReminderType,
   syncIdentityMapTable,
@@ -21,7 +28,8 @@ function mapReminderIntervalsToRemote(
   userId: string,
 ): NonNullable<LocalVehicle['reminderIntervals']> {
   const reminderTypeIds = new Map(
-    identities.filter((entry) => entry.entityType === 'reminderType')
+    identities
+      .filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
   // Normalize built-in and account-owned rows before combining them: the
@@ -37,21 +45,27 @@ function mapReminderIntervalsToRemote(
     });
   });
 
-  return Object.fromEntries(Object.entries(intervals).map(([localId, value]) => {
-    const localType = localTypes.get(localId);
-    if (!localType) {
-      throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
-    }
-    if (!localType.isCustom) return [localId, value];
-    if ((localType.userId ?? 'local') !== userId) {
-      throw new Error(`Vehicle reminder interval references a custom type outside account ${userId}`);
-    }
-    const remoteId = reminderTypeIds.get(localId);
-    if (!remoteId) {
-      throw new Error(`Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`);
-    }
-    return [remoteId, value];
-  }));
+  return Object.fromEntries(
+    Object.entries(intervals).map(([localId, value]) => {
+      const localType = localTypes.get(localId);
+      if (!localType) {
+        throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
+      }
+      if (!localType.isCustom) return [localId, value];
+      if ((localType.userId ?? 'local') !== userId) {
+        throw new Error(
+          `Vehicle reminder interval references a custom type outside account ${userId}`,
+        );
+      }
+      const remoteId = reminderTypeIds.get(localId);
+      if (!remoteId) {
+        throw new Error(
+          `Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`,
+        );
+      }
+      return [remoteId, value];
+    }),
+  );
 }
 
 function createStableId(): string {
@@ -63,14 +77,21 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
 
   public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
     const subscription = liveQuery(async () =>
-      (await vehiclesTable.orderBy('createdAt').reverse().toArray())
-        .filter((vehicle) => (vehicle.userId ?? 'local') === this.userId),
+      (await vehiclesTable.orderBy('createdAt').reverse().toArray()).filter(
+        (vehicle) => (vehicle.userId ?? 'local') === this.userId,
+      ),
     ).subscribe({
-      next: (localVehicles) => onVehiclesUpdate(localVehicles.map((v) => ({
-        ...v,
-        userId: v.userId ?? 'local',
-        id: v.id!.toString(),
-      }) as Vehicle)),
+      next: (localVehicles) =>
+        onVehiclesUpdate(
+          localVehicles.map(
+            (v) =>
+              ({
+                ...v,
+                userId: v.userId ?? 'local',
+                id: v.id!.toString(),
+              }) as Vehicle,
+          ),
+        ),
       error: (error) => console.error('Error observing vehicles:', error),
     });
     return () => subscription.unsubscribe();
@@ -86,7 +107,9 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     };
 
     if (this.userId === 'local') {
-      const id = await localDb.transaction('rw', [vehiclesTable], () => vehiclesTable.add(newVehicle));
+      const id = await localDb.transaction('rw', [vehiclesTable], () =>
+        vehiclesTable.add(newVehicle),
+      );
       return String(id);
     }
 
@@ -183,7 +206,12 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             localId: String(id),
             remoteId: identity.remoteId,
             operationType: 'update',
-            payload: mapLocalVehicleToFirestore(updatedVehicle, this.userId, reminderIntervals, now),
+            payload: mapLocalVehicleToFirestore(
+              updatedVehicle,
+              this.userId,
+              reminderIntervals,
+              now,
+            ),
             createdAt: now,
             status: 'pending',
             attemptCount: 0,
@@ -199,54 +227,150 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     const id = Number(vehicleId);
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid vehicle ID: ${vehicleId}`);
 
-    await localDb.transaction('rw', [
-      vehiclesTable, oilChangesTable, maintenanceRecordsTable, reminderTypesTable,
-      inspectionChecklistStatesTable, inspectionLogsTable, vehicleDocumentsTable,
-      fuelRecordsTable, partsTable, receiptPhotosTable,
-    ], async () => {
-      const vehicle = await vehiclesTable.get(id);
-      if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) return;
+    await localDb.transaction(
+      'rw',
+      [
+        vehiclesTable,
+        oilChangesTable,
+        maintenanceRecordsTable,
+        reminderTypesTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+        fuelRecordsTable,
+        partsTable,
+        receiptPhotosTable,
+        syncIdentityMapTable,
+        syncOutboxTable,
+      ],
+      async () => {
+        const vehicle = await vehiclesTable.get(id);
+        if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) return;
 
-      const belongsToThisAccount = (record: { userId?: string }) =>
-        (record.userId ?? 'local') === this.userId;
-      const maintenanceToDelete = await maintenanceRecordsTable
-        .where('vehicleId').equals(id).and(belongsToThisAccount).toArray();
-      const documentsToDelete = await vehicleDocumentsTable
-        .where('vehicleId').equals(String(id)).and(belongsToThisAccount).toArray();
+        let remoteId: string | undefined;
+        let dependsOnOperationIds: string[] = [];
+        if (this.userId !== 'local') {
+          const identity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'vehicle', String(id)])
+            .first();
+          if (!identity?.remoteId) {
+            throw new Error(
+              `Vehicle ${vehicleId} has no remote identity; refusing to enqueue a delete that could target the wrong cloud document.`,
+            );
+          }
+          remoteId = identity.remoteId;
+          dependsOnOperationIds = (
+            await syncOutboxTable
+              .where('[userId+entityType+localId+sequence]')
+              .between(
+                [this.userId, 'vehicle', String(id), 0],
+                [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
+              )
+              .toArray()
+          )
+            .filter((operation) => operation.status !== 'acknowledged')
+            .map((operation) => operation.operationId);
+        }
 
-      const deletingMaintenanceIds = new Set(maintenanceToDelete.map((record) => record.id));
-      const deletingDocumentIds = new Set(documentsToDelete.map((record) => record.id));
-      const [allMaintenance, allDocuments] = await Promise.all([
-        maintenanceRecordsTable.toArray(),
-        vehicleDocumentsTable.toArray(),
-      ]);
-      const stillReferencedPhotoIds = new Set([
-        ...allMaintenance
-          .filter((record) => !deletingMaintenanceIds.has(record.id))
-          .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
-        ...allDocuments
-          .filter((record) => !deletingDocumentIds.has(record.id))
-          .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
-      ]);
-      const candidatePhotoIds = new Set([
-        ...maintenanceToDelete.flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
-        ...documentsToDelete.flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
-      ]);
-      for (const photoId of candidatePhotoIds) {
-        if (!stillReferencedPhotoIds.has(photoId)) await receiptPhotosTable.delete(photoId);
-      }
+        const belongsToThisAccount = (record: { userId?: string }) =>
+          (record.userId ?? 'local') === this.userId;
+        const maintenanceToDelete = await maintenanceRecordsTable
+          .where('vehicleId')
+          .equals(id)
+          .and(belongsToThisAccount)
+          .toArray();
+        const documentsToDelete = await vehicleDocumentsTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and(belongsToThisAccount)
+          .toArray();
 
-      await oilChangesTable.where('vehicleId').equals(id).and(belongsToThisAccount).delete();
-      await maintenanceRecordsTable.where('vehicleId').equals(id).and(belongsToThisAccount).delete();
-      await inspectionChecklistStatesTable.where('vehicleId').equals(String(id)).and(belongsToThisAccount).delete();
-      await inspectionLogsTable.where('vehicleId').equals(String(id)).and(belongsToThisAccount).delete();
-      await vehicleDocumentsTable.where('vehicleId').equals(String(id)).and(belongsToThisAccount).delete();
-      await fuelRecordsTable.where('vehicleId').equals(String(id)).and((r) => (r.userId ?? 'local') === this.userId).delete();
-      await partsTable.where('vehicleId').equals(String(id)).and((r) => (r.userId ?? 'local') === this.userId).delete();
-      await reminderTypesTable.toCollection().filter((type) =>
-        type.isCustom && String(type.vehicleId) === String(id) && (type.userId ?? 'local') === this.userId,
-      ).delete();
-      await vehiclesTable.delete(id);
-    });
+        const deletingMaintenanceIds = new Set(maintenanceToDelete.map((record) => record.id));
+        const deletingDocumentIds = new Set(documentsToDelete.map((record) => record.id));
+        const [allMaintenance, allDocuments] = await Promise.all([
+          maintenanceRecordsTable.toArray(),
+          vehicleDocumentsTable.toArray(),
+        ]);
+        const stillReferencedPhotoIds = new Set([
+          ...allMaintenance
+            .filter((record) => !deletingMaintenanceIds.has(record.id))
+            .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
+          ...allDocuments
+            .filter((record) => !deletingDocumentIds.has(record.id))
+            .flatMap((record) => (record.receiptPhotos ?? []).map((photo) => photo.id)),
+        ]);
+        const candidatePhotoIds = new Set([
+          ...maintenanceToDelete.flatMap((record) =>
+            (record.receiptPhotos ?? []).map((photo) => photo.id),
+          ),
+          ...documentsToDelete.flatMap((record) =>
+            (record.receiptPhotos ?? []).map((photo) => photo.id),
+          ),
+        ]);
+        for (const photoId of candidatePhotoIds) {
+          if (!stillReferencedPhotoIds.has(photoId)) await receiptPhotosTable.delete(photoId);
+        }
+
+        await oilChangesTable.where('vehicleId').equals(id).and(belongsToThisAccount).delete();
+        await maintenanceRecordsTable
+          .where('vehicleId')
+          .equals(id)
+          .and(belongsToThisAccount)
+          .delete();
+        await inspectionChecklistStatesTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and(belongsToThisAccount)
+          .delete();
+        await inspectionLogsTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and(belongsToThisAccount)
+          .delete();
+        await vehicleDocumentsTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and(belongsToThisAccount)
+          .delete();
+        await fuelRecordsTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and((r) => (r.userId ?? 'local') === this.userId)
+          .delete();
+        await partsTable
+          .where('vehicleId')
+          .equals(String(id))
+          .and((r) => (r.userId ?? 'local') === this.userId)
+          .delete();
+        await reminderTypesTable
+          .toCollection()
+          .filter(
+            (type) =>
+              type.isCustom &&
+              String(type.vehicleId) === String(id) &&
+              (type.userId ?? 'local') === this.userId,
+          )
+          .delete();
+
+        if (remoteId) {
+          await syncOutboxTable.add({
+            operationId: createStableId(),
+            userId: this.userId,
+            entityType: 'vehicle',
+            localId: String(id),
+            remoteId,
+            operationType: 'delete',
+            payload: null,
+            dependsOnOperationIds,
+            createdAt: new Date(),
+            status: 'pending',
+            attemptCount: 0,
+          });
+        }
+
+        await vehiclesTable.delete(id);
+      },
+    );
   }
 }
