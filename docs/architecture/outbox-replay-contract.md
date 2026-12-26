@@ -40,14 +40,14 @@ There is currently no replay worker consuming these operations. `SyncService` re
 | pending | Dependency is pending/inFlight | pending | Wait; do not send |
 | pending | Dependency is blocked/missing/foreign | blocked | Persist actionable reason |
 | inFlight | Remote effect confirmed | acknowledged | Persist acknowledgement and revision |
-| inFlight | Transient network/unavailable error | pending | Increment attempt count and schedule bounded backoff |
+| inFlight | Definitive transient failure with confirmed no remote commit | pending | Increment attempt count and schedule bounded backoff |
 | inFlight | Permission/validation/conflict/unsupported error | blocked | Preserve operation and explain why |
-| inFlight | Worker lease expired after crash/termination | pending | Reclaim only after proving the prior lease expired |
+| inFlight | Request outcome is ambiguous or worker terminates | inFlight | Keep the durable operation and lease; do not guess whether the remote effect committed |\n| inFlight | Lease expires | inFlight (new claim token) | Reclaim the same operation only after expiry; retry with the same operationId and remoteId, relying on adapter idempotency |
 | blocked | Explicitly resolved by a future supported recovery action | pending | Preserve operation ID and audit the resolution |
 
 Dexie v13 now provides schema fields for a durable claim: `claimToken` (fencing token), `claimedAt`, and `leaseExpiresAt`, plus an account/status/lease-expiry index. This migration is schema-only and deliberately does not rewrite existing rows. Existing `inFlight` rows therefore remain unchanged and have no lease metadata; because no replay worker has existed before this schema, they are legacy unleased work, but a future worker must handle that state explicitly rather than assuming every `inFlight` row is safe to reset.
 
-PR #123 implements atomic single-operation claims and fencing in `outboxLease.ts`. The follow-up eligibility layer evaluates explicit dependencies and earlier same-entity operations before a pending operation can be claimed. Claiming is serialized per account in a Dexie read-write transaction: a live or legacy unleased `inFlight` row blocks another claim for that account; an expired leased row must itself be reclaimed before newer work can proceed. Separate accounts remain independent. A stale worker cannot complete a claim after its token has been replaced.
+PR #123 implements atomic claims and fencing; PR #124 adds dependency eligibility and account-level single-flight. `renewOutboxClaim` extends only a still-live lease owned by the exact account and fencing token. It cannot resurrect an expired lease, and a delayed renewal cannot shorten an existing expiry. Claiming remains serialized per account in a Dexie read-write transaction; an expired operation must be reclaimed as the same operation before newer work proceeds. Separate accounts remain independent. A stale worker cannot renew or complete a claim after ownership changes.
 
 ## 4. Scheduling and concurrency
 
@@ -57,7 +57,7 @@ PR #123 implements atomic single-operation claims and fencing in `outboxLease.ts
 - Select only due `pending` rows for the authenticated account. Use sequence/dependency checks before claiming.
 - Do not hold a Dexie transaction open across Firestore network I/O. Claim transaction, remote call, then result transaction.
 - Use bounded exponential backoff with jitter for transient failures; cap the delay and retain `nextAttemptAt`. Define retryable error codes explicitly in tests rather than treating every exception as transient.
-- Stop promptly when auth changes, the account signs out, or connectivity is lost. A request already in flight may have an ambiguous remote result; the next attempt must therefore be idempotent.
+- Stop initiating new work promptly when auth changes, the account signs out, or connectivity is lost. While a request is active, renew its lease before expiry only while the same account remains authenticated and the worker still owns the claim. If the request outcome is ambiguous, do not mark it acknowledged or reset it to pending based on a timeout alone: let the lease expire, reclaim the same operation, and retry only through an adapter with proven idempotency using the persisted operationId and remoteId. A stale worker must never renew or finish after its fencing token is replaced.
 
 ## 5. Remote adapter contract
 
@@ -103,7 +103,7 @@ This worker delivers mutations; it does not by itself make provider switching sa
 
 - Eligibility: due/not-due, dependency pending/acknowledged/blocked/missing/foreign, same-entity sequence ordering.
 - Atomic claim: concurrent workers/tabs cannot claim and send the same operation simultaneously.
-- Lease: worker crash, stale lease reclamation, live lease protection, clock boundary behavior.
+- Lease: worker crash, stale lease reclamation, live lease protection, renewal ownership, exact-expiry boundary, no shortening/resurrection, clock boundary behavior.
 - Account switch/sign-out before claim, between claim and request, and before acknowledgement.
 - Typed transient vs permanent vs conflict errors; bounded backoff and attempt metadata.
 - Idempotent create/update/delete retry using the same remote ID and operation ID.
