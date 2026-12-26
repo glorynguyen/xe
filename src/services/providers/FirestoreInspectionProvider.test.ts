@@ -8,8 +8,14 @@ const mockChecklistTable = vi.hoisted(() => ({
   delete: vi.fn().mockResolvedValue(undefined),
 }));
 const mockIdentityTable = vi.hoisted(() => ({
-  where: vi.fn(() => ({
-    equals: vi.fn(() => ({ first: vi.fn().mockResolvedValue(undefined) })),
+  where: vi.fn((index: string) => ({
+    equals: vi.fn((keys: string[]) => ({
+      first: vi.fn().mockResolvedValue(
+        index === '[userId+entityType+remoteId]'
+          ? { id: 7, localId: '42', remoteId: keys[2] }
+          : undefined,
+      ),
+    })),
   })),
   add: vi.fn().mockResolvedValue(1),
   update: vi.fn().mockResolvedValue(1),
@@ -120,7 +126,7 @@ describe('FirestoreInspectionProvider', () => {
     );
 
     expect(mockChecklistTable.put).toHaveBeenCalledWith(expect.objectContaining({
-      userId: 'user-1', vehicleId: 'vehicle-1', checkedItems: { lights: true }, updatedAt: expect.any(Date),
+      userId: 'user-1', vehicleId: '42', checkedItems: { lights: true }, updatedAt: expect.any(Date),
     }));
     expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
       userId: 'user-1', entityType: 'inspectionChecklistState', localId: 'vehicle-1',
@@ -128,7 +134,7 @@ describe('FirestoreInspectionProvider', () => {
     }));
 
     await provider.clearChecklistState('vehicle-1');
-    expect(mockChecklistTable.delete).toHaveBeenCalledWith('vehicle-1');
+    expect(mockChecklistTable.delete).toHaveBeenCalledWith('42');
     expect(mockDeleteDoc).toHaveBeenCalledWith({
       args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'],
     });
