@@ -72,6 +72,21 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
       remoteId: expectedMaintenanceRecordId,
     }),
   ]));
+
+  expect(result.maintenanceRecords[0]).toEqual(expect.objectContaining({
+    serviceProviderName: 'Migration Garage',
+    serviceProviderPhone: '+1-555-0100',
+    serviceProviderAddress: '10 Test Street',
+    warrantyUntilDate: '2027-12-26T00:00:00.000Z',
+    warrantyUntilOdometer: 22000,
+  }));
+  expect(result.materializedMaintenanceRecords[0]).toEqual(expect.objectContaining({
+    serviceProviderName: 'Migration Garage',
+    serviceProviderPhone: '+1-555-0100',
+    serviceProviderAddress: '10 Test Street',
+    warrantyUntilDate: '2027-12-26T00:00:00.000Z',
+    warrantyUntilOdometer: 22000,
+  }));
   expect(result.inspectionLogs).toHaveLength(1);
   expect(result.vehicleDocuments).toHaveLength(1);
 
