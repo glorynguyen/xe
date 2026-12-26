@@ -21,21 +21,21 @@ export async function migrateNumericReminderTypeReferences() {
   try {
     await localDb.open();
     const now = new Date('2026-12-26T00:00:00.000Z');
-    const vehicleId = await vehiclesTable.add({
+    const vehicleId = Number(await vehiclesTable.add({
       userId,
       nickname: 'Migration numeric-ID vehicle',
       createdAt: now,
       updatedAt: now,
       reminderIntervals: {},
-    });
+    }));
 
-    const reminderTypeId = await reminderTypesTable.add({
+    const reminderTypeId = Number(await reminderTypesTable.add({
       userId,
       name: 'Custom numeric-ID reminder',
       isCustom: true,
       vehicleId,
       defaultIntervalKm: 5000,
-    });
+    }));
 
     // IndexedDB object keys and record references are strings even though
     // Dexie generated the reminder type's primary key as a number.
