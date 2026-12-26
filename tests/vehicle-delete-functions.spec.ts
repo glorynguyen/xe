@@ -378,7 +378,8 @@ test('Firestore Vehicle provider drains the remote cascade through the callable 
       const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
       const { onAuthStateChanged } = await import('firebase/auth');
       await new Promise<void>((resolve, reject) => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
+        let unsubscribe = () => {};
+        unsubscribe = onAuthStateChanged(auth, (user) => {
           unsubscribe();
           if (user?.uid !== uid) {
             reject(new Error('Firebase Auth did not restore the expected Emulator user'));
