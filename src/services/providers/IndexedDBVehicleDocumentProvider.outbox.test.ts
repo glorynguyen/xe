@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => {
   const vehiclesTable = { get: vi.fn() };
   const syncIdentityMapTable = { where: vi.fn(), add: vi.fn().mockResolvedValue(undefined) };
   const syncOutboxTable = { where: vi.fn(), add: vi.fn().mockResolvedValue(undefined) };
-  const identityQuery = { equals: vi.fn(), first: vi.fn() };
+  let identityKey: unknown[] = [];
+  const identityQuery = {
+    equals: vi.fn((key: unknown[]) => { identityKey = key; return identityQuery; }),
+    first: vi.fn(async () => identityKey[1] === 'vehicle'
+      ? { remoteId: 'remote-vehicle-7' }
+      : { remoteId: 'remote-document-1' }),
+  };
   const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
   identityQuery.equals.mockReturnValue(identityQuery);
@@ -102,8 +108,8 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'update',
-      remoteId: 'document-id',
-      dependsOnOperationIds: ['prior-pending', 'vehicle-create'],
+      remoteId: 'remote-document-1',
+      dependsOnOperationIds: ['prior-pending'],
       payload: expect.objectContaining({ title: 'Updated policy', vehicleId: 'remote-vehicle-7' }),
     }));
     expect(mocks.vehicleDocumentsTable.update).toHaveBeenCalledWith(
@@ -121,9 +127,9 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'delete',
-      remoteId: 'document-id',
+      remoteId: 'remote-document-1',
       payload: { vehicleId: 'remote-vehicle-7' },
-      dependsOnOperationIds: ['prior-pending', 'vehicle-create'],
+      dependsOnOperationIds: ['prior-pending'],
     }));
     expect(mocks.vehicleDocumentsTable.delete).toHaveBeenCalledWith('document-id');
   });
