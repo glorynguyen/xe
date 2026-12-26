@@ -1,6 +1,20 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const mockOnSnapshot = vi.hoisted(() => vi.fn());
+const mockLocalDb = vi.hoisted(() => ({
+  transaction: vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<void>) => callback()),
+}));
+const mockChecklistTable = vi.hoisted(() => ({
+  put: vi.fn().mockResolvedValue(undefined),
+  delete: vi.fn().mockResolvedValue(undefined),
+}));
+const mockIdentityTable = vi.hoisted(() => ({
+  where: vi.fn(() => ({
+    equals: vi.fn(() => ({ first: vi.fn().mockResolvedValue(undefined) })),
+  })),
+  add: vi.fn().mockResolvedValue(1),
+  update: vi.fn().mockResolvedValue(1),
+}));
+\nconst mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDoc = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ args })));
@@ -25,6 +39,11 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('../localDb', () => ({
+  default: mockLocalDb,
+  inspectionChecklistStatesTable: mockChecklistTable,
+  syncIdentityMapTable: mockIdentityTable,
+}));
 vi.mock('../../utils/cleanData', () => ({ cleanData: (value: unknown) => value }));
 
 import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
@@ -100,7 +119,16 @@ describe('FirestoreInspectionProvider', () => {
       { merge: true },
     );
 
+    expect(mockChecklistTable.put).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1', vehicleId: 'vehicle-1', checkedItems: { lights: true }, updatedAt: expect.any(Date),
+    }));
+    expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: 'vehicle-1',
+      remoteId: 'user-1_vehicle-1',
+    }));
+
     await provider.clearChecklistState('vehicle-1');
+    expect(mockChecklistTable.delete).toHaveBeenCalledWith('vehicle-1');
     expect(mockDeleteDoc).toHaveBeenCalledWith({
       args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'],
     });
