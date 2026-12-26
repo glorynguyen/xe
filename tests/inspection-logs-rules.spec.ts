@@ -71,3 +71,27 @@ test('Inspection logs allow owner-scoped list queries and deny unscoped queries'
   const foreignScoped = await runQuery(request, owner.idToken, other.localId);
   expect(foreignScoped.status()).toBe(403);
 });
+
+test('authenticated users can probe missing Inspection IDs but cannot read another owner\'s records', async ({ request }) => {
+  const owner = await createTestUser(`inspection-get-owner-${Date.now()}@example.com`, 'password123');
+  const other = await createTestUser(`inspection-get-other-${Date.now()}@example.com`, 'password123');
+  if (!owner || !other) throw new Error('Auth Emulator must create test accounts');
+
+  const missingLog = await request.get(documentUrl(`missing-${Date.now()}`), {
+    headers: { Authorization: `Bearer ${owner.idToken}` },
+  });
+  expect(missingLog.status()).toBe(404);
+
+  const foreignLogId = `foreign-log-${Date.now()}`;
+  await seedLog(request, foreignLogId, other.localId, 'foreign-vehicle');
+  const foreignLog = await request.get(documentUrl(foreignLogId), {
+    headers: { Authorization: `Bearer ${owner.idToken}` },
+  });
+  expect(foreignLog.status()).toBe(403);
+
+  const checklistMissing = await request.get(
+    `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents/inspectionChecklistStates/missing-${Date.now()}`,
+    { headers: { Authorization: `Bearer ${owner.idToken}` } },
+  );
+  expect(checklistMissing.status()).toBe(404);
+});
