@@ -19,7 +19,11 @@ vi.mock('dexie', () => ({
 }));
 
 vi.mock('../localDb', () => ({
+  default: { transaction: vi.fn() },
   reminderTypesTable: mockReminderTypesTable,
+  vehiclesTable: {},
+  syncIdentityMapTable: {},
+  syncOutboxTable: {},
 }));
 
 import { IndexedDBReminderTypeProvider } from './IndexedDBReminderTypeProvider';
