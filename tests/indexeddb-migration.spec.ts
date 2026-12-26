@@ -734,27 +734,26 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
       request.onerror = () => reject(request.error);
       request.onupgradeneeded = () => {
         const database = request.result;
-        const outbox = database.createObjectStore('syncOutbox', {
-          keyPath: 'sequence',
-          autoIncrement: true,
-        });
-        outbox.createIndex('operationId', 'operationId', { unique: true });
-        outbox.createIndex('userId', 'userId');
-        outbox.createIndex('entityType', 'entityType');
-        outbox.createIndex('localId', 'localId');
-        outbox.createIndex('remoteId', 'remoteId');
-        outbox.createIndex('operationType', 'operationType');
-        outbox.createIndex('status', 'status');
-        outbox.createIndex('createdAt', 'createdAt');
-        outbox.createIndex('nextAttemptAt', 'nextAttemptAt');
-        outbox.createIndex('[userId+status+createdAt]', ['userId', 'status', 'createdAt']);
-        outbox.createIndex('[userId+entityType+localId+sequence]', ['userId', 'entityType', 'localId', 'sequence']);
-        const identities = database.createObjectStore('syncIdentityMap', {
-          keyPath: 'id',
-          autoIncrement: true,
-        });
-        identities.createIndex('[userId+entityType+localId]', ['userId', 'entityType', 'localId'], { unique: true });
-        identities.createIndex('[userId+entityType+remoteId]', ['userId', 'entityType', 'remoteId'], { unique: true });
+        const definitions: Array<[string, string, boolean, Array<[string, string | string[], boolean?]>]> = [
+          ['vehicles', 'id', true, [['userId', 'userId'], ['nickname', 'nickname'], ['model', 'model'], ['year', 'year'], ['oilChangeIntervalKm', 'oilChangeIntervalKm'], ['oilChangeIntervalDays', 'oilChangeIntervalDays'], ['createdAt', 'createdAt'], ['updatedAt', 'updatedAt']]],
+          ['oilChanges', 'id', true, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date'], ['odometer', 'odometer'], ['notes', 'notes'], ['createdAt', 'createdAt']]],
+          ['maintenanceRecords', 'id', true, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['reminderTypeId', 'reminderTypeId'], ['date', 'date'], ['odometer', 'odometer'], ['cost', 'cost'], ['currency', 'currency'], ['notes', 'notes'], ['createdAt', 'createdAt']]],
+          ['reminderTypes', 'id', true, [['userId', 'userId'], ['name', 'name'], ['isCustom', 'isCustom'], ['vehicleId', 'vehicleId'], ['defaultIntervalKm', 'defaultIntervalKm'], ['defaultIntervalDays', 'defaultIntervalDays']]],
+          ['receiptPhotos', 'id', false, [['size', 'size'], ['createdAt', 'createdAt']]],
+          ['inspectionChecklistStates', 'vehicleId', false, [['userId', 'userId'], ['updatedAt', 'updatedAt']]],
+          ['inspectionLogs', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date']]],
+          ['fuelRecords', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['date', 'date'], ['odometer', 'odometer'], ['createdAt', 'createdAt']]],
+          ['parts', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['name', 'name'], ['partNumber', 'partNumber'], ['quantity', 'quantity'], ['updatedAt', 'updatedAt']]],
+          ['vehicleDocuments', 'id', false, [['userId', 'userId'], ['vehicleId', 'vehicleId'], ['type', 'type'], ['expiryDate', 'expiryDate'], ['updatedAt', 'updatedAt']]],
+          ['syncIdentityMap', 'id', true, [['[userId+entityType+localId]', ['userId', 'entityType', 'localId'], true], ['[userId+entityType+remoteId]', ['userId', 'entityType', 'remoteId'], true], ['userId', 'userId'], ['entityType', 'entityType'], ['localId', 'localId'], ['remoteId', 'remoteId'], ['createdAt', 'createdAt'], ['updatedAt', 'updatedAt']]],
+          ['syncOutbox', 'sequence', true, [['operationId', 'operationId', true], ['userId', 'userId'], ['entityType', 'entityType'], ['localId', 'localId'], ['remoteId', 'remoteId'], ['operationType', 'operationType'], ['status', 'status'], ['createdAt', 'createdAt'], ['nextAttemptAt', 'nextAttemptAt'], ['[userId+status+createdAt]', ['userId', 'status', 'createdAt']], ['[userId+entityType+localId+sequence]', ['userId', 'entityType', 'localId', 'sequence']]]],
+        ];
+        for (const [name, keyPath, autoIncrement, indexes] of definitions) {
+          const store = database.createObjectStore(name, { keyPath, autoIncrement });
+          for (const [indexName, indexPath, unique] of indexes) {
+            store.createIndex(indexName, indexPath, { unique: unique ?? false });
+          }
+        }
       };
       request.onsuccess = () => {
         const database = request.result;
