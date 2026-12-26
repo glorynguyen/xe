@@ -14,7 +14,6 @@ export type InspectionOutboxOperation = Pick<
 export interface InspectionMutationAcknowledgement {
   status: 'acknowledged';
   alreadyApplied: boolean;
-  outcome?: 'applied' | 'superseded';
 }
 
 export type InspectionOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
@@ -150,11 +149,11 @@ export async function deliverInspectionMutation(
     }
 
     if (operation.operationType === 'delete') {
-      if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true, outcome: 'applied' };
+      if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
       const existing = snapshot.data();
       assertOwnerAndParent(existing, operation, payload);
       if (isSuperseded(existing, operation, payload)) {
-        return { status: 'acknowledged', alreadyApplied: true, outcome: 'superseded' };
+        return { status: 'acknowledged', alreadyApplied: true };
       }
       transaction.delete(reference);
       return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
