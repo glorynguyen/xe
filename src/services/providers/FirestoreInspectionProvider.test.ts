@@ -95,7 +95,7 @@ describe('FirestoreInspectionProvider', () => {
         userId: 'user-1',
         vehicleId: 'vehicle-1',
         checkedItems: { lights: true },
-        updatedAt: 'server-now',
+        updatedAt: { toDate: expect.any(Function) },
       }),
       { merge: true },
     );
