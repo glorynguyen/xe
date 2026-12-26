@@ -1,14 +1,11 @@
 import type { LocalVehicle } from '../services/localDb';
+import { readVehicleRevision } from '../services/vehicleRevision';
 
 type DateLike = Date | string | null | undefined;
 
 function normalizeDateLike(value: unknown): DateLike {
   if (value == null || value instanceof Date || typeof value === 'string') return value;
-  if (
-    typeof value === 'object' &&
-    'toDate' in value &&
-    typeof value.toDate === 'function'
-  ) {
+  if (typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
     const date = value.toDate();
     return date instanceof Date ? date : undefined;
   }
@@ -38,12 +35,12 @@ export function mapFirestoreVehicleToLocal(
     for (const [typeId, value] of Object.entries(sourceIntervals)) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
       const interval = value as { km?: unknown; days?: unknown };
-      const km = typeof interval.km === 'number' && Number.isFinite(interval.km)
-        ? interval.km
-        : undefined;
-      const days = typeof interval.days === 'number' && Number.isFinite(interval.days)
-        ? interval.days
-        : undefined;
+      const km =
+        typeof interval.km === 'number' && Number.isFinite(interval.km) ? interval.km : undefined;
+      const days =
+        typeof interval.days === 'number' && Number.isFinite(interval.days)
+          ? interval.days
+          : undefined;
       if (km !== undefined || days !== undefined) {
         reminderIntervals[reminderTypeIdMap.get(typeId) || typeId] = {
           ...(km !== undefined ? { km } : {}),
@@ -73,6 +70,7 @@ export function mapFirestoreVehicleToLocal(
     estimatedResaleValue: data.estimatedResaleValue as number | null | undefined,
     monthlyLoanPayment: data.monthlyLoanPayment as number | null | undefined,
     loanTermMonths: data.loanTermMonths as number | null | undefined,
+    syncRevision: readVehicleRevision(data.revision),
     reminderIntervals,
     createdAt: normalizeRequiredDate(data.createdAt, now),
     updatedAt: normalizeRequiredDate(data.updatedAt, now),
@@ -91,12 +89,10 @@ export function mapLocalVehicleToFirestore(
     model: vehicle.model,
     year: vehicle.year,
     // Apply legacy defaults only when the field is absent; zero and null are data.
-    oilChangeIntervalKm: vehicle.oilChangeIntervalKm === undefined
-      ? 5000
-      : vehicle.oilChangeIntervalKm,
-    oilChangeIntervalDays: vehicle.oilChangeIntervalDays === undefined
-      ? 180
-      : vehicle.oilChangeIntervalDays,
+    oilChangeIntervalKm:
+      vehicle.oilChangeIntervalKm === undefined ? 5000 : vehicle.oilChangeIntervalKm,
+    oilChangeIntervalDays:
+      vehicle.oilChangeIntervalDays === undefined ? 180 : vehicle.oilChangeIntervalDays,
     averageWeeklyKm: vehicle.averageWeeklyKm,
     isAverageWeeklyKmManual: vehicle.isAverageWeeklyKmManual,
     currentOdometer: vehicle.currentOdometer,

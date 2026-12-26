@@ -26,11 +26,13 @@ import {
   where,
   limit,
   Timestamp,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
+import { nextVehicleRevision, readVehicleRevision } from './vehicleRevision';
 
 function migrationDocumentId(userId: string, entity: string, localId: string | number): string {
   // A deterministic document ID makes retrying a partially completed migration idempotent.
@@ -115,9 +117,12 @@ export class SyncService {
       table: Table<T>,
       predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
     ) => {
-      await table.toCollection().filter(predicate).modify((record) => {
-        record.userId = this.userId;
-      });
+      await table
+        .toCollection()
+        .filter(predicate)
+        .modify((record) => {
+          record.userId = this.userId;
+        });
     };
 
     await localDb.transaction(
@@ -143,8 +148,10 @@ export class SyncService {
           claim(inspectionChecklistStatesTable),
           claim(inspectionLogsTable),
           claim(vehicleDocumentsTable),
-          claim(reminderTypesTable, (record: { userId?: string; isCustom?: boolean }) =>
-            Boolean(record.isCustom) && this.isUnclaimedLocalRecord(record),
+          claim(
+            reminderTypesTable,
+            (record: { userId?: string; isCustom?: boolean }) =>
+              Boolean(record.isCustom) && this.isUnclaimedLocalRecord(record),
           ),
         ]);
       },
@@ -176,9 +183,12 @@ export class SyncService {
       table: Table<T>,
       predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
     ) => {
-      await table.toCollection().filter(predicate).modify((record) => {
-        record.userId = this.userId;
-      });
+      await table
+        .toCollection()
+        .filter(predicate)
+        .modify((record) => {
+          record.userId = this.userId;
+        });
     };
 
     await localDb.transaction(
@@ -197,7 +207,8 @@ export class SyncService {
           claim(maintenanceRecordsTable),
           claim(
             reminderTypesTable,
-            (record) => Boolean((record as { isCustom?: boolean }).isCustom) &&
+            (record) =>
+              Boolean((record as { isCustom?: boolean }).isCustom) &&
               this.isUnclaimedLocalRecord(record),
           ),
           claim(inspectionChecklistStatesTable),
@@ -222,12 +233,24 @@ export class SyncService {
       localInspectionLogs,
       localDocs,
     ] = await Promise.all([
-      vehiclesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
-      maintenanceRecordsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
-      reminderTypesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
-      inspectionChecklistStatesTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
-      inspectionLogsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
-      vehicleDocumentsTable.toArray().then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      vehiclesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      maintenanceRecordsTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      reminderTypesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      inspectionChecklistStatesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      inspectionLogsTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      vehicleDocumentsTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
     ]);
     const localTypes = allLocalTypes.filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
     const hasUnclaimedLocalData = await this.hasUnclaimedLocalData();
@@ -305,12 +328,24 @@ export class SyncService {
       }
 
       // Get all local data
-      const localVehicles = (await vehiclesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
-      const localRecords = (await maintenanceRecordsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
-      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
-      const localInspectionStates = (await inspectionChecklistStatesTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
-      const localInspectionLogs = (await inspectionLogsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
-      const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) => this.isOwnedLocalRecord(record));
+      const localVehicles = (await vehiclesTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
+      const localRecords = (await maintenanceRecordsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
+      const localTypes = (await reminderTypesTable.toArray()).filter(
+        (t) => t.isCustom && this.isOwnedLocalRecord(t),
+      );
+      const localInspectionStates = (await inspectionChecklistStatesTable.toArray()).filter(
+        (record) => this.isOwnedLocalRecord(record),
+      );
+      const localInspectionLogs = (await inspectionLogsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
+      const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
 
       console.log(
         `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
@@ -389,14 +424,24 @@ export class SyncService {
             }
           }
 
-          await setDoc(
-            vehicleRef,
-            cleanData(mapLocalVehicleToFirestore(
-              vehicle,
-              this.userId,
-              newReminderIntervals,
-            )),
+          const vehicleData = cleanData(
+            mapLocalVehicleToFirestore(vehicle, this.userId, newReminderIntervals),
           );
+          const revision = await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(vehicleRef);
+            if (!existing.exists()) {
+              transaction.set(vehicleRef, { ...vehicleData, revision: 1 });
+              return 1;
+            }
+
+            if (existing.data().userId !== this.userId) {
+              throw new Error(`Migration Vehicle ${vehicle.id} belongs to another account`);
+            }
+            const nextRevision = nextVehicleRevision(readVehicleRevision(existing.data().revision));
+            transaction.set(vehicleRef, { ...vehicleData, revision: nextRevision });
+            return nextRevision;
+          });
+          await vehiclesTable.update(Number(vehicle.id), { syncRevision: revision });
 
           // Map old local ID to new Firebase ID
           if (vehicle.id) {
@@ -499,7 +544,9 @@ export class SyncService {
         const localVehicleId = parseInt(state.vehicleId, 10);
         const newVehicleId = vehicleIdMap.get(state.vehicleId) || vehicleIdMap.get(localVehicleId);
         if (!newVehicleId) {
-          errors.push(`Failed to migrate inspection checklist state for vehicle ${state.vehicleId}`);
+          errors.push(
+            `Failed to migrate inspection checklist state for vehicle ${state.vehicleId}`,
+          );
           continue;
         }
 
@@ -621,7 +668,10 @@ export class SyncService {
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
-    await reminderTypesTable.toCollection().filter((type) => type.isCustom && belongsToThisAccount(type)).delete();
+    await reminderTypesTable
+      .toCollection()
+      .filter((type) => type.isCustom && belongsToThisAccount(type))
+      .delete();
     await syncIdentityMapTable.where('userId').equals(this.userId).delete();
     console.log('Local data cleared for the active account');
   }
@@ -676,149 +726,158 @@ export class SyncService {
           }
           await this.clearLocalData();
 
-      const vehicleIdMap = new Map<string, number>();
-      const reminderTypeIdMap = new Map<string, string>();
+          const vehicleIdMap = new Map<string, number>();
+          const reminderTypeIdMap = new Map<string, string>();
 
-      // Download custom types. reminderTypes uses an auto-incrementing local
-      // primary key (++id), so a Firestore string document ID cannot be inserted
-      // as its local key. Keep a cloud-to-local map and remap references below.
-      for (const docSnap of typesSnapshot.docs) {
-        const data = docSnap.data();
-        const localTypeId = await reminderTypesTable.add({
-          userId: this.userId,
-          name: data.name,
-          icon: data.icon,
-          isCustom: true,
-          vehicleId: data.vehicleId, // Remapped after vehicles are downloaded.
-          defaultIntervalKm: data.defaultIntervalKm,
-          defaultIntervalDays: data.defaultIntervalDays,
-        });
-        reminderTypeIdMap.set(docSnap.id, String(localTypeId));
-        await syncIdentityMapTable.add({
-          userId: this.userId,
-          entityType: 'reminderType',
-          localId: String(localTypeId),
-          remoteId: docSnap.id,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-      }
+          // Download custom types. reminderTypes uses an auto-incrementing local
+          // primary key (++id), so a Firestore string document ID cannot be inserted
+          // as its local key. Keep a cloud-to-local map and remap references below.
+          for (const docSnap of typesSnapshot.docs) {
+            const data = docSnap.data();
+            const localTypeId = await reminderTypesTable.add({
+              userId: this.userId,
+              name: data.name,
+              icon: data.icon,
+              isCustom: true,
+              vehicleId: data.vehicleId, // Remapped after vehicles are downloaded.
+              defaultIntervalKm: data.defaultIntervalKm,
+              defaultIntervalDays: data.defaultIntervalDays,
+            });
+            reminderTypeIdMap.set(docSnap.id, String(localTypeId));
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'reminderType',
+              localId: String(localTypeId),
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            });
+          }
 
-      // Download vehicles
-      for (const docSnap of vehiclesSnapshot.docs) {
-        const data = docSnap.data();
-        const localId = await vehiclesTable.add(
-          mapFirestoreVehicleToLocal(data, this.userId, reminderTypeIdMap),
-        );
-        const numericLocalId = Number(localId);
-        if (!Number.isSafeInteger(numericLocalId) || numericLocalId <= 0) {
-          throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);
-        }
-        vehicleIdMap.set(docSnap.id, numericLocalId);
-        await syncIdentityMapTable.add({
-          userId: this.userId,
-          entityType: 'vehicle',
-          localId: String(numericLocalId),
-          remoteId: docSnap.id,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-      }
+          // Download vehicles
+          for (const docSnap of vehiclesSnapshot.docs) {
+            const data = docSnap.data();
+            const localId = await vehiclesTable.add(
+              mapFirestoreVehicleToLocal(data, this.userId, reminderTypeIdMap),
+            );
+            const numericLocalId = Number(localId);
+            if (!Number.isSafeInteger(numericLocalId) || numericLocalId <= 0) {
+              throw new Error(`Invalid local vehicle ID created for cloud vehicle ${docSnap.id}`);
+            }
+            vehicleIdMap.set(docSnap.id, numericLocalId);
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'vehicle',
+              localId: String(numericLocalId),
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            });
+          }
 
-      // Download maintenance records
-      for (const docSnap of recordsSnapshot.docs) {
-        const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) {
-          throw new Error(`Maintenance record ${docSnap.id} references missing vehicle ${data.vehicleId}`);
-        }
+          // Download maintenance records
+          for (const docSnap of recordsSnapshot.docs) {
+            const data = docSnap.data();
+            const localVehicleId = vehicleIdMap.get(data.vehicleId);
+            if (!localVehicleId) {
+              throw new Error(
+                `Maintenance record ${docSnap.id} references missing vehicle ${data.vehicleId}`,
+              );
+            }
 
-        await maintenanceRecordsTable.add({
-          userId: this.userId,
-          vehicleId: localVehicleId,
-          reminderTypeId: reminderTypeIdMap.get(data.reminderTypeId) || data.reminderTypeId,
-          date: data.date?.toDate() || new Date(),
-          odometer: data.odometer,
-          cost: data.cost,
-          currency: data.currency,
-          notes: data.notes,
-          receiptPhotos: data.receiptPhotos || [],
-          createdAt: data.createdAt?.toDate() || new Date(),
-        });
-      }
+            await maintenanceRecordsTable.add({
+              userId: this.userId,
+              vehicleId: localVehicleId,
+              reminderTypeId: reminderTypeIdMap.get(data.reminderTypeId) || data.reminderTypeId,
+              date: data.date?.toDate() || new Date(),
+              odometer: data.odometer,
+              cost: data.cost,
+              currency: data.currency,
+              notes: data.notes,
+              receiptPhotos: data.receiptPhotos || [],
+              createdAt: data.createdAt?.toDate() || new Date(),
+            });
+          }
 
-      for (const docSnap of inspectionStatesSnapshot.docs) {
-        const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) {
-          throw new Error(`Inspection checklist state ${docSnap.id} references missing vehicle ${data.vehicleId}`);
-        }
+          for (const docSnap of inspectionStatesSnapshot.docs) {
+            const data = docSnap.data();
+            const localVehicleId = vehicleIdMap.get(data.vehicleId);
+            if (!localVehicleId) {
+              throw new Error(
+                `Inspection checklist state ${docSnap.id} references missing vehicle ${data.vehicleId}`,
+              );
+            }
 
-        await inspectionChecklistStatesTable.put({
-          userId: this.userId,
-          vehicleId: localVehicleId.toString(),
-          checkedItems: data.checkedItems || {},
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-        });
-      }
+            await inspectionChecklistStatesTable.put({
+              userId: this.userId,
+              vehicleId: localVehicleId.toString(),
+              checkedItems: data.checkedItems || {},
+              updatedAt: data.updatedAt?.toDate() || new Date(),
+            });
+          }
 
-      for (const docSnap of inspectionLogsSnapshot.docs) {
-        const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) {
-          throw new Error(`Inspection log ${docSnap.id} references missing vehicle ${data.vehicleId}`);
-        }
+          for (const docSnap of inspectionLogsSnapshot.docs) {
+            const data = docSnap.data();
+            const localVehicleId = vehicleIdMap.get(data.vehicleId);
+            if (!localVehicleId) {
+              throw new Error(
+                `Inspection log ${docSnap.id} references missing vehicle ${data.vehicleId}`,
+              );
+            }
 
-        await inspectionLogsTable.put({
-          id: docSnap.id,
-          userId: this.userId,
-          vehicleId: localVehicleId.toString(),
-          vehicleName: data.vehicleName,
-          date: data.date?.toDate() || new Date(),
-          itemCount: data.itemCount,
-          totalItems: data.totalItems,
-        });
-      }
+            await inspectionLogsTable.put({
+              id: docSnap.id,
+              userId: this.userId,
+              vehicleId: localVehicleId.toString(),
+              vehicleName: data.vehicleName,
+              date: data.date?.toDate() || new Date(),
+              itemCount: data.itemCount,
+              totalItems: data.totalItems,
+            });
+          }
 
-      // Fix vehicleId in local reminderTypes after downloading vehicles
-      const localTypes = (await reminderTypesTable.toArray()).filter((t) => t.isCustom && this.isOwnedLocalRecord(t));
-      for (const type of localTypes) {
-        if (
-          type.vehicleId &&
-          typeof type.vehicleId === 'string' &&
-          vehicleIdMap.has(type.vehicleId)
-        ) {
-          await reminderTypesTable.update(type.id!, {
-            vehicleId: vehicleIdMap.get(type.vehicleId),
-          });
-        }
-      }
+          // Fix vehicleId in local reminderTypes after downloading vehicles
+          const localTypes = (await reminderTypesTable.toArray()).filter(
+            (t) => t.isCustom && this.isOwnedLocalRecord(t),
+          );
+          for (const type of localTypes) {
+            if (
+              type.vehicleId &&
+              typeof type.vehicleId === 'string' &&
+              vehicleIdMap.has(type.vehicleId)
+            ) {
+              await reminderTypesTable.update(type.id!, {
+                vehicleId: vehicleIdMap.get(type.vehicleId),
+              });
+            }
+          }
 
-      for (const docSnap of docsSnapshot.docs) {
-        const data = docSnap.data();
-        const localVehicleId = vehicleIdMap.get(data.vehicleId);
-        if (!localVehicleId) {
-          throw new Error(`Vehicle document ${docSnap.id} references missing vehicle ${data.vehicleId}`);
-        }
-        await vehicleDocumentsTable.put({
-          id: docSnap.id,
-          userId: this.userId,
-          vehicleId: localVehicleId.toString(),
-          type: data.type,
-          title: data.title,
-          provider: data.provider,
-          policyNumber: data.policyNumber,
-          issueDate: data.issueDate?.toDate(),
-          expiryDate: data.expiryDate?.toDate() || new Date(),
-          cost: data.cost,
-          currency: data.currency,
-          notes: data.notes,
-          receiptPhotos: data.receiptPhotos || [],
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-        });
-      }
-
+          for (const docSnap of docsSnapshot.docs) {
+            const data = docSnap.data();
+            const localVehicleId = vehicleIdMap.get(data.vehicleId);
+            if (!localVehicleId) {
+              throw new Error(
+                `Vehicle document ${docSnap.id} references missing vehicle ${data.vehicleId}`,
+              );
+            }
+            await vehicleDocumentsTable.put({
+              id: docSnap.id,
+              userId: this.userId,
+              vehicleId: localVehicleId.toString(),
+              type: data.type,
+              title: data.title,
+              provider: data.provider,
+              policyNumber: data.policyNumber,
+              issueDate: data.issueDate?.toDate(),
+              expiryDate: data.expiryDate?.toDate() || new Date(),
+              cost: data.cost,
+              currency: data.currency,
+              notes: data.notes,
+              receiptPhotos: data.receiptPhotos || [],
+              createdAt: data.createdAt?.toDate() || new Date(),
+              updatedAt: data.updatedAt?.toDate() || new Date(),
+            });
+          }
         },
       );
 
@@ -859,8 +918,6 @@ export class SyncService {
         throw new Error('Merge is unavailable until all related records can be reconciled safely.');
     }
   }
-
-
 }
 
 /**

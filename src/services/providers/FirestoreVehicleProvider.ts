@@ -1,7 +1,6 @@
 import {
   collection,
   addDoc,
-  updateDoc,
   deleteDoc,
   doc,
   query,
@@ -17,6 +16,7 @@ import { db } from '../firebase';
 import { Vehicle } from '../../types';
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import { cleanData } from '../../utils/cleanData';
+import { updateVehicleWithRevision } from '../vehicleRevision';
 
 export class FirestoreVehicleProvider implements IVehicleProvider {
   private userId: string;
@@ -61,6 +61,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       cleanData({
         ...vehicleData,
         userId: this.userId,
+        revision: 1,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       }),
@@ -69,9 +70,10 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
   }
 
   public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
-    const vehicleRef = doc(db, 'vehicles', vehicleId);
-    await updateDoc(
-      vehicleRef,
+    await updateVehicleWithRevision(
+      db,
+      this.userId,
+      vehicleId,
       cleanData({
         ...updates,
         updatedAt: Timestamp.now(),
@@ -105,20 +107,28 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       vehicleIdValues.push(numericVehicleId);
     }
 
-    const childSnapshots = await Promise.all(childCollections.map(async (name) => {
-      const snapshots = await Promise.all(vehicleIdValues.map((value) =>
-        getDocs(query(
-          collection(db, name),
-          where('userId', '==', this.userId),
-          where('vehicleId', '==', value),
-        )),
-      ));
-      // A document can match only one representation in Firestore, but dedupe
-      // defensively so retries never try to delete the same reference twice.
-      const docsById = new Map<string, (typeof snapshots)[number]['docs'][number]>();
-      snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => docsById.set(item.id, item)));
-      return Array.from(docsById.values());
-    }));
+    const childSnapshots = await Promise.all(
+      childCollections.map(async (name) => {
+        const snapshots = await Promise.all(
+          vehicleIdValues.map((value) =>
+            getDocs(
+              query(
+                collection(db, name),
+                where('userId', '==', this.userId),
+                where('vehicleId', '==', value),
+              ),
+            ),
+          ),
+        );
+        // A document can match only one representation in Firestore, but dedupe
+        // defensively so retries never try to delete the same reference twice.
+        const docsById = new Map<string, (typeof snapshots)[number]['docs'][number]>();
+        snapshots.forEach((snapshot) =>
+          snapshot.docs.forEach((item) => docsById.set(item.id, item)),
+        );
+        return Array.from(docsById.values());
+      }),
+    );
 
     const childRefs = childSnapshots.flatMap((documents) => documents.map((item) => item.ref));
     for (let offset = 0; offset < childRefs.length; offset += 450) {
