@@ -105,7 +105,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     const now = new Date();
     const localRecord: Omit<LocalVehicleDocument, 'id'> = {
       ...data,
-      vehicleId: parseLocalVehicleId(data.vehicleId),
+      vehicleId:
+        this.userId === 'local' ? data.vehicleId : parseLocalVehicleId(data.vehicleId),
       userId: this.userId,
       createdAt: now,
       updatedAt: now,
