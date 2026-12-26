@@ -180,6 +180,6 @@ describe('Inspection outbox adapter', () => {
       remoteId: 'log-1',
       operationType: 'update',
       payload: { userId: 'account-1', vehicleId: 'remote-vehicle-1' },
-    } as never)).rejects.toThrow('supports create and delete only');
+    } as never)).rejects.toThrow('Inspection log update operations are unsupported');
   });
 });
