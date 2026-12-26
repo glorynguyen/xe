@@ -144,7 +144,9 @@ service cloud.firestore {
         : isOwnerExisting() || isAdmin();
       allow delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(true);
-      allow list: if isAdmin();
+      // Owners subscribe to their own custom reminder types; keep cross-account
+      // and unscoped collection queries denied by the owner predicate.
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /vehicleDocuments/{docId} {
       allow create: if canCreateVehicleChild(false);
