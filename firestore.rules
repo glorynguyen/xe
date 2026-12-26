@@ -195,7 +195,7 @@ service cloud.firestore {
         : isOwnerExisting() || isAdmin();
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
+      allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
       allow list: if isAdmin();
     }
     match /inspectionLogs/{logId} {
@@ -206,7 +206,7 @@ service cloud.firestore {
         : isOwnerExisting() || isAdmin();
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
+      allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
       allow list: if isAdmin();
     }
     match /reminderTypes/{typeId} {
