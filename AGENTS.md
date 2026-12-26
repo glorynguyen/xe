@@ -59,9 +59,22 @@ A change is not ready to merge until:
 - CI has completed successfully; pending, skipped, or failed required checks are not a pass.
 - Deployment/rollout gates are respected. Merging source changes does not imply permission to deploy security rules or incompatible clients.
 
-
 ## 7. Missing-document reads and transaction preconditions
 
 - Before adding Firestore transactions that read a deterministic document ID before create, inspect the Rules for that exact collection. A get on a missing document is still an authorization operation and is denied unless explicitly allowed.
 - If authenticated missing-document checks are required, allow only the minimum operation (get), return no document data, and keep existing-document reads owner/admin-scoped. Do not widen list or collection queries as a workaround.
 - Add Emulator coverage for missing-document get (allowed/404), existing owner get (allowed), and existing foreign-owner get (denied).
+
+## 8. Evidence-based debugging and regression prevention
+
+A failing test, broken screen, or CI error is a symptom—not a root-cause diagnosis.
+
+- Do not implement a speculative fix based only on the visible symptom, a plausible explanation, or a test's name.
+- First capture the exact failing step and complete relevant error details. Then trace the error to the responsible source path, runtime behavior, and contract (for example, the actual Firestore query and matching Rules expression).
+- State the root-cause hypothesis and the evidence that supports it before changing code. If evidence is insufficient, continue investigating or improve observability; do not present a diagnostic workaround as a confirmed fix.
+- Distinguish diagnostic instrumentation or test-environment setup from a product fix. A change that improves logs or grants a test permission is not proof that the underlying application defect is fixed.
+- Compare against the last known passing baseline and inspect the commits/diff introduced since then. Identify the earliest change that can explain the regression; do not stack unrelated changes to make CI green.
+- For every fix, add a focused regression test that would fail before the fix and pass after it. Also retain tests for adjacent existing behavior and verify both permitted and denied paths where applicable.
+- After fixing, rerun the exact failing test first, then the relevant integration/E2E/security suites, then the full required CI. Verify the result against the current branch HEAD—not an earlier commit.
+- Before reporting completion, perform a final source-and-diff review and explain: observed symptom, proven root cause, code change, regression coverage, and exact verification result.
+- If a proposed change causes a previously passing regression test to fail, treat that as a blocker. Revert or correct the change; never dismiss the failure without evidence and explicit justification.
