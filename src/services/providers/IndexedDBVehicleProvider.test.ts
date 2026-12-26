@@ -231,6 +231,35 @@ describe('IndexedDBVehicleProvider', () => {
       );
     });
 
+    test('projects base revision across earlier queued Vehicle updates', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Existing vehicle',
+        syncRevision: 7,
+      });
+      mockIdentityQuery.first.mockResolvedValue({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+      });
+      mockOutboxQuery.toArray.mockResolvedValue([
+        { operationId: 'vehicle-update-8', operationType: 'update', status: 'pending' },
+        { operationId: 'vehicle-update-9', operationType: 'update', status: 'inFlight' },
+      ]);
+
+      await provider.updateVehicle('5', { nickname: 'Queued third update' });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseRevision: 9,
+          dependsOnOperationIds: ['vehicle-update-8', 'vehicle-update-9'],
+        }),
+      );
+    });
+
     test('depends on an earlier pending create and uses its resulting revision', async () => {
       provider = new IndexedDBVehicleProvider('account-a');
       mockTable.get.mockResolvedValue({

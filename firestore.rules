@@ -48,6 +48,43 @@ service cloud.firestore {
         ])
         && hasNextVehicleRevision();
     }
+    function hasValidVehicleCreateReceipt() {
+      return (
+        !('createOperationId' in request.resource.data)
+        && !('lastMutationOperationId' in request.resource.data)
+        && !('lastMutationRevision' in request.resource.data)
+      ) || (
+        request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+      );
+    }
+    function vehicleCreateReceiptUnchanged() {
+      return ('createOperationId' in request.resource.data)
+          == ('createOperationId' in resource.data)
+        && request.resource.data.get('createOperationId', null)
+          == resource.data.get('createOperationId', null);
+    }
+    function vehicleMutationReceiptValid() {
+      return (
+        ('lastMutationOperationId' in request.resource.data)
+          == ('lastMutationOperationId' in resource.data)
+        && ('lastMutationRevision' in request.resource.data)
+          == ('lastMutationRevision' in resource.data)
+        && request.resource.data.get('lastMutationOperationId', null)
+          == resource.data.get('lastMutationOperationId', null)
+        && request.resource.data.get('lastMutationRevision', null)
+          == resource.data.get('lastMutationRevision', null)
+      ) || (
+        request.resource.data.get('lastMutationOperationId', null) is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && request.resource.data.get('lastMutationRevision', null)
+          == request.resource.data.revision
+      );
+    }
     function hasInitialVehicleRevision() {
       return request.resource.data.revision is int && request.resource.data.revision == 1;
     }
@@ -107,7 +144,7 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
     match /vehicles/{vehicleId} {
-      allow create: if isOwnerNew() && hasInitialVehicleRevision()
+      allow create: if isOwnerNew() && hasInitialVehicleRevision() && hasValidVehicleCreateReceipt()
         && request.resource.data.get('lifecycle', null) == 'active'
         && !('deleteOperationId' in request.resource.data)
         && !('deleteRequestedAt' in request.resource.data);
@@ -124,6 +161,8 @@ service cloud.firestore {
           (
             resource.data.get('lifecycle', 'active') == 'active'
             && reservationFieldsUnchanged()
+            && vehicleCreateReceiptUnchanged()
+            && vehicleMutationReceiptValid()
             && hasNextVehicleRevision()
           )
           || (isOwnerExisting() && isVehicleDeleteReservation())

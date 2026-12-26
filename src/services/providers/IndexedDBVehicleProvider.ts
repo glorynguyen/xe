@@ -260,10 +260,15 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
               reminderIntervals,
               now,
             ),
-            baseRevision: Math.max(
-              existing.syncRevision ?? 0,
-              pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
-            ),
+            // Each queued update consumes one revision after the last acknowledged
+            // revision (or the pending create's initial revision). Dependencies
+            // guarantee these projected revisions are applied in sequence.
+            baseRevision:
+              Math.max(
+                existing.syncRevision ?? 0,
+                pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+              ) +
+              pendingOperations.filter((operation) => operation.operationType === 'update').length,
             dependsOnOperationIds: Array.from(
               new Set([
                 ...pendingOperations.map((operation) => operation.operationId),

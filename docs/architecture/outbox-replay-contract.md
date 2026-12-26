@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed implementation contract; no runtime behavior changes.
-**Baseline:** `main` after PR #123; this document is updated by the eligibility/serialization implementation.
+**Status:** Proposed replay contract with isolated Vehicle create/update adapter; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #125; see the Vehicle adapter section for the isolated create/update implementation.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -73,6 +73,14 @@ Each adapter must:
 - Never mutate the local entity payload to make an invalid operation pass.
 
 ### Vehicle
+
+Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; it is not wired to a worker.
+
+- Create uses the persisted `remoteId` and starts at revision 1. The remote document stores immutable `createOperationId`; retry is acknowledged only when that receipt matches the same operation and owner. An occupied ID without the matching receipt fails closed.
+- Update requires `baseRevision`, active lifecycle, and matching owner. The transaction increments revision exactly once and records `lastMutationOperationId` plus `lastMutationRevision`. A retry is acknowledged only when the same operation receipt is present at its expected resulting revision; otherwise stale bases raise `VehicleRevisionConflictError`.
+- These receipt fields are additive Vehicle metadata. The Rules in this branch validate the create receipt, keep `createOperationId` unchanged, and require any changed update receipt to match the new revision. Existing non-outbox writes may leave receipt metadata unchanged. The Rules source change is not deployed by this PR.
+- Queued local Vehicle updates project their base revision from the last acknowledged revision (or pending create revision 1) plus earlier unresolved update intents. Their persisted dependency edges ensure the projected revisions are delivered in sequence.
+- The receipt scheme relies on per-account single-flight delivery and dependency ordering. Do not bypass those gates or use this adapter for arbitrary concurrent writes.
 
 - Create must write the persisted remote document ID with `revision: 1` and `lifecycle: 'active'`.
 - Update must use a Firestore transaction and the persisted `baseRevision`; a stale revision must become an explicit conflict/blocked state, not last-write-wins.
