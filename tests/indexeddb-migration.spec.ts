@@ -208,7 +208,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.migrationIdentityCount).toBe(0);
   expect(result.migrationOutboxCount).toBe(0);
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
@@ -269,7 +269,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
 });
 
 
-test('upgrades a real v11 database with account-scoped sync identity and outbox stores', async ({ page }) => {
+test('upgrades a real v11 database with account-scoped sync and lease schema', async ({ page }) => {
   // Seed the exact v11 schema before importing application code so Dexie cannot
   // open the database before the legacy fixture is ready.
   await page.route('**/*', async (route) => {
@@ -368,7 +368,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
       indexes: table.schema.indexes.map((index) => ({ name: index.name, unique: index.unique })),
     }));
 
-    // Capture the state immediately after the v11 -> v12 upgrade, before this
+    // Capture the state immediately after the v11 -> v13 upgrade, before this
     // test deliberately inserts identity and outbox fixtures for index checks.
     const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
     const migrationOutboxCount = await localDb.syncOutboxTable.count();
@@ -560,7 +560,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.vehicles).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
@@ -595,6 +595,7 @@ test('upgrades a real v11 database with account-scoped sync identity and outbox 
     expect.objectContaining({ name: 'operationId', unique: true }),
     expect.objectContaining({ name: '[userId+status+createdAt]' }),
     expect.objectContaining({ name: '[userId+entityType+localId+sequence]' }),
+    expect.objectContaining({ name: '[userId+status+leaseExpiresAt]' }),
   ]));
 
   expect(result.migrationIdentityCount).toBe(0);
@@ -684,7 +685,7 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     };
   });
 
-  expect(result.version).toBe(12);
+  expect(result.version).toBe(13);
   expect(result.identities).toHaveLength(1);
   expect(result.identities[0]).toEqual(expect.objectContaining({
     userId: 'persistence-account',
