@@ -419,3 +419,61 @@ test('admins may delete children while the owner remains the only parent writer'
   });
   expect(adminParentDelete.status()).toBe(403);
 });
+
+
+test('owners can query their own reminder types while cross-account and unscoped list queries are denied', async ({ request }) => {
+  const owner = await createOwner();
+  const other = await createOwner();
+  const ownId = `owner-reminder-list-${Date.now()}`;
+  const foreignId = `foreign-reminder-list-${Date.now()}`;
+
+  await seed(request, 'reminderTypes', ownId, {
+    userId: owner.localId,
+    name: 'Owner reminder',
+  });
+  await seed(request, 'reminderTypes', foreignId, {
+    userId: other.localId,
+    name: 'Foreign reminder',
+  });
+
+  const runQuery = (token: string, userId?: string) =>
+    request.post(`${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        structuredQuery: {
+          from: [{ collectionId: 'reminderTypes' }],
+          ...(userId
+            ? {
+                where: {
+                  fieldFilter: {
+                    field: { fieldPath: 'userId' },
+                    op: 'EQUAL',
+                    value: { stringValue: userId },
+                  },
+                },
+              }
+            : {}),
+        },
+      },
+    });
+
+  const ownQuery = await runQuery(owner.idToken, owner.localId);
+  expect(ownQuery.ok(), await ownQuery.text()).toBe(true);
+  const ownRows = await ownQuery.json();
+  expect(
+    ownRows.some((row: { document?: { name?: string } }) =>
+      row.document?.name?.endsWith(`/reminderTypes/${ownId}`),
+    ),
+  ).toBe(true);
+  expect(
+    ownRows.some((row: { document?: { name?: string } }) =>
+      row.document?.name?.endsWith(`/reminderTypes/${foreignId}`),
+    ),
+  ).toBe(false);
+
+  const crossAccountQuery = await runQuery(owner.idToken, other.localId);
+  expect(crossAccountQuery.status()).toBe(403);
+
+  const unscopedQuery = await runQuery(owner.idToken);
+  expect(unscopedQuery.status()).toBe(403);
+});
