@@ -205,6 +205,22 @@ describe('FirestoreVehicleProvider', () => {
       expect(localStorage.length).toBe(0);
     });
 
+    test('drains more than 450 children using bounded batches and a fresh query', async () => {
+      const childDocuments = Array.from({ length: 451 }, (_, index) => ({
+        id: `child-${index}`,
+        ref: `child-ref-${index}`,
+      }));
+      mockGetDocs.mockImplementationOnce(async () => ({ docs: childDocuments }));
+
+      await provider.deleteVehicle('v1');
+
+      expect(mockBatchCommit).toHaveBeenCalledTimes(2);
+      expect(mockBatchDelete).toHaveBeenCalledTimes(451);
+      // Six initial collection queries plus a fresh query after draining the first collection.
+      expect(mockGetDocs).toHaveBeenCalledTimes(7);
+      expect(mockFinalizeVehicleDelete).toHaveBeenCalledTimes(1);
+    });
+
     test('also drains dependent records with legacy numeric Vehicle IDs', async () => {
       await provider.deleteVehicle('123');
 
