@@ -49,13 +49,7 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
       .mockReturnValueOnce('delete-operation') });
     provider = new IndexedDBReminderTypeProvider('account-1');
     mocks.vehiclesTable.get.mockResolvedValue({ id: 7, userId: 'account-1' });
-    mocks.reminderTypesTable.get.mockImplementation(async (id: string) => {
-      if (id === 'air-filter') return null;
-      return {
-        id, userId: 'account-1', isCustom: true, name: 'Air Filter',
-        icon: 'filter', vehicleId: 7, defaultIntervalKm: 10000, defaultIntervalDays: 365,
-      };
-    });
+    mocks.reminderTypesTable.get.mockResolvedValue(null);
     mocks.outboxQuery.toArray.mockResolvedValue([
       { operationId: 'vehicle-create', operationType: 'create', status: 'pending' },
       { operationId: 'old-ack', operationType: 'update', status: 'acknowledged' },
@@ -132,7 +126,7 @@ describe('IndexedDBReminderTypeProvider authenticated outbox writes', () => {
   });
 
   test('rejects invalid, foreign-owned, and pending-delete Vehicle dependencies', async () => {
-    mocks.reminderTypesTable.get.mockResolvedValue(undefined);
+    mocks.reminderTypesTable.get.mockResolvedValue(null);
     mocks.identityQuery.first.mockResolvedValue(undefined);
     await expect(provider.create({
       name: 'No parent', isCustom: true, vehicleId: 'invalid',
