@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { createTestUser } from './utils/auth';
+import { createTestUser, signInTestUser } from './utils/auth';
 
 const PROJECT_ID = 'demo-test-project';
 const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
@@ -331,4 +331,80 @@ test('callable rejects unauthenticated requests', async ({ request }) => {
   });
   expect(response.response.ok()).toBe(false);
   expect(response.body.error.status).toBe('UNAUTHENTICATED');
+});
+
+test('Firestore Vehicle provider drains the remote cascade through the callable contract', async ({
+  page,
+  request,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Run the callable SDK integration once in Chromium');
+
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const email = `vehicle-delete-client-${suffix}@example.com`;
+  const password = 'password123';
+  const owner = await createTestUser(email, password);
+  if (!owner) throw new Error('Auth Emulator must create the test account');
+
+  const vehicleId = `client-cascade-${suffix}`;
+  await seedDocument(request, 'vehicles', vehicleId, {
+    userId: owner.localId,
+    nickname: 'Callable client cascade',
+    lifecycle: 'active',
+    revision: 6,
+  });
+
+  const childIds = CASCADE_COLLECTIONS.map((collection) => ({
+    collection,
+    id: `client-child-${collection}-${suffix}`,
+  }));
+  for (const child of childIds) {
+    await seedDocument(request, child.collection, child.id, {
+      userId: owner.localId,
+      vehicleId,
+      name: 'Vehicle-scoped test child',
+    });
+  }
+
+  await page.goto('/robots.txt');
+  await page.addInitScript((uid: string) => {
+    window.localStorage.setItem(`migration_completed_${uid}`, 'true');
+  }, owner.localId);
+  await signInTestUser(page, email, password);
+  await page.goto('/');
+
+  await page.evaluate(
+    async ({ uid, remoteVehicleId }) => {
+      const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+      const { onAuthStateChanged } = await import('firebase/auth');
+      await new Promise<void>((resolve, reject) => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+          unsubscribe();
+          if (user?.uid !== uid) {
+            reject(new Error('Firebase Auth did not restore the expected Emulator user'));
+            return;
+          }
+          resolve();
+        }, reject);
+      });
+
+      const { FirestoreVehicleProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'
+      );
+      await new FirestoreVehicleProvider(uid).deleteVehicle(remoteVehicleId);
+    },
+    { uid: owner.localId, remoteVehicleId: vehicleId },
+  );
+
+  const parent = await request.get(documentUrl('vehicles', vehicleId), {
+    headers: { Authorization: 'Bearer owner' },
+  });
+  expect(parent.status()).toBe(404);
+
+  for (const child of childIds) {
+    const response = await request.get(documentUrl(child.collection, child.id), {
+      headers: { Authorization: 'Bearer owner' },
+    });
+    expect(response.status(), `${child.collection}/${child.id} should be drained`).toBe(404);
+  }
 });
