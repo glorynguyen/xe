@@ -787,9 +787,12 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
     const database = localDb.default;
     await database.open();
     const beforeClaim = await localDb.syncOutboxTable.toArray();
-    const leaseIndex = database.table('syncOutbox').schema.indexes.some(
-      (index: { name: string }) => index.name === '[userId+status+leaseExpiresAt]',
-    );
+    const leaseIndex =
+      database.tables
+        .find((table: { name: string }) => table.name === 'syncOutbox')
+        ?.schema.indexes.some(
+          (index: { name: string }) => index.name === '[userId+status+leaseExpiresAt]',
+        ) ?? false;
 
     await localDb.syncOutboxTable.update(beforeClaim[0].sequence, {
       claimToken: 'claim-token-1',
