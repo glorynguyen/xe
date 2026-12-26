@@ -27,6 +27,15 @@ type InspectionPayload = Record<string, unknown>;
 
 function validateOperation(operation: InspectionOutboxOperation): InspectionPayload {
   if (
+    operation.entityType !== 'inspectionChecklistState' &&
+    operation.entityType !== 'inspectionLog'
+  ) {
+    throw new InspectionOutboxOperationError('Inspection adapter received an unsupported entity type.');
+  }
+  if (!['create', 'update', 'delete'].includes(operation.operationType)) {
+    throw new InspectionOutboxOperationError('Inspection adapter received an unsupported operation type.');
+  }
+  if (
     typeof operation.operationId !== 'string' ||
     !operation.operationId.trim() ||
     operation.operationId.length > 128
@@ -79,6 +88,7 @@ function validateOperation(operation: InspectionOutboxOperation): InspectionPayl
         !Number.isSafeInteger(payload.totalItems) ||
         Number(payload.itemCount) < 0 ||
         Number(payload.totalItems) < Number(payload.itemCount) ||
+        typeof payload.vehicleName !== 'string' ||
         !(payload.date instanceof Date)
       ) {
         throw new InspectionOutboxOperationError('Inspection log create payload is malformed.');
