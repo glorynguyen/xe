@@ -113,6 +113,56 @@ test('atomically journals custom reminder type create, update and delete with pa
       )
       .toArray();
 
+    // A Vehicle mutation that references a pending global custom type must wait
+    // for that type's create operation before it can be replayed.
+    const globalTypeId = await reminderProvider.create({
+      name: 'Global Service',
+      icon: '🌐',
+      isCustom: true,
+    });
+    const globalTypeCreate = await outbox
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, 'reminderType', globalTypeId, 0],
+        [userId, 'reminderType', globalTypeId, Number.MAX_SAFE_INTEGER],
+      )
+      .first();
+    const vehicleWithCustomIntervalId = await vehicleProvider.addVehicle({
+      nickname: 'Vehicle with custom interval',
+      reminderIntervals: { [globalTypeId]: { km: 12000 } },
+    });
+    const vehicleWithCustomIntervalCreate = await outbox
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, 'vehicle', vehicleWithCustomIntervalId, 0],
+        [userId, 'vehicle', vehicleWithCustomIntervalId, Number.MAX_SAFE_INTEGER],
+      )
+      .first();
+
+    // Vehicle deletion must wait for pending vehicle-scoped reminder writes,
+    // otherwise a delayed child create could run after the server cascade.
+    const cascadeTypeId = await reminderProvider.create({
+      name: 'Vehicle Cascade Type',
+      icon: '🔧',
+      isCustom: true,
+      vehicleId,
+    });
+    const cascadeTypeCreate = await outbox
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, 'reminderType', cascadeTypeId, 0],
+        [userId, 'reminderType', cascadeTypeId, Number.MAX_SAFE_INTEGER],
+      )
+      .first();
+    await vehicleProvider.deleteVehicle(vehicleId);
+    const vehicleDelete = await outbox
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, 'vehicle', vehicleId, 0],
+        [userId, 'vehicle', vehicleId, Number.MAX_SAFE_INTEGER],
+      )
+      .last();
+
     database.close();
     return {
       vehicleId,
@@ -127,6 +177,10 @@ test('atomically journals custom reminder type create, update and delete with pa
       rollbackLocal,
       rollbackIdentity,
       rollbackOperations,
+      globalTypeCreate,
+      vehicleWithCustomIntervalCreate,
+      cascadeTypeCreate,
+      vehicleDelete,
     };
   });
 
@@ -176,4 +230,20 @@ test('atomically journals custom reminder type create, update and delete with pa
   expect(result.rollbackLocal).toBeUndefined();
   expect(result.rollbackIdentity).toBeUndefined();
   expect(result.rollbackOperations).toHaveLength(0);
+
+  expect(result.vehicleWithCustomIntervalCreate).toEqual(
+    expect.objectContaining({
+      operationType: 'create',
+      payload: expect.objectContaining({
+        reminderIntervals: {
+          [result.globalTypeCreate?.remoteId]: { km: 12000 },
+        },
+      }),
+      dependsOnOperationIds: [result.globalTypeCreate?.operationId],
+    }),
+  );
+  expect(result.vehicleDelete?.operationType).toBe('delete');
+  expect(result.vehicleDelete?.dependsOnOperationIds).toContain(
+    result.cascadeTypeCreate?.operationId,
+  );
 });
