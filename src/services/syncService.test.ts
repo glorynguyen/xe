@@ -24,6 +24,15 @@ const mockScopedCollection = vi.hoisted(() => ({
   delete: vi.fn().mockResolvedValue(0),
   modify: vi.fn().mockResolvedValue(0),
 }));
+const mockVehicleTransaction = vi.hoisted(() => ({
+  get: vi.fn().mockResolvedValue({ exists: () => false, data: () => ({}) }),
+  set: vi.fn(),
+}));
+const mockRunTransaction = vi.hoisted(() =>
+  vi.fn(async (_firestore: unknown, callback: (transaction: unknown) => unknown) =>
+    callback(mockVehicleTransaction),
+  ),
+);
 
 vi.mock('./localDb', () => ({
   vehiclesTable: {
@@ -31,6 +40,7 @@ vi.mock('./localDb', () => ({
     toArray: vi.fn(),
     clear: vi.fn(),
     add: vi.fn().mockResolvedValue(1),
+    update: vi.fn().mockResolvedValue(1),
   },
   oilChangesTable: {
     toCollection: vi.fn(() => mockScopedCollection),
@@ -101,7 +111,10 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(),
   Timestamp: {
     fromDate: vi.fn((date) => date),
+    now: vi.fn(() => new Date()),
   },
+  runTransaction: (firestore: unknown, callback: (transaction: unknown) => unknown) =>
+    mockRunTransaction(firestore, callback),
   writeBatch: vi.fn(() => ({
     set: vi.fn(),
     commit: vi.fn(),
@@ -132,6 +145,11 @@ describe('SyncService', () => {
     mockIdentityQuery.delete.mockResolvedValue(0);
     mockOutboxQuery.count.mockResolvedValue(0);
     mockIdentityTable.add.mockResolvedValue(1);
+    mockVehicleTransaction.get.mockResolvedValue({ exists: () => false, data: () => ({}) });
+    mockVehicleTransaction.set.mockClear();
+    mockRunTransaction.mockImplementation(async (_firestore, callback) =>
+      callback(mockVehicleTransaction),
+    );
     (writeBatch as any).mockImplementation(() => ({
       set: vi.fn(),
       commit: vi.fn().mockResolvedValue(undefined),
@@ -257,6 +275,12 @@ describe('SyncService', () => {
       expect(result.vehiclesMigrated).toBe(1);
       expect(result.recordsMigrated).toBe(1);
       expect(result.typesMigrated).toBe(1);
+      expect(mockRunTransaction).toHaveBeenCalled();
+      expect(mockVehicleTransaction.set).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ userId, revision: 1 }),
+      );
+      expect(vehiclesTable.update).toHaveBeenCalledWith(1, { syncRevision: 1 });
       expect(setDoc).toHaveBeenCalled();
       expect(batchCommitMock).toHaveBeenCalled();
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
@@ -348,19 +372,19 @@ describe('SyncService', () => {
       (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId, nickname: 'Fail' }]);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
-      const localSetDoc = vi.fn().mockRejectedValue(new Error('Firestore Fail'));
-      (setDoc as any).mockImplementation(localSetDoc);
+      mockRunTransaction.mockRejectedValueOnce(new Error('Firestore Fail'));
 
       const result = await syncService.performInitialMigration();
       expect(result.success).toBe(false);
       expect(result.errors).toContain('Failed to migrate vehicle: Fail');
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBeNull();
-      (setDoc as any).mockImplementation(vi.fn()); // reset
     });
 
     test('should handle record migration failure', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId, nickname: 'Car' }]);
-      (maintenanceRecordsTable.toArray as any).mockResolvedValue([{ id: 102, userId, vehicleId: 2 }]); // ID mismatch
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([
+        { id: 102, userId, vehicleId: 2 },
+      ]); // ID mismatch
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
 
       const result = await syncService.performInitialMigration();
@@ -395,7 +419,9 @@ describe('SyncService', () => {
   });
 
   test('clearLocalData deletes only records owned by the active account', async () => {
-    (reminderTypesTable.toArray as any).mockResolvedValue([{ id: 'custom-1', userId, isCustom: true }]);
+    (reminderTypesTable.toArray as any).mockResolvedValue([
+      { id: 'custom-1', userId, isCustom: true },
+    ]);
     await syncService.clearLocalData();
     expect(vehiclesTable.toCollection).toHaveBeenCalled();
     expect(maintenanceRecordsTable.toCollection).toHaveBeenCalled();
@@ -407,7 +433,7 @@ describe('SyncService', () => {
     expect(mockScopedCollection.delete).toHaveBeenCalledTimes(6);
   });
 
-  test('does not treat another account\'s local records as current-account data', async () => {
+  test("does not treat another account's local records as current-account data", async () => {
     (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: 'account-a' }]);
     (oilChangesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
@@ -456,7 +482,11 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cv1',
-            data: () => ({ nickname: 'Cloud Car', reminderIntervals: { ct1: { km: 6000, days: 180 }, invalid: { km: Number.NaN } }, createdAt: { toDate: () => new Date() } }),
+            data: () => ({
+              nickname: 'Cloud Car',
+              reminderIntervals: { ct1: { km: 6000, days: 180 }, invalid: { km: Number.NaN } },
+              createdAt: { toDate: () => new Date() },
+            }),
           },
         ],
       };
@@ -464,7 +494,12 @@ describe('SyncService', () => {
         docs: [
           {
             id: 'cr1',
-            data: () => ({ vehicleId: 'cv1', reminderTypeId: 'ct1', odometer: 5000, date: { toDate: () => new Date() } }),
+            data: () => ({
+              vehicleId: 'cv1',
+              reminderTypeId: 'ct1',
+              odometer: 5000,
+              date: { toDate: () => new Date() },
+            }),
           },
         ],
       };

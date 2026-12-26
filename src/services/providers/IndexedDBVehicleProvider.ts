@@ -102,6 +102,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     const newVehicle: LocalVehicle = {
       ...vehicleData,
       userId: this.userId,
+      syncRevision: 0,
       createdAt: now,
       updatedAt: now,
     };
@@ -149,7 +150,10 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           localId: String(localId),
           remoteId,
           operationType: 'create',
-          payload: mapLocalVehicleToFirestore(newVehicle, this.userId, reminderIntervals, now),
+          payload: {
+            ...mapLocalVehicleToFirestore(newVehicle, this.userId, reminderIntervals, now),
+            revision: 1,
+          },
           createdAt: now,
           status: 'pending',
           attemptCount: 0,
@@ -193,6 +197,16 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             syncIdentityMapTable.where('userId').equals(this.userId).toArray(),
             reminderTypesTable.toArray(),
           ]);
+          const previousOperations = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [this.userId, 'vehicle', String(id), 0],
+              [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
+            )
+            .toArray();
+          const pendingOperations = previousOperations.filter(
+            (operation) => operation.status !== 'acknowledged',
+          );
           const reminderIntervals = mapReminderIntervalsToRemote(
             updatedVehicle.reminderIntervals ?? {},
             identities,
@@ -212,6 +226,11 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
               reminderIntervals,
               now,
             ),
+            baseRevision: Math.max(
+              existing.syncRevision ?? 0,
+              pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+            ),
+            dependsOnOperationIds: pendingOperations.map((operation) => operation.operationId),
             createdAt: now,
             status: 'pending',
             attemptCount: 0,
@@ -248,6 +267,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
         if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) return;
 
         let remoteId: string | undefined;
+        let baseRevision = vehicle.syncRevision ?? 0;
         let dependsOnOperationIds: string[] = [];
         if (this.userId !== 'local') {
           const identity = await syncIdentityMapTable
@@ -260,17 +280,21 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             );
           }
           remoteId = identity.remoteId;
-          dependsOnOperationIds = (
-            await syncOutboxTable
-              .where('[userId+entityType+localId+sequence]')
-              .between(
-                [this.userId, 'vehicle', String(id), 0],
-                [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
-              )
-              .toArray()
-          )
-            .filter((operation) => operation.status !== 'acknowledged')
-            .map((operation) => operation.operationId);
+          const previousOperations = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [this.userId, 'vehicle', String(id), 0],
+              [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
+            )
+            .toArray();
+          const pendingOperations = previousOperations.filter(
+            (operation) => operation.status !== 'acknowledged',
+          );
+          baseRevision = Math.max(
+            baseRevision,
+            pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+          );
+          dependsOnOperationIds = pendingOperations.map((operation) => operation.operationId);
         }
 
         const belongsToThisAccount = (record: { userId?: string }) =>
@@ -362,6 +386,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             remoteId,
             operationType: 'delete',
             payload: null,
+            baseRevision,
             dependsOnOperationIds,
             createdAt: new Date(),
             status: 'pending',

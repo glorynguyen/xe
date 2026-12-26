@@ -29,8 +29,13 @@ const mockIdentityTable = vi.hoisted(() => ({
     equals: vi.fn(() => mockIdentityQuery),
   })),
 }));
+const mockOutboxQuery = vi.hoisted(() => ({
+  between: vi.fn().mockReturnThis(),
+  toArray: vi.fn().mockResolvedValue([]),
+}));
 const mockOutboxTable = vi.hoisted(() => ({
   add: vi.fn().mockResolvedValue(1),
+  where: vi.fn(() => mockOutboxQuery),
 }));
 const mockTransaction = vi.hoisted(() =>
   vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<void>) => callback()),
@@ -75,6 +80,7 @@ describe('IndexedDBVehicleProvider', () => {
     mockIdentityQuery.toArray.mockResolvedValue([]);
     mockIdentityTable.add.mockResolvedValue(1);
     mockOutboxTable.add.mockResolvedValue(1);
+    mockOutboxQuery.toArray.mockResolvedValue([]);
     mockTransaction.mockImplementation(async (_mode, _tables, callback) => callback());
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     provider = new IndexedDBVehicleProvider();
@@ -101,17 +107,25 @@ describe('IndexedDBVehicleProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicles(onUpdate);
       const handlers = mockSubscribe.mock.calls[0][0];
-      handlers.next([{
-        id: 5,
-        userId: 'local',
-        nickname: 'Civic',
-        model: 'Honda',
-        year: 2020,
-        createdAt: new Date('2024-01-01'),
-        updatedAt: new Date('2024-01-02'),
-      }]);
+      handlers.next([
+        {
+          id: 5,
+          userId: 'local',
+          nickname: 'Civic',
+          model: 'Honda',
+          year: 2020,
+          createdAt: new Date('2024-01-01'),
+          updatedAt: new Date('2024-01-02'),
+        },
+      ]);
       expect(onUpdate).toHaveBeenCalledWith([
-        expect.objectContaining({ id: '5', userId: 'local', nickname: 'Civic', model: 'Honda', year: 2020 }),
+        expect.objectContaining({
+          id: '5',
+          userId: 'local',
+          nickname: 'Civic',
+          model: 'Honda',
+          year: 2020,
+        }),
       ]);
     });
 
@@ -126,12 +140,14 @@ describe('IndexedDBVehicleProvider', () => {
     test('stores the active account scope', async () => {
       provider = new IndexedDBVehicleProvider('account-a');
       await provider.addVehicle({ nickname: 'My Car' });
-      expect(mockTable.add).toHaveBeenCalledWith(expect.objectContaining({
-        nickname: 'My Car',
-        userId: 'account-a',
-        createdAt: expect.any(Date),
-        updatedAt: expect.any(Date),
-      }));
+      expect(mockTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          nickname: 'My Car',
+          userId: 'account-a',
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+        }),
+      );
     });
 
     test('atomically creates account identity and immutable create intent', async () => {
@@ -143,20 +159,24 @@ describe('IndexedDBVehicleProvider', () => {
         expect.arrayContaining([mockIdentityTable, mockOutboxTable]),
         expect.any(Function),
       );
-      expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
-        userId: 'account-a',
-        entityType: 'vehicle',
-        localId: '1',
-        remoteId: expect.any(String),
-      }));
-      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
-        userId: 'account-a',
-        entityType: 'vehicle',
-        localId: '1',
-        operationType: 'create',
-        status: 'pending',
-        payload: expect.objectContaining({ nickname: 'My Car', userId: 'account-a' }),
-      }));
+      expect(mockIdentityTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'account-a',
+          entityType: 'vehicle',
+          localId: '1',
+          remoteId: expect.any(String),
+        }),
+      );
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'account-a',
+          entityType: 'vehicle',
+          localId: '1',
+          operationType: 'create',
+          status: 'pending',
+          payload: expect.objectContaining({ nickname: 'My Car', userId: 'account-a' }),
+        }),
+      );
     });
   });
 
@@ -164,10 +184,13 @@ describe('IndexedDBVehicleProvider', () => {
     test('updates only a vehicle owned by the active account', async () => {
       mockTable.get.mockResolvedValue({ id: 5, userId: 'local' });
       await provider.updateVehicle('5', { nickname: 'Updated Name' });
-      expect(mockTable.update).toHaveBeenCalledWith(5, expect.objectContaining({
-        nickname: 'Updated Name',
-        updatedAt: expect.any(Date),
-      }));
+      expect(mockTable.update).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          nickname: 'Updated Name',
+          updatedAt: expect.any(Date),
+        }),
+      );
     });
 
     test('atomically enqueues a full update snapshot for a mapped account vehicle', async () => {
@@ -188,25 +211,65 @@ describe('IndexedDBVehicleProvider', () => {
 
       await provider.updateVehicle('5', { nickname: 'Updated Name' });
 
-      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'account-a',
+          entityType: 'vehicle',
+          localId: '5',
+          remoteId: 'cloud-vehicle-5',
+          operationType: 'update',
+          payload: expect.objectContaining({ nickname: 'Updated Name' }),
+          baseRevision: 0,
+          dependsOnOperationIds: [],
+        }),
+      );
+      expect(mockTable.update).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          nickname: 'Updated Name',
+        }),
+      );
+    });
+
+    test('depends on an earlier pending create and uses its resulting revision', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'New vehicle',
+      });
+      mockIdentityQuery.first.mockResolvedValue({
         userId: 'account-a',
         entityType: 'vehicle',
         localId: '5',
         remoteId: 'cloud-vehicle-5',
-        operationType: 'update',
-        payload: expect.objectContaining({ nickname: 'Updated Name' }),
-      }));
-      expect(mockTable.update).toHaveBeenCalledWith(5, expect.objectContaining({
-        nickname: 'Updated Name',
-      }));
+      });
+      mockOutboxQuery.toArray.mockResolvedValue([
+        {
+          operationId: 'create-vehicle-5',
+          operationType: 'create',
+          status: 'pending',
+        },
+      ]);
+
+      await provider.updateVehicle('5', { nickname: 'Updated new vehicle' });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operationType: 'update',
+          baseRevision: 1,
+          dependsOnOperationIds: ['create-vehicle-5'],
+        }),
+      );
     });
 
     test('refuses account update without remote identity instead of risking duplicate cloud data', async () => {
       provider = new IndexedDBVehicleProvider('account-a');
       mockTable.get.mockResolvedValue({ id: 5, userId: 'account-a', nickname: 'Existing' });
 
-      await expect(provider.updateVehicle('5', { nickname: 'Changed' }))
-        .rejects.toThrow('has no remote identity');
+      await expect(provider.updateVehicle('5', { nickname: 'Changed' })).rejects.toThrow(
+        'has no remote identity',
+      );
       expect(mockTable.update).not.toHaveBeenCalled();
       expect(mockOutboxTable.add).not.toHaveBeenCalled();
     });
@@ -224,8 +287,9 @@ describe('IndexedDBVehicleProvider', () => {
       ]);
       mockIdentityQuery.toArray.mockResolvedValue([]);
 
-      await expect(provider.updateVehicle('5', { nickname: 'Changed' }))
-        .rejects.toThrow('has no remote identity');
+      await expect(provider.updateVehicle('5', { nickname: 'Changed' })).rejects.toThrow(
+        'has no remote identity',
+      );
       expect(mockOutboxTable.add).not.toHaveBeenCalled();
       expect(mockTable.update).not.toHaveBeenCalled();
     });
@@ -242,7 +306,11 @@ describe('IndexedDBVehicleProvider', () => {
         { id: 'custom-brakes', isCustom: true, userId: 'account-a' },
       ]);
       mockIdentityQuery.toArray.mockResolvedValue([
-        { entityType: 'reminderType', localId: 'custom-brakes', remoteId: 'legacy_account-a_reminderType_custom-brakes' },
+        {
+          entityType: 'reminderType',
+          localId: 'custom-brakes',
+          remoteId: 'legacy_account-a_reminderType_custom-brakes',
+        },
       ]);
       mockIdentityQuery.first.mockResolvedValue({
         userId: 'account-a',
@@ -253,11 +321,13 @@ describe('IndexedDBVehicleProvider', () => {
 
       await provider.updateVehicle('5', { nickname: 'Changed' });
 
-      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
-        payload: expect.objectContaining({
-          reminderIntervals: { 'legacy_account-a_reminderType_custom-brakes': { km: 12000 } },
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            reminderIntervals: { 'legacy_account-a_reminderType_custom-brakes': { km: 12000 } },
+          }),
         }),
-      }));
+      );
     });
 
     test('does not update another account vehicle', async () => {

@@ -1,8 +1,8 @@
 # Offline-to-cloud synchronization audit
 
-**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100, #101); a complete remote source sweep of 134 runtime TS/TSX/JS/JSX files is documented, while local-checkout tooling, runtime writer instrumentation, successful sync/replay behavior, and mobile PWA lifecycle validation remain outstanding.  
+**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100, #101); a Vehicle revision/conflict prototype now includes an emulator contract test. Outbox replay, delete fencing, deployment compatibility, and mobile PWA lifecycle validation remain outstanding.
 **Scope:** Signed-in users who create or change data while the app is offline.  
-**Behavior change:** None. This document records verified architecture and defines safety requirements before implementation.
+**Behavior change:** Vehicle writes now carry monotonic revisions and Firestore Rules require each create/update to satisfy the revision contract. This is not yet a production rollout recommendation; see the compatibility and delete-fencing constraints below.
 
 ## Executive summary
 
@@ -409,3 +409,13 @@ Therefore:
 - A future recovery path must rely on durable per-record provenance written at the time the local row is created/downloaded, or on an explicit user-mediated reconciliation with a separately proven matching contract. An account-wide migration marker or mutable field comparison is insufficient.
 
 This limitation is deliberate data-integrity protection, not a transient network error. It does not enable outbox replay or change Vehicle delete behavior.
+
+## Vehicle revision and conflict contract prototype
+
+Vehicle creates start at revision 1. Supported online updates and initial migrations read the current document in a Firestore transaction and write the next revision. A missing revision on a legacy document is interpreted as revision 0, so its first supported update writes revision 1. Outbox Vehicle update/delete intents capture their base revision and dependencies, but no replay worker currently consumes them.
+
+`tests/vehicle-revision-contract.spec.ts` runs against the Auth and Firestore Emulators in pull-request CI. It verifies that Rules reject a create without revision 1 and an update without an increment, sequential updates advance revisions, stale expected revisions produce an explicit `VehicleRevisionConflictError`, concurrent writes from the same base allow only one winner, and a legacy revisionless document upgrades from revision 0 to 1.
+
+The rules intentionally make revision checks mandatory for all Vehicle writes, including writes by existing clients. Older deployed clients that create revisionless Vehicles or update without incrementing `revision` will be rejected after these rules are deployed. Do not deploy the strict rules until the client rollout and minimum-supported-version strategy are explicitly decided and validated. Existing revisionless cloud documents remain readable and can be advanced by the new transactional client.
+
+This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Define and prove a durable delete reservation/fence and its cleanup/recovery semantics before implementing delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.

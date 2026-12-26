@@ -58,6 +58,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/offline-sync-regression.spec.ts --project=chromium"
 
+      - name: Verify Vehicle revision contract against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-revision-contract.spec.ts --project=chromium"
+
       - name: Type check
         run: yarn tsc -b
 

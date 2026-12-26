@@ -111,58 +111,86 @@ db.version(9).stores({
 });
 
 // Version 10: Index account ownership on locally persisted fuel and parts records.
-db.version(10).stores({
-  vehicles:
-    '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
-  oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords:
-    '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
-  reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
-  receiptPhotos: 'id, size, createdAt',
-  inspectionChecklistStates: 'vehicleId, updatedAt',
-  inspectionLogs: 'id, vehicleId, date',
-  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
-  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
-  vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
-}).upgrade(async (tx) => {
-  // Preserve pre-account-scoping data as local-only rather than exposing it to
-  // whichever account happens to sign in next.
-  await tx.table('fuelRecords').toCollection().modify((record: { userId?: string }) => {
-    if (!record.userId) record.userId = 'local';
+db.version(10)
+  .stores({
+    vehicles:
+      '++id, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+    oilChanges: '++id, vehicleId, date, odometer, notes, createdAt',
+    maintenanceRecords:
+      '++id, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+    reminderTypes: '++id, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+    receiptPhotos: 'id, size, createdAt',
+    inspectionChecklistStates: 'vehicleId, updatedAt',
+    inspectionLogs: 'id, vehicleId, date',
+    fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+    parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+    vehicleDocuments: 'id, vehicleId, type, expiryDate, updatedAt',
+  })
+  .upgrade(async (tx) => {
+    // Preserve pre-account-scoping data as local-only rather than exposing it to
+    // whichever account happens to sign in next.
+    await tx
+      .table('fuelRecords')
+      .toCollection()
+      .modify((record: { userId?: string }) => {
+        if (!record.userId) record.userId = 'local';
+      });
+    await tx
+      .table('parts')
+      .toCollection()
+      .modify((part: { userId?: string }) => {
+        if (!part.userId) part.userId = 'local';
+      });
   });
-  await tx.table('parts').toCollection().modify((part: { userId?: string }) => {
-    if (!part.userId) part.userId = 'local';
-  });
-});
 
 // Version 11: Scope every local entity to an account. Legacy rows remain device-local
 // until the owner explicitly chooses to migrate them.
-db.version(11).stores({
-  vehicles: '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
-  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
-  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
-  receiptPhotos: 'id, size, createdAt',
-  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
-  inspectionLogs: 'id, userId, vehicleId, date',
-  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
-  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
-  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
-}).upgrade(async (tx) => {
-  const scopedTables = ['vehicles', 'oilChanges', 'maintenanceRecords', 'reminderTypes', 'inspectionChecklistStates', 'inspectionLogs', 'fuelRecords', 'parts', 'vehicleDocuments'];
-  for (const tableName of scopedTables) {
-    await tx.table(tableName).toCollection().modify((record: { userId?: string }) => {
-      if (!record.userId) record.userId = 'local';
-    });
-  }
-});
+db.version(11)
+  .stores({
+    vehicles:
+      '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+    oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+    maintenanceRecords:
+      '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+    reminderTypes:
+      '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+    receiptPhotos: 'id, size, createdAt',
+    inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+    inspectionLogs: 'id, userId, vehicleId, date',
+    fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+    parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+    vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  })
+  .upgrade(async (tx) => {
+    const scopedTables = [
+      'vehicles',
+      'oilChanges',
+      'maintenanceRecords',
+      'reminderTypes',
+      'inspectionChecklistStates',
+      'inspectionLogs',
+      'fuelRecords',
+      'parts',
+      'vehicleDocuments',
+    ];
+    for (const tableName of scopedTables) {
+      await tx
+        .table(tableName)
+        .toCollection()
+        .modify((record: { userId?: string }) => {
+          if (!record.userId) record.userId = 'local';
+        });
+    }
+  });
 
 // Version 12: Add durable identity and mutation-intent storage. This migration is
 // intentionally schema-only: existing entity rows are neither rewritten nor copied.
 db.version(12).stores({
-  vehicles: '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  vehicles:
+    '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
   oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
-  maintenanceRecords: '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  maintenanceRecords:
+    '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
   reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
   receiptPhotos: 'id, size, createdAt',
   inspectionChecklistStates: 'vehicleId, userId, updatedAt',
@@ -170,8 +198,10 @@ db.version(12).stores({
   fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
   parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
   vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
-  syncIdentityMap: '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
-  syncOutbox: '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence]',
+  syncIdentityMap:
+    '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox:
+    '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence]',
 });
 
 export interface LocalVehicle {
@@ -192,6 +222,7 @@ export interface LocalVehicle {
   estimatedResaleValue?: number | null;
   monthlyLoanPayment?: number | null;
   loanTermMonths?: number | null;
+  syncRevision?: number;
   reminderIntervals?: {
     [reminderTypeId: string]: {
       km?: number;
@@ -353,6 +384,7 @@ export interface SyncOutboxEntry {
   nextAttemptAt?: Date;
   lastAttemptAt?: Date;
   acknowledgedAt?: Date;
+  acknowledgedRevision?: number;
   lastError?: string;
   blockedReason?: string;
 }
