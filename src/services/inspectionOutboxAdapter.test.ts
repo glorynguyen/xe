@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
       data: () => state.data,
     })),
     set: vi.fn(),
+    update: vi.fn(),
     delete: vi.fn(),
   };
   return {
@@ -85,7 +86,7 @@ describe('Inspection outbox adapter', () => {
       status: 'acknowledged',
       alreadyApplied: false,
     });
-    expect(mocks.transaction.set).toHaveBeenCalledWith(
+    expect(mocks.transaction.update).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ checkedItems: { brakes: false }, lastMutationOperationId: operation.operationId }),
     );
