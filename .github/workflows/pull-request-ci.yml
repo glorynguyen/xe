@@ -65,12 +65,12 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-revision-contract.spec.ts --project=chromium"
 
-      - name: Verify Vehicle delete Firestore Rules against Firebase Emulator
+      - name: Verify client Vehicle tombstone and Firestore Rules against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
           --project demo-test-project
           --only auth,firestore
-          "yarn playwright test tests/vehicle-delete-rules.spec.ts tests/vehicle-delete-migration.spec.ts --project=chromium"
+          "yarn playwright test tests/vehicle-delete-client-tombstone.spec.ts tests/vehicle-delete-rules.spec.ts tests/vehicle-delete-migration.spec.ts --project=chromium"
 
       - name: Type check
         run: yarn tsc -b
