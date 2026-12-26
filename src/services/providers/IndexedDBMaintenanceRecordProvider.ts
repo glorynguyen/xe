@@ -108,7 +108,13 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     const dependencies = [...vehicleReference.dependencies];
 
     if (!isBuiltIn) {
-      const reminderType = await reminderTypesTable.get(reminderTypeId);
+      // reminderTypes uses an auto-increment numeric Dexie key, while
+      // MaintenanceRecord.reminderTypeId is serialized as a string. Resolve
+      // numeric local IDs using the same key type Dexie stored.
+      const localReminderTypeKey = /^\d+$/.test(reminderTypeId)
+        ? Number(reminderTypeId)
+        : reminderTypeId;
+      const reminderType = await reminderTypesTable.get(localReminderTypeKey);
       if (!reminderType?.isCustom || (reminderType.userId ?? 'local') !== this.userId) {
         throw new Error('The maintenance record must reference a reminder type owned by this account.');
       }
