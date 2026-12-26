@@ -52,13 +52,24 @@ export async function claimOutboxOperation({
     if (!entry || entry.userId !== userId) return null;
 
     const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
-    const otherInFlight = accountEntries.filter(
-      (candidate) => candidate.status === 'inFlight' && candidate.sequence !== sequence,
+    const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
+    const activeOrLegacyLease = inFlightEntries.some(
+      (candidate) =>
+        !(candidate.leaseExpiresAt instanceof Date) ||
+        candidate.leaseExpiresAt.getTime() > now.getTime(),
     );
+    if (activeOrLegacyLease) return null;
 
-    // The account is single-flight. An expired lease is recoverable, but must
-    // be reclaimed as-is before any later operation can be claimed.
-    if (otherInFlight.length > 0) return null;
+    // Older versions could leave more than one leased operation inFlight.
+    // Recover those one at a time in sequence order before starting new work.
+    const expiredLeases = inFlightEntries
+      .filter(
+        (candidate) =>
+          candidate.leaseExpiresAt instanceof Date &&
+          candidate.leaseExpiresAt.getTime() <= now.getTime(),
+      )
+      .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
+    if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
 
     const pendingAndDue = entry.status === 'pending' && isDue(entry, now);
     const expiredLease =
