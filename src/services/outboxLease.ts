@@ -174,3 +174,52 @@ export async function finishOutboxClaim({
     return true;
   });
 }
+
+export interface RenewOutboxClaimOptions {
+  userId: string;
+  sequence: number;
+  claimToken: string;
+  now?: Date;
+  leaseDurationMs: number;
+}
+
+/**
+ * Extends a live lease without changing its fencing token. Expired claims
+ * cannot be resurrected: once the expiry boundary is reached, only a fresh
+ * claim may take ownership.
+ */
+export async function renewOutboxClaim({
+  userId,
+  sequence,
+  claimToken,
+  now = new Date(),
+  leaseDurationMs,
+}: RenewOutboxClaimOptions): Promise<boolean> {
+  if (!userId.trim()) throw new Error('An authenticated user ID is required');
+  if (!claimToken.trim()) throw new Error('A claim token is required');
+  if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+    throw new Error('A valid outbox sequence is required');
+  }
+  if (!Number.isFinite(leaseDurationMs) || leaseDurationMs <= 0) {
+    throw new Error('Lease duration must be a positive finite number');
+  }
+  if (Number.isNaN(now.getTime())) throw new Error('A valid renewal timestamp is required');
+
+  return db.transaction('rw', syncOutboxTable, async () => {
+    const entry = await syncOutboxTable.get(sequence);
+    if (
+      !entry ||
+      entry.userId !== userId ||
+      entry.status !== 'inFlight' ||
+      entry.claimToken !== claimToken ||
+      !(entry.leaseExpiresAt instanceof Date) ||
+      entry.leaseExpiresAt.getTime() <= now.getTime()
+    ) {
+      return false;
+    }
+
+    const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+    const updated = await syncOutboxTable.update(sequence, { leaseExpiresAt });
+    return updated === 1;
+  });
+}
