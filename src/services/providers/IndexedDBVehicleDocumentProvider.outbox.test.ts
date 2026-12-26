@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => {
   let identityKey: unknown[] = [];
   const identityQuery = {
     equals: vi.fn((key: unknown[]) => { identityKey = key; return identityQuery; }),
-    first: vi.fn(async () => identityKey[1] === 'vehicle'
+    first: vi.fn(async (): Promise<{ remoteId: string } | undefined> => identityKey[1] === 'vehicle'
       ? { remoteId: 'remote-vehicle-7' }
       : { remoteId: 'remote-document-1' }),
   };
