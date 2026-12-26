@@ -124,6 +124,7 @@ export interface FinishOutboxClaimOptions {
   userId: string;
   sequence: number;
   claimToken: string;
+  now?: Date;
   status: OutboxClaimResultStatus;
   updates?: Partial<
     Pick<
@@ -147,11 +148,13 @@ export async function finishOutboxClaim({
   userId,
   sequence,
   claimToken,
+  now = new Date(),
   status,
   updates = {},
 }: FinishOutboxClaimOptions): Promise<boolean> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
+  if (Number.isNaN(now.getTime())) throw new Error('A valid finish timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
@@ -159,7 +162,9 @@ export async function finishOutboxClaim({
       !entry ||
       entry.userId !== userId ||
       entry.status !== 'inFlight' ||
-      entry.claimToken !== claimToken
+      entry.claimToken !== claimToken ||
+      !(entry.leaseExpiresAt instanceof Date) ||
+      entry.leaseExpiresAt.getTime() <= now.getTime()
     ) {
       return false;
     }
