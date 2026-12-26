@@ -369,13 +369,10 @@ export class SyncService {
           );
           const newTypeId = typeRef.id;
 
-          // Map old vehicleId if it exists
-          if (type.vehicleId) {
-            // We'll handle this mapping later or just use the old ID if it's already a string?
-            // Actually, local vehicle IDs are numbers. We haven't migrated vehicles yet.
-            // This is a circular dependency if we want to map vehicleId.
-          }
-
+          // Vehicle-scoped reminder types are created user-wide first. Their
+          // local vehicle IDs are not valid Firestore parent references, and the
+          // remote Vehicle documents do not exist yet. The second pass below
+          // attaches the remote Vehicle ID after all Vehicles have been migrated.
           await setDoc(
             typeRef,
             cleanData({
@@ -383,7 +380,6 @@ export class SyncService {
               name: type.name,
               icon: type.icon,
               isCustom: true,
-              vehicleId: type.vehicleId, // Will fix mapping in a second pass if needed, but for now just move it
               defaultIntervalKm: type.defaultIntervalKm,
               defaultIntervalDays: type.defaultIntervalDays,
               createdAt: new Date(),
