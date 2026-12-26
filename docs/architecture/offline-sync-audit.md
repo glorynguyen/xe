@@ -418,7 +418,7 @@ Vehicle creates start at revision 1. Supported online updates and initial migrat
 
 The rules intentionally make revision checks mandatory for all Vehicle writes, including writes by existing clients. Older deployed clients that create revisionless Vehicles or update without incrementing `revision` will be rejected after these rules are deployed. Do not deploy the strict rules until the client rollout and minimum-supported-version strategy are explicitly decided and validated. Existing revisionless cloud documents remain readable and can be advanced by the new transactional client.
 
-This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Define and prove a durable delete reservation/fence and its cleanup/recovery semantics before implementing delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.
+This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Implement and prove the finalized durable delete reservation/fence contract, including its recovery semantics, before enabling Vehicle delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.
 
 
 ## Vehicle delete-fence contract (PR #110)
