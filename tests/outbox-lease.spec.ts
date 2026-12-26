@@ -144,3 +144,114 @@ test('claims outbox operations atomically across tabs and only recovers expired 
   expect(finalRows.find((row) => row.operationId === 'atomic-claim-expired')?.claimToken).toBeUndefined();
   expect(finalRows.find((row) => row.operationId === 'atomic-claim-legacy')?.status).toBe('inFlight');
 });
+
+
+test('enforces dependency ordering and one in-flight delivery per account', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const sequences = await page.evaluate(async () => {
+    const localDb = await import('/src/services/localDb.ts');
+    await localDb.default.open();
+    await localDb.syncOutboxTable.clear();
+    const now = new Date('2026-12-26T12:00:00.000Z');
+    const parent = await localDb.syncOutboxTable.add({
+      operationId: 'dependency-parent',
+      userId: 'account-a',
+      entityType: 'vehicle',
+      localId: 'vehicle-1',
+      remoteId: 'remote-vehicle-1',
+      operationType: 'create',
+      payload: {},
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    const child = await localDb.syncOutboxTable.add({
+      operationId: 'dependency-child',
+      userId: 'account-a',
+      entityType: 'maintenanceRecord',
+      localId: 'record-1',
+      remoteId: 'remote-record-1',
+      operationType: 'create',
+      payload: {},
+      dependsOnOperationIds: ['dependency-parent'],
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    const laterSameEntity = await localDb.syncOutboxTable.add({
+      operationId: 'same-entity-later',
+      userId: 'account-a',
+      entityType: 'vehicle',
+      localId: 'vehicle-1',
+      remoteId: 'remote-vehicle-1',
+      operationType: 'update',
+      payload: {},
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    const otherAccount = await localDb.syncOutboxTable.add({
+      operationId: 'other-account-independent',
+      userId: 'account-b',
+      entityType: 'vehicle',
+      localId: 'vehicle-2',
+      remoteId: 'remote-vehicle-2',
+      operationType: 'create',
+      payload: {},
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    return { parent, child, laterSameEntity, otherAccount };
+  });
+
+  const claim = (sequence: number, userId: string, token: string) =>
+    page.evaluate(async ({ sequence, userId, token }) => {
+      const { claimOutboxOperation } = await import('/src/services/outboxLease.ts');
+      return claimOutboxOperation({
+        userId,
+        sequence,
+        claimToken: token,
+        now: new Date('2026-12-26T12:00:00.000Z'),
+        leaseDurationMs: 30_000,
+      });
+    }, { sequence, userId, token });
+
+  expect(await claim(sequences.child, 'account-a', 'child-too-early')).toBeNull();
+  expect(await claim(sequences.laterSameEntity, 'account-a', 'update-too-early')).toBeNull();
+
+  const parentClaim = await claim(sequences.parent, 'account-a', 'parent-owner');
+  expect(parentClaim?.operationId).toBe('dependency-parent');
+
+  // Account B may progress independently while account A holds its lease.
+  const otherAccountClaim = await claim(sequences.otherAccount, 'account-b', 'account-b-owner');
+  expect(otherAccountClaim?.operationId).toBe('other-account-independent');
+
+  const finish = await page.evaluate(async ({ sequence, userId, token }) => {
+    const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
+    return finishOutboxClaim({
+      userId,
+      sequence,
+      claimToken: token,
+      status: 'acknowledged',
+      updates: { acknowledgedAt: new Date('2026-12-26T12:00:01.000Z') },
+    });
+  }, { sequence: sequences.parent, userId: 'account-a', token: 'parent-owner' });
+  expect(finish).toBe(true);
+
+  const childClaim = await claim(sequences.child, 'account-a', 'child-owner');
+  expect(childClaim?.operationId).toBe('dependency-child');
+  expect(await claim(sequences.laterSameEntity, 'account-a', 'update-still-waits')).toBeNull();
+});
