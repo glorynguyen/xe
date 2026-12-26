@@ -2,6 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
 async function prepareBlankAuthenticatedPage(page: Page) {
+  // Chromium gates requests from the local Vite origin to the Firestore
+  // Emulator's loopback address behind Local Network Access permission.
+  // Grant it to this test origin instead of proxying SDK traffic through a
+  // wildcard-CORS route (Firestore's credentialed Listen requests reject that).
+  await page.context().grantPermissions(['local-network-access'], {
+    origin: 'http://127.0.0.1:5173',
+  });
+
   // Surface errors swallowed by the migration's per-record recovery so CI shows
   // the original Firestore Rules/transaction failure instead of only counts.
   page.on('console', (message) => {
@@ -68,32 +76,6 @@ test('initial migration recovers an interrupted legacy reminder type link withou
   expect(user).toBeTruthy();
   await signInTestUser(page, email, 'password123');
   await prepareBlankAuthenticatedPage(page);
-
-  // The fixture uses the Emulator owner credential. Proxy the browser request
-  // through Playwright's Node-side request so the cross-origin browser CORS
-  // preflight does not make a valid Emulator REST call fail in Chromium.
-  await page.route('http://127.0.0.1:8081/**', async (route) => {
-    const request = route.request();
-    if (request.method() === 'OPTIONS') {
-      await route.fulfill({
-        status: 204,
-        headers: {
-          'access-control-allow-origin': '*',
-          'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-          'access-control-allow-headers': 'authorization,content-type',
-        },
-      });
-      return;
-    }
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: {
-        ...response.headers(),
-        'access-control-allow-origin': '*',
-      },
-    });
-  });
 
   const result = await page.evaluate(async (userId) => {
     const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
