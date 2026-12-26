@@ -86,6 +86,11 @@ jobs:
         with:
           credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_XE }}'
 
+      # Publish the Firestore fence before the client that relies on it.
+      # If Rules deployment fails, the job stops and Hosting is not published.
+      - name: Deploy Firestore Rules and indexes
+        run: npx --yes firebase-tools@14.22.0 deploy --only firestore:rules,firestore:indexes --project oil-change-reminder-999f4
+
       - name: Deploy to Firebase Hosting
         id: deploy
         uses: FirebaseExtended/action-hosting-deploy@v0
