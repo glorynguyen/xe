@@ -98,6 +98,16 @@ test('active parent permits valid child writes; deleting parent still permits ow
   await seed(request, 'vehicles', vehicleId, {
     userId: owner.localId, revision: 2, lifecycle: 'deleting', deleteOperationId: 'delete-op',
   });
+  const blockedUpdate = await request.patch(url('maintenanceRecords', childId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: vehicleId },
+      note: { stringValue: 'must be blocked after reservation' },
+    } },
+  });
+  expect(blockedUpdate.status()).toBe(403);
+
   const childDelete = await request.delete(url('maintenanceRecords', childId), { headers: auth });
   expect(childDelete.ok()).toBe(true);
 

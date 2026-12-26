@@ -86,9 +86,11 @@ service cloud.firestore {
     }
     match /vehicles/{vehicleId} {
       allow create: if isOwnerNew() && hasInitialVehicleRevision();
-      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if false;
       allow update: if (isOwnerExisting() || isAdmin())
         && isUserIdUnchanged()
+        && reservationFieldsUnchanged()
         && hasNextVehicleRevision();
       allow list: if isAdmin();
     }
@@ -158,8 +160,8 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidErrorReport();
       allow read, list: if isAdmin();
     }
-  }
-}
     match /vehicleDeleteReceipts/{operationId} {
       allow read, write: if false;
     }
+  }
+}
