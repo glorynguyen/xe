@@ -1,0 +1,121 @@
+import { onAuthStateChanged } from 'firebase/auth';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { auth, db } from '../../src/services/firebase';
+import {
+  maintenanceRecordsTable,
+  reminderTypesTable,
+  vehiclesTable,
+} from '../../src/services/localDb';
+import localDb from '../../src/services/localDb';
+import { SyncService } from '../../src/services/syncService';
+
+/**
+ * Exercises the production migration with real Dexie auto-increment IDs and
+ * the Firebase Auth/Firestore emulators. The browser test calls this module.
+ */
+export async function migrateNumericReminderTypeReferences(
+  userId: string,
+  seedLegacyPartialMigration = false,
+) {
+  // Wait until Firebase Auth has restored the emulator session injected by
+  // the Playwright helper before issuing authenticated Firestore operations.
+  const authenticatedUser = await new Promise<import('firebase/auth').User | null>((resolve) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
+  if (!authenticatedUser || authenticatedUser.uid !== userId) {
+    throw new Error('Migration harness requires the expected authenticated emulator user');
+  }
+
+    await localDb.open();
+    const now = new Date('2026-12-26T00:00:00.000Z');
+    const vehicleId = Number(await vehiclesTable.add({
+      userId,
+      nickname: 'Migration numeric-ID vehicle',
+      createdAt: now,
+      updatedAt: now,
+      reminderIntervals: {},
+    }));
+
+    const reminderTypeId = Number(await reminderTypesTable.add({
+      userId,
+      name: 'Custom numeric-ID reminder',
+      isCustom: true,
+      vehicleId,
+      defaultIntervalKm: 5000,
+    }));
+
+    // IndexedDB object keys and record references are strings even though
+    // Dexie generated the reminder type's primary key as a number.
+    await vehiclesTable.update(vehicleId, {
+      reminderIntervals: {
+        [String(reminderTypeId)]: { km: 4500, days: 180 },
+      },
+    });
+    await maintenanceRecordsTable.add({
+      userId,
+      vehicleId,
+      reminderTypeId: String(reminderTypeId),
+      date: now,
+      odometer: 12000,
+      createdAt: now,
+    });
+
+    let legacyReminderTypeDocumentId: string | undefined;
+    if (seedLegacyPartialMigration) {
+      // Reproduce the old two-pass migration's interrupted state using the
+      // Emulator's owner credential, which bypasses Rules for fixture setup.
+      const remoteVehicleId = `legacy_${userId}_vehicle_${encodeURIComponent(String(vehicleId))}`;
+      legacyReminderTypeDocumentId =
+        `legacy_${userId}_reminderType_${encodeURIComponent(String(reminderTypeId))}`;
+      const seedDocument = async (collectionName: string, documentId: string, fields: Record<string, unknown>) => {
+        const encodedFields: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(fields)) {
+          if (typeof value === 'string') encodedFields[key] = { stringValue: value };
+          else if (typeof value === 'number') encodedFields[key] = { integerValue: String(value) };
+          else if (typeof value === 'boolean') encodedFields[key] = { booleanValue: value };
+        }
+        const response = await fetch(
+          `http://127.0.0.1:8081/v1/projects/demo-test-project/databases/(default)/documents/${collectionName}/${documentId}`,
+          {
+            method: 'PATCH',
+            headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fields: encodedFields }),
+          },
+        );
+        if (!response.ok) {
+          throw new Error(`Failed to seed legacy ${collectionName} fixture: ${await response.text()}`);
+        }
+      };
+
+      await seedDocument('vehicles', remoteVehicleId, {
+        userId,
+        revision: 1,
+        lifecycle: 'active',
+      });
+      await seedDocument('reminderTypes', legacyReminderTypeDocumentId, {
+        userId,
+        name: 'Interrupted legacy reminder',
+        isCustom: true,
+        vehicleId,
+      });
+    }
+
+    const migration = await new SyncService(userId).performInitialMigration();
+    const [vehicles, reminderTypes, maintenanceRecords] = await Promise.all([
+      getDocs(query(collection(db, 'vehicles'), where('userId', '==', userId))),
+      getDocs(query(collection(db, 'reminderTypes'), where('userId', '==', userId))),
+      getDocs(query(collection(db, 'maintenanceRecords'), where('userId', '==', userId))),
+    ]);
+
+    return {
+      migration,
+      localReminderTypeId: String(reminderTypeId),
+      legacyReminderTypeDocumentId,
+      vehicles: vehicles.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
+      reminderTypes: reminderTypes.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
+      maintenanceRecords: maintenanceRecords.docs.map((snapshot) => snapshot.data()),
+    };
+}

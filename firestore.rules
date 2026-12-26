@@ -2,9 +2,38 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() { return request.auth != null; }
-    function isOwnerExisting() { return isAuthenticated() && resource.data.userId == request.auth.uid; }
+    function isOwnerExisting() {
+      return isAuthenticated()
+        && (resource != null
+          ? resource.data.get('userId', null) == request.auth.uid
+          : false);
+    }
     function isOwnerNew() { return isAuthenticated() && request.resource.data.userId == request.auth.uid; }
     function isUserIdUnchanged() { return request.resource.data.userId == resource.data.userId; }
+    function hasActiveVehicleParent(data) {
+      return data.get('vehicleId', null) is string
+        && exists(/databases/$(database)/documents/vehicles/$(data.vehicleId))
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.userId == data.userId
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.get('lifecycle', 'active') == 'active';
+    }
+    function hasValidChildParent(data, allowUserWide) {
+      return (allowUserWide && !('vehicleId' in data))
+        || hasActiveVehicleParent(data);
+    }
+    function canCreateVehicleChild(allowUserWide) {
+      return isOwnerNew() && hasValidChildParent(request.resource.data, allowUserWide);
+    }
+    function canUpdateVehicleChild(allowUserWide) {
+      return (isOwnerExisting() || isAdmin())
+        && isUserIdUnchanged()
+        && request.resource.data.get('vehicleId', null) == resource.data.get('vehicleId', null)
+        && hasValidChildParent(request.resource.data, allowUserWide);
+    }
+    function reservationFieldsUnchanged() {
+      return request.resource.data.get('lifecycle', 'active') == resource.data.get('lifecycle', 'active')
+        && request.resource.data.get('deleteOperationId', null) == resource.data.get('deleteOperationId', null)
+        && request.resource.data.get('deleteRequestedAt', null) == resource.data.get('deleteRequestedAt', null);
+    }
     function hasInitialVehicleRevision() {
       return request.resource.data.revision is int && request.resource.data.revision == 1;
     }
@@ -14,7 +43,10 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.get('revision', 0) + 1;
     }
     function isAdmin() {
-      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
+      return isAuthenticated()
+        && (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin'
+          : false);
     }
     function isValidFeedback() {
       return request.resource.data.keys().hasOnly(['userId', 'title', 'description', 'email', 'timestamp'])
@@ -61,47 +93,65 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
     match /vehicles/{vehicleId} {
-      allow create: if isOwnerNew() && hasInitialVehicleRevision();
-      allow read, delete: if isOwnerExisting() || isAdmin();
+      allow create: if isOwnerNew() && hasInitialVehicleRevision()
+        && request.resource.data.get('lifecycle', null) == 'active'
+        && !('deleteOperationId' in request.resource.data)
+        && !('deleteRequestedAt' in request.resource.data);
+      // A missing Vehicle contains no data to disclose. Permit authenticated get()
+      // so first-write transactions can check whether their deterministic ID exists.
+      // Existing documents remain owner/admin-only, including owner-scoped collection queries.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow delete: if false;
       allow update: if (isOwnerExisting() || isAdmin())
         && isUserIdUnchanged()
+        && resource.data.get('lifecycle', 'active') == 'active'
+        && reservationFieldsUnchanged()
         && hasNextVehicleRevision();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /oilChanges/{changeId} {
-      allow create: if isOwnerNew();
+      allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /maintenanceRecords/{recordId} {
-      allow create: if isOwnerNew();
+      allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /inspectionChecklistStates/{stateId} {
-      allow create: if isOwnerNew();
+      allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /inspectionLogs/{logId} {
-      allow create: if isOwnerNew();
+      allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /reminderTypes/{typeId} {
-      allow create: if isOwnerNew();
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
-      allow list: if isAdmin();
+      allow create: if canCreateVehicleChild(true);
+      // Migration transactions read deterministic IDs before creating them.
+      // A missing document reveals no data; existing documents stay owner/admin-only.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow delete: if isOwnerExisting() || isAdmin();
+      allow update: if canUpdateVehicleChild(true);
+      // Owners subscribe to their own custom reminder types; keep cross-account
+      // and unscoped collection queries denied by the owner predicate.
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /vehicleDocuments/{docId} {
-      allow create: if isOwnerNew();
+      allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if (isOwnerExisting() || isAdmin()) && isUserIdUnchanged();
+      allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /feedback/{feedbackId} {
@@ -133,6 +183,9 @@ service cloud.firestore {
     match /errorReports/{reportId} {
       allow create: if isAuthenticated() && isValidErrorReport();
       allow read, list: if isAdmin();
+    }
+    match /vehicleDeleteReceipts/{operationId} {
+      allow read, write: if false;
     }
   }
 }

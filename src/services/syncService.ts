@@ -351,57 +351,21 @@ export class SyncService {
         `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
       );
 
-      // Create a map to track old ID -> new Firebase ID
+      // Create maps before writing so Vehicle reminderIntervals can reference
+      // deterministic remote reminder type IDs even though Vehicles migrate first.
       const vehicleIdMap = new Map<number | string, string>();
       const typeIdMap = new Map<string, string>();
-
-      // Migrate custom reminder types first
       for (const type of localTypes) {
-        try {
-          if (type.id == null) {
-            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
-            continue;
-          }
-          const typeRef = doc(
-            db,
-            'reminderTypes',
-            migrationDocumentId(this.userId, 'reminderType', type.id),
+        if (type.id != null) {
+          typeIdMap.set(
+            String(type.id),
+            doc(db, 'reminderTypes', migrationDocumentId(this.userId, 'reminderType', type.id)).id,
           );
-          const newTypeId = typeRef.id;
-
-          // Map old vehicleId if it exists
-          if (type.vehicleId) {
-            // We'll handle this mapping later or just use the old ID if it's already a string?
-            // Actually, local vehicle IDs are numbers. We haven't migrated vehicles yet.
-            // This is a circular dependency if we want to map vehicleId.
-          }
-
-          await setDoc(
-            typeRef,
-            cleanData({
-              userId: this.userId,
-              name: type.name,
-              icon: type.icon,
-              isCustom: true,
-              vehicleId: type.vehicleId, // Will fix mapping in a second pass if needed, but for now just move it
-              defaultIntervalKm: type.defaultIntervalKm,
-              defaultIntervalDays: type.defaultIntervalDays,
-              createdAt: new Date(),
-            }),
-          );
-
-          if (type.id) {
-            typeIdMap.set(type.id, newTypeId);
-            await persistSyncIdentity(this.userId, 'reminderType', type.id, newTypeId);
-          }
-          typesMigrated++;
-        } catch (error) {
-          console.error('Error migrating reminder type:', type, error);
-          errors.push(`Failed to migrate reminder type: ${type.name}`);
         }
       }
 
-      // Migrate vehicles next
+      // Migrate Vehicles before reminder types so scoped types can be created
+      // with their final remote parent ID on the first Firestore write.
       for (const vehicle of localVehicles) {
         try {
           if (vehicle.id == null) {
@@ -419,14 +383,15 @@ export class SyncService {
           const newReminderIntervals: Record<string, { km?: number; days?: number }> = {};
           if (vehicle.reminderIntervals) {
             for (const [oldTypeId, interval] of Object.entries(vehicle.reminderIntervals)) {
-              const newTypeId = typeIdMap.get(oldTypeId) || oldTypeId;
+              const newTypeId = typeIdMap.get(String(oldTypeId)) || oldTypeId;
               newReminderIntervals[newTypeId] = interval;
             }
           }
 
-          const vehicleData = cleanData(
-            mapLocalVehicleToFirestore(vehicle, this.userId, newReminderIntervals),
-          );
+          const vehicleData = cleanData({
+            ...mapLocalVehicleToFirestore(vehicle, this.userId, newReminderIntervals),
+            lifecycle: 'active',
+          });
           const revision = await runTransaction(db, async (transaction) => {
             const existing = await transaction.get(vehicleRef);
             if (!existing.exists()) {
@@ -456,22 +421,85 @@ export class SyncService {
         }
       }
 
-      // Second pass for custom types: update only the types from this migration.
+      // Create custom reminder types only after all Vehicle remote IDs are known.
+      // vehicleId is immutable under the sync contract, so scoped types must be
+      // created with the final remote ID rather than linked in a later update.
       for (const type of localTypes) {
-        const migratedTypeId = type.id ? typeIdMap.get(type.id) : undefined;
-        const localVehicleId = type.vehicleId;
-        if (!migratedTypeId || localVehicleId == null) continue;
-        const newVehicleId =
-          vehicleIdMap.get(localVehicleId) || vehicleIdMap.get(Number(localVehicleId));
-        if (!newVehicleId) {
-          errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
-          continue;
+        try {
+          if (type.id == null) {
+            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
+            continue;
+          }
+
+          const newTypeId = typeIdMap.get(String(type.id));
+          if (!newTypeId) {
+            errors.push(`Failed to allocate remote reminder type ID: ${type.name}`);
+            continue;
+          }
+
+          let remoteVehicleId: string | undefined;
+          if (type.vehicleId != null) {
+            remoteVehicleId =
+              vehicleIdMap.get(type.vehicleId) || vehicleIdMap.get(Number(type.vehicleId));
+            if (!remoteVehicleId) {
+              errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
+              continue;
+            }
+          }
+
+          const reminderTypeRef = doc(db, 'reminderTypes', newTypeId);
+          await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(reminderTypeRef);
+            if (!existing.exists()) return;
+
+            const existingData = existing.data();
+            if (existingData.userId !== this.userId) {
+              throw new Error(`Migration reminder type ${type.id} belongs to another account`);
+            }
+
+            const existingVehicleId = existingData.vehicleId;
+            const alreadyLinkedCorrectly = remoteVehicleId
+              ? existingVehicleId === remoteVehicleId
+              : existingVehicleId == null;
+            if (alreadyLinkedCorrectly) return;
+
+            // Older migrations wrote the local numeric Vehicle ID first and
+            // linked it to the remote ID in a second write. Rules now make
+            // vehicleId immutable, so recover only that exact known legacy
+            // state by deleting the owned child before recreating it below.
+            const isKnownLegacyLocalReference =
+              type.vehicleId != null &&
+              (typeof existingVehicleId === 'number' || typeof existingVehicleId === 'string') &&
+              String(existingVehicleId) === String(type.vehicleId);
+            if (!isKnownLegacyLocalReference) {
+              throw new Error(
+                `Migration reminder type ${type.id} has an unexpected Vehicle reference; refusing to overwrite it`,
+              );
+            }
+
+            transaction.delete(reminderTypeRef);
+          });
+
+          await setDoc(
+            reminderTypeRef,
+            cleanData({
+              userId: this.userId,
+              name: type.name,
+              icon: type.icon,
+              isCustom: true,
+              ...(remoteVehicleId ? { vehicleId: remoteVehicleId } : {}),
+              defaultIntervalKm: type.defaultIntervalKm,
+              defaultIntervalDays: type.defaultIntervalDays,
+              createdAt: new Date(),
+            }),
+          );
+
+          await persistSyncIdentity(this.userId, 'reminderType', type.id, newTypeId);
+          typesMigrated++;
+        } catch (error) {
+          console.error('Error migrating reminder type:', type, error);
+          errors.push(`Failed to migrate reminder type: ${type.name}`);
         }
-        await setDoc(
-          doc(db, 'reminderTypes', migratedTypeId),
-          { vehicleId: newVehicleId },
-          { merge: true },
-        );
       }
 
       // Firestore accepts at most 500 writes per batch. Leave headroom for
@@ -495,7 +523,7 @@ export class SyncService {
           );
 
           const newVehicleId = vehicleIdMap.get(record.vehicleId);
-          const newTypeId = typeIdMap.get(record.reminderTypeId) || record.reminderTypeId;
+          const newTypeId = typeIdMap.get(String(record.reminderTypeId)) || record.reminderTypeId;
 
           if (!newVehicleId) {
             console.error('Could not find new vehicle ID for maintenance record:', record);

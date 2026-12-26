@@ -16,6 +16,23 @@ test('offline vehicle creation is not delivered to Firestore after reconnect and
   const password = 'password123';
   const vehicleName = `Offline-only vehicle ${Date.now()}`;
 
+  // Chromium requires an explicit Local Network Access grant for browser requests
+  // from the Vite origin to the Auth/Firestore Emulator loopback ports.
+  await context.grantPermissions(['local-network-access'], {
+    origin: 'http://127.0.0.1:5173',
+  });
+
+  // Surface runtime failures instead of reducing a startup crash to a missing header.
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log(`[browser console] ${message.text()}`);
+  });
+  page.on('pageerror', (error) => {
+    console.log(`[browser pageerror] ${error.stack || error.message}`);
+  });
+  page.on('requestfailed', (request) => {
+    console.log(`[browser requestfailed] ${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
+  });
+
   // Clear this browser's local database before the app opens its connection. The emulator
   // is intentionally not globally reset: this test uses a unique account and vehicle name.
   await page.goto('/robots.txt');

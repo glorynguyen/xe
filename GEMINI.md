@@ -86,3 +86,8 @@ The project uses Playwright for end-to-end (E2E) testing and Vitest for unit/int
 - `src/types/`: Centralized TypeScript interfaces (`index.ts`).
 - `src/utils/`: Shared helpers (migration, validation, formatting, error handling).
 - `tests/`: Playwright E2E specs and fixtures.
+
+
+## Mandatory Repository Change Guardrails
+
+All coding agents and contributors MUST read and follow the repository-root `AGENTS.md` before changing code, tests, Firestore Rules, CI, or architecture. The impact-analysis, security-rules, regression-testing, and CI-verification requirements there are release-blocking—not optional review suggestions.
