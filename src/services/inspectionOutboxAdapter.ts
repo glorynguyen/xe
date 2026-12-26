@@ -163,7 +163,7 @@ export async function deliverInspectionMutation(
       const existing = snapshot.data();
       assertOwnerAndParent(existing, operation, payload);
       if (
-        (operation.operationType === 'create' && existing.createOperationId === operation.operationId) ||
+        (operation.operationType === 'create' && (existing.createOperationId === operation.operationId || existing.lastMutationOperationId === operation.operationId)) ||
         (operation.operationType === 'update' && existing.lastMutationOperationId === operation.operationId)
       ) {
         return { status: 'acknowledged', alreadyApplied: true, outcome: 'applied' };
@@ -180,7 +180,7 @@ export async function deliverInspectionMutation(
       // Upsert checklist state without changing its immutable original create receipt.
       transaction.set(reference, cleanData({
         ...payload,
-        ...(existing.createOperationId ? { createOperationId: existing.createOperationId } : {}),
+        ...(Object.prototype.hasOwnProperty.call(existing, 'createOperationId') ? { createOperationId: existing.createOperationId } : {}),
         lastMutationOperationId: operation.operationId,
       }), { merge: true });
       return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
