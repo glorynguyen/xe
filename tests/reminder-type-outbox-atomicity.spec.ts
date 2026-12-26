@@ -77,6 +77,16 @@ test('atomically journals custom reminder type create, update and delete with pa
       )
       .toArray();
     const localAfterDelete = await localDbModule.reminderTypesTable.get(reminderId);
+    const recreatedReminderId = await reminderProvider.create({
+      name: 'Brake Fluid',
+      icon: '🛠️',
+      isCustom: true,
+      vehicleId,
+    });
+    const recreatedIdentity = await localDbModule.syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([userId, 'reminderType', recreatedReminderId])
+      .first();
 
     // A failed outbox insert must roll back both the local row and its identity.
     const originalAdd = outbox.add.bind(outbox);
