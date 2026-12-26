@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Run full unit test suite with coverage thresholds
+        run: yarn test:unit:coverage
+
       - name: Run affected unit tests
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
