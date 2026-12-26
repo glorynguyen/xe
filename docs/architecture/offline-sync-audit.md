@@ -388,7 +388,7 @@ Signed-in IndexedDB Vehicle deletion now requires a persisted account-scoped Veh
 
 The local cascade contract remains unchanged, including local cleanup of legacy oil changes, Fuel/Parts, reminder types, inspection data, vehicle documents, and unreferenced receipt-photo blobs. A real IndexedDB browser test verifies that a failure after the outbox insert rolls back both the intent and the entire local cascade. The earlier cascade-cleanup failure test remains in place.
 
-This adds durable delete intent but not remote delete replay. Once implemented, replay must preserve the existing Firestore account-owner checks, bounded child batches, legacy `oilChanges` cleanup, and retry-safe parent deletion. Vehicle UI reads still switch providers with connectivity; do not treat a queued delete as remotely applied or enable replay until worker, reconciliation, and account-isolation proofs pass.
+This adds durable delete intent but not remote delete replay. Any future replay must use the accepted client tombstone contract: owner-authorized reservation, Rules-enforced child-write fence, bounded child batches, legacy `oilChanges` cleanup, and a retained parent. It must never physically delete the remote Vehicle. Vehicle UI reads still switch providers with connectivity; do not treat a queued delete as remotely applied or enable replay until worker, reconciliation, and account-isolation proofs pass.
 
 
 ## Legacy Vehicle identity recovery boundary
