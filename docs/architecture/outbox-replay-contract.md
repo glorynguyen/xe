@@ -78,7 +78,7 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 
 - Create uses the persisted `remoteId` and starts at revision 1. The remote document stores immutable `createOperationId`; retry is acknowledged only when that receipt matches the same operation and owner. An occupied ID without the matching receipt fails closed.
 - Update requires `baseRevision`, active lifecycle, and matching owner. The transaction increments revision exactly once and records `lastMutationOperationId` plus `lastMutationRevision`. A retry is acknowledged only when the same operation receipt is present at its expected resulting revision; otherwise stale bases raise `VehicleRevisionConflictError`.
-- These receipt fields are additive Vehicle metadata accepted by the current Rules (normal owner updates already permit additional fields while preserving owner, lifecycle reservation, and monotonic revision invariants). No Rules deployment or Rules source change is part of this slice.
+- These receipt fields are additive Vehicle metadata. The Rules in this branch validate the create receipt, keep `createOperationId` unchanged, and require any changed update receipt to match the new revision. Existing non-outbox writes may leave receipt metadata unchanged. The Rules source change is not deployed by this PR.
 - Queued local Vehicle updates project their base revision from the last acknowledged revision (or pending create revision 1) plus earlier unresolved update intents. Their persisted dependency edges ensure the projected revisions are delivered in sequence.
 - The receipt scheme relies on per-account single-flight delivery and dependency ordering. Do not bypass those gates or use this adapter for arbitrary concurrent writes.
 
