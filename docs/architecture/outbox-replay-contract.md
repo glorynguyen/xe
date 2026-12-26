@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed replay contract with isolated Vehicle create/update/delete adapters; no replay worker or delivery trigger is wired.
-**Baseline:** `main` after PR #126; see the Vehicle adapter section for isolated create/update/delete implementations.
+**Status:** Proposed replay contract with isolated Vehicle and Inspection adapters; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #127; see the Vehicle and Inspection adapter sections for isolated mutation implementations.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -89,7 +89,17 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 - The local Vehicle delete intent projects its `baseRevision` through all earlier unresolved Vehicle updates (and a pending create baseline), so the delete's expected revision matches the ordered remote history.
 - Child writes must not overtake a pending Vehicle delete. The existing dependency edges are part of this safety fence.
 
-### Maintenance records, reminder types, inspection state/logs, vehicle documents
+### Inspection checklist state and logs
+
+`inspectionOutboxAdapter.ts` implements isolated delivery for the two journaled Inspection entities; it is not wired to a replay worker.
+
+- Checklist state uses the deterministic persisted remote ID `<userId>_<remoteVehicleId>`. Create writes a create receipt and mutation receipt. Update requires an existing owner/Vehicle-matched document and uses a field update so the original create receipt and unrelated document fields are preserved. A retry is acknowledged only when its exact operation ID is present in the create or last-mutation receipt.
+- Checklist delete uses the persisted remote ID and Vehicle parent from the outbox payload. It reads the target first, verifies owner and immutable Vehicle parent, then deletes. A retry is acknowledged only after the target is confirmed absent.
+- Inspection log create uses its persisted UUID as the document ID and records a create receipt. An occupied ID without the matching receipt fails closed. Log updates are unsupported because the local provider exposes create/delete only.
+- Inspection log delete verifies the owner and immutable Vehicle parent before deletion; a retry is acknowledged only after a read confirms absence.
+- Both entity types require the persisted remote Vehicle ID; no local numeric ID is translated or guessed during replay. The existing Firestore Rules owner/parent checks remain unchanged and are exercised against the Emulator.
+
+### Maintenance records, reminder types, vehicle documents
 
 - Use each entity's persisted remote ID and mapped remote Vehicle/custom reminder-type IDs.
 - Preserve immutable owner and parent references.
