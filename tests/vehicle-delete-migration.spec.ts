@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+
+test('initial migration maps numeric Dexie reminder IDs to remote IDs consistently', async ({ page }) => {
+  // Keep the app origin blank so application startup cannot race the test's
+  // explicit Auth, IndexedDB and Firestore emulator setup.
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.unroute('**/*');
+
+  const result = await page.evaluate(async () => {
+    const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
+    return harness.migrateNumericReminderTypeReferences();
+  });
+
+  expect(result.migration).toMatchObject({
+    success: true,
+    vehiclesMigrated: 1,
+    recordsMigrated: 1,
+    typesMigrated: 1,
+    errors: [],
+  });
+  expect(result.vehicles).toHaveLength(1);
+  expect(result.reminderTypes).toHaveLength(1);
+  expect(result.maintenanceRecords).toHaveLength(1);
+
+  const vehicle = result.vehicles[0];
+  const reminderType = result.reminderTypes[0];
+  const maintenanceRecord = result.maintenanceRecords[0];
+
+  expect(reminderType.vehicleId).toBe(vehicle.id);
+  expect(vehicle.reminderIntervals).toEqual({
+    [reminderType.id]: { km: 4500, days: 180 },
+  });
+  expect(maintenanceRecord.vehicleId).toBe(vehicle.id);
+  expect(maintenanceRecord.reminderTypeId).toBe(reminderType.id);
+  expect(reminderType.id).not.toBe(result.localReminderTypeId);
+});
