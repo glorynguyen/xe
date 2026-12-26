@@ -566,7 +566,12 @@ export class SyncService {
         if (shouldCommitBatch) {
           await batch.commit();
           for (const mapping of batchIdentityMappings) {
-            await persistSyncIdentity(this.userId, 'maintenanceRecord', mapping.localId, mapping.remoteId);
+            await persistSyncIdentity(
+              this.userId,
+              'maintenanceRecord',
+              mapping.localId,
+              mapping.remoteId,
+            );
           }
           batchIdentityMappings = [];
           batch = writeBatch(db);
@@ -578,7 +583,12 @@ export class SyncService {
       if (writesInBatch > 0) {
         await batch.commit();
         for (const mapping of batchIdentityMappings) {
-          await persistSyncIdentity(this.userId, 'maintenanceRecord', mapping.localId, mapping.remoteId);
+          await persistSyncIdentity(
+            this.userId,
+            'maintenanceRecord',
+            mapping.localId,
+            mapping.remoteId,
+          );
         }
       }
 
