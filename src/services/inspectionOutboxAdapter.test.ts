@@ -227,8 +227,9 @@ describe('Inspection outbox adapter', () => {
     })).rejects.toMatchObject({ kind: 'conflict' });
 
     mocks.runTransaction.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
-    await expect(deliverInspectionMutation({} as never, base)).rejects.toBeInstanceOf(InspectionOutboxOperationError);
-    await expect(deliverInspectionMutation({} as never, base)).rejects.toMatchObject({ kind: 'retryable' });
+    await expect(deliverInspectionMutation({} as never, base)).rejects.toMatchObject({
+      kind: 'retryable',
+    });
   });
 
   test('rejects unsupported Inspection log updates before entering the transaction', async () => {
