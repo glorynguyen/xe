@@ -299,7 +299,7 @@ test('renews only a live lease owned by the matching account and fencing token',
       leaseDurationMs: 30_000,
     });
   }, sequence);
-  expect(claim?.leaseExpiresAt).toBe('2026-12-26T12:00:30.000Z');
+  expect(claim?.claimToken).toBe('renewal-owner');
 
   const renew = (userId: string, token: string, at: string) =>
     page.evaluate(async ({ sequence, userId, token, at }) => {
