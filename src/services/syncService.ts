@@ -351,53 +351,21 @@ export class SyncService {
         `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
       );
 
-      // Create a map to track old ID -> new Firebase ID
+      // Create maps before writing so Vehicle reminderIntervals can reference
+      // deterministic remote reminder type IDs even though Vehicles migrate first.
       const vehicleIdMap = new Map<number | string, string>();
       const typeIdMap = new Map<string, string>();
-
-      // Migrate custom reminder types first
       for (const type of localTypes) {
-        try {
-          if (type.id == null) {
-            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
-            continue;
-          }
-          const typeRef = doc(
-            db,
-            'reminderTypes',
-            migrationDocumentId(this.userId, 'reminderType', type.id),
+        if (type.id != null) {
+          typeIdMap.set(
+            type.id,
+            doc(db, 'reminderTypes', migrationDocumentId(this.userId, 'reminderType', type.id)).id,
           );
-          const newTypeId = typeRef.id;
-
-          // Vehicle-scoped reminder types are created user-wide first. Their
-          // local vehicle IDs are not valid Firestore parent references, and the
-          // remote Vehicle documents do not exist yet. The second pass below
-          // attaches the remote Vehicle ID after all Vehicles have been migrated.
-          await setDoc(
-            typeRef,
-            cleanData({
-              userId: this.userId,
-              name: type.name,
-              icon: type.icon,
-              isCustom: true,
-              defaultIntervalKm: type.defaultIntervalKm,
-              defaultIntervalDays: type.defaultIntervalDays,
-              createdAt: new Date(),
-            }),
-          );
-
-          if (type.id) {
-            typeIdMap.set(type.id, newTypeId);
-            await persistSyncIdentity(this.userId, 'reminderType', type.id, newTypeId);
-          }
-          typesMigrated++;
-        } catch (error) {
-          console.error('Error migrating reminder type:', type, error);
-          errors.push(`Failed to migrate reminder type: ${type.name}`);
         }
       }
 
-      // Migrate vehicles next
+      // Migrate Vehicles before reminder types so scoped types can be created
+      // with their final remote parent ID on the first Firestore write.
       for (const vehicle of localVehicles) {
         try {
           if (vehicle.id == null) {
@@ -453,23 +421,55 @@ export class SyncService {
         }
       }
 
-      // Second pass for custom types: update only the types from this migration.
+      // Create custom reminder types only after all Vehicle remote IDs are known.
+      // vehicleId is immutable under the sync contract, so scoped types must be
+      // created with the final remote ID rather than linked in a later update.
       for (const type of localTypes) {
-        const migratedTypeId = type.id ? typeIdMap.get(type.id) : undefined;
-        const localVehicleId = type.vehicleId;
-        if (!migratedTypeId || localVehicleId == null) continue;
-        const newVehicleId =
-          vehicleIdMap.get(localVehicleId) || vehicleIdMap.get(Number(localVehicleId));
-        if (!newVehicleId) {
-          errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
-          continue;
+        try {
+          if (type.id == null) {
+            errors.push(`Failed to migrate reminder type without an ID: ${type.name}`);
+            continue;
+          }
+
+          const newTypeId = typeIdMap.get(type.id);
+          if (!newTypeId) {
+            errors.push(`Failed to allocate remote reminder type ID: ${type.name}`);
+            continue;
+          }
+
+          let remoteVehicleId: string | undefined;
+          if (type.vehicleId != null) {
+            remoteVehicleId =
+              vehicleIdMap.get(type.vehicleId) || vehicleIdMap.get(Number(type.vehicleId));
+            if (!remoteVehicleId) {
+              errors.push(`Failed to link reminder type to vehicle: ${type.name}`);
+              continue;
+            }
+          }
+
+          await setDoc(
+            doc(db, 'reminderTypes', newTypeId),
+            cleanData({
+              userId: this.userId,
+              name: type.name,
+              icon: type.icon,
+              isCustom: true,
+              ...(remoteVehicleId ? { vehicleId: remoteVehicleId } : {}),
+              defaultIntervalKm: type.defaultIntervalKm,
+              defaultIntervalDays: type.defaultIntervalDays,
+              createdAt: new Date(),
+            }),
+          );
+
+          await persistSyncIdentity(this.userId, 'reminderType', type.id, newTypeId);
+          typesMigrated++;
+        } catch (error) {
+          console.error('Error migrating reminder type:', type, error);
+          errors.push(`Failed to migrate reminder type: ${type.name}`);
         }
-        await setDoc(
-          doc(db, 'reminderTypes', migratedTypeId),
-          { vehicleId: newVehicleId },
-          { merge: true },
-        );
       }
+
+
 
       // Firestore accepts at most 500 writes per batch. Leave headroom for
       // future migration metadata and commit deterministic chunks for safe retries.
