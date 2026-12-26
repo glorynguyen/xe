@@ -77,6 +77,26 @@ test('atomically journals custom reminder type create, update and delete with pa
       )
       .toArray();
     const localAfterDelete = await localDbModule.reminderTypesTable.get(reminderId);
+
+    const otherAccountVehicleProvider = new vehicleModule.IndexedDBVehicleProvider(
+      'another-account',
+    );
+    const foreignVehicleId = await otherAccountVehicleProvider.addVehicle({
+      nickname: 'Foreign account vehicle',
+    });
+    let foreignParentError = '';
+    try {
+      await reminderProvider.create({
+        name: 'Foreign Vehicle Type',
+        icon: '🚫',
+        isCustom: true,
+        vehicleId: foreignVehicleId,
+      });
+    } catch (error) {
+      foreignParentError = error instanceof Error ? error.message : String(error);
+    }
+    const foreignTypeLocal = await localDbModule.reminderTypesTable.get('foreign-vehicle-type');
+
     const recreatedReminderId = await reminderProvider.create({
       name: 'Brake Fluid',
       icon: '🛠️',
@@ -183,6 +203,8 @@ test('atomically journals custom reminder type create, update and delete with pa
       updateOperation,
       operations,
       localAfterDelete,
+      foreignParentError,
+      foreignTypeLocal,
       recreatedReminderId,
       recreatedIdentity,
       rollbackError,
@@ -237,6 +259,8 @@ test('atomically journals custom reminder type create, update and delete with pa
     result.updateOperation?.operationId,
   );
   expect(result.localAfterDelete).toBeUndefined();
+  expect(result.foreignParentError).toContain('must reference a Vehicle owned by this account');
+  expect(result.foreignTypeLocal).toBeUndefined();
   expect(result.recreatedReminderId).not.toBe(result.reminderId);
   expect(result.recreatedIdentity).toEqual(
     expect.objectContaining({
