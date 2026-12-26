@@ -78,6 +78,7 @@ A failing test, broken screen, or CI error is a symptom—not a root-cause diagn
 - After fixing, rerun the exact failing test first, then the relevant integration/E2E/security suites, then the full required CI. Verify the result against the current branch HEAD—not an earlier commit.
 - Before reporting completion, perform a final source-and-diff review and explain: observed symptom, proven root cause, code change, regression coverage, and exact verification result.
 - If a proposed change causes a previously passing regression test to fail, treat that as a blocker. Revert or correct the change; never dismiss the failure without evidence and explicit justification.
+
 ## 9. Deployment side effects and security rollout gates
 
 - Before merging any change to `main`, inspect every workflow triggered by the resulting push, including reusable workflows and deployment jobs.
