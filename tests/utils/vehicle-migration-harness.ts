@@ -9,9 +9,11 @@ import {
   inspectionLogsTable,
   vehicleDocumentsTable,
   syncIdentityMapTable,
+  syncOutboxTable,
 } from '../../src/services/localDb';
 import localDb from '../../src/services/localDb';
 import { SyncService } from '../../src/services/syncService';
+import { IndexedDBMaintenanceRecordProvider } from '../../src/services/providers/IndexedDBMaintenanceRecordProvider';
 
 /**
  * Exercises the production migration with real Dexie auto-increment IDs and
@@ -158,6 +160,8 @@ export async function migrateNumericReminderTypeReferences(
     // identity mappings after atomically replacing the account cache.
     let materializedMaintenanceIdentities: typeof migrationMaintenanceIdentities = [];
     let materializedMaintenanceRecords: Array<Record<string, unknown>> = [];
+    let materializedMaintenanceUpdateOperation: Record<string, unknown> | undefined;
+    let materializedMaintenanceDeleteOperation: Record<string, unknown> | undefined;
     let materializedInspectionIdentities: typeof migrationInspectionIdentities = [];
     let materializedVehicleDocumentIdentities: typeof migrationVehicleDocumentIdentities = [];
     if (!seedLegacyPartialMigration) {
@@ -173,6 +177,30 @@ export async function migrateNumericReminderTypeReferences(
           warrantyUntilDate: record.warrantyUntilDate?.toISOString(),
           warrantyUntilOdometer: record.warrantyUntilOdometer,
         }));
+
+      const materializedRecord = (await maintenanceRecordsTable.where('userId').equals(userId).toArray())[0];
+      if (!materializedRecord?.id) throw new Error('Cloud materialization did not create a local Maintenance record');
+      const maintenanceProvider = new IndexedDBMaintenanceRecordProvider(userId);
+      await maintenanceProvider.updateMaintenanceRecord(String(materializedRecord.id), {
+        notes: 'Updated after cloud materialization',
+      });
+      const maintenanceOperations = await syncOutboxTable
+        .where('[userId+entityType+localId+sequence]')
+        .between(
+          [userId, 'maintenanceRecord', String(materializedRecord.id), 0],
+          [userId, 'maintenanceRecord', String(materializedRecord.id), Number.MAX_SAFE_INTEGER],
+        )
+        .toArray();
+      materializedMaintenanceUpdateOperation = maintenanceOperations[maintenanceOperations.length - 1];
+      await maintenanceProvider.deleteMaintenanceRecord(String(materializedRecord.id));
+      const operationsAfterDelete = await syncOutboxTable
+        .where('[userId+entityType+localId+sequence]')
+        .between(
+          [userId, 'maintenanceRecord', String(materializedRecord.id), 0],
+          [userId, 'maintenanceRecord', String(materializedRecord.id), Number.MAX_SAFE_INTEGER],
+        )
+        .toArray();
+      materializedMaintenanceDeleteOperation = operationsAfterDelete[operationsAfterDelete.length - 1];
       materializedInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
         .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
       materializedVehicleDocumentIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
@@ -193,6 +221,8 @@ export async function migrateNumericReminderTypeReferences(
         warrantyUntilDate: snapshot.data().warrantyUntilDate?.toDate?.().toISOString(),
       })),
       materializedMaintenanceRecords,
+      materializedMaintenanceUpdateOperation,
+      materializedMaintenanceDeleteOperation,
       inspectionStates: inspectionStates.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       inspectionLogs: inspectionLogs.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       vehicleDocuments: vehicleDocuments.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
