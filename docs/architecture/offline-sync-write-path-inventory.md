@@ -305,7 +305,7 @@ The post-#118 audit found that the signed-in IndexedDB Maintenance provider corr
 - Cloud download inserted Maintenance rows into Dexie but did not persist the returned local ID → Firestore document ID mapping.
 - Both paths also omitted supported Maintenance metadata: service-provider name/phone/address and warranty-until date/odometer.
 
-This made migrated/downloaded Maintenance records readable but caused outbox update/delete to fail closed due to missing identity, and could drop metadata during migration/materialization.
+This made migrated/downloaded Maintenance records readable but caused outbox update/delete to fail closed due to missing identity, and could drop metadata during migration/materialization. The fix below is forward-looking: historical rows that were materialized before identity persistence are not assigned guessed IDs. The returning-account ownership recovery path can assign their `userId`, but it does not prove their original Firestore document ID; those rows remain fail-closed for outbox update/delete until a separately proven or user-mediated reconciliation path exists.
 
 **Fix in the accompanying follow-up change:** persist each Maintenance identity only after its Firestore batch commits; create cloud-download identity rows in the same Dexie transaction as materialization; preserve all five omitted metadata fields in both directions; and extend the Firebase Emulator migration test to assert identity and metadata round-trip. The Firestore write and local identity write cannot be one cross-system transaction; deterministic remote IDs make a retry safe if the process stops between those steps.
 
