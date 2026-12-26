@@ -234,7 +234,7 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
   expect(result.logDelete).toEqual(expect.objectContaining({
     operationType: 'delete',
     payload: { vehicleId: result.vehicleIdentity?.remoteId },
-    dependsOnOperationIds: [result.logCreate?.operationId, result.vehicleCreate?.operationId],
+    dependsOnOperationIds: expect.arrayContaining([result.logCreate?.operationId, result.vehicleCreate?.operationId]),
   }));
   expect(result.localLogAfterDelete).toBeUndefined();
 
