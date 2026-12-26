@@ -445,3 +445,18 @@ The signed-in IndexedDB maintenance provider now journals create, update, and de
 - Device-local records retain their previous local-only behavior. Legacy oil-change migration and cloud materialization are not converted into user-intent outbox events by this change.
 
 The new real-IndexedDB browser test exercises create/update/delete journaling, remote identity mapping, dependency ordering, Vehicle-delete ordering, and rollback after an injected outbox failure. This is mutation-intent coverage only: no replay worker, remote reconciliation, or provider-switching change is included.
+
+
+## Inspection checklist and log outbox foundation
+
+The signed-in IndexedDB Inspection provider now journals checklist-state and inspection-log create/update/delete intent atomically with local Dexie mutations.
+
+- Checklist state uses the account-scoped deterministic remote document ID `<uid>_<remoteVehicleId>`; local Vehicle IDs are resolved through the Vehicle identity map.
+- Inspection logs preserve their stable log ID as the remote document ID for new offline-created logs. Deletes require a persisted identity mapping and fail closed when provenance is ambiguous.
+- Checklist and log operations depend on pending parent Vehicle operations and earlier operations for the same Inspection entity. Payloads carry the remote Vehicle ID, never the local IndexedDB ID.
+- Vehicle deletion now waits for pending Inspection checklist and log operations targeting that remote Vehicle, preventing delayed child writes after the tombstone cascade.
+- Initial migration and cloud materialization now persist Inspection identity mappings. Existing local rows without a mapping are not assigned guessed log identities.
+- Firestore Rules already permit owner-scoped Inspection log list queries through `allow read: if isOwnerExisting() || isAdmin()` (`read` includes `list`); the separate admin-only `allow list` does not override it because matching Rules grants are ORed. No Rules change is needed. The Emulator test locks in owner-scoped access and denial of unscoped/cross-account queries.
+- Device-local behavior remains local-only. This is mutation-intent and identity coverage only; it does not enable replay, provider switching, reconciliation, or deployment.
+
+The real-IndexedDB browser test covers checklist create/update/delete, log create/delete, identity mapping, parent and same-entity dependency ordering, Vehicle-delete ordering, and transaction rollback. A Firestore Emulator test covers owner-scoped Inspection log queries and rejects unscoped or foreign-account queries.

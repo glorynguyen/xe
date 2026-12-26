@@ -57,6 +57,9 @@ jobs:
       - name: Run real IndexedDB maintenance record outbox atomicity tests
         run: yarn test:pw tests/maintenance-record-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB Inspection outbox atomicity tests
+        run: yarn test:pw tests/inspection-outbox-atomicity.spec.ts --project=chromium
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
@@ -76,7 +79,7 @@ jobs:
           npx --yes firebase-tools@14.22.0 emulators:exec
           --project demo-test-project
           --only auth,firestore
-          "yarn playwright test tests/vehicle-delete-client-tombstone.spec.ts tests/vehicle-delete-rules.spec.ts tests/vehicle-delete-migration.spec.ts --project=chromium"
+          "yarn playwright test tests/vehicle-delete-client-tombstone.spec.ts tests/vehicle-delete-rules.spec.ts tests/vehicle-delete-migration.spec.ts tests/inspection-logs-rules.spec.ts --project=chromium"
 
       - name: Type check
         run: yarn tsc -b

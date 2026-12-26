@@ -56,6 +56,8 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(result.vehicles).toHaveLength(1);
   expect(result.reminderTypes).toHaveLength(1);
   expect(result.maintenanceRecords).toHaveLength(1);
+  expect(result.inspectionStates).toHaveLength(1);
+  expect(result.inspectionLogs).toHaveLength(1);
 
   const vehicle = result.vehicles[0];
   const reminderType = result.reminderTypes[0];
@@ -68,6 +70,39 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   expect(maintenanceRecord.vehicleId).toBe(vehicle.id);
   expect(maintenanceRecord.reminderTypeId).toBe(reminderType.id);
   expect(reminderType.id).not.toBe(result.localReminderTypeId);
+
+  expect(result.inspectionStates[0]).toEqual(expect.objectContaining({
+    id: `${user!.localId}_${vehicle.id}`,
+    userId: user!.localId,
+    vehicleId: vehicle.id,
+  }));
+  expect(result.inspectionLogs[0]).toEqual(expect.objectContaining({
+    id: `legacy_${user!.localId}_inspectionLog_${encodeURIComponent(result.localInspectionLogId)}`,
+    userId: user!.localId,
+    vehicleId: vehicle.id,
+  }));
+  expect(result.migrationInspectionIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'inspectionChecklistState',
+      localId: result.localVehicleId,
+      remoteId: `${user!.localId}_${vehicle.id}`,
+    }),
+    expect.objectContaining({
+      entityType: 'inspectionLog',
+      localId: result.localInspectionLogId,
+      remoteId: `legacy_${user!.localId}_inspectionLog_${encodeURIComponent(result.localInspectionLogId)}`,
+    }),
+  ]));
+  expect(result.materializedInspectionIdentities).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      entityType: 'inspectionChecklistState',
+      remoteId: `${user!.localId}_${vehicle.id}`,
+    }),
+    expect.objectContaining({
+      entityType: 'inspectionLog',
+      remoteId: `legacy_${user!.localId}_inspectionLog_${encodeURIComponent(result.localInspectionLogId)}`,
+    }),
+  ]));
 });
 
 test('initial migration recovers an interrupted legacy reminder type link without changing its document ID', async ({ page }) => {

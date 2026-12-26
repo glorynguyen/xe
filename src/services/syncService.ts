@@ -41,7 +41,7 @@ function migrationDocumentId(userId: string, entity: string, localId: string | n
 
 async function persistSyncIdentity(
   userId: string,
-  entityType: 'vehicle' | 'reminderType',
+  entityType: 'vehicle' | 'reminderType' | 'inspectionChecklistState' | 'inspectionLog',
   localId: string | number,
   remoteId: string,
 ): Promise<void> {
@@ -587,6 +587,12 @@ export class SyncService {
             updatedAt: Timestamp.fromDate(state.updatedAt),
           }),
         );
+        await persistSyncIdentity(
+          this.userId,
+          'inspectionChecklistState',
+          state.vehicleId,
+          `${this.userId}_${newVehicleId}`,
+        );
       }
 
       for (const log of localInspectionLogs) {
@@ -607,6 +613,12 @@ export class SyncService {
             itemCount: log.itemCount,
             totalItems: log.totalItems,
           }),
+        );
+        await persistSyncIdentity(
+          this.userId,
+          'inspectionLog',
+          log.id,
+          migrationDocumentId(this.userId, 'inspectionLog', log.id),
         );
       }
 
@@ -842,6 +854,14 @@ export class SyncService {
               checkedItems: data.checkedItems || {},
               updatedAt: data.updatedAt?.toDate() || new Date(),
             });
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'inspectionChecklistState',
+              localId: localVehicleId.toString(),
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            });
           }
 
           for (const docSnap of inspectionLogsSnapshot.docs) {
@@ -861,6 +881,14 @@ export class SyncService {
               date: data.date?.toDate() || new Date(),
               itemCount: data.itemCount,
               totalItems: data.totalItems,
+            });
+            await syncIdentityMapTable.add({
+              userId: this.userId,
+              entityType: 'inspectionLog',
+              localId: docSnap.id,
+              remoteId: docSnap.id,
+              createdAt: new Date(),
+              updatedAt: new Date(),
             });
           }
 

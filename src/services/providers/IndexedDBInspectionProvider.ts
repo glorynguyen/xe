@@ -1,15 +1,31 @@
 import { liveQuery } from 'dexie';
 import { InspectionChecklistState, InspectionLog } from '../../types';
-import {
+import localDb, {
   inspectionChecklistStatesTable,
   inspectionLogsTable,
   LocalInspectionChecklistState,
   LocalInspectionLog,
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
 } from '../localDb';
 import { IInspectionProvider, InspectionLogData } from './types';
 
+function createStableId(): string {
+  return crypto.randomUUID();
+}
+
+function parseLocalVehicleId(vehicleId: string): number {
+  const id = Number(vehicleId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`Invalid inspection Vehicle ID: ${vehicleId}`);
+  }
+  return id;
+}
+
 export class IndexedDBInspectionProvider implements IInspectionProvider {
   constructor(private readonly userId = 'local') {}
+
   public getChecklistState(
     vehicleId: string,
     onUpdate: (state: InspectionChecklistState | null) => void,
@@ -18,53 +34,221 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       const state = await inspectionChecklistStatesTable.get(vehicleId);
       return state && (state.userId ?? 'local') === this.userId ? state : undefined;
     }).subscribe({
-      next: (localState) => {
-        onUpdate(localState ? this.mapToChecklistState(localState) : null);
-      },
+      next: (localState) => onUpdate(localState ? this.mapToChecklistState(localState) : null),
       error: (error) => {
         console.error('Error observing local inspection checklist state:', error);
         onUpdate(null);
       },
     });
-
     return () => subscription.unsubscribe();
+  }
+
+  private async getRemoteVehicleReference(
+    localVehicleId: string,
+  ): Promise<{ remoteVehicleId: string; dependencies: string[] }> {
+    const numericId = parseLocalVehicleId(localVehicleId);
+    const vehicle = await vehiclesTable.get(numericId);
+    if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) {
+      throw new Error('The inspection must reference a Vehicle owned by this account.');
+    }
+
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([this.userId, 'vehicle', String(numericId)])
+      .first();
+    if (!identity?.remoteId) {
+      throw new Error(
+        `Vehicle ${localVehicleId} has no remote identity; refusing to enqueue an Inspection mutation.`,
+      );
+    }
+
+    const operations = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [this.userId, 'vehicle', String(numericId), 0],
+        [this.userId, 'vehicle', String(numericId), Number.MAX_SAFE_INTEGER],
+      )
+      .toArray();
+    const pending = operations.filter((operation) => operation.status !== 'acknowledged');
+    if (pending.some((operation) => operation.operationType === 'delete')) {
+      throw new Error('Cannot write Inspection data for a Vehicle pending deletion.');
+    }
+    return {
+      remoteVehicleId: identity.remoteId,
+      dependencies: pending.map((operation) => operation.operationId),
+    };
   }
 
   public async saveChecklistState(
     vehicleId: string,
     checkedItems: Record<string, boolean>,
   ): Promise<void> {
-    await inspectionChecklistStatesTable.put({
+    const now = new Date();
+    const localState: LocalInspectionChecklistState = {
       vehicleId,
       userId: this.userId,
       checkedItems,
-      updatedAt: new Date(),
-    });
+      updatedAt: now,
+    };
+
+    if (this.userId === 'local') {
+      await inspectionChecklistStatesTable.put(localState);
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const reference = await this.getRemoteVehicleReference(vehicleId);
+        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        if (existing && (existing.userId ?? 'local') !== this.userId) {
+          throw new Error('Inspection checklist state belongs to another account.');
+        }
+
+        const remoteId = `${this.userId}_${reference.remoteVehicleId}`;
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+localId]')
+          .equals([this.userId, 'inspectionChecklistState', vehicleId])
+          .first();
+        if (identity && identity.remoteId !== remoteId) {
+          throw new Error('Inspection checklist state has a conflicting remote identity.');
+        }
+        const hadRemoteIdentity = Boolean(identity);
+        if (!identity) {
+          await syncIdentityMapTable.add({
+            userId: this.userId,
+            entityType: 'inspectionChecklistState',
+            localId: vehicleId,
+            remoteId,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'inspectionChecklistState', vehicleId, 0],
+            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const dependencies = Array.from(
+          new Set([
+            ...reference.dependencies,
+            ...previousOperations
+              .filter((operation) => operation.status !== 'acknowledged')
+              .map((operation) => operation.operationId),
+          ]),
+        );
+
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'inspectionChecklistState',
+          localId: vehicleId,
+          remoteId,
+          operationType: existing && hadRemoteIdentity ? 'update' : 'create',
+          payload: {
+            userId: this.userId,
+            vehicleId: reference.remoteVehicleId,
+            checkedItems,
+            updatedAt: now,
+          },
+          dependsOnOperationIds: dependencies,
+          createdAt: now,
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await inspectionChecklistStatesTable.put(localState);
+      },
+    );
   }
 
   public async clearChecklistState(vehicleId: string): Promise<void> {
-    const existing = await inspectionChecklistStatesTable.get(vehicleId);
-    if (existing && (existing.userId ?? 'local') === this.userId) await inspectionChecklistStatesTable.delete(vehicleId);
+    if (this.userId === 'local') {
+      const existing = await inspectionChecklistStatesTable.get(vehicleId);
+      if (existing && (existing.userId ?? 'local') === this.userId) {
+        await inspectionChecklistStatesTable.delete(vehicleId);
+      }
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+        const reference = await this.getRemoteVehicleReference(vehicleId);
+        const expectedRemoteId = `${this.userId}_${reference.remoteVehicleId}`;
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+localId]')
+          .equals([this.userId, 'inspectionChecklistState', vehicleId])
+          .first();
+        if (identity && identity.remoteId !== expectedRemoteId) {
+          throw new Error('Inspection checklist state has a conflicting remote identity.');
+        }
+        if (!identity) {
+          await syncIdentityMapTable.add({
+            userId: this.userId,
+            entityType: 'inspectionChecklistState',
+            localId: vehicleId,
+            remoteId: expectedRemoteId,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'inspectionChecklistState', vehicleId, 0],
+            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const dependencies = Array.from(
+          new Set([
+            ...reference.dependencies,
+            ...previousOperations
+              .filter((operation) => operation.status !== 'acknowledged')
+              .map((operation) => operation.operationId),
+          ]),
+        );
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'inspectionChecklistState',
+          localId: vehicleId,
+          remoteId: expectedRemoteId,
+          operationType: 'delete',
+          payload: { vehicleId: reference.remoteVehicleId },
+          dependsOnOperationIds: dependencies,
+          createdAt: new Date(),
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await inspectionChecklistStatesTable.delete(vehicleId);
+      },
+    );
   }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {
     const subscription = liveQuery(() =>
-      inspectionLogsTable.orderBy('date').reverse().toArray().then((logs) => logs.filter((log) => (log.userId ?? 'local') === this.userId)),
+      inspectionLogsTable.orderBy('date').reverse().toArray().then((logs) =>
+        logs.filter((log) => (log.userId ?? 'local') === this.userId),
+      ),
     ).subscribe({
-      next: (localLogs) => {
-        onUpdate(localLogs.map(this.mapToInspectionLog));
-      },
+      next: (localLogs) => onUpdate(localLogs.map(this.mapToInspectionLog)),
       error: (error) => {
         console.error('Error observing local inspection logs:', error);
         onUpdate([]);
       },
     });
-
     return () => subscription.unsubscribe();
   }
 
   public async addInspectionLog(log: InspectionLogData): Promise<void> {
-    await inspectionLogsTable.add({
+    const localLog: LocalInspectionLog = {
       id: log.id,
       userId: this.userId,
       vehicleId: log.vehicleId,
@@ -72,12 +256,110 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       date: log.date,
       itemCount: log.itemCount,
       totalItems: log.totalItems,
-    });
+    };
+
+    if (this.userId === 'local') {
+      await inspectionLogsTable.add(localLog);
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const reference = await this.getRemoteVehicleReference(log.vehicleId);
+        const existing = await inspectionLogsTable.get(log.id);
+        if (existing) {
+          throw new Error(`Inspection log ${log.id} already exists locally.`);
+        }
+        const now = new Date();
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'inspectionLog',
+          localId: log.id,
+          remoteId: log.id,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'inspectionLog',
+          localId: log.id,
+          remoteId: log.id,
+          operationType: 'create',
+          payload: {
+            userId: this.userId,
+            vehicleId: reference.remoteVehicleId,
+            vehicleName: log.vehicleName,
+            date: log.date,
+            itemCount: log.itemCount,
+            totalItems: log.totalItems,
+          },
+          dependsOnOperationIds: reference.dependencies,
+          createdAt: now,
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await inspectionLogsTable.add(localLog);
+      },
+    );
   }
 
   public async deleteInspectionLog(logId: string): Promise<void> {
-    const existing = await inspectionLogsTable.get(logId);
-    if (existing && (existing.userId ?? 'local') === this.userId) await inspectionLogsTable.delete(logId);
+    if (this.userId === 'local') {
+      const existing = await inspectionLogsTable.get(logId);
+      if (existing && (existing.userId ?? 'local') === this.userId) {
+        await inspectionLogsTable.delete(logId);
+      }
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [vehiclesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const existing = await inspectionLogsTable.get(logId);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+localId]')
+          .equals([this.userId, 'inspectionLog', logId])
+          .first();
+        if (!identity?.remoteId) {
+          throw new Error(`Inspection log ${logId} has no remote identity; refusing an unsafe delete.`);
+        }
+        const reference = await this.getRemoteVehicleReference(existing.vehicleId);
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'inspectionLog', logId, 0],
+            [this.userId, 'inspectionLog', logId, Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const dependencies = Array.from(
+          new Set([
+            ...reference.dependencies,
+            ...previousOperations
+              .filter((operation) => operation.status !== 'acknowledged')
+              .map((operation) => operation.operationId),
+          ]),
+        );
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'inspectionLog',
+          localId: logId,
+          remoteId: identity.remoteId,
+          operationType: 'delete',
+          payload: { vehicleId: reference.remoteVehicleId },
+          dependsOnOperationIds: dependencies,
+          createdAt: new Date(),
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await inspectionLogsTable.delete(logId);
+      },
+    );
   }
 
   private mapToChecklistState(local: LocalInspectionChecklistState): InspectionChecklistState {

@@ -340,7 +340,9 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .filter(
               (operation) =>
                 (operation.entityType === 'reminderType' ||
-                  operation.entityType === 'maintenanceRecord') &&
+                  operation.entityType === 'maintenanceRecord' ||
+                  operation.entityType === 'inspectionChecklistState' ||
+                  operation.entityType === 'inspectionLog') &&
                 operation.status !== 'acknowledged' &&
                 operation.payload?.vehicleId === remoteId,
             );
