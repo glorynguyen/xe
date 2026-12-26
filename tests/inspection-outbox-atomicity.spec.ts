@@ -127,7 +127,29 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
       )
       .last();
 
-    // Force a failure after an outbox insert to prove all three writes roll back.
+    // Checklist state, identity and outbox must also roll back together.
+    const checklistRollbackVehicleId = await vehicles.addVehicle({ nickname: 'Checklist rollback parent' });
+    const checklistIdentityCountBefore = (await localDbModule.syncIdentityMapTable
+      .where('userId')
+      .equals(userId)
+      .toArray()).filter((entry) => entry.entityType === 'inspectionChecklistState').length;
+    const checklistOperationCountBefore = (await outbox.where('userId').equals(userId).toArray())
+      .filter((operation) => operation.entityType === 'inspectionChecklistState').length;
+    const originalChecklistAdd = outbox.add.bind(outbox);
+    outbox.add = async (entry) => {
+      await originalChecklistAdd(entry);
+      throw new Error('injected checklist outbox failure');
+    };
+    let checklistRollbackError = '';
+    try {
+      await inspection.saveChecklistState(checklistRollbackVehicleId, { 'oil-level': true });
+    } catch (error) {
+      checklistRollbackError = error instanceof Error ? error.message : String(error);
+    } finally {
+      outbox.add = originalChecklistAdd;
+    }
+
+    // Force a failure after an outbox insert to prove log, identity and outbox roll back together.
     const rollbackVehicleId = await vehicles.addVehicle({ nickname: 'Inspection rollback parent' });
     const identityCountBefore = (await localDbModule.syncIdentityMapTable
       .where('userId')
@@ -180,6 +202,17 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
       logDelete,
       localLogAfterDelete,
       vehicleDelete,
+      checklistRollbackVehicleId,
+      checklistRollbackError,
+      checklistIdentityCountBefore,
+      checklistOperationCountBefore,
+      checklistRollbackLocal: await localDbModule.inspectionChecklistStatesTable.get(checklistRollbackVehicleId),
+      checklistIdentityCountAfter: (await localDbModule.syncIdentityMapTable
+        .where('userId')
+        .equals(userId)
+        .toArray()).filter((entry) => entry.entityType === 'inspectionChecklistState').length,
+      checklistOperationCountAfter: (await outbox.where('userId').equals(userId).toArray())
+        .filter((operation) => operation.entityType === 'inspectionChecklistState').length,
       rollbackVehicleId,
       rollbackError,
       rollbackLocal,
@@ -253,6 +286,10 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
     result.logCreate?.operationId,
     result.logDelete?.operationId,
   ]));
+  expect(result.checklistRollbackError).toContain('injected checklist outbox failure');
+  expect(result.checklistRollbackLocal).toBeUndefined();
+  expect(result.checklistIdentityCountAfter).toBe(result.checklistIdentityCountBefore);
+  expect(result.checklistOperationCountAfter).toBe(result.checklistOperationCountBefore);
   expect(result.rollbackError).toContain('injected inspection outbox failure');
   expect(result.rollbackLocal).toBeUndefined();
   expect(result.identityCountAfter).toBe(result.identityCountBefore);
