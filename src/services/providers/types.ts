@@ -15,7 +15,8 @@ export type VehicleDocumentData = Omit<
 export type VehicleDocumentUpdateData = Partial<VehicleDocumentData>;
 
 // Omit properties that are auto-generated or context-specific
-export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
+// Revision is server-managed metadata; callers cannot set it through the Vehicle CRUD API.
+export type VehicleData = Omit<Vehicle, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'revision'>;
 export type VehicleUpdateData = Partial<VehicleData>;
 
 export type OilChangeData = Omit<OilChange, 'id' | 'userId' | 'createdAt'>;
