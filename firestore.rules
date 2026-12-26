@@ -152,9 +152,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false);
-      // The client subscribes with a userId-constrained query; owners may list
-      // only documents whose stored userId matches their authenticated UID.
-      allow list: if isOwnerExisting() || isAdmin();
+      allow list: if isAdmin();
     }
     match /reminderTypes/{typeId} {
       allow create: if canCreateVehicleChild(true);
