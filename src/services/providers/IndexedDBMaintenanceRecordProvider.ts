@@ -264,7 +264,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       const existing = await maintenanceRecordsTable.get(id);
       if (!existing || (existing.userId ?? 'local') !== this.userId) return;
       const { vehicleId: _, ...rest } = updates;
-      const localUpdates: Record<string, unknown> = { ...rest };
+      const localUpdates: Partial<LocalMaintenanceRecord> = { ...rest };
       if (updates.vehicleId !== undefined) {
         localUpdates.vehicleId = parseLocalVehicleId(updates.vehicleId);
       }
