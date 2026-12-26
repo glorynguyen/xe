@@ -46,7 +46,7 @@ The replay worker reserves deletion in a Firestore transaction:
 
 1. Read the parent by its persisted remote ID.
 2. Verify the authenticated UID owns the Vehicle.
-3. If the parent is already absent, treat the remote delete as complete and proceed to durable local acknowledgement; do not recreate it.
+3. If the parent is absent, require a matching server-owned delete receipt for this operation ID, UID, and remote Vehicle ID before treating the operation as complete. Without that receipt, block as an unexpected missing-parent conflict; do not recreate or silently acknowledge it.
 4. If lifecycle is `deleting` with the same `deleteOperationId`, treat reservation as already acquired and resume.
 5. If lifecycle is `deleting` with a different operation ID, stop with a recoverable delete-conflict state. Never replace another operation's reservation automatically.
 6. Require the current revision to equal the delete operation's captured `baseRevision` (with the established legacy missing-revision-as-zero rule). If it differs, block as a conflict; do not reserve or cascade.
@@ -64,7 +64,7 @@ Firestore Rules must enforce the fence, not merely rely on the current UI or wor
 - Ordinary child deletion by the owner remains allowed while the parent is `active`; cascade child deletion by the owner is allowed while the parent is `deleting`. In neither state may a delete change ownership or create/update a child.
 - Direct client deletion of the parent is denied. Firestore Rules cannot prove that several child collections are empty, so a client-side query followed by a parent delete is not a sufficient enforcement boundary. Parent finalization must go through a trusted server-side finalizer (for example, an authenticated callable function) that verifies the caller owns the Vehicle, verifies the matching reservation, checks every child collection is empty, then re-reads the parent in a transaction and deletes it only if the same reservation still exists.
 
-The exact Rules implementation must account for every supported child collection and every existing write path, including legacy `oilChanges` cleanup. The Rules emulator tests must prove that a child create/update racing the reservation is either committed before the reservation and subsequently deleted, or rejected after the reservation. There must be no successful write after the fence.
+The exact Rules implementation must account for every supported child collection and every existing write path, including legacy `oilChanges` cleanup. Parent lookup must use a stable remote Vehicle document identity; do not assume a child `vehicleId` can always be used as a document path without normalizing its historical string/numeric representation. If a legacy child cannot be resolved unambiguously to the remote parent, it needs an explicit backfill or a trusted migration path before that writer is allowed under the fence. The Rules emulator tests must prove that a child create/update racing the reservation is either committed before the reservation and subsequently deleted, or rejected after the reservation. There must be no successful write after the fence.
 
 **Compatibility gate:** Rules are authoritative for old clients too. Deploying the fence Rules while older supported clients still write child documents without checking the parent will cause those writes to be rejected once deletion is reserved. Decide and validate the minimum supported client version / rollout strategy before deploying the Rules. Do not weaken the fence to preserve unsafe post-reservation writes.
 
@@ -98,7 +98,7 @@ After every child collection has been re-queried and found empty:
 
 1. Call the trusted server-side finalizer with the authenticated UID, remote Vehicle ID, and operation ID.
 2. The finalizer verifies ownership and the matching `deleting` reservation, queries all six child collections with owner + Vehicle filters, and refuses finalization if any matching child remains.
-3. In a server-side Firestore transaction, re-read the parent; if absent, return idempotent success; otherwise verify the same owner, lifecycle, and operation ID, then delete the parent.
+3. In a server-side Firestore transaction, re-read the parent; verify the same owner, lifecycle, and operation ID; then create a server-owned delete receipt containing the operation ID, UID, remote Vehicle ID, and completion timestamp, and delete the parent in the same transaction. If the parent is already absent, return idempotent success only when the matching receipt exists; otherwise return a missing-parent conflict.
 4. Only after the finalizer reports success, durably mark the outbox operation acknowledged in Dexie. The local acknowledgement must be idempotent and must not remove unrelated operations.
 
 If the parent is present but the reservation does not match, block rather than deleting it. The worker must never finalize a different operation's reservation.
@@ -122,7 +122,7 @@ The dependency graph must use stable operation IDs and explicit parent/child ide
 
 ## 4. Recovery model
 
-The local outbox is the durable source of retry intent; the parent document is the durable remote fence.
+The local outbox is the durable source of retry intent; the parent document is the durable remote fence. A server-owned receipt (for example, `vehicleDeleteReceipts/{operationId}`) is the durable proof that the remote delete completed and prevents an absent parent from being mistaken for a successful delete.
 
 | Interruption point | Expected recovery |
 | --- | --- |
@@ -130,7 +130,7 @@ The local outbox is the durable source of retry intent; the parent document is t
 | After reservation, before first child query | Read matching reservation and start draining. |
 | After any child batch commits | Re-query all target collections; already deleted documents are absent and remaining documents are deleted. |
 | After all children are drained, before parent delete | Re-check the reservation and finalize. |
-| After parent delete, before local acknowledgement | Parent is absent; treat remote delete as complete and persist acknowledgement. |
+| After parent delete, before local acknowledgement | Verify the matching server-owned delete receipt, then persist local acknowledgement. |
 | Another delete operation finds an existing reservation | Block as a conflicting operation; do not take over or clear the reservation. |
 | Account changes or user signs out | Do not replay. Preserve the operation and reservation; resume only when the same UID is authenticated. |
 
@@ -167,33 +167,33 @@ Do not implement replay or deploy the new Rules until the following contract tes
 10. Ordinary child delete by the owner remains allowed while the parent is active; cascade child deletes are allowed while it is deleting; unauthorized deletes are rejected in both states.
 11. Direct client parent deletion is rejected. The trusted finalizer refuses to delete a parent while any matching child remains.
 12. After parent deletion, no child create/update can succeed for that Vehicle.
-13. Rules cover legacy `oilChanges` and both supported Vehicle ID representations without broadening owner access.
+14. Rules cover legacy `oilChanges` and both supported Vehicle ID representations without broadening owner access.
 
 ### Cascade, retries, and crash recovery
 
-13. More than 450 children in a collection are drained in multiple bounded batches.
-14. Inject failure after a committed child batch; retry drains only the remaining matching documents.
-15. Inject failure between collections; retry resumes by re-querying and completes all collections.
-16. Inject failure after all children are deleted but before finalization; retry invokes the finalizer and deletes the parent.
-17. The finalizer refuses to delete the parent if any matching child remains, including a child in a later collection.
-18. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion and acknowledges exactly once.
-19. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
-20. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
-21. Repeated retries do not delete records belonging to another UID or another Vehicle.
+15. More than 450 children in a collection are drained in multiple bounded batches.
+16. Inject failure after a committed child batch; retry drains only the remaining matching documents.
+17. Inject failure between collections; retry resumes by re-querying and completes all collections.
+18. Inject failure after all children are deleted but before finalization; retry invokes the finalizer and deletes the parent.
+19. The finalizer refuses to delete the parent if any matching child remains, including a child in a later collection.
+20. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion only through the matching receipt and acknowledges exactly once.
+21. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
+22. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
+23. Repeated retries do not delete records belonging to another UID or another Vehicle.
 
 ### Local atomicity and account recovery
 
-22. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
-23. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
-24. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
-25. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
+24. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
+25. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
+26. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
+27. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
 
 ## 7. Rollout and stop conditions
 
 Rollout order:
 
-1. Finalize the wire fields, Rules contract, and trusted finalizer API, including all child collections and legacy compatibility.
-2. Add Emulator Rules tests for reservation and every fenced child write path; add callable-function emulator tests for finalizer authorization and empty-child enforcement.
+1. Finalize the wire fields, Rules contract, trusted finalizer API, and server-owned completion receipt, including all child collections and legacy compatibility.
+2. Add Emulator Rules tests for reservation and every fenced child write path; add callable-function emulator tests for finalizer authorization, empty-child enforcement, and atomic receipt + parent deletion.
 3. Implement local child-mutation parent checks and complete delete dependency capture in Dexie transactions.
 4. Implement reservation, bounded child drain, trusted finalization, retry, and durable acknowledgement behind a disabled replay flag.
 5. Run crash-injection and account-isolation tests against Firebase Emulators.
