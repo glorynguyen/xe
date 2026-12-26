@@ -333,20 +333,21 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             baseRevision,
             pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
           );
-          const pendingReminderTypeOperations = (await syncOutboxTable
+          const pendingChildOperations = (await syncOutboxTable
             .where('userId')
             .equals(this.userId)
             .toArray())
             .filter(
               (operation) =>
-                operation.entityType === 'reminderType' &&
+                (operation.entityType === 'reminderType' ||
+                  operation.entityType === 'maintenanceRecord') &&
                 operation.status !== 'acknowledged' &&
                 operation.payload?.vehicleId === remoteId,
             );
           dependsOnOperationIds = Array.from(
             new Set([
               ...pendingOperations.map((operation) => operation.operationId),
-              ...pendingReminderTypeOperations.map((operation) => operation.operationId),
+              ...pendingChildOperations.map((operation) => operation.operationId),
             ]),
           );
         }

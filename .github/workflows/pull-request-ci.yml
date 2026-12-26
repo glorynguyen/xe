@@ -54,6 +54,9 @@ jobs:
       - name: Run real IndexedDB reminder type outbox atomicity tests
         run: yarn test:pw tests/reminder-type-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB maintenance record outbox atomicity tests
+        run: yarn test:pw tests/maintenance-record-outbox-atomicity.spec.ts --project=chromium
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec

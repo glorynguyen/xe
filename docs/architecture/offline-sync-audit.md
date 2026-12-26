@@ -430,3 +430,18 @@ The remote lifecycle is `active` → `deleting` → retained tombstone. The owne
 Every vehicle-bound child create/update requires a stable string remote Vehicle ID, matching owner, and active parent. User-wide reminder types without a `vehicleId` are outside a particular Vehicle cascade. Legacy numeric child references remain eligible for cleanup. Rules deny client parent deletion and block child writes after reservation while allowing owner child deletes during cleanup.
 
 Vehicle delete replay remains disabled; this change does not implement an outbox replay worker or change the local Dexie cascade.
+
+
+## Maintenance record outbox foundation
+
+The signed-in IndexedDB maintenance provider now journals create, update, and delete intent in the same Dexie transaction as the local mutation.
+
+- Every new account-owned maintenance record receives a stable remote document ID and account-scoped identity-map row.
+- Create/update payloads preserve the supported maintenance fields and receipt-photo references (metadata only; blob bytes remain excluded).
+- Local Vehicle IDs and custom reminder-type IDs are translated through persisted identity mappings before writing the remote payload. Built-in reminder type IDs remain unchanged.
+- Operations depend on pending parent Vehicle and custom reminder-type operations. Updates and deletes also depend on earlier operations for the same maintenance record.
+- Mutations fail closed when the Vehicle, custom reminder type, or maintenance record has no valid account-owned identity, or when the parent/type is pending deletion.
+- Vehicle deletion now waits for all pending maintenance-record operations targeting that remote Vehicle, in addition to its existing Vehicle and reminder-type dependencies. This prevents a delayed maintenance write from arriving after the remote tombstone cascade.
+- Device-local records retain their previous local-only behavior. Legacy oil-change migration and cloud materialization are not converted into user-intent outbox events by this change.
+
+The new real-IndexedDB browser test exercises create/update/delete journaling, remote identity mapping, dependency ordering, Vehicle-delete ordering, and rollback after an injected outbox failure. This is mutation-intent coverage only: no replay worker, remote reconciliation, or provider-switching change is included.
