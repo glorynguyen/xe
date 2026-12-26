@@ -82,7 +82,7 @@ describe('deliverVehicleDelete', () => {
     });
 
     expect(mockUpdate).toHaveBeenCalledWith(
-      ['vehicles', 'remote-vehicle-1'],
+      [{}, 'vehicles', 'remote-vehicle-1'],
       expect.objectContaining({
         lifecycle: 'deleting',
         deleteOperationId: 'persisted-delete-operation',
