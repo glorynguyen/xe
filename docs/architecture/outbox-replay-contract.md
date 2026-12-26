@@ -74,6 +74,14 @@ Each adapter must:
 
 ### Vehicle
 
+Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; it is not wired to a worker.
+
+- Create uses the persisted `remoteId` and starts at revision 1. The remote document stores immutable `createOperationId`; retry is acknowledged only when that receipt matches the same operation and owner. An occupied ID without the matching receipt fails closed.
+- Update requires `baseRevision`, active lifecycle, and matching owner. The transaction increments revision exactly once and records `lastMutationOperationId` plus `lastMutationRevision`. A retry is acknowledged only when the same operation receipt is present at its expected resulting revision; otherwise stale bases raise `VehicleRevisionConflictError`.
+- These receipt fields are additive Vehicle metadata accepted by the current Rules (normal owner updates already permit additional fields while preserving owner, lifecycle reservation, and monotonic revision invariants). No Rules deployment or Rules source change is part of this slice.
+- Queued local Vehicle updates project their base revision from the last acknowledged revision (or pending create revision 1) plus earlier unresolved update intents. Their persisted dependency edges ensure the projected revisions are delivered in sequence.
+- The receipt scheme relies on per-account single-flight delivery and dependency ordering. Do not bypass those gates or use this adapter for arbitrary concurrent writes.
+
 - Create must write the persisted remote document ID with `revision: 1` and `lifecycle: 'active'`.
 - Update must use a Firestore transaction and the persisted `baseRevision`; a stale revision must become an explicit conflict/blocked state, not last-write-wins.
 - Delete must use the accepted client tombstone contract in `vehicle-delete-fence-contract.md`: reserve `active → deleting` with the **outbox operation's persisted `operationId`** as `deleteOperationId`, then drain child collections in bounded batches and re-query. Do not generate a new tombstone operation ID on retry; the same outbox operation must resume the existing tombstone. Retain the parent tombstone permanently. Never physically delete the remote Vehicle.
