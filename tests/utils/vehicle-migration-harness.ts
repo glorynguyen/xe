@@ -64,6 +64,11 @@ export async function migrateNumericReminderTypeReferences(
       reminderTypeId: String(reminderTypeId),
       date: now,
       odometer: 12000,
+      serviceProviderName: 'Migration Garage',
+      serviceProviderPhone: '+1-555-0100',
+      serviceProviderAddress: '10 Test Street',
+      warrantyUntilDate: new Date('2027-12-26T00:00:00.000Z'),
+      warrantyUntilOdometer: 22000,
       createdAt: now,
     }));
     await inspectionChecklistStatesTable.put({
@@ -152,12 +157,22 @@ export async function migrateNumericReminderTypeReferences(
     // Exercise cloud materialization too: it must rebuild the same durable local-to-remote
     // identity mappings after atomically replacing the account cache.
     let materializedMaintenanceIdentities: typeof migrationMaintenanceIdentities = [];
+    let materializedMaintenanceRecords: Array<Record<string, unknown>> = [];
     let materializedInspectionIdentities: typeof migrationInspectionIdentities = [];
     let materializedVehicleDocumentIdentities: typeof migrationVehicleDocumentIdentities = [];
     if (!seedLegacyPartialMigration) {
       await new SyncService(userId).downloadCloudDataToLocal();
       materializedMaintenanceIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
         .filter((entry) => entry.entityType === 'maintenanceRecord');
+      materializedMaintenanceRecords = (await maintenanceRecordsTable.where('userId').equals(userId).toArray())
+        .map((record) => ({
+          id: String(record.id),
+          serviceProviderName: record.serviceProviderName,
+          serviceProviderPhone: record.serviceProviderPhone,
+          serviceProviderAddress: record.serviceProviderAddress,
+          warrantyUntilDate: record.warrantyUntilDate?.toISOString(),
+          warrantyUntilOdometer: record.warrantyUntilOdometer,
+        }));
       materializedInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
         .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
       materializedVehicleDocumentIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
@@ -173,7 +188,11 @@ export async function migrateNumericReminderTypeReferences(
       legacyReminderTypeDocumentId,
       vehicles: vehicles.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       reminderTypes: reminderTypes.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
-      maintenanceRecords: maintenanceRecords.docs.map((snapshot) => snapshot.data()),
+      maintenanceRecords: maintenanceRecords.docs.map((snapshot) => ({
+        ...snapshot.data(),
+        warrantyUntilDate: snapshot.data().warrantyUntilDate?.toDate?.().toISOString(),
+      })),
+      materializedMaintenanceRecords,
       inspectionStates: inspectionStates.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       inspectionLogs: inspectionLogs.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       vehicleDocuments: vehicleDocuments.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
