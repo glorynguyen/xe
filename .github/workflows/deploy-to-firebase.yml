@@ -1,4 +1,4 @@
-name: Deploy to Firebase Hosting
+name: Deploy Cloud Functions and Firebase Hosting
 
 on:
   push:
