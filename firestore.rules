@@ -62,12 +62,18 @@ service cloud.firestore {
       );
     }
     function vehicleCreateReceiptUnchanged() {
-      return request.resource.data.get('createOperationId', null)
-        == resource.data.get('createOperationId', null);
+      return ('createOperationId' in request.resource.data)
+          == ('createOperationId' in resource.data)
+        && request.resource.data.get('createOperationId', null)
+          == resource.data.get('createOperationId', null);
     }
     function vehicleMutationReceiptValid() {
       return (
-        request.resource.data.get('lastMutationOperationId', null)
+        ('lastMutationOperationId' in request.resource.data)
+          == ('lastMutationOperationId' in resource.data)
+        && ('lastMutationRevision' in request.resource.data)
+          == ('lastMutationRevision' in resource.data)
+        && request.resource.data.get('lastMutationOperationId', null)
           == resource.data.get('lastMutationOperationId', null)
         && request.resource.data.get('lastMutationRevision', null)
           == resource.data.get('lastMutationRevision', null)
