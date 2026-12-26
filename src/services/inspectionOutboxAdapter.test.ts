@@ -71,6 +71,15 @@ describe('Inspection outbox adapter', () => {
       alreadyApplied: true,
     });
     expect(mocks.transaction.set).toHaveBeenCalledTimes(1);
+
+    mocks.state.data = {
+      ...base.payload,
+      createOperationId: 'different-create-operation',
+      lastMutationOperationId: base.operationId,
+    };
+    await expect(deliverInspectionMutation({} as never, base)).rejects.toThrow(
+      'without this operation’s create receipt',
+    );
   });
 
   test('updates only an existing owner-owned checklist with the same Vehicle parent', async () => {
