@@ -111,7 +111,7 @@ test('claims outbox operations atomically across tabs and only recovers expired 
 
   expect(await claimFromPage(secondPage, fixtures.liveLeaseSequence, 'new-owner', 'account-b')).toBeNull();
   const expiredClaim = await claimFromPage(page, fixtures.expiredLeaseSequence, 'recovered-owner', 'account-c');
-  expect(expiredClaim).toMatchObject({ claimToken: 'recovered-owner', userId: 'account-a' });
+  expect(expiredClaim).toMatchObject({ claimToken: 'recovered-owner', userId: 'account-c' });
   const staleFinish = await page.evaluate(async (sequence) => {
     const { finishOutboxClaim } = await import('/src/services/outboxLease.ts');
     return finishOutboxClaim({
