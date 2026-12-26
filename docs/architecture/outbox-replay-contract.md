@@ -74,7 +74,7 @@ Each adapter must:
 
 - Create must write the persisted remote document ID with `revision: 1` and `lifecycle: 'active'`.
 - Update must use a Firestore transaction and the persisted `baseRevision`; a stale revision must become an explicit conflict/blocked state, not last-write-wins.
-- Delete must use the accepted client tombstone contract in `vehicle-delete-fence-contract.md`: reserve `active → deleting` with a stable operation ID, then drain child collections in bounded batches and re-query. Retain the parent tombstone permanently. Never physically delete the remote Vehicle.
+- Delete must use the accepted client tombstone contract in `vehicle-delete-fence-contract.md`: reserve `active → deleting` with the **outbox operation's persisted `operationId`** as `deleteOperationId`, then drain child collections in bounded batches and re-query. Do not generate a new tombstone operation ID on retry; the same outbox operation must resume the existing tombstone. Retain the parent tombstone permanently. Never physically delete the remote Vehicle.
 - Child writes must not overtake a pending Vehicle delete. The existing dependency edges are part of this safety fence.
 
 ### Maintenance records, reminder types, inspection state/logs, vehicle documents
