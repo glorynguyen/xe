@@ -163,7 +163,10 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           syncIdentityMapTable.where('userId').equals(this.userId).toArray(),
           reminderTypesTable.toArray(),
         ]);
-        const reminderIntervals = mapReminderIntervalsToRemote(
+        const {
+          intervals: reminderIntervals,
+          dependsOnOperationIds,
+        } = await mapReminderIntervalsToRemote(
           newVehicle.reminderIntervals ?? {},
           identities,
           reminderTypes,
@@ -181,6 +184,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             revision: 1,
             lifecycle: 'active',
           },
+          dependsOnOperationIds,
           createdAt: now,
           status: 'pending',
           attemptCount: 0,
@@ -234,7 +238,10 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
           );
-          const reminderIntervals = mapReminderIntervalsToRemote(
+          const {
+            intervals: reminderIntervals,
+            dependsOnReminderTypeOperations,
+          } = await mapReminderIntervalsToRemote(
             updatedVehicle.reminderIntervals ?? {},
             identities,
             reminderTypes,
@@ -257,7 +264,12 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
               existing.syncRevision ?? 0,
               pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
             ),
-            dependsOnOperationIds: pendingOperations.map((operation) => operation.operationId),
+            dependsOnOperationIds: Array.from(
+              new Set([
+                ...pendingOperations.map((operation) => operation.operationId),
+                ...dependsOnReminderTypeOperations,
+              ]),
+            ),
             createdAt: now,
             status: 'pending',
             attemptCount: 0,
