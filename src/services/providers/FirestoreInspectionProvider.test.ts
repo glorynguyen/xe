@@ -4,10 +4,10 @@ const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDoc = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ args })));
-const mockCollection = vi.hoisted(() => vi.fn(() => 'collection-ref'));
-const mockQuery = vi.hoisted(() => vi.fn(() => 'query-ref'));
-const mockWhere = vi.hoisted(() => vi.fn(() => 'where-constraint'));
-const mockOrderBy = vi.hoisted(() => vi.fn(() => 'order-constraint'));
+const mockCollection = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'collection-ref'));
+const mockQuery = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'query-ref'));
+const mockWhere = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'where-constraint'));
+const mockOrderBy = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'order-constraint'));
 
 vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
