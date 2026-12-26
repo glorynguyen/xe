@@ -99,11 +99,20 @@ test('enforces Vehicle revision increments and reports stale bases as conflicts'
           1,
         );
       } catch (error) {
-        staleConflict = error as {
-          name: string;
-          expectedRevision?: number;
-          actualRevision?: number;
-        };
+        staleConflict =
+          error instanceof Error
+            ? {
+                name: error.name,
+                expectedRevision:
+                  error instanceof Error && 'expectedRevision' in error
+                    ? Number(error.expectedRevision)
+                    : undefined,
+                actualRevision:
+                  error instanceof Error && 'actualRevision' in error
+                    ? Number(error.actualRevision)
+                    : undefined,
+              }
+            : null;
       }
 
       const concurrentResults = await Promise.all([
