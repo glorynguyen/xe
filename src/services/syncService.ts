@@ -447,8 +447,41 @@ export class SyncService {
             }
           }
 
+          const reminderTypeRef = doc(db, 'reminderTypes', newTypeId);
+          await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(reminderTypeRef);
+            if (!existing.exists()) return;
+
+            const existingData = existing.data();
+            if (existingData.userId !== this.userId) {
+              throw new Error(`Migration reminder type ${type.id} belongs to another account`);
+            }
+
+            const existingVehicleId = existingData.vehicleId;
+            const alreadyLinkedCorrectly = remoteVehicleId
+              ? existingVehicleId === remoteVehicleId
+              : existingVehicleId == null;
+            if (alreadyLinkedCorrectly) return;
+
+            // Older migrations wrote the local numeric Vehicle ID first and
+            // linked it to the remote ID in a second write. Rules now make
+            // vehicleId immutable, so recover only that exact known legacy
+            // state by deleting the owned child before recreating it below.
+            const isKnownLegacyLocalReference =
+              type.vehicleId != null &&
+              (typeof existingVehicleId === 'number' || typeof existingVehicleId === 'string') &&
+              String(existingVehicleId) === String(type.vehicleId);
+            if (!isKnownLegacyLocalReference) {
+              throw new Error(
+                `Migration reminder type ${type.id} has an unexpected Vehicle reference; refusing to overwrite it`,
+              );
+            }
+
+            transaction.delete(reminderTypeRef);
+          });
+
           await setDoc(
-            doc(db, 'reminderTypes', newTypeId),
+            reminderTypeRef,
             cleanData({
               userId: this.userId,
               name: type.name,
