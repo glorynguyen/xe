@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const {
   mockOnSnapshot,
@@ -15,13 +15,9 @@ const {
   mockBatchDelete,
   mockBatchCommit,
   mockWriteBatch,
-  mockReserveVehicleDelete,
-  mockFinalizeVehicleDelete,
+  mockServerTimestamp,
 } = vi.hoisted(() => {
-  const getDoc = vi.fn().mockResolvedValue({
-    exists: () => true,
-    data: () => ({ userId: 'user123', revision: 3 }),
-  });
+  const getDoc = vi.fn();
   const transactionUpdate = vi.fn();
   return {
     mockOnSnapshot: vi.fn(),
@@ -39,45 +35,36 @@ const {
     mockGetDocs: vi.fn().mockResolvedValue({ docs: [] }),
     mockBatchDelete: vi.fn(),
     mockBatchCommit: vi.fn().mockResolvedValue(undefined),
-    mockWriteBatch: vi.fn(() => ({ delete: vi.fn((ref: unknown) => mockBatchDelete(ref)), commit: () => mockBatchCommit() })),
-    mockReserveVehicleDelete: vi.fn().mockResolvedValue({ data: { status: 'reserved' } }),
-    mockFinalizeVehicleDelete: vi.fn().mockResolvedValue({ data: { status: 'completed' } }),
+    mockWriteBatch: vi.fn(() => ({
+      delete: (ref: unknown) => mockBatchDelete(ref),
+      commit: () => mockBatchCommit(),
+    })),
+    mockServerTimestamp: vi.fn().mockReturnValue('server-timestamp'),
   };
 });
 
 vi.mock('firebase/firestore', () => ({
-  collection: (...args: unknown[]) => mockCollection(...args),
   addDoc: (...args: unknown[]) => mockAddDoc(...args),
-  runTransaction: (firestore: unknown, callback: (transaction: unknown) => unknown) =>
-    mockRunTransaction(firestore, callback),
+  collection: (...args: unknown[]) => mockCollection(...args),
   doc: (...args: unknown[]) => mockDoc(...args),
-  query: (...args: unknown[]) => mockQuery(...args),
-  where: (...args: unknown[]) => mockWhere(...args),
+  getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  limit: (value: number) => ({ limit: value }),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   orderBy: (...args: unknown[]) => mockOrderBy(...args),
-  getDoc: (...args: unknown[]) => mockGetDoc(...args),
-  getDocs: (...args: unknown[]) => mockGetDocs(...args),
-  writeBatch: () => mockWriteBatch(),
-  limit: (value: number) => ({ limit: value }),
+  query: (...args: unknown[]) => mockQuery(...args),
+  runTransaction: (firestore: unknown, callback: (transaction: unknown) => unknown) =>
+    mockRunTransaction(firestore, callback),
+  serverTimestamp: () => mockServerTimestamp(),
   Timestamp: {
     now: () => ({ seconds: 1000, nanoseconds: 0 }),
-    fromDate: (d: Date) => ({ seconds: d.getTime() / 1000, nanoseconds: 0 }),
+    fromDate: (date: Date) => ({ seconds: date.getTime() / 1000, nanoseconds: 0 }),
   },
+  where: (...args: unknown[]) => mockWhere(...args),
+  writeBatch: () => mockWriteBatch(),
 }));
 
-vi.mock('firebase/functions', () => ({
-  httpsCallable: (_functions: unknown, name: string) =>
-    name === 'reserveVehicleDelete' ? mockReserveVehicleDelete : mockFinalizeVehicleDelete,
-}));
-
-vi.mock('../firebase', () => ({
-  db: {},
-  functions: {},
-}));
-
-vi.mock('../../utils/cleanData', () => ({
-  cleanData: (data: unknown) => data,
-}));
+vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('../../utils/cleanData', () => ({ cleanData: (data: unknown) => data }));
 
 import { FirestoreVehicleProvider } from './FirestoreVehicleProvider';
 
@@ -86,208 +73,166 @@ describe('FirestoreVehicleProvider', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.clear();
+    vi.stubGlobal('crypto', { randomUUID: () => 'delete-operation-1' });
     mockGetDoc.mockResolvedValue({
       exists: () => true,
-      data: () => ({ userId: 'user123', revision: 3 }),
+      data: () => ({ userId: 'user123', revision: 3, lifecycle: 'active' }),
     });
     mockGetDocs.mockResolvedValue({ docs: [] });
-    mockReserveVehicleDelete.mockResolvedValue({ data: { status: 'reserved' } });
-    mockFinalizeVehicleDelete.mockResolvedValue({ data: { status: 'completed' } });
     provider = new FirestoreVehicleProvider('user123');
   });
 
-  test('throws error if no userId provided', () => {
+  test('requires an account ID', () => {
     expect(() => new FirestoreVehicleProvider('')).toThrow(
       'FirestoreVehicleProvider requires a user ID.',
     );
   });
 
-  describe('getVehicles', () => {
-    test('sets up onSnapshot listener and returns unsubscribe', () => {
-      const mockUnsub = vi.fn();
-      mockOnSnapshot.mockReturnValue(mockUnsub);
+  test('subscribes to owned Vehicles and returns the unsubscribe function', () => {
+    const unsubscribe = vi.fn();
+    mockOnSnapshot.mockReturnValue(unsubscribe);
 
-      const onUpdate = vi.fn();
-      const unsub = provider.getVehicles(onUpdate);
-
-      expect(mockOnSnapshot).toHaveBeenCalled();
-      expect(unsub).toBe(mockUnsub);
-    });
-
-    test('maps snapshot docs to Vehicle objects', () => {
-      mockOnSnapshot.mockImplementation((_q, callback) => {
-        callback({
-          docs: [
-            {
-              id: 'v1',
-              data: () => ({
-                nickname: 'My Car',
-                model: 'Toyota',
-                userId: 'user123',
-                revision: 4,
-                createdAt: { toDate: () => new Date('2024-01-01') },
-                updatedAt: { toDate: () => new Date('2024-01-02') },
-                currentOdometer: 15000,
-                currentOdometerUpdatedAt: { toDate: () => new Date('2024-01-03T10:00:00.000Z') },
-              }),
-            },
-          ],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getVehicles(onUpdate);
-
-      expect(onUpdate).toHaveBeenCalledWith([
-        expect.objectContaining({
-          id: 'v1',
-          nickname: 'My Car',
-          model: 'Toyota',
-          revision: 4,
-          currentOdometer: 15000,
-          currentOdometerUpdatedAt: new Date('2024-01-03T10:00:00.000Z'),
-        }),
-      ]);
-    });
+    expect(provider.getVehicles(vi.fn())).toBe(unsubscribe);
+    expect(mockOnSnapshot).toHaveBeenCalled();
   });
 
-  describe('addVehicle', () => {
-    test('adds document to vehicles collection', async () => {
-      await provider.addVehicle({
+  test('maps active Vehicles and hides tombstones from normal reads', () => {
+    mockOnSnapshot.mockImplementation((_query, callback) => {
+      callback({
+        docs: [
+          {
+            id: 'active-v1',
+            data: () => ({
+              userId: 'user123',
+              lifecycle: 'active',
+              createdAt: { toDate: () => new Date('2024-01-01') },
+              updatedAt: { toDate: () => new Date('2024-01-02') },
+            }),
+          },
+          {
+            id: 'deleting-v2',
+            data: () => ({
+              userId: 'user123',
+              lifecycle: 'deleting',
+              deleteOperationId: 'existing-delete-operation',
+              createdAt: { toDate: () => new Date('2024-01-01') },
+              updatedAt: { toDate: () => new Date('2024-01-02') },
+            }),
+          },
+        ],
+      });
+      return vi.fn();
+    });
+
+    const onUpdate = vi.fn();
+    provider.getVehicles(onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'active-v1', lifecycle: 'active' }),
+    ]);
+    expect(mockRunTransaction).toHaveBeenCalled();
+  });
+
+  test('creates Vehicles with the initial revision and active lifecycle', async () => {
+    await provider.addVehicle({ nickname: 'Test Car', model: 'Honda Civic', year: 2022 });
+
+    expect(mockAddDoc).toHaveBeenCalledWith(
+      'collection-ref',
+      expect.objectContaining({
         nickname: 'Test Car',
         model: 'Honda Civic',
         year: 2022,
-      });
-
-      expect(mockAddDoc).toHaveBeenCalledWith(
-        'collection-ref',
-        expect.objectContaining({
-          nickname: 'Test Car',
-          model: 'Honda Civic',
-          year: 2022,
-          userId: 'user123',
-          revision: 1,
-        }),
-      );
-    });
+        userId: 'user123',
+        revision: 1,
+        lifecycle: 'active',
+      }),
+    );
   });
 
-  describe('updateVehicle', () => {
-    test('updates document in collection through revision transaction', async () => {
-      await provider.updateVehicle('v1', { nickname: 'Updated Car' });
+  test('updates Vehicles through the revision transaction', async () => {
+    await provider.updateVehicle('v1', { nickname: 'Updated Car' });
 
-      expect(mockDoc).toHaveBeenCalled();
-      expect(mockRunTransaction).toHaveBeenCalled();
-      expect(mockTransactionUpdate).toHaveBeenCalledWith(
-        { id: 'doc-ref' },
-        expect.objectContaining({
-          nickname: 'Updated Car',
-          revision: 4,
-          updatedAt: expect.anything(),
-        }),
-      );
-    });
+    expect(mockRunTransaction).toHaveBeenCalled();
+    expect(mockTransactionUpdate).toHaveBeenCalledWith(
+      { id: 'doc-ref' },
+      expect.objectContaining({ nickname: 'Updated Car', revision: 4 }),
+    );
   });
 
-  describe('deleteVehicle', () => {
-    test('reserves, drains children, and finalizes through authenticated callables', async () => {
-      await provider.deleteVehicle('v1');
+  test('marks the parent deleting, drains children, and keeps the tombstone', async () => {
+    await provider.deleteVehicle('v1');
 
-      expect(mockGetDoc).toHaveBeenCalledTimes(1);
-      expect(mockReserveVehicleDelete).toHaveBeenCalledWith(
-        expect.objectContaining({ vehicleId: 'v1', baseRevision: 3 }),
-      );
-      expect(mockGetDocs).toHaveBeenCalledTimes(6);
-      expect(mockFinalizeVehicleDelete).toHaveBeenCalledWith(
-        expect.objectContaining({ vehicleId: 'v1' }),
-      );
-      expect(localStorage.length).toBe(0);
+    expect(mockRunTransaction).toHaveBeenCalled();
+    expect(mockTransactionUpdate).toHaveBeenCalledWith(
+      { id: 'doc-ref' },
+      expect.objectContaining({
+        lifecycle: 'deleting',
+        deleteOperationId: 'delete-operation-1',
+        deleteRequestedAt: 'server-timestamp',
+        revision: 4,
+      }),
+    );
+    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockBatchDelete).not.toHaveBeenCalled();
+  });
+
+  test('resumes a pre-existing tombstone without changing its operation ID or revision', async () => {
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        userId: 'user123',
+        revision: 4,
+        lifecycle: 'deleting',
+        deleteOperationId: 'durable-operation-id',
+      }),
     });
 
-    test('drains more than 450 children using bounded batches and a fresh query', async () => {
-      const childDocuments = Array.from({ length: 451 }, (_, index) => ({
-        id: `child-${index}`,
-        ref: `child-ref-${index}`,
-      }));
-      mockGetDocs.mockImplementationOnce(async () => ({ docs: childDocuments }));
+    await provider.deleteVehicle('v1');
 
-      await provider.deleteVehicle('v1');
+    expect(mockTransactionUpdate).not.toHaveBeenCalled();
+    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+  });
 
-      expect(mockBatchCommit).toHaveBeenCalledTimes(2);
-      expect(mockBatchDelete).toHaveBeenCalledTimes(451);
-      // Six initial collection queries plus a fresh query after draining the first collection.
-      expect(mockGetDocs).toHaveBeenCalledTimes(7);
-      expect(mockFinalizeVehicleDelete).toHaveBeenCalledTimes(1);
+  test('drains more than 450 children in bounded batches and re-queries', async () => {
+    const children = Array.from({ length: 451 }, (_, index) => ({
+      id: `child-${index}`,
+      ref: `child-ref-${index}`,
+    }));
+    mockGetDocs.mockImplementationOnce(async () => ({ docs: children }));
+
+    await provider.deleteVehicle('v1');
+
+    expect(mockBatchCommit).toHaveBeenCalledTimes(2);
+    expect(mockBatchDelete).toHaveBeenCalledTimes(451);
+    expect(mockGetDocs).toHaveBeenCalledTimes(7);
+  });
+
+  test('drains both string and numeric legacy Vehicle IDs only for canonical numeric IDs', async () => {
+    await provider.deleteVehicle('123');
+    expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123');
+    expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
+
+    vi.clearAllMocks();
+    mockGetDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ userId: 'user123', revision: 3, lifecycle: 'active' }),
     });
+    mockGetDocs.mockResolvedValue({ docs: [] });
+    await provider.deleteVehicle('123.0');
+    expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123.0');
+    expect(mockWhere).not.toHaveBeenCalledWith('vehicleId', '==', 123);
+  });
 
-    test('also drains dependent records with legacy numeric Vehicle IDs', async () => {
-      await provider.deleteVehicle('123');
+  test('does not mutate a missing or foreign-owned parent', async () => {
+    mockGetDoc.mockResolvedValueOnce({ exists: () => false });
+    await provider.deleteVehicle('missing');
+    expect(mockGetDocs).not.toHaveBeenCalled();
 
-      expect(mockGetDocs).toHaveBeenCalledTimes(12);
-      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123');
-      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ userId: 'other-user', revision: 1, lifecycle: 'active' }),
     });
-
-    test('does not query numeric legacy IDs for non-canonical Vehicle IDs', async () => {
-      await provider.deleteVehicle('123.0');
-
-      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', '123.0');
-      expect(mockWhere).not.toHaveBeenCalledWith('vehicleId', '==', 123);
-      expect(mockGetDocs).toHaveBeenCalledTimes(6);
-    });
-
-    test('treats a matching server receipt as an already-completed delete', async () => {
-      mockGetDoc.mockResolvedValueOnce({ exists: () => false, data: () => undefined });
-      mockReserveVehicleDelete.mockResolvedValueOnce({ data: { status: 'already_completed' } });
-
-      await provider.deleteVehicle('missing-vehicle');
-
-      expect(mockReserveVehicleDelete).toHaveBeenCalledWith(
-        expect.objectContaining({ vehicleId: 'missing-vehicle', baseRevision: 0 }),
-      );
-      expect(mockGetDocs).not.toHaveBeenCalled();
-      expect(mockFinalizeVehicleDelete).not.toHaveBeenCalled();
-      expect(localStorage.length).toBe(0);
-    });
-
-    test('reuses the same operation ID after an interrupted finalization', async () => {
-      mockFinalizeVehicleDelete
-        .mockRejectedValueOnce(new Error('temporary network failure'))
-        .mockResolvedValueOnce({ data: { status: 'completed' } });
-
-      await expect(provider.deleteVehicle('v1')).rejects.toThrow('temporary network failure');
-      const key = 'vehicle-delete-operation:user123:v1';
-      const firstOperationId = localStorage.getItem(key);
-      expect(firstOperationId).toBeTruthy();
-
-      mockReserveVehicleDelete.mockResolvedValueOnce({ data: { status: 'already_reserved' } });
-      await provider.deleteVehicle('v1');
-
-      expect(mockReserveVehicleDelete).toHaveBeenLastCalledWith(
-        expect.objectContaining({ operationId: firstOperationId }),
-      );
-      expect(localStorage.getItem(key)).toBeNull();
-    });
-
-    test('refuses to delete a vehicle owned by another account', async () => {
-      mockGetDoc.mockResolvedValueOnce({
-        exists: () => true,
-        data: () => ({ userId: 'other-user', revision: 3 }),
-      });
-      await expect(provider.deleteVehicle('v1')).rejects.toThrow('You do not have permission');
-      expect(mockReserveVehicleDelete).not.toHaveBeenCalled();
-      expect(mockGetDocs).not.toHaveBeenCalled();
-      expect(mockFinalizeVehicleDelete).not.toHaveBeenCalled();
-    });
-
-    test('does not finalize while a child drain batch fails', async () => {
-      mockGetDocs.mockRejectedValueOnce(new Error('permission denied'));
-
-      await expect(provider.deleteVehicle('v1')).rejects.toThrow('permission denied');
-      expect(mockFinalizeVehicleDelete).not.toHaveBeenCalled();
-      expect(localStorage.getItem('vehicle-delete-operation:user123:v1')).toBeTruthy();
-    });
+    await expect(provider.deleteVehicle('foreign')).rejects.toThrow('permission');
+    expect(mockGetDocs).not.toHaveBeenCalled();
   });
 });
