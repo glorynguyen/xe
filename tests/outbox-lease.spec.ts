@@ -303,7 +303,7 @@ test('renews only a live lease owned by the matching account and fencing token',
   expect(claim?.claimToken).toBe('renewal-owner');
 
   const renew = (userId: string, token: string, at: string, durationMs = 30_000) =>
-    page.evaluate(async ({ sequence, userId, token, at }) => {
+    page.evaluate(async ({ sequence, userId, token, at, durationMs }) => {
       const { renewOutboxClaim } = await import('/src/services/outboxLease.ts');
       return renewOutboxClaim({
         userId,
