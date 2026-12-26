@@ -20,7 +20,8 @@ const mockIdentityTable = vi.hoisted(() => ({
   add: vi.fn().mockResolvedValue(1),
   update: vi.fn().mockResolvedValue(1),
 }));
-\nconst mockOnSnapshot = vi.hoisted(() => vi.fn());
+
+const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDoc = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ args })));
