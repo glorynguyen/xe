@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed replay contract with isolated Vehicle create/update adapter; no replay worker or delivery trigger is wired.
-**Baseline:** `main` after PR #125; see the Vehicle adapter section for the isolated create/update implementation.
+**Status:** Proposed replay contract with isolated Vehicle create/update/delete adapters; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #126; see the Vehicle adapter section for isolated create/update/delete implementations.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -74,7 +74,7 @@ Each adapter must:
 
 ### Vehicle
 
-Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; it is not wired to a worker.
+Vehicle create/update delivery is implemented as a typed, transaction-based adapter in `vehicleOutboxAdapter.ts`; Vehicle delete delivery is implemented separately in `vehicleDeleteOutboxAdapter.ts`. Neither adapter is wired to a worker.
 
 - Create uses the persisted `remoteId` and starts at revision 1. The remote document stores immutable `createOperationId`; retry is acknowledged only when that receipt matches the same operation and owner. An occupied ID without the matching receipt fails closed.
 - Update requires `baseRevision`, active lifecycle, and matching owner. The transaction increments revision exactly once and records `lastMutationOperationId` plus `lastMutationRevision`. A retry is acknowledged only when the same operation receipt is present at its expected resulting revision; otherwise stale bases raise `VehicleRevisionConflictError`.
