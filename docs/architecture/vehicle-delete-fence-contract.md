@@ -1,6 +1,6 @@
 # Vehicle delete fence contract
 
-**Status:** Proposed contract for review; documentation only. No runtime behavior or Firestore Rules change is authorized by this document.
+**Status:** Finalized implementation contract; documentation only. No runtime behavior, Functions package, or Firestore Rules change is included or authorized by this document.
 **Scope:** Resumable, account-scoped remote deletion of a Vehicle and its existing cloud child collections before Vehicle delete replay is enabled.
 **Related decisions:** `docs/architecture/offline-sync-audit.md`, especially the Dexie-centric architecture, ordered outbox, Vehicle delete intent foundation, and Vehicle revision/conflict prototype; `docs/architecture/offline-sync-write-path-inventory.md`, especially the Vehicle delete compatibility contract.
 
@@ -29,16 +29,16 @@ The Vehicle document has two logical lifecycle states:
 - `active`: normal Vehicle reads and supported mutations are allowed.
 - `deleting`: a durable delete reservation exists; Vehicle updates and child creates/updates are rejected. Only the matching delete workflow may drain children and finalize deletion.
 
-The reservation should be represented on the parent document, not only in the local outbox. The proposed minimum metadata is:
+The reservation is represented on the parent document, not only in the local outbox. The wire fields and types are fixed as follows:
 
 | Field | Purpose |
 | --- | --- |
-| `lifecycle` | `active` or `deleting`; absent on legacy documents is interpreted as `active` during migration/rollout |
-| `deleteOperationId` | Stable outbox operation ID that owns the reservation |
-| `deleteRequestedAt` | Server timestamp for diagnostics and recovery |
-| `revision` | Existing monotonic Vehicle revision; reservation increments it |
+| `lifecycle` | String enum `active` or `deleting`; absent only on legacy documents is interpreted as `active` |
+| `deleteOperationId` | Non-empty, globally unique, stable outbox operation ID that owns the reservation; present only while deleting |
+| `deleteRequestedAt` | Firestore server timestamp for diagnostics and recovery; present only while deleting |
+| `revision` | Existing non-negative integer monotonic Vehicle revision; reservation increments it exactly once |
 
-These names are a proposed wire contract, not a claim that the fields already exist. Do not add them to production code or Rules until the schema and compatibility review is complete.
+These fields are the agreed wire contract, not a claim that they already exist. They must be introduced only with the Functions/Rules implementation and the compatibility gates in section 7.
 
 ### 2.1 Reserve
 
@@ -63,7 +63,7 @@ Firestore Rules enforce the fence; they do not authorize either lifecycle transi
 - Vehicle parent deletion is denied to every client, including admins using the client SDK. The trusted finalizer is the only parent-deletion path.
 - Every vehicle-bound child create/update requires an existing parent referenced by the child’s stable remote `vehicleId`, with matching `userId` and active lifecycle. The `vehicleId` and `userId` fields must be immutable on update. A scoped `reminderTypes` record with a `vehicleId` is vehicle-bound; a user-wide reminder type with no `vehicleId` remains user-scoped and is not part of a particular Vehicle cascade.
 - Child deletion is monotonic and may be allowed to the owner while the parent is active or deleting. It must never create/update data or change ownership. The cascade must still query by both owner UID and Vehicle ID.
-- Admin status must not bypass the lifecycle fence or permit client parent deletion. Any privileged maintenance writer must use a separately authenticated server path that obeys the same parent lifecycle protocol; no Admin SDK writer may create/update a child while a parent is deleting.
+- Admin status must not bypass the lifecycle fence or permit client parent deletion. Any privileged maintenance writer must use a separately authenticated server path that obeys the same parent lifecycle protocol. Every Admin SDK child create/update must read the parent and write the child in the same Firestore transaction; this makes it serialize against the reservation transaction. A privileged writer must reject a missing, foreign-owned, or non-active parent. A check-then-write sequence outside one transaction is not sufficient.
 - Direct client parent deletion is denied because Rules cannot prove that several child collections are empty. The authenticated `finalizeVehicleDelete` callable verifies ownership and the matching reservation, checks all in-scope child collections are empty, then re-reads the parent in a transaction and atomically creates the completion receipt and deletes the parent.
 
 The current provider stores the remote Vehicle document ID in child `vehicleId` fields for normal cloud writes, but historical records may contain numeric `vehicleId` values. Rules must not guess that a local numeric ID is the remote document ID. The compatibility policy is therefore: new/updated vehicle-bound child writes must use the stable remote Vehicle document ID as a string; legacy numeric child rows remain eligible for owner-scoped deletion during cascade but must be backfilled or explicitly quarantined before any client writer that could recreate/update them is supported under the fence. Do not weaken Rules to accept an unresolved numeric reference. The existing delete query must continue checking both string and numeric representations so old rows are not orphaned.
@@ -107,7 +107,7 @@ After every child collection has been re-queried and found empty, call the authe
 
 If the parent is present but the reservation does not match, block rather than deleting it. The worker must never finalize a different operation's reservation.
 
-The child drain and parent deletion are not one distributed transaction. Safety depends on the durable parent fence, Rules rejecting every client child create/update after reservation, re-query-on-retry, and a trusted finalizer. Child deletes are monotonic. This proof is valid only if every privileged server writer also refuses child create/update while the parent is deleting; Admin SDK writes bypass Rules and are therefore explicitly in scope for the implementation audit. The finalizer re-reads and verifies the reservation transactionally before deleting the parent.
+The child drain and parent deletion are not one distributed transaction. Safety depends on the durable parent fence, Rules rejecting every client child create/update after reservation, re-query-on-retry, and a trusted finalizer. Child deletes are monotonic. This proof is valid only if every privileged server writer performs the parent read and child write in one Firestore transaction, so it serializes against reservation; Admin SDK writes bypass Rules and are explicitly in scope for the implementation audit. The finalizer re-reads and verifies the reservation transactionally before deleting the parent.
 
 ## 3. Local mutation and outbox ordering
 
@@ -181,6 +181,8 @@ Do not implement replay or deploy the new Rules until the following contract tes
 17. Inject failure after all children are deleted but before finalization; retry invokes the finalizer and deletes the parent.
 18. The finalizer refuses to delete the parent if any matching child remains, including a child in a later collection.
 19. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion only through the matching receipt and acknowledges exactly once.
+20. A reused operation ID with a receipt for a different UID or Vehicle is a hard conflict; no receipt is overwritten or treated as success.
+21. A privileged Admin SDK child writer racing reservation either commits before the reservation or aborts/rejects after it; it cannot commit a child after the fence.
 20. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
 21. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
 22. Repeated retries do not delete records belonging to another UID or another Vehicle.
@@ -235,6 +237,6 @@ The following contract decisions are now fixed for implementation; they do not a
 9. **Ordering:** the Vehicle delete operation depends on every earlier non-acknowledged operation for the Vehicle and all in-scope Vehicle-bound children. A blocked dependency blocks deletion. No dependency is inferred from timestamps or display values.
 10. **Rollout:** replay stays disabled until callable + Rules Emulator proof, legacy writer/reference inventory, client minimum-version decision, and controlled Rules rollout are complete.
 
-**Known implementation prerequisite:** the current repository has no Firebase Functions package or Functions Emulator configuration. PR #110 records the contract only; a later implementation PR must add and test that backend foundation before any reservation/finalization runtime change.
+**Known implementation prerequisite:** the current repository has no Firebase Functions package or Functions Emulator configuration. This PR records the contract only; a later implementation PR must add and test that backend foundation before any reservation/finalization runtime change.
 
 The contract is intentionally not an exactly-once or distributed-transaction claim. It specifies durable intent, at-least-once retry, idempotent server transitions, a Rules-enforced client write fence, and receipt-backed acknowledgement. Vehicle delete replay remains prohibited until the required Emulator proof and rollout gates pass.
