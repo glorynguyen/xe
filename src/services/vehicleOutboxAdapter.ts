@@ -110,7 +110,7 @@ export async function deliverVehicleMutation(
         if (existing.createOperationId === operation.operationId) {
           return {
             status: 'acknowledged',
-            revision: readVehicleRevision(existing.revision),
+            revision: 1,
             alreadyApplied: true,
           };
         }
@@ -154,10 +154,14 @@ export async function deliverVehicleMutation(
     const currentRevision = readVehicleRevision(existing.revision);
     if (
       existing.lastMutationOperationId === operation.operationId &&
-      existing.lastMutationRevision === currentRevision &&
-      currentRevision === operation.baseRevision + 1
+      existing.lastMutationRevision === operation.baseRevision + 1 &&
+      currentRevision >= operation.baseRevision + 1
     ) {
-      return { status: 'acknowledged', revision: currentRevision, alreadyApplied: true };
+      return {
+        status: 'acknowledged',
+        revision: operation.baseRevision! + 1,
+        alreadyApplied: true,
+      };
     }
 
     assertVehicleBaseRevision(operation.baseRevision!, currentRevision);
