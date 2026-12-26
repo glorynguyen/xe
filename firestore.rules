@@ -182,12 +182,22 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
     match /inspectionChecklistStates/{stateId} {
+      // A missing deterministic document reveals no data. Permit authenticated
+      // get() so an idempotent outbox transaction can distinguish create/retry.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
     }
     match /inspectionLogs/{logId} {
+      // A missing persisted log ID reveals no data. Permit authenticated get()
+      // so the outbox can safely distinguish first create from an ambiguous retry.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false);
