@@ -60,8 +60,8 @@ test('Inspection logs allow owner-scoped list queries and deny unscoped queries'
   await seedLog(request, `inspection-other-${Date.now()}`, other.localId, 'vehicle-other');
 
   const scoped = await runQuery(request, owner.idToken, owner.localId);
-  expect(scoped.ok(), await scoped.text()).toBe(true);
   const ownRows = await scoped.json();
+  expect(scoped.ok(), JSON.stringify(ownRows)).toBe(true);
   expect(ownRows).toHaveLength(1);
   expect(ownRows[0].document.fields.userId.stringValue).toBe(owner.localId);
 
