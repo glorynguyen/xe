@@ -711,3 +711,119 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     nextAttemptAt: new Date('2026-01-02T03:05:05.000Z'),
   }));
 });
+
+
+test('upgrades a real v12 outbox without rewriting inFlight operations and persists lease metadata', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('OilReminderDB', 120);
+      request.onerror = () => reject(request.error);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        const outbox = database.createObjectStore('syncOutbox', {
+          keyPath: 'sequence',
+          autoIncrement: true,
+        });
+        outbox.createIndex('operationId', 'operationId', { unique: true });
+        outbox.createIndex('userId', 'userId');
+        outbox.createIndex('entityType', 'entityType');
+        outbox.createIndex('localId', 'localId');
+        outbox.createIndex('remoteId', 'remoteId');
+        outbox.createIndex('operationType', 'operationType');
+        outbox.createIndex('status', 'status');
+        outbox.createIndex('createdAt', 'createdAt');
+        outbox.createIndex('nextAttemptAt', 'nextAttemptAt');
+        outbox.createIndex('[userId+status+createdAt]', ['userId', 'status', 'createdAt']);
+        outbox.createIndex('[userId+entityType+localId+sequence]', ['userId', 'entityType', 'localId', 'sequence']);
+        const identities = database.createObjectStore('syncIdentityMap', {
+          keyPath: 'id',
+          autoIncrement: true,
+        });
+        identities.createIndex('[userId+entityType+localId]', ['userId', 'entityType', 'localId'], { unique: true });
+        identities.createIndex('[userId+entityType+remoteId]', ['userId', 'entityType', 'remoteId'], { unique: true });
+      };
+      request.onsuccess = () => {
+        const database = request.result;
+        const transaction = database.transaction('syncOutbox', 'readwrite');
+        transaction.objectStore('syncOutbox').add({
+          operationId: 'legacy-inflight-operation',
+          userId: 'account-a',
+          entityType: 'vehicle',
+          localId: 'vehicle-1',
+          remoteId: 'remote-vehicle-1',
+          operationType: 'update',
+          payload: { nickname: 'Keep this payload' },
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          status: 'inFlight',
+          attemptCount: 2,
+        });
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error ?? new Error('v12 outbox seed transaction aborted'));
+      };
+    });
+  });
+
+  await page.unroute('**/*');
+
+  const result = await page.evaluate(async () => {
+    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const database = localDb.default;
+    await database.open();
+    const beforeClaim = await localDb.syncOutboxTable.toArray();
+    const leaseIndex = database.table('syncOutbox').schema.indexes.some(
+      (index: { name: string }) => index.name === '[userId+status+leaseExpiresAt]',
+    );
+
+    await localDb.syncOutboxTable.update(beforeClaim[0].sequence, {
+      claimToken: 'claim-token-1',
+      claimedAt: new Date('2026-01-01T00:01:00.000Z'),
+      leaseExpiresAt: new Date('2026-01-01T00:02:00.000Z'),
+    });
+    database.close();
+    await database.open();
+    const afterReopen = await localDb.syncOutboxTable.toArray();
+
+    return {
+      version: database.verno,
+      leaseIndex,
+      beforeClaim: beforeClaim[0],
+      afterReopen: afterReopen[0],
+    };
+  });
+
+  expect(result.version).toBe(13);
+  expect(result.leaseIndex).toBe(true);
+  expect(result.beforeClaim).toEqual(expect.objectContaining({
+    operationId: 'legacy-inflight-operation',
+    status: 'inFlight',
+    attemptCount: 2,
+    payload: { nickname: 'Keep this payload' },
+  }));
+  expect(result.beforeClaim.claimToken).toBeUndefined();
+  expect(result.beforeClaim.claimedAt).toBeUndefined();
+  expect(result.beforeClaim.leaseExpiresAt).toBeUndefined();
+  expect(result.afterReopen).toEqual(expect.objectContaining({
+    operationId: 'legacy-inflight-operation',
+    status: 'inFlight',
+    claimToken: 'claim-token-1',
+    claimedAt: new Date('2026-01-01T00:01:00.000Z'),
+    leaseExpiresAt: new Date('2026-01-01T00:02:00.000Z'),
+  }));
+});
