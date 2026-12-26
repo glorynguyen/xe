@@ -616,6 +616,7 @@ export class SyncService {
             checkedItems: state.checkedItems,
             updatedAt: Timestamp.fromDate(state.updatedAt),
           }),
+          { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'updatedAt'] },
         );
         await persistSyncIdentity(
           this.userId,
