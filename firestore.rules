@@ -97,7 +97,7 @@ service cloud.firestore {
         && request.resource.data.get('lifecycle', null) == 'active'
         && !('deleteOperationId' in request.resource.data)
         && !('deleteRequestedAt' in request.resource.data);
-      allow read: if isOwnerExisting() || isAdmin();
+      // A missing Vehicle contains no data to disclose. Permit authenticated get()\n      // so first-write transactions can check whether their deterministic ID exists;\n      // keep existing documents owner/admin-only and collection queries admin-only.\n      allow get: if resource == null\n        ? isAuthenticated()\n        : isOwnerExisting() || isAdmin();\n      allow list: if isAdmin();
       allow delete: if false;
       allow update: if (isOwnerExisting() || isAdmin())
         && isUserIdUnchanged()
