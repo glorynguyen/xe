@@ -183,6 +183,8 @@ test('atomically journals custom reminder type create, update and delete with pa
       updateOperation,
       operations,
       localAfterDelete,
+      recreatedReminderId,
+      recreatedIdentity,
       rollbackError,
       rollbackLocal,
       rollbackIdentity,
@@ -235,6 +237,13 @@ test('atomically journals custom reminder type create, update and delete with pa
     result.updateOperation?.operationId,
   );
   expect(result.localAfterDelete).toBeUndefined();
+  expect(result.recreatedReminderId).not.toBe(result.reminderId);
+  expect(result.recreatedIdentity).toEqual(
+    expect.objectContaining({
+      entityType: 'reminderType',
+      localId: result.recreatedReminderId,
+    }),
+  );
 
   expect(result.rollbackError).toContain('injected reminder outbox failure');
   expect(result.rollbackLocal).toBeUndefined();
