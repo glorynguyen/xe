@@ -133,7 +133,8 @@ export async function deliverVehicleMutation(
   }
 
   assertUpdatePayload(payload);
-  if (!Number.isSafeInteger(operation.baseRevision) || operation.baseRevision! < 0) {
+  const baseRevision = operation.baseRevision;
+  if (typeof baseRevision !== 'number' || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {
     throw new VehicleOutboxOperationError('Vehicle update requires a valid base revision.');
   }
 
@@ -154,17 +155,17 @@ export async function deliverVehicleMutation(
     const currentRevision = readVehicleRevision(existing.revision);
     if (
       existing.lastMutationOperationId === operation.operationId &&
-      existing.lastMutationRevision === operation.baseRevision + 1 &&
-      currentRevision >= operation.baseRevision + 1
+      existing.lastMutationRevision === baseRevision + 1 &&
+      currentRevision >= baseRevision + 1
     ) {
       return {
         status: 'acknowledged',
-        revision: operation.baseRevision! + 1,
+        revision: baseRevision + 1,
         alreadyApplied: true,
       };
     }
 
-    assertVehicleBaseRevision(operation.baseRevision!, currentRevision);
+    assertVehicleBaseRevision(baseRevision, currentRevision);
     const revision = nextVehicleRevision(currentRevision);
     transaction.update(
       vehicleRef,
