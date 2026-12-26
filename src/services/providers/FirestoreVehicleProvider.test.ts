@@ -181,10 +181,11 @@ describe('FirestoreVehicleProvider', () => {
       expect(mockDoc).toHaveBeenCalled();
       expect(mockRunTransaction).toHaveBeenCalled();
       expect(mockTransactionUpdate).toHaveBeenCalledWith(
-        expect.anything(),
+        { id: 'doc-ref' },
         expect.objectContaining({
           nickname: 'Updated Car',
-          revision: 1,
+          revision: 4,
+          updatedAt: expect.anything(),
         }),
       );
     });
