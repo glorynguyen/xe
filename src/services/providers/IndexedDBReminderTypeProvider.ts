@@ -15,7 +15,7 @@ function createStableId(): string {
 }
 
 function getLocalVehicleId(vehicleId: string | number | undefined): number | undefined {
-  if (vehicleId === undefined || vehicleId === null || vehicleId === '') return undefined;
+  if (vehicleId === undefined || vehicleId === '') return undefined;
   const id = Number(vehicleId);
   if (!Number.isSafeInteger(id) || id <= 0) {
     throw new Error(`Invalid local Vehicle ID for custom reminder type: ${vehicleId}`);
