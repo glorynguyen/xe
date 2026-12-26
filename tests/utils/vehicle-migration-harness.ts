@@ -172,13 +172,13 @@ export async function migrateNumericReminderTypeReferences(
         .filter((entry) => entry.entityType === 'maintenanceRecord');
       const downloadedRecords = await maintenanceRecordsTable.where('userId').equals(userId).toArray();
       materializedMaintenanceRecords = downloadedRecords.map((record) => ({
-          id: String(record.id),
-          serviceProviderName: record.serviceProviderName,
-          serviceProviderPhone: record.serviceProviderPhone,
-          serviceProviderAddress: record.serviceProviderAddress,
-          warrantyUntilDate: record.warrantyUntilDate?.toISOString(),
-          warrantyUntilOdometer: record.warrantyUntilOdometer,
-        }));
+        id: String(record.id),
+        serviceProviderName: record.serviceProviderName,
+        serviceProviderPhone: record.serviceProviderPhone,
+        serviceProviderAddress: record.serviceProviderAddress,
+        warrantyUntilDate: record.warrantyUntilDate?.toISOString(),
+        warrantyUntilOdometer: record.warrantyUntilOdometer,
+      }));
 
       const materializedRecord = downloadedRecords[0];
       if (!materializedRecord?.id) {
