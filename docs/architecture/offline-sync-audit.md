@@ -1,6 +1,6 @@
 # Offline-to-cloud synchronization audit
 
-**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100, #101); a Vehicle revision/conflict prototype now includes an emulator contract test. Outbox replay, delete fencing, deployment compatibility, and mobile PWA lifecycle validation remain outstanding.
+**Status:** Source-level audit and Vehicle caller/migration trace documented (PRs #92, #94, #95, #96, #100, #101); a Vehicle revision/conflict prototype includes an emulator contract test; the Vehicle delete-fence wire contract is finalized in PR #110. Outbox replay, delete-fence runtime implementation/proof, deployment compatibility, and mobile PWA lifecycle validation remain outstanding.
 **Scope:** Signed-in users who create or change data while the app is offline.  
 **Behavior change:** Vehicle writes now carry monotonic revisions and Firestore Rules require each create/update to satisfy the revision contract. This is not yet a production rollout recommendation; see the compatibility and delete-fencing constraints below.
 
@@ -418,4 +418,15 @@ Vehicle creates start at revision 1. Supported online updates and initial migrat
 
 The rules intentionally make revision checks mandatory for all Vehicle writes, including writes by existing clients. Older deployed clients that create revisionless Vehicles or update without incrementing `revision` will be rejected after these rules are deployed. Do not deploy the strict rules until the client rollout and minimum-supported-version strategy are explicitly decided and validated. Existing revisionless cloud documents remain readable and can be advanced by the new transactional client.
 
-This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Define and prove a durable delete reservation/fence and its cleanup/recovery semantics before implementing delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.
+This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Implement and prove the finalized durable delete reservation/fence contract, including its recovery semantics, before enabling Vehicle delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.
+
+
+## Vehicle delete-fence contract (PR #110)
+
+The implementation contract is finalized in `docs/architecture/vehicle-delete-fence-contract.md`. This is a documentation decision only; it does not change Firestore Rules or runtime behavior.
+
+The contract fixes the remote lifecycle (`active` → `deleting` → parent absent), uses authenticated callable backend operations for reservation and finalization, and makes the reservation transaction the linearization point. The reservation is guarded by the captured Vehicle revision and stable outbox operation ID. A matching server-owned receipt is required to acknowledge an already-absent parent.
+
+Every vehicle-bound child create/update must reference the stable remote Vehicle document ID, match the owner, and require an active parent. User-wide reminder types without a `vehicleId` are outside a particular Vehicle cascade. Legacy numeric child references remain eligible for cleanup but must be backfilled or quarantined before new writes can rely on them. Admin SDK child writers must check the parent and write the child in one transaction because they bypass Firestore Rules.
+
+The current repository still has no Firebase Functions package or Functions Emulator configuration. The next implementation work must add the trusted backend and Emulator proof, then the Rules fence and Dexie dependency guarantees. Vehicle delete replay remains disabled until the contract's test matrix and client-compatibility rollout gates pass.
