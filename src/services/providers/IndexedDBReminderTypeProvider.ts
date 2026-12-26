@@ -132,7 +132,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
     return {
       userId: this.userId,
       name: type.name,
-      icon: type.icon,
+      ...(type.icon !== undefined ? { icon: type.icon } : {}),
       isCustom: true,
       ...(remoteVehicleId ? { vehicleId: remoteVehicleId } : {}),
       ...(type.defaultIntervalKm !== undefined
@@ -243,7 +243,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
           );
         }
 
-        const updatedType: LocalReminderType = { ...existing, ...updates, userId: this.userId };
+        if (updates.isCustom !== undefined && updates.isCustom !== true) {\n          throw new Error('Custom reminder types must remain custom.');\n        }\n\n        const updatedType: LocalReminderType = {\n          ...existing,\n          ...updates,\n          isCustom: true,\n          userId: this.userId,\n        };
         const vehicleDependency = await this.getVehicleDependency(updatedType.vehicleId);
         const previousTypeDependencies = await this.getPendingTypeDependencies(id);
         const dependencies = Array.from(
