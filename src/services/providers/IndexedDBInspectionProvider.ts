@@ -107,7 +107,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         }
 
         const remoteId = `${this.userId}_${reference.remoteVehicleId}`;
-        let identity = await syncIdentityMapTable
+        const identity = await syncIdentityMapTable
           .where('[userId+entityType+localId]')
           .equals([this.userId, 'inspectionChecklistState', vehicleId])
           .first();
