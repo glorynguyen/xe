@@ -13,7 +13,7 @@ import { SyncService } from '../../src/services/syncService';
  * Exercises the production migration with real Dexie auto-increment IDs and
  * the Firebase Auth/Firestore emulators. The browser test calls this module.
  */
-export async function migrateNumericReminderTypeReferences() {
+export async function migrateNumericReminderTypeReferences(seedLegacyPartialMigration = false) {
   const email = `migration-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const credential = await createUserWithEmailAndPassword(auth, email, 'password123');
   const userId = credential.user.uid;
@@ -53,6 +53,46 @@ export async function migrateNumericReminderTypeReferences() {
       createdAt: now,
     });
 
+    let legacyReminderTypeDocumentId: string | undefined;
+    if (seedLegacyPartialMigration) {
+      // Reproduce the old two-pass migration's interrupted state using the
+      // Emulator's owner credential, which bypasses Rules for fixture setup.
+      const remoteVehicleId = `legacy_${userId}_vehicle_${encodeURIComponent(String(vehicleId))}`;
+      legacyReminderTypeDocumentId =
+        `legacy_${userId}_reminderType_${encodeURIComponent(String(reminderTypeId))}`;
+      const seedDocument = async (collectionName: string, documentId: string, fields: Record<string, unknown>) => {
+        const encodedFields: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(fields)) {
+          if (typeof value === 'string') encodedFields[key] = { stringValue: value };
+          else if (typeof value === 'number') encodedFields[key] = { integerValue: String(value) };
+          else if (typeof value === 'boolean') encodedFields[key] = { booleanValue: value };
+        }
+        const response = await fetch(
+          `http://127.0.0.1:8081/v1/projects/demo-test-project/databases/(default)/documents/${collectionName}/${documentId}`,
+          {
+            method: 'PATCH',
+            headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fields: encodedFields }),
+          },
+        );
+        if (!response.ok) {
+          throw new Error(`Failed to seed legacy ${collectionName} fixture: ${await response.text()}`);
+        }
+      };
+
+      await seedDocument('vehicles', remoteVehicleId, {
+        userId,
+        revision: 1,
+        lifecycle: 'active',
+      });
+      await seedDocument('reminderTypes', legacyReminderTypeDocumentId, {
+        userId,
+        name: 'Interrupted legacy reminder',
+        isCustom: true,
+        vehicleId,
+      });
+    }
+
     const migration = await new SyncService(userId).performInitialMigration();
     const [vehicles, reminderTypes, maintenanceRecords] = await Promise.all([
       getDocs(query(collection(db, 'vehicles'), where('userId', '==', userId))),
@@ -63,6 +103,7 @@ export async function migrateNumericReminderTypeReferences() {
     return {
       migration,
       localReminderTypeId: String(reminderTypeId),
+      legacyReminderTypeDocumentId,
       vehicles: vehicles.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       reminderTypes: reminderTypes.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       maintenanceRecords: maintenanceRecords.docs.map((snapshot) => snapshot.data()),
