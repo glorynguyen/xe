@@ -108,8 +108,10 @@ test('client cascade fences child writes and retains a resumable Vehicle tombsto
   expect(parent.fields.revision.integerValue).toBe('2');
 
   for (const child of childIds) {
+    // Use Emulator owner credentials to distinguish a missing document (404)
+    // from Rules intentionally denying the signed-in user's read of a missing row (403).
     const response = await request.get(documentUrl(child.collection, child.id), {
-      headers: authHeaders,
+      headers: { Authorization: 'Bearer owner' },
     });
     expect(response.status(), `${child.collection}/${child.id} should be drained`).toBe(404);
   }
