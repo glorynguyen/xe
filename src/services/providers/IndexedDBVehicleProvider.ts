@@ -153,6 +153,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           payload: {
             ...mapLocalVehicleToFirestore(newVehicle, this.userId, reminderIntervals, now),
             revision: 1,
+            lifecycle: 'active',
           },
           createdAt: now,
           status: 'pending',

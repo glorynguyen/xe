@@ -58,6 +58,7 @@ test('enforces Vehicle revision increments and reports stale bases as conflicts'
         userId: { stringValue: user.localId },
         nickname: { stringValue: 'Revision vehicle' },
         revision: { integerValue: '1' },
+        lifecycle: { stringValue: 'active' },
       },
     },
   });

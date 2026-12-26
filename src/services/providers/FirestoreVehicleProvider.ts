@@ -62,6 +62,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
         ...vehicleData,
         userId: this.userId,
         revision: 1,
+        lifecycle: 'active',
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       }),

@@ -424,9 +424,10 @@ export class SyncService {
             }
           }
 
-          const vehicleData = cleanData(
-            mapLocalVehicleToFirestore(vehicle, this.userId, newReminderIntervals),
-          );
+          const vehicleData = cleanData({
+            ...mapLocalVehicleToFirestore(vehicle, this.userId, newReminderIntervals),
+            lifecycle: 'active',
+          });
           const revision = await runTransaction(db, async (transaction) => {
             const existing = await transaction.get(vehicleRef);
             if (!existing.exists()) {
