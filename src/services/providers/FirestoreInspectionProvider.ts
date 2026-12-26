@@ -73,15 +73,23 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     // Keep the same-device IndexedDB cache coherent while online. If the user
     // later goes offline, the provider can enqueue an update/upsert from this state.
     await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
+      const vehicleIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([this.userId, 'vehicle', vehicleId])
+        .first();
+      // Online vehicle IDs are remote IDs; Dexie Inspection rows are keyed by
+      // the local numeric Vehicle ID. Never write a remote ID into that key.
+      if (!vehicleIdentity) return;
+      const localVehicleId = vehicleIdentity.localId;
       await inspectionChecklistStatesTable.put({
         userId: this.userId,
-        vehicleId,
+        vehicleId: localVehicleId,
         checkedItems,
         updatedAt,
       });
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
-        .equals([this.userId, 'inspectionChecklistState', vehicleId])
+        .equals([this.userId, 'inspectionChecklistState', localVehicleId])
         .first();
       if (identity) {
         await syncIdentityMapTable.update(identity.id!, { remoteId: this.stateDocId(vehicleId), updatedAt });
@@ -89,7 +97,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         await syncIdentityMapTable.add({
           userId: this.userId,
           entityType: 'inspectionChecklistState',
-          localId: vehicleId,
+          localId: localVehicleId,
           remoteId: this.stateDocId(vehicleId),
           createdAt: updatedAt,
           updatedAt,
@@ -102,7 +110,15 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     await deleteDoc(doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)));
     // Preserve the identity mapping so a subsequent offline save can upsert the
     // deterministic document after this online delete.
-    await inspectionChecklistStatesTable.delete(vehicleId);
+    await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
+      const vehicleIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([this.userId, 'vehicle', vehicleId])
+        .first();
+      if (vehicleIdentity) {
+        await inspectionChecklistStatesTable.delete(vehicleIdentity.localId);
+      }
+    });
   }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {
