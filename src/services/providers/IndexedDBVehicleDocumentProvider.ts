@@ -156,11 +156,7 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     if (this.userId === 'local') {
       const existing = await vehicleDocumentsTable.get(id);
       if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-      if (updates.vehicleId !== undefined && parseLocalVehicleId(updates.vehicleId) !== existing.vehicleId) {
-        throw new Error('A Vehicle document cannot be moved to a different Vehicle.');
-      }
-      const { vehicleId: _vehicleId, ...rest } = updates;
-      await vehicleDocumentsTable.update(id, { ...rest, updatedAt: new Date() });
+      await vehicleDocumentsTable.update(id, { ...updates, updatedAt: new Date() });
       return;
     }
 
