@@ -240,7 +240,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           );
           const {
             intervals: reminderIntervals,
-            dependsOnReminderTypeOperations,
+            dependsOnOperationIds: dependsOnReminderTypeOperations,
           } = await mapReminderIntervalsToRemote(
             updatedVehicle.reminderIntervals ?? {},
             identities,
