@@ -167,26 +167,26 @@ Do not implement replay or deploy the new Rules until the following contract tes
 10. Ordinary child delete by the owner remains allowed while the parent is active; cascade child deletes are allowed while it is deleting; unauthorized deletes are rejected in both states.
 11. Direct client parent deletion is rejected. The trusted finalizer refuses to delete a parent while any matching child remains.
 12. After parent deletion, no child create/update can succeed for that Vehicle.
-14. Rules cover legacy `oilChanges` and both supported Vehicle ID representations without broadening owner access.
+13. Rules cover legacy `oilChanges` and both supported Vehicle ID representations without broadening owner access.
 
 ### Cascade, retries, and crash recovery
 
-15. More than 450 children in a collection are drained in multiple bounded batches.
-16. Inject failure after a committed child batch; retry drains only the remaining matching documents.
-17. Inject failure between collections; retry resumes by re-querying and completes all collections.
-18. Inject failure after all children are deleted but before finalization; retry invokes the finalizer and deletes the parent.
-19. The finalizer refuses to delete the parent if any matching child remains, including a child in a later collection.
-20. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion only through the matching receipt and acknowledges exactly once.
-21. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
-22. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
-23. Repeated retries do not delete records belonging to another UID or another Vehicle.
+14. More than 450 children in a collection are drained in multiple bounded batches.
+15. Inject failure after a committed child batch; retry drains only the remaining matching documents.
+16. Inject failure between collections; retry resumes by re-querying and completes all collections.
+17. Inject failure after all children are deleted but before finalization; retry invokes the finalizer and deletes the parent.
+18. The finalizer refuses to delete the parent if any matching child remains, including a child in a later collection.
+19. Inject failure after parent deletion but before local acknowledgement; retry recognizes remote completion only through the matching receipt and acknowledges exactly once.
+20. A child operation pending before delete is ordered ahead of the parent delete; a blocked dependency prevents deletion from starting.
+21. Two concurrent delete requests with different operation IDs produce one reservation owner and one recoverable conflict.
+22. Repeated retries do not delete records belonging to another UID or another Vehicle.
 
 ### Local atomicity and account recovery
 
-24. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
-25. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
-26. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
-27. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
+23. Child mutation racing local Vehicle delete cannot commit an orphaned child/outbox operation after the delete transaction commits.
+24. Failure during local receipt-photo cleanup rolls back the Vehicle delete intent and the entire local cascade, preserving the existing regression.
+25. Sign-out/account switch never replays the operation under another UID; signing back into the original UID can resume.
+26. Parent reservation remains durable across app reload and browser restart; no timeout clears it.
 
 ## 7. Rollout and stop conditions
 
