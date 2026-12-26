@@ -166,9 +166,23 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
       'rw',
       [reminderTypesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
-        if (await reminderTypesTable.get(localId)) {
-          localId = `${idBase}-${Date.now()}`;
-          if (await reminderTypesTable.get(localId)) {
+        const [existingType, existingIdentity] = await Promise.all([
+          reminderTypesTable.get(localId),
+          syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'reminderType', localId])
+            .first(),
+        ]);
+        if (existingType || existingIdentity) {
+          localId = `${idBase}-${Date.now()}-${createStableId().slice(0, 8)}`;
+          const [duplicateType, duplicateIdentity] = await Promise.all([
+            reminderTypesTable.get(localId),
+            syncIdentityMapTable
+              .where('[userId+entityType+localId]')
+              .equals([this.userId, 'reminderType', localId])
+              .first(),
+          ]);
+          if (duplicateType || duplicateIdentity) {
             throw new Error(`A custom reminder type with ID ${localId} already exists.`);
           }
         }
