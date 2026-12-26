@@ -97,7 +97,7 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 - Checklist delete uses the persisted remote ID and Vehicle parent from the outbox payload. It reads the target first, verifies owner and immutable Vehicle parent, then deletes. A retry is acknowledged only after the target is confirmed absent.
 - Inspection log create uses its persisted UUID as the document ID and records a create receipt. An occupied ID without the matching receipt fails closed. Log updates are unsupported because the local provider exposes create/delete only.
 - Inspection log delete verifies the owner and immutable Vehicle parent before deletion; a retry is acknowledged only after a read confirms absence.
-- Both entity types require the persisted remote Vehicle ID; no local numeric ID is translated or guessed during replay. The existing Firestore Rules owner/parent checks remain unchanged and are exercised against the Emulator.
+- Both entity types require the persisted remote Vehicle ID; no local numeric ID is translated or guessed during replay. Firestore Rules now permit authenticated reads of missing deterministic Inspection IDs (no data is disclosed), while existing documents remain owner/admin-only; create receipts are immutable on updates. These source Rules are tested against the Emulator and are not deployed.
 
 ### Maintenance records, reminder types, vehicle documents
 
