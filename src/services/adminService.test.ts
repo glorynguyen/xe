@@ -14,6 +14,8 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn((...args: unknown[]) => ({ ref: args })),
   deleteDoc: vi.fn().mockResolvedValue(undefined),
   query: vi.fn(),
+  orderBy: vi.fn(),
+  limit: vi.fn(),
   where: vi.fn(),
   Timestamp: class {
     seconds: number;
@@ -403,4 +405,60 @@ describe('adminService', () => {
       expect(doc).toHaveBeenCalledWith(expect.anything(), 'vehicles', 'veh1');
     });
   });
+
+  describe('email history and delivery status', () => {
+    test('normalizes malformed email history records and status values', async () => {
+      (getDocs as any).mockResolvedValueOnce({
+        docs: [
+          { id: 'email-1', data: () => ({ mode: 'test', status: 'delivered', sentAt: new Timestamp(100, 0) }) },
+          { id: 'email-2', data: () => ({ mode: 'unknown', status: 'unexpected', resendId: 42 }) },
+        ],
+      });
+      const history = await adminService.getAllEmailHistory();
+      expect(history).toEqual([
+        expect.objectContaining({ id: 'email-1', mode: 'test', status: 'delivered', feedbackTitle: 'Email delivery test', resendId: 'email-1', sentAt: expect.any(Date) }),
+        expect.objectContaining({ id: 'email-2', mode: 'feedback', status: 'accepted', feedbackTitle: 'Feedback submission', resendId: 'email-2', sentAt: undefined }),
+      ]);
+    });
+
+    test('does not request statuses for an empty email ID list', async () => {
+      await expect(adminService.getEmailStatuses([])).resolves.toEqual({});
+    });
+
+    test('requests at most 50 statuses and returns the Worker response', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ statuses: { 'email-1': { status: 'delivered' } } }) });
+      vi.stubGlobal('fetch', fetchMock);
+      const emailIds = Array.from({ length: 55 }, (_, index) => `email-${index}`);
+      await expect(adminService.getEmailStatuses(emailIds)).resolves.toEqual({ 'email-1': { status: 'delivered' } });
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).emailIds).toHaveLength(50);
+    });
+
+    test('reports endpoint errors and defaults missing status maps', async () => {
+      vi.stubEnv('VITE_FEEDBACK_EMAIL_API_URL', 'https://mail-api.example.workers.dev');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: vi.fn().mockResolvedValue({ error: 'Forbidden' }) }));
+      await expect(adminService.getEmailStatuses(['email-1'])).rejects.toThrow('Forbidden');
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({}) }));
+      await expect(adminService.getEmailStatuses(['email-1'])).resolves.toEqual({});
+    });
+  });
+
+  describe('error reports', () => {
+    test('normalizes report fields and sorts newest first', async () => {
+      (getDocs as any).mockResolvedValueOnce({
+        docs: [
+          { id: 'old', data: () => ({ capturedAt: '2024-01-01T00:00:00.000Z', online: true }) },
+          { id: 'new', data: () => ({ capturedAt: '2024-02-01T00:00:00.000Z', online: false, source: 'window.error' }) },
+        ],
+      });
+      const reports = await adminService.getAllErrorReports();
+      expect(reports.map((report) => report.id)).toEqual(['new', 'old']);
+      expect(reports[0]).toEqual(expect.objectContaining({
+        source: 'window.error', name: 'Error', appVersion: 'unknown', online: false, fingerprint: '',
+        timestamp: new Date('2024-02-01T00:00:00.000Z'),
+      }));
+    });
+  });
+
 });

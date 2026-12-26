@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => {
+  const maintenanceRecordsTable = {
+    get: vi.fn(), add: vi.fn().mockResolvedValue(21), update: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined), toCollection: vi.fn(), where: vi.fn(),
+  };
+  const vehiclesTable = { get: vi.fn() };
+  const reminderTypesTable = { get: vi.fn() };
+  const identityQuery = { equals: vi.fn(), first: vi.fn() };
+  let identityKey: unknown[] = [];
+  identityQuery.equals.mockImplementation((key: unknown[]) => { identityKey = key; return identityQuery; });
+  identityQuery.first.mockImplementation(async () => {
+    if (identityKey[1] === 'vehicle') return { remoteId: 'remote-vehicle-7' };
+    if (identityKey[1] === 'maintenanceRecord') return { remoteId: 'remote-record-21' };
+    return undefined;
+  });
+  const syncIdentityMapTable = { where: vi.fn(() => identityQuery), add: vi.fn().mockResolvedValue(undefined) };
+  const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
+  outboxQuery.between.mockReturnValue(outboxQuery);
+  const syncOutboxTable = { where: vi.fn(() => outboxQuery), add: vi.fn().mockResolvedValue(undefined) };
+  const localDb = {
+    transaction: vi.fn(async (_mode: string, _tables: unknown[], callback: () => unknown) => callback()),
+  };
+  return {
+    maintenanceRecordsTable, vehiclesTable, reminderTypesTable,
+    syncIdentityMapTable, syncOutboxTable, identityQuery, outboxQuery, localDb,
+  };
+});
+
+vi.mock('dexie', () => ({ liveQuery: vi.fn() }));
+vi.mock('../localDb', () => ({
+  default: mocks.localDb,
+  maintenanceRecordsTable: mocks.maintenanceRecordsTable,
+  vehiclesTable: mocks.vehiclesTable,
+  reminderTypesTable: mocks.reminderTypesTable,
+  syncIdentityMapTable: mocks.syncIdentityMapTable,
+  syncOutboxTable: mocks.syncOutboxTable,
+}));
+
+import { IndexedDBMaintenanceRecordProvider } from './IndexedDBMaintenanceRecordProvider';
+
+describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () => {
+  let provider: IndexedDBMaintenanceRecordProvider;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('crypto', { randomUUID: vi.fn()
+      .mockReturnValueOnce('maintenance-record-remote-id')
+      .mockReturnValueOnce('create-operation')
+      .mockReturnValueOnce('update-operation')
+      .mockReturnValueOnce('delete-operation') });
+    provider = new IndexedDBMaintenanceRecordProvider('account-1');
+    mocks.vehiclesTable.get.mockResolvedValue({ id: 7, userId: 'account-1' });
+    mocks.maintenanceRecordsTable.get.mockResolvedValue({
+      id: 21, userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), odometer: 50000, createdAt: new Date('2026-01-01'),
+    });
+    mocks.outboxQuery.toArray.mockResolvedValue([
+      { operationId: 'vehicle-create', operationType: 'create', status: 'pending' },
+      { operationId: 'old-ack', operationType: 'update', status: 'acknowledged' },
+    ]);
+  });
+
+  const record = {
+    vehicleId: '7', reminderTypeId: 'oil-change', date: new Date('2026-01-01'),
+    odometer: 50000, cost: 100, currency: 'USD',
+    serviceProviderName: 'Workshop', serviceProviderPhone: '123',
+    serviceProviderAddress: 'Street', warrantyUntilDate: new Date('2027-01-01'),
+    warrantyUntilOdometer: 60000, notes: 'service', receiptPhotos: ['photo-1'],
+  };
+
+  test('creates a record with stable identity and a dependent create operation', async () => {
+    await provider.addMaintenanceRecord(record as any);
+
+    expect(mocks.maintenanceRecordsTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change',
+    }));
+    expect(mocks.syncIdentityMapTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'maintenanceRecord', localId: '21', remoteId: 'maintenance-record-remote-id',
+    }));
+    expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'maintenanceRecord', operationType: 'create',
+      payload: expect.objectContaining({
+        vehicleId: 'remote-vehicle-7', reminderTypeId: 'oil-change',
+        serviceProviderName: 'Workshop', receiptPhotos: ['photo-1'],
+      }),
+      dependsOnOperationIds: ['vehicle-create'],
+    }));
+  });
+
+  test('updates a record and queues dependencies on prior and parent operations', async () => {
+    await provider.updateMaintenanceRecord('21', { odometer: 52000, notes: 'updated' });
+
+    expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'maintenanceRecord', operationType: 'update',
+      remoteId: 'remote-record-21',
+      payload: expect.objectContaining({ odometer: 52000, vehicleId: 'remote-vehicle-7' }),
+      dependsOnOperationIds: ['vehicle-create'],
+    }));
+    expect(mocks.maintenanceRecordsTable.update).toHaveBeenCalledWith(
+      21, expect.objectContaining({ odometer: 52000, notes: 'updated' }),
+    );
+  });
+
+  test('deletes a record and queues a delete operation before removing it locally', async () => {
+    await provider.deleteMaintenanceRecord('21');
+
+    expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'maintenanceRecord', operationType: 'delete',
+      remoteId: 'remote-record-21',
+      payload: { vehicleId: 'remote-vehicle-7' },
+      dependsOnOperationIds: ['vehicle-create'],
+    }));
+    expect(mocks.maintenanceRecordsTable.delete).toHaveBeenCalledWith(21);
+  });
+
+  test('rejects cross-account parents and Vehicles pending deletion', async () => {
+    mocks.vehiclesTable.get.mockResolvedValueOnce({ id: 7, userId: 'another-account' });
+    await expect(provider.addMaintenanceRecord(record as any)).rejects.toThrow('owned by this account');
+
+    mocks.vehiclesTable.get.mockResolvedValueOnce({ id: 7, userId: 'account-1' });
+    mocks.outboxQuery.toArray.mockResolvedValueOnce([
+      { operationId: 'vehicle-delete', operationType: 'delete', status: 'pending' },
+    ]);
+    await expect(provider.addMaintenanceRecord(record as any)).rejects.toThrow('pending deletion');
+  });
+});
