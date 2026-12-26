@@ -268,6 +268,12 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       async () => {
         const existing = await maintenanceRecordsTable.get(id);
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+        if (
+          updates.vehicleId !== undefined &&
+          parseLocalVehicleId(updates.vehicleId) !== existing.vehicleId
+        ) {
+          throw new Error('A maintenance record cannot be moved to a different Vehicle.');
+        }
 
         const identity = await syncIdentityMapTable
           .where('[userId+entityType+localId]')
