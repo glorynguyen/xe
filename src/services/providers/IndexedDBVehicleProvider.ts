@@ -334,10 +334,12 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
           );
-          baseRevision = Math.max(
-            baseRevision,
-            pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
-          );
+          baseRevision =
+            Math.max(
+              baseRevision,
+              pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+            ) +
+            pendingOperations.filter((operation) => operation.operationType === 'update').length;
           const pendingChildOperations = (await syncOutboxTable
             .where('userId')
             .equals(this.userId)
