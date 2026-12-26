@@ -137,7 +137,12 @@ service cloud.firestore {
     }
     match /reminderTypes/{typeId} {
       allow create: if canCreateVehicleChild(true);
-      allow read, delete: if isOwnerExisting() || isAdmin();
+      // Migration transactions read deterministic IDs before creating them.
+      // A missing document reveals no data; existing documents stay owner/admin-only.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(true);
       allow list: if isAdmin();
     }
