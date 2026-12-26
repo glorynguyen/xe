@@ -163,6 +163,26 @@ test('active parent permits valid child writes; deleting parent still permits ow
   expect(numericLegacyUpdate.status()).toBe(403);
 });
 
+test('reminder type get permits authenticated missing-ID checks but protects existing documents', async ({ request }) => {
+  const owner = await createOwner();
+  const other = await createOwner();
+  const ownId = 'reminder-owner-' + Date.now();
+  const foreignId = 'reminder-foreign-' + Date.now();
+  const missingId = 'reminder-missing-' + Date.now();
+  await seed(request, 'reminderTypes', ownId, { userId: owner.localId, name: 'Owner reminder' });
+  await seed(request, 'reminderTypes', foreignId, { userId: other.localId, name: 'Foreign reminder' });
+
+  const get = (id: string, token: string) =>
+    request.get(url('reminderTypes', id), { headers: { Authorization: 'Bearer ' + token } });
+
+  const missing = await get(missingId, owner.idToken);
+  expect(missing.status()).toBe(404);
+  const own = await get(ownId, owner.idToken);
+  expect(own.ok()).toBe(true);
+  const foreign = await get(foreignId, owner.idToken);
+  expect(foreign.status()).toBe(403);
+});
+
 test('scoped reminder type migration creates the child with its final remote Vehicle ID', async ({ request }) => {
   const owner = await createOwner();
   const auth = { Authorization: `Bearer ${owner.idToken}` };
