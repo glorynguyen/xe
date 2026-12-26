@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => {
   };
   const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
-  identityQuery.equals.mockReturnValue(identityQuery);
   syncOutboxTable.where.mockReturnValue(outboxQuery);
   outboxQuery.between.mockReturnValue(outboxQuery);
   const localDb = {
