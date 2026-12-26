@@ -28,6 +28,7 @@ import { deliverInspectionMutation, InspectionOutboxOperationError } from './ins
 
 const base = {
   operationId: 'inspection-op-1',
+  createdAt: new Date('2026-12-26T00:00:00.000Z'),
   userId: 'account-1',
   entityType: 'inspectionChecklistState' as const,
   remoteId: 'account-1_remote-vehicle-1',
@@ -77,14 +78,15 @@ describe('Inspection outbox adapter', () => {
       createOperationId: 'different-create-operation',
       lastMutationOperationId: base.operationId,
     };
-    await expect(deliverInspectionMutation({} as never, base)).rejects.toThrow(
-      'without this operation’s create receipt',
-    );
+    await expect(deliverInspectionMutation({} as never, base)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
   });
 
-  test('updates only an existing owner-owned checklist with the same Vehicle parent', async () => {
+  test('upserts checklist state and never overwrites a newer remote version', async () => {
     mocks.state.exists = true;
-    mocks.state.data = { userId: 'account-1', vehicleId: 'remote-vehicle-1' };
+    mocks.state.data = { userId: 'account-1', vehicleId: 'remote-vehicle-1', updatedAt: new Date('2026-12-25T00:00:00.000Z') };
     const operation = {
       ...base,
       operationId: 'inspection-update-1',
@@ -95,14 +97,37 @@ describe('Inspection outbox adapter', () => {
       status: 'acknowledged',
       alreadyApplied: false,
     });
-    expect(mocks.transaction.update).toHaveBeenCalledWith(
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ checkedItems: { brakes: false }, lastMutationOperationId: operation.operationId }),
     );
 
-    mocks.state.exists = false;
-    await expect(deliverInspectionMutation({} as never, operation)).rejects.toThrow(
-      'Remote checklist state does not exist',
+    mocks.state.data = {
+      userId: 'account-1',
+      vehicleId: 'remote-vehicle-1',
+      updatedAt: new Date('2026-12-27T00:00:00.000Z'),
+      checkedItems: { brakes: true },
+      createOperationId: 'original-create',
+    };
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
+    expect(mocks.transaction.set).toHaveBeenCalledTimes(1);
+
+    mocks.state.data = {
+      userId: 'account-1',
+      vehicleId: 'remote-vehicle-1',
+      updatedAt: new Date('2026-12-26T00:00:00.000Z'),
+    };
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: false,
+    });
+    expect(mocks.transaction.set).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ createOperationId: undefined, lastMutationOperationId: operation.operationId }),
+      { merge: true },
     );
   });
 
