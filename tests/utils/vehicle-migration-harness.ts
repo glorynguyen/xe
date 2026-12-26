@@ -134,12 +134,17 @@ export async function migrateNumericReminderTypeReferences(
 
     // Exercise cloud materialization too: it must rebuild the same durable local-to-remote
     // identity mappings after atomically replacing the account cache.
-    await new SyncService(userId).downloadCloudDataToLocal();
-    const materializedInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
-      .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
+    let materializedInspectionIdentities: typeof migrationInspectionIdentities = [];
+    if (!seedLegacyPartialMigration) {
+      await new SyncService(userId).downloadCloudDataToLocal();
+      materializedInspectionIdentities = (await syncIdentityMapTable.where('userId').equals(userId).toArray())
+        .filter((entry) => entry.entityType === 'inspectionChecklistState' || entry.entityType === 'inspectionLog');
+    }
 
     return {
       migration,
+      localVehicleId: String(vehicleId),
+      localInspectionLogId: 'migration-inspection-log',
       localReminderTypeId: String(reminderTypeId),
       legacyReminderTypeDocumentId,
       vehicles: vehicles.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
