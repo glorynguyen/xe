@@ -302,7 +302,7 @@ test('renews only a live lease owned by the matching account and fencing token',
   }, sequence);
   expect(claim?.claimToken).toBe('renewal-owner');
 
-  const renew = (userId: string, token: string, at: string) =>
+  const renew = (userId: string, token: string, at: string, durationMs = 30_000) =>
     page.evaluate(async ({ sequence, userId, token, at }) => {
       const { renewOutboxClaim } = await import('/src/services/outboxLease.ts');
       return renewOutboxClaim({
@@ -310,9 +310,9 @@ test('renews only a live lease owned by the matching account and fencing token',
         sequence,
         claimToken: token,
         now: new Date(at),
-        leaseDurationMs: 30_000,
+        leaseDurationMs: durationMs,
       });
-    }, { sequence, userId, token, at });
+    }, { sequence, userId, token, at, durationMs });
 
   expect(await renew('account-b', 'renewal-owner', '2026-12-26T12:00:10.000Z')).toBe(false);
   expect(await renew('account-a', 'stale-owner', '2026-12-26T12:00:10.000Z')).toBe(false);
@@ -324,6 +324,15 @@ test('renews only a live lease owned by the matching account and fencing token',
     return entry?.leaseExpiresAt?.toISOString();
   }, sequence);
   expect(renewedExpiry).toBe('2026-12-26T12:00:40.000Z');
+
+  // A short renewal from a delayed callback must not shorten the existing lease.
+  expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:11.000Z', 1_000)).toBe(true);
+  const nonShortenedExpiry = await page.evaluate(async (sequence) => {
+    const localDb = await import('/src/services/localDb.ts');
+    const entry = await localDb.syncOutboxTable.get(sequence);
+    return entry?.leaseExpiresAt?.toISOString();
+  }, sequence);
+  expect(nonShortenedExpiry).toBe('2026-12-26T12:00:40.000Z');
 
   // At the exact expiry boundary, renewal must fail rather than resurrect ownership.
   expect(await renew('account-a', 'renewal-owner', '2026-12-26T12:00:40.000Z')).toBe(false);
