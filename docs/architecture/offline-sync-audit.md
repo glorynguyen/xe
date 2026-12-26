@@ -456,7 +456,7 @@ The signed-in IndexedDB Inspection provider now journals checklist-state and ins
 - Checklist and log operations depend on pending parent Vehicle operations and earlier operations for the same Inspection entity. Payloads carry the remote Vehicle ID, never the local IndexedDB ID.
 - Vehicle deletion now waits for pending Inspection checklist and log operations targeting that remote Vehicle, preventing delayed child writes after the tombstone cascade.
 - Initial migration and cloud materialization now persist Inspection identity mappings. Existing local rows without a mapping are not assigned guessed log identities.
-- The Inspection logs Firestore Rules now permit owner-scoped list queries. The client query is constrained by `userId == auth.uid`; unscoped and cross-account queries remain denied.
+- Firestore Rules already permit owner-scoped Inspection log list queries through `allow read: if isOwnerExisting() || isAdmin()` (`read` includes `list`); the separate admin-only `allow list` does not override it because matching Rules grants are ORed. No Rules change is needed. The Emulator test locks in owner-scoped access and denial of unscoped/cross-account queries.
 - Device-local behavior remains local-only. This is mutation-intent and identity coverage only; it does not enable replay, provider switching, reconciliation, or deployment.
 
 The real-IndexedDB browser test covers checklist create/update/delete, log create/delete, identity mapping, parent and same-entity dependency ordering, Vehicle-delete ordering, and transaction rollback. A Firestore Emulator test covers owner-scoped Inspection log queries and rejects unscoped or foreign-account queries.
