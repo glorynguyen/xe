@@ -21,12 +21,15 @@ import localDb from '../localDb';
 import { mapLocalVehicleToFirestore } from '../../utils/vehicleSyncMapper';
 import { DEFAULT_REMINDER_TYPES } from '../defaults';
 
-function mapReminderIntervalsToRemote(
+async function mapReminderIntervalsToRemote(
   intervals: NonNullable<LocalVehicle['reminderIntervals']>,
   identities: Array<{ entityType: string; localId: string; remoteId: string }>,
   reminderTypes: Array<Pick<LocalReminderType, 'id' | 'isCustom' | 'userId'>>,
   userId: string,
-): NonNullable<LocalVehicle['reminderIntervals']> {
+): Promise<{
+  intervals: NonNullable<LocalVehicle['reminderIntervals']>;
+  dependsOnOperationIds: string[];
+}> {
   const reminderTypeIds = new Map(
     identities
       .filter((entry) => entry.entityType === 'reminderType')
@@ -45,13 +48,14 @@ function mapReminderIntervalsToRemote(
     });
   });
 
-  return Object.fromEntries(
-    Object.entries(intervals).map(([localId, value]) => {
+  const dependencies = new Set<string>();
+  const mappedEntries = await Promise.all(
+    Object.entries(intervals).map(async ([localId, value]) => {
       const localType = localTypes.get(localId);
       if (!localType) {
         throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
       }
-      if (!localType.isCustom) return [localId, value];
+      if (!localType.isCustom) return [localId, value] as const;
       if ((localType.userId ?? 'local') !== userId) {
         throw new Error(
           `Vehicle reminder interval references a custom type outside account ${userId}`,
@@ -63,9 +67,31 @@ function mapReminderIntervalsToRemote(
           `Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`,
         );
       }
-      return [remoteId, value];
+
+      const previousOperations = await syncOutboxTable
+        .where('[userId+entityType+localId+sequence]')
+        .between(
+          [userId, 'reminderType', localId, 0],
+          [userId, 'reminderType', localId, Number.MAX_SAFE_INTEGER],
+        )
+        .toArray();
+      const pendingOperations = previousOperations.filter(
+        (operation) => operation.status !== 'acknowledged',
+      );
+      if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
+        throw new Error(
+          `Vehicle reminder interval references custom reminder type ${localId} pending deletion`,
+        );
+      }
+      pendingOperations.forEach((operation) => dependencies.add(operation.operationId));
+      return [remoteId, value] as const;
     }),
   );
+
+  return {
+    intervals: Object.fromEntries(mappedEntries),
+    dependsOnOperationIds: Array.from(dependencies),
+  };
 }
 
 function createStableId(): string {
