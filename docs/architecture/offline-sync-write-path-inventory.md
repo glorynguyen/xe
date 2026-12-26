@@ -69,7 +69,7 @@ These are not currently atomic with any sync intent because no outbox exists. Th
 
 It removes the vehicle's local children and cleans up receipt-photo blobs only when no remaining maintenance/document record references them. Instrumentation must preserve this local atomicity. It must not turn the cascade into a sequence of independent local commits.
 
-The corresponding Firestore provider separately queries and batch-deletes cloud child collections before deleting the parent. That cloud cascade is resumable only at the level of repeated deletes; it is not one atomic cross-collection transaction. A future outbox design must represent delete intent and dependency progress explicitly rather than assuming local and remote cascades are equivalent.
+The Firestore provider now first commits an owner-authorized `active` → `deleting` parent tombstone, then queries and batch-deletes the cloud child collections. The parent is intentionally retained: Rules cannot prove a recursive cascade is empty, and a later app session resumes cleanup from the persisted operation ID. This remote tombstone lifecycle is separate from the atomic local Dexie cascade; a future outbox replay design must preserve that distinction.
 
 ### Identity mismatches that instrumentation must respect
 
@@ -120,7 +120,7 @@ A follow-up read of the sync and migration services found important table writes
 
 1. Each in-scope local mutation API produces exactly one durable operation with the expected account, entity type, local ID, operation type, and payload snapshot.
 2. Entity mutation and outbox insertion commit or roll back together for every create/update/delete path.
-3. Vehicle cascade deletion creates durable delete intent for every in-scope cloud-backed child and the parent, while preserving the existing local transaction and receipt-photo reference cleanup.
+3. Vehicle deletion preserves the atomic local Dexie cascade and durable account-scoped delete intent; remote execution must reserve a retained Vehicle tombstone and drain cloud children, never physically delete the remote parent.
 4. Account A's pending operations are invisible to and never replayed by account B.
 5. Repeated writes and reconnects retain stable operation IDs and remote IDs; retries do not create duplicate remote documents.
 6. No outbox operation is created for fuel, parts, legacy oil-change rows, or receipt-photo blobs in this phase.
@@ -165,7 +165,7 @@ The hook/provider selection remains connectivity-dependent: signed-in online cal
 | IndexedDB update | Reads row/owner, then separately calls `vehiclesTable.update` | Make owner check, row update, identity lookup and outbox insert atomic in one read-write transaction |
 | IndexedDB delete | One transaction deletes Vehicle and local children across maintenance, reminder types, inspection state/logs, documents, legacy oil changes, fuel, parts, and receipt-photo references | Preserve the existing local cascade and photo reference cleanup in the same transaction; append durable remote delete dependencies for cloud-backed children and parent |
 | Firestore create/update | `addDoc` / `updateDoc` directly mutate remote documents | Retire as UI mutation path after Dexie mutation + replay + reconciliation are proven |
-| Firestore delete | Queries and batch-deletes cloud children (including legacy `oilChanges`) before deleting parent, with owner recheck | Preserve safe, account-scoped, resumable behavior; explicitly decide legacy cloud `oilChanges` cleanup when designing Vehicle delete dependencies |
+| Firestore delete | Reserves a permanent parent tombstone, then queries and batch-deletes cloud children (including legacy `oilChanges`) in bounded batches | Preserve owner-scoped cleanup and resume from the tombstone; do not physically delete the remote parent |
 | Initial sign-in migration | `SyncService.performInitialMigration` writes Vehicle docs with deterministic `legacy_<uid>_vehicle_<localId>` IDs using `setDoc` | Treat as historical migration, not a user mutation/outbox event; persist identity mapping during an explicit migration/backfill before replay can target these rows |
 | Cloud download | `SyncService.downloadCloudDataToLocal` clears and rebuilds the account cache in a Dexie transaction; creates new local Vehicle IDs and keeps cloud→local mapping only in an in-memory Map | Persist identity mappings in the same transaction as materialization; do not clear/replace local rows while pending local operations exist |
 | Ownership recovery | `claimUnclaimedLocalData` and `claimLegacyDataForReturningAccount` modify `userId` in Dexie transactions | Keep as explicit ownership/backfill workflows, not ordinary user update operations; define how mappings and pending operations are handled |
@@ -233,14 +233,15 @@ Consequences:
 
 ### Vehicle delete compatibility contract
 
-The current remote deletion behavior is more specific than a generic parent delete:
+The current remote deletion behavior is:
 
-1. Verify the Vehicle belongs to the active account.
-2. Query each cloud child collection by `userId` and `vehicleId`, accepting both string and numeric representations for numeric IDs: `oilChanges`, `maintenanceRecords`, `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
-3. Delete child documents in Firestore batches of at most 450 writes.
-4. Re-read and re-check ownership immediately before deleting the parent Vehicle.
+1. Verify the Vehicle belongs to the active account in a Firestore transaction.
+2. Transition `active` → `deleting`, persist a stable `deleteOperationId` and server timestamp, and increment the revision exactly once.
+3. Query each cloud child collection by both `userId` and `vehicleId`, accepting string and canonical numeric representations: `oilChanges`, `maintenanceRecords`, Vehicle-scoped `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
+4. Delete child documents in batches of at most 450 writes and re-query until empty.
+5. Keep the parent tombstone permanently; a later app session resumes cleanup using its stored operation ID.
 
-The future Vehicle delete replay must preserve this account-scoped, retry-safe behavior, including legacy cloud `oilChanges`. Legacy oil changes remain excluded from normal entity sync; that exclusion must not silently remove the established cleanup on Vehicle deletion. A single logical Vehicle-delete outbox operation can own a resumable remote cascade: on each attempt it re-queries remaining children, deletes bounded chunks, rechecks the parent owner, and is acknowledged only after the parent is absent/deleted. It must execute after earlier pending child operations for the same Vehicle so those operations cannot recreate children after the cascade. This approach avoids requiring individual identity-map entries for legacy `oilChanges` solely to preserve the existing cascade; confirm the final worker implementation against the emulator before enabling replay.
+Legacy cloud oil changes remain excluded from normal entity sync but are included in this cleanup. User-wide reminder types without `vehicleId`, other accounts' records, Fuel, Parts, and receipt-photo blobs are outside the remote cascade. Firestore Rules block child creates/updates once the tombstone commits and allow owner child deletes during cleanup. The remote parent is not physically deleted, even after all known children have been drained.
 
 The local Dexie delete transaction has a separate preservation contract: it deletes local oil-change rows, maintenance records, vehicle-scoped custom reminder types, inspection state/logs, vehicle documents, Fuel records, Parts, and the Vehicle; it also deletes receipt-photo blobs only when no remaining maintenance/document row references them. Fuel, Parts, and blobs remain outside normal cloud sync. Preserve the local cascade atomically while not emitting remote entity operations for those local-only rows.
 

@@ -69,8 +69,12 @@ export interface Vehicle {
   estimatedResaleValue?: number | null;
   monthlyLoanPayment?: number | null;
   loanTermMonths?: number | null;
-  /** Monotonic Firestore revision used for optimistic concurrency and delete reservation. */
+  /** Monotonic Firestore revision used for optimistic concurrency and deletion fencing. */
   revision?: number;
+  /** Remote lifecycle; deleting Vehicles are retained as tombstones and hidden from normal reads. */
+  lifecycle?: 'active' | 'deleting';
+  deleteOperationId?: string;
+  deleteRequestedAt?: Date | string;
   // New: Custom intervals per reminder type
   reminderIntervals?: {
     [reminderTypeId: string]: {

@@ -388,7 +388,7 @@ Signed-in IndexedDB Vehicle deletion now requires a persisted account-scoped Veh
 
 The local cascade contract remains unchanged, including local cleanup of legacy oil changes, Fuel/Parts, reminder types, inspection data, vehicle documents, and unreferenced receipt-photo blobs. A real IndexedDB browser test verifies that a failure after the outbox insert rolls back both the intent and the entire local cascade. The earlier cascade-cleanup failure test remains in place.
 
-This adds durable delete intent but not remote delete replay. Once implemented, replay must preserve the existing Firestore account-owner checks, bounded child batches, legacy `oilChanges` cleanup, and retry-safe parent deletion. Vehicle UI reads still switch providers with connectivity; do not treat a queued delete as remotely applied or enable replay until worker, reconciliation, and account-isolation proofs pass.
+This adds durable delete intent but not remote delete replay. Any future replay must use the accepted client tombstone contract: owner-authorized reservation, Rules-enforced child-write fence, bounded child batches, legacy `oilChanges` cleanup, and a retained parent. It must never physically delete the remote Vehicle. Vehicle UI reads still switch providers with connectivity; do not treat a queued delete as remotely applied or enable replay until worker, reconciliation, and account-isolation proofs pass.
 
 
 ## Legacy Vehicle identity recovery boundary
@@ -418,15 +418,15 @@ Vehicle creates start at revision 1. Supported online updates and initial migrat
 
 The rules intentionally make revision checks mandatory for all Vehicle writes, including writes by existing clients. Older deployed clients that create revisionless Vehicles or update without incrementing `revision` will be rejected after these rules are deployed. Do not deploy the strict rules until the client rollout and minimum-supported-version strategy are explicitly decided and validated. Existing revisionless cloud documents remain readable and can be advanced by the new transactional client.
 
-This prototype proves update revision semantics only. Vehicle deletion still performs a multi-batch child cascade before deleting the parent; a revision check alone cannot fence concurrent child/parent mutations or recover safely from a crash mid-cascade. Implement and prove the finalized durable delete reservation/fence contract, including its recovery semantics, before enabling Vehicle delete replay. Revision enforcement does not enable outbox replay or make provider switching safe.
+This prototype proves update revision semantics only. The client tombstone implementation now fences concurrent Vehicle/child mutations and resumes a bounded child cascade after restart, but it does not implement outbox replay or make provider switching safe. Revision enforcement and the tombstone cascade do not enable outbox replay.
 
 
-## Vehicle delete-fence contract (PR #110)
+## Vehicle delete-fence contract (client tombstone implementation)
 
-The implementation contract is finalized in `docs/architecture/vehicle-delete-fence-contract.md`. This is a documentation decision only; it does not change Firestore Rules or runtime behavior.
+The current contract is documented in `docs/architecture/vehicle-delete-fence-contract.md` and implemented by the Firestore provider and Rules. No Firebase Functions or other trusted backend is used.
 
-The contract fixes the remote lifecycle (`active` → `deleting` → parent absent), uses authenticated callable backend operations for reservation and finalization, and makes the reservation transaction the linearization point. The reservation is guarded by the captured Vehicle revision and stable outbox operation ID. A matching server-owned receipt is required to acknowledge an already-absent parent.
+The remote lifecycle is `active` → `deleting` → retained tombstone. The owner commits the transition in a Firestore transaction using a stable operation ID, server timestamp, and monotonic revision. The parent remains permanently present; the client drains children in bounded batches and resumes after reload by reading the operation ID from the tombstone. Normal Vehicle reads hide tombstones.
 
-Every vehicle-bound child create/update must reference the stable remote Vehicle document ID, match the owner, and require an active parent. User-wide reminder types without a `vehicleId` are outside a particular Vehicle cascade. Legacy numeric child references remain eligible for cleanup but must be backfilled or quarantined before new writes can rely on them. Admin SDK child writers must check the parent and write the child in one transaction because they bypass Firestore Rules.
+Every vehicle-bound child create/update requires a stable string remote Vehicle ID, matching owner, and active parent. User-wide reminder types without a `vehicleId` are outside a particular Vehicle cascade. Legacy numeric child references remain eligible for cleanup. Rules deny client parent deletion and block child writes after reservation while allowing owner child deletes during cleanup.
 
-The current repository still has no Firebase Functions package or Functions Emulator configuration. The next implementation work must add the trusted backend and Emulator proof, then the Rules fence and Dexie dependency guarantees. Vehicle delete replay remains disabled until the contract's test matrix and client-compatibility rollout gates pass.
+Vehicle delete replay remains disabled; this change does not implement an outbox replay worker or change the local Dexie cascade.

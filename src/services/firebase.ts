@@ -9,7 +9,6 @@ import {
 } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, FirebaseStorage } from 'firebase/storage';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-import { getFunctions, connectFunctionsEmulator, Functions } from 'firebase/functions';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env || {
   VITE_FIREBASE_API_KEY: 'mock-api-key',
@@ -48,8 +47,6 @@ export const db =
 export const storage =
   import.meta.env.MODE === 'test' ? ({} as unknown as FirebaseStorage) : getStorage(app);
 
-export const functions =
-  import.meta.env.MODE === 'test' ? ({} as unknown as Functions) : getFunctions(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Connect to Firebase Emulator if in Cypress or development mode
@@ -70,9 +67,6 @@ if (useEmulator) {
     connectStorageEmulator(storage, '127.0.0.1', 9199);
     console.log('🔧 Connected to Firebase Storage Emulator');
 
-    // Connect callable deletion operations to the Functions Emulator.
-    connectFunctionsEmulator(functions, '127.0.0.1', 5001);
-    console.log('🔧 Connected to Firebase Functions Emulator');
   } catch (error) {
     console.warn('Failed to connect to Firebase Emulator:', error);
   }

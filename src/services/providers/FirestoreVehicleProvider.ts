@@ -1,36 +1,41 @@
 import {
-  collection,
   addDoc,
+  collection,
   doc,
-  query,
-  where,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
   Timestamp,
-  getDoc,
-  getDocs,
+  where,
   writeBatch,
-  limit,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '../firebase';
+import { db } from '../firebase';
 import { Vehicle } from '../../types';
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import { cleanData } from '../../utils/cleanData';
-import { updateVehicleWithRevision } from '../vehicleRevision';
-
-type ReserveVehicleDeleteResult = {
-  status: 'reserved' | 'already_reserved' | 'already_completed';
-};
-
-type FinalizeVehicleDeleteResult = {
-  status: 'completed' | 'already_completed';
-};
+import {
+  nextVehicleRevision,
+  readVehicleRevision,
+  updateVehicleWithRevision,
+} from '../vehicleRevision';
 
 const DELETE_BATCH_SIZE = 450;
+const DELETE_CHILD_COLLECTIONS = [
+  'oilChanges',
+  'maintenanceRecords',
+  'reminderTypes',
+  'inspectionChecklistStates',
+  'inspectionLogs',
+  'vehicleDocuments',
+] as const;
 
 export class FirestoreVehicleProvider implements IVehicleProvider {
   private userId: string;
+  private deleteOperations = new Map<string, Promise<void>>();
 
   constructor(userId: string) {
     if (!userId) {
@@ -46,24 +51,31 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       orderBy('createdAt', 'desc'),
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const vehicleData: Vehicle[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
+    return onSnapshot(q, (snapshot) => {
+      const allVehicles: Vehicle[] = snapshot.docs.map((snapshotDoc) => {
+        const data = snapshotDoc.data();
         return {
           ...data,
-          id: doc.id,
+          id: snapshotDoc.id,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
-          // Firestore returns Timestamp objects; normalize this field before
-          // estimateCurrentOdometer passes it to the Date constructor.
           currentOdometerUpdatedAt:
             data.currentOdometerUpdatedAt?.toDate?.() ?? data.currentOdometerUpdatedAt,
         } as Vehicle;
       });
-      onVehiclesUpdate(vehicleData);
-    });
 
-    return unsubscribe;
+      // A tombstone is intentionally hidden from normal UI reads. Seeing one on
+      // startup also resumes an interrupted client-side child cleanup.
+      allVehicles
+        .filter((vehicle) => vehicle.lifecycle === 'deleting')
+        .forEach((vehicle) => {
+          void this.deleteVehicle(vehicle.id).catch((error) => {
+            console.error(`Unable to resume deletion for Vehicle ${vehicle.id}:`, error);
+          });
+        });
+
+      onVehiclesUpdate(allVehicles.filter((vehicle) => vehicle.lifecycle !== 'deleting'));
+    });
   }
 
   public async addVehicle(vehicleData: VehicleData): Promise<string> {
@@ -93,67 +105,60 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
     );
   }
 
-  private getDeleteOperation(vehicleId: string): { storageKey: string; operationId: string } {
-    // Keep the same operation ID across retries in this browser. The server-side
-    // reservation is durable, so a lost response can safely be retried.
-    const storageKey = `vehicle-delete-operation:${this.userId}:${vehicleId}`;
-    let operationId = localStorage.getItem(storageKey);
-    if (!operationId) {
-      operationId = crypto.randomUUID();
-      localStorage.setItem(storageKey, operationId);
-    }
-    return { storageKey, operationId };
+  public deleteVehicle(vehicleId: string): Promise<void> {
+    const existing = this.deleteOperations.get(vehicleId);
+    if (existing) return existing;
+
+    const operation = this.performVehicleDelete(vehicleId).finally(() => {
+      this.deleteOperations.delete(vehicleId);
+    });
+    this.deleteOperations.set(vehicleId, operation);
+    return operation;
   }
 
-  public async deleteVehicle(vehicleId: string): Promise<void> {
+  private async performVehicleDelete(vehicleId: string): Promise<void> {
     const vehicleRef = doc(db, 'vehicles', vehicleId);
-    const vehicleSnapshot = await getDoc(vehicleRef);
-    let baseRevision = 0;
+    const generatedOperationId = crypto.randomUUID();
 
-    if (vehicleSnapshot.exists()) {
-      const vehicle = vehicleSnapshot.data();
+    // The owner performs the only allowed lifecycle transition. Firestore Rules
+    // validate the transition and fence all Vehicle-bound child writes at commit.
+    const operationId = await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(vehicleRef);
+      if (!snapshot.exists()) return null;
+
+      const vehicle = snapshot.data();
       if (vehicle.userId !== this.userId) {
         throw new Error('You do not have permission to delete this vehicle.');
       }
 
-      baseRevision = vehicle.revision === undefined ? 0 : vehicle.revision;
-      if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
-        throw new Error('The Vehicle has an invalid revision and cannot be deleted safely.');
+      const lifecycle = vehicle.lifecycle ?? 'active';
+      if (lifecycle === 'deleting') {
+        if (typeof vehicle.deleteOperationId !== 'string' || !vehicle.deleteOperationId) {
+          throw new Error('The Vehicle tombstone is missing its delete operation ID.');
+        }
+        return vehicle.deleteOperationId;
       }
-    }
+      if (lifecycle !== 'active') {
+        throw new Error(`Vehicle ${vehicleId} has an unsupported lifecycle state.`);
+      }
+      if (vehicle.deleteOperationId !== undefined || vehicle.deleteRequestedAt !== undefined) {
+        throw new Error('The active Vehicle contains stale deletion metadata.');
+      }
 
-    const { storageKey, operationId } = this.getDeleteOperation(vehicleId);
-    const reserveVehicleDelete = httpsCallable<
-      { vehicleId: string; operationId: string; baseRevision: number },
-      ReserveVehicleDeleteResult
-    >(functions, 'reserveVehicleDelete');
-    const reservation = await reserveVehicleDelete({
-      vehicleId,
-      operationId,
-      baseRevision,
+      const revision = nextVehicleRevision(readVehicleRevision(vehicle.revision));
+      transaction.update(vehicleRef, {
+        lifecycle: 'deleting',
+        deleteOperationId: generatedOperationId,
+        deleteRequestedAt: serverTimestamp(),
+        revision,
+      });
+      return generatedOperationId;
     });
 
-    if (reservation.data.status === 'already_completed') {
-      localStorage.removeItem(storageKey);
-      return;
-    }
-    if (
-      reservation.data.status !== 'reserved' &&
-      reservation.data.status !== 'already_reserved'
-    ) {
-      throw new Error('The Vehicle delete reservation returned an unknown status.');
-    }
+    // A missing parent is already absent. Otherwise keep the parent tombstone
+    // permanently: Firestore Rules cannot prove a recursive child cascade is empty.
+    if (!operationId) return;
 
-    const childCollections = [
-      'oilChanges',
-      'maintenanceRecords',
-      'reminderTypes',
-      'inspectionChecklistStates',
-      'inspectionLogs',
-      'vehicleDocuments',
-    ];
-
-    // Preserve cleanup compatibility for legacy rows that stored numeric IDs.
     const numericVehicleId = Number(vehicleId);
     const vehicleIdValues: Array<string | number> = [vehicleId];
     if (
@@ -164,10 +169,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       vehicleIdValues.push(numericVehicleId);
     }
 
-    // Drain each collection by re-querying after every committed bounded batch.
-    // The durable reservation prevents supported clients from adding/updating
-    // children while this loop runs; the finalizer independently verifies emptiness.
-    for (const collectionName of childCollections) {
+    for (const collectionName of DELETE_CHILD_COLLECTIONS) {
       while (true) {
         const snapshots = await Promise.all(
           vehicleIdValues.map((value) =>
@@ -181,6 +183,7 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
             ),
           ),
         );
+
         const documentsById = new Map<string, (typeof snapshots)[number]['docs'][number]>();
         snapshots.forEach((snapshot) =>
           snapshot.docs.forEach((item) => documentsById.set(item.id, item)),
@@ -197,19 +200,5 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
         }
       }
     }
-
-    const finalizeVehicleDelete = httpsCallable<
-      { vehicleId: string; operationId: string },
-      FinalizeVehicleDeleteResult
-    >(functions, 'finalizeVehicleDelete');
-    const finalized = await finalizeVehicleDelete({ vehicleId, operationId });
-    if (
-      finalized.data.status !== 'completed' &&
-      finalized.data.status !== 'already_completed'
-    ) {
-      throw new Error('The Vehicle delete finalizer returned an unknown status.');
-    }
-
-    localStorage.removeItem(storageKey);
   }
 }
