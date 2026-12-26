@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() { return request.auth != null; }
-    function isOwnerExisting() { return isAuthenticated() && resource.data.userId == request.auth.uid; }
+    function isOwnerExisting() { return isAuthenticated() && resource != null && resource.data.get('userId', null) == request.auth.uid; }
     function isOwnerNew() { return isAuthenticated() && request.resource.data.userId == request.auth.uid; }
     function isUserIdUnchanged() { return request.resource.data.userId == resource.data.userId; }
     function hasActiveVehicleParent(data) {
@@ -38,7 +38,9 @@ service cloud.firestore {
         && request.resource.data.revision == resource.data.get('revision', 0) + 1;
     }
     function isAdmin() {
-      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin';
     }
     function isValidFeedback() {
       return request.resource.data.keys().hasOnly(['userId', 'title', 'description', 'email', 'timestamp'])
