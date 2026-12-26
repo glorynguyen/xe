@@ -288,7 +288,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
 
     await localDb.transaction(
       'rw',
-      [reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
+      [reminderTypesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const existing = await reminderTypesTable.get(id);
         if (!existing?.isCustom || (existing.userId ?? 'local') !== this.userId) return;
@@ -303,7 +303,11 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
           );
         }
 
-        const dependencies = await this.getPendingTypeDependencies(id);
+        const vehicleDependency = await this.getVehicleDependency(existing.vehicleId);
+        const typeDependencies = await this.getPendingTypeDependencies(id);
+        const dependencies = Array.from(
+          new Set([...typeDependencies, ...vehicleDependency.dependsOnOperationIds]),
+        );
         await syncOutboxTable.add({
           operationId: createStableId(),
           userId: this.userId,
@@ -311,7 +315,9 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
           localId: id,
           remoteId: identity.remoteId,
           operationType: 'delete',
-          payload: null,
+          payload: vehicleDependency.remoteVehicleId
+            ? { vehicleId: vehicleDependency.remoteVehicleId }
+            : null,
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
           status: 'pending',
