@@ -155,13 +155,9 @@ test('atomically journals maintenance record CRUD with account, Vehicle and remi
       .where('userId')
       .equals(userId)
       .toArray();
-    const rollbackOperations = await outbox
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [userId, 'maintenanceRecord', '0', 0],
-        [userId, 'maintenanceRecord', '0', Number.MAX_SAFE_INTEGER],
-      )
-      .toArray();
+    const rollbackOperations = (await outbox.where('userId').equals(userId).toArray()).filter(
+      (operation) => operation.entityType === 'maintenanceRecord',
+    );
 
     database.close();
     return {
