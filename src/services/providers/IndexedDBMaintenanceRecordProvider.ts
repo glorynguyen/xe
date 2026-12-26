@@ -1,14 +1,36 @@
-import { maintenanceRecordsTable, LocalMaintenanceRecord } from '../localDb';
+import { liveQuery } from 'dexie';
+import { DEFAULT_REMINDER_TYPES } from '../defaults';
+import {
+  LocalMaintenanceRecord,
+  maintenanceRecordsTable,
+  vehiclesTable,
+  reminderTypesTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
+} from '../localDb';
+import localDb from '../localDb';
 import { MaintenanceRecord } from '../../types';
 import {
   IMaintenanceRecordProvider,
   MaintenanceRecordData,
   MaintenanceRecordUpdateData,
 } from './types';
-import { liveQuery } from 'dexie';
+
+function createStableId(): string {
+  return crypto.randomUUID();
+}
+
+function parseLocalVehicleId(vehicleId: string | number): number {
+  const id = Number(vehicleId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`Invalid vehicle ID: ${vehicleId}`);
+  }
+  return id;
+}
 
 export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordProvider {
   constructor(private readonly userId = 'local') {}
+
   getMaintenanceRecords(
     onUpdate: (data: MaintenanceRecord[]) => void,
     vehicleId?: string,
@@ -21,34 +43,137 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         collection = maintenanceRecordsTable.where('vehicleId').equals(parseInt(vehicleId));
       }
 
-      let records = (await collection.reverse().sortBy('date')).filter((record) => (record.userId ?? 'local') === this.userId);
+      let records = (await collection.reverse().sortBy('date')).filter(
+        (record) => (record.userId ?? 'local') === this.userId,
+      );
 
       if (reminderTypeId) {
-        records = records.filter((r) => r.reminderTypeId === reminderTypeId);
+        records = records.filter((record) => record.reminderTypeId === reminderTypeId);
       }
 
       return records;
     }).subscribe({
-      next: (localRecords) => {
-        const records = localRecords.map(this.mapToMaintenanceRecord);
-        onUpdate(records);
-      },
-      error: (error) => {
-        console.error('Error observing maintenance records:', error);
-      },
+      next: (localRecords) => onUpdate(localRecords.map(this.mapToMaintenanceRecord)),
+      error: (error) => console.error('Error observing maintenance records:', error),
     });
 
     return () => subscription.unsubscribe();
   }
 
-  async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> {
-    const vehicleId = parseInt(data.vehicleId);
-    if (isNaN(vehicleId)) {
-      throw new Error(`Invalid vehicle ID: ${data.vehicleId}`);
+  private async getRemoteReferences(
+    localVehicleId: number,
+    reminderTypeId: string,
+  ): Promise<{ remoteVehicleId: string; remoteReminderTypeId: string; dependencies: string[] }> {
+    const vehicle = await vehiclesTable.get(localVehicleId);
+    if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) {
+      throw new Error('The maintenance record must reference a Vehicle owned by this account.');
     }
 
-    await maintenanceRecordsTable.add({
-      vehicleId: vehicleId,
+    const vehicleIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([this.userId, 'vehicle', String(localVehicleId)])
+      .first();
+    if (!vehicleIdentity?.remoteId) {
+      throw new Error(
+        `Vehicle ${localVehicleId} has no remote identity; refusing to enqueue a maintenance record without a valid parent reference.`,
+      );
+    }
+
+    const vehicleOperations = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [this.userId, 'vehicle', String(localVehicleId), 0],
+        [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+      )
+      .toArray();
+    const pendingVehicleOperations = vehicleOperations.filter(
+      (operation) => operation.status !== 'acknowledged',
+    );
+    if (pendingVehicleOperations.some((operation) => operation.operationType === 'delete')) {
+      throw new Error('Cannot create or update a maintenance record for a Vehicle pending deletion.');
+    }
+
+    let remoteReminderTypeId = reminderTypeId;
+    const isBuiltIn = DEFAULT_REMINDER_TYPES.some((type) => String(type.id) === reminderTypeId);
+    const dependencies = pendingVehicleOperations.map((operation) => operation.operationId);
+
+    if (!isBuiltIn) {
+      const reminderType = await reminderTypesTable.get(reminderTypeId);
+      if (!reminderType?.isCustom || (reminderType.userId ?? 'local') !== this.userId) {
+        throw new Error('The maintenance record must reference a reminder type owned by this account.');
+      }
+      const reminderIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([this.userId, 'reminderType', reminderTypeId])
+        .first();
+      if (!reminderIdentity?.remoteId) {
+        throw new Error(
+          `Custom reminder type ${reminderTypeId} has no remote identity; refusing to enqueue a maintenance record.`,
+        );
+      }
+      const reminderOperations = await syncOutboxTable
+        .where('[userId+entityType+localId+sequence]')
+        .between(
+          [this.userId, 'reminderType', reminderTypeId, 0],
+          [this.userId, 'reminderType', reminderTypeId, Number.MAX_SAFE_INTEGER],
+        )
+        .toArray();
+      const pendingReminderOperations = reminderOperations.filter(
+        (operation) => operation.status !== 'acknowledged',
+      );
+      if (pendingReminderOperations.some((operation) => operation.operationType === 'delete')) {
+        throw new Error('Cannot use a custom reminder type pending deletion.');
+      }
+      remoteReminderTypeId = reminderIdentity.remoteId;
+      dependencies.push(...pendingReminderOperations.map((operation) => operation.operationId));
+    }
+
+    return {
+      remoteVehicleId: vehicleIdentity.remoteId,
+      remoteReminderTypeId,
+      dependencies: Array.from(new Set(dependencies)),
+    };
+  }
+
+  private buildRemotePayload(
+    record: LocalMaintenanceRecord,
+    remoteVehicleId: string,
+    remoteReminderTypeId: string,
+  ): Record<string, unknown> {
+    return {
+      userId: this.userId,
+      vehicleId: remoteVehicleId,
+      reminderTypeId: remoteReminderTypeId,
+      date: record.date,
+      odometer: record.odometer,
+      ...(record.cost !== undefined ? { cost: record.cost } : {}),
+      ...(record.currency !== undefined ? { currency: record.currency } : {}),
+      ...(record.serviceProviderName !== undefined
+        ? { serviceProviderName: record.serviceProviderName }
+        : {}),
+      ...(record.serviceProviderPhone !== undefined
+        ? { serviceProviderPhone: record.serviceProviderPhone }
+        : {}),
+      ...(record.serviceProviderAddress !== undefined
+        ? { serviceProviderAddress: record.serviceProviderAddress }
+        : {}),
+      ...(record.warrantyUntilDate !== undefined
+        ? { warrantyUntilDate: record.warrantyUntilDate }
+        : {}),
+      ...(record.warrantyUntilOdometer !== undefined
+        ? { warrantyUntilOdometer: record.warrantyUntilOdometer }
+        : {}),
+      ...(record.notes !== undefined ? { notes: record.notes } : {}),
+      ...(record.receiptPhotos !== undefined ? { receiptPhotos: record.receiptPhotos } : {}),
+      createdAt: record.createdAt,
+    };
+  }
+
+  async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> {
+    const localVehicleId = parseLocalVehicleId(data.vehicleId);
+    const now = new Date();
+    const localRecord: Omit<LocalMaintenanceRecord, 'id'> = {
+      vehicleId: localVehicleId,
       userId: this.userId,
       reminderTypeId: data.reminderTypeId,
       date: data.date,
@@ -62,45 +187,205 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       warrantyUntilOdometer: data.warrantyUntilOdometer,
       notes: data.notes,
       receiptPhotos: data.receiptPhotos,
-      createdAt: new Date(),
-    });
+      createdAt: now,
+    };
+
+    if (this.userId === 'local') {
+      await maintenanceRecordsTable.add(localRecord);
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const references = await this.getRemoteReferences(localVehicleId, data.reminderTypeId);
+        const localId = await maintenanceRecordsTable.add(localRecord);
+        if (typeof localId !== 'number' || !Number.isSafeInteger(localId)) {
+          throw new Error('Dexie did not return a valid numeric maintenance record ID');
+        }
+        const remoteId = createStableId();
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'maintenanceRecord',
+          localId: String(localId),
+          remoteId,
+          createdAt: now,
+          updatedAt: now,
+        });
+        const persistedRecord: LocalMaintenanceRecord = { ...localRecord, id: localId };
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'maintenanceRecord',
+          localId: String(localId),
+          remoteId,
+          operationType: 'create',
+          payload: this.buildRemotePayload(
+            persistedRecord,
+            references.remoteVehicleId,
+            references.remoteReminderTypeId,
+          ),
+          dependsOnOperationIds: references.dependencies,
+          createdAt: now,
+          status: 'pending',
+          attemptCount: 0,
+        });
+      },
+    );
   }
 
   async updateMaintenanceRecord(
     recordId: string,
     updates: MaintenanceRecordUpdateData,
   ): Promise<void> {
-    // Dexie uses number for auto-incremented IDs, but our interface uses string
-    const id = parseInt(recordId);
-    if (isNaN(id)) {
+    const id = Number(recordId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`Invalid record ID: ${recordId}`);
     }
 
-    const existing = await maintenanceRecordsTable.get(id);
-    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-
-    const { vehicleId: _, ...rest } = updates;
-    const localUpdates: Record<string, unknown> = { ...rest };
-
-    if (updates.vehicleId) {
-      const vid = parseInt(updates.vehicleId);
-      if (isNaN(vid)) {
-        throw new Error(`Invalid vehicle ID: ${updates.vehicleId}`);
+    if (this.userId === 'local') {
+      const existing = await maintenanceRecordsTable.get(id);
+      if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+      const { vehicleId: _, ...rest } = updates;
+      const localUpdates: Record<string, unknown> = { ...rest };
+      if (updates.vehicleId !== undefined) {
+        localUpdates.vehicleId = parseLocalVehicleId(updates.vehicleId);
       }
-      localUpdates.vehicleId = vid;
+      await maintenanceRecordsTable.update(id, localUpdates);
+      return;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await maintenanceRecordsTable.update(id, localUpdates as any);
+    await localDb.transaction(
+      'rw',
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const existing = await maintenanceRecordsTable.get(id);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+localId]')
+          .equals([this.userId, 'maintenanceRecord', String(id)])
+          .first();
+        if (!identity?.remoteId) {
+          throw new Error(
+            `Maintenance record ${recordId} has no remote identity; refusing to enqueue an unsafe update.`,
+          );
+        }
+
+        const localVehicleId =
+          updates.vehicleId !== undefined ? parseLocalVehicleId(updates.vehicleId) : existing.vehicleId;
+        const { vehicleId: _, ...rest } = updates;
+        const updatedRecord: LocalMaintenanceRecord = {
+          ...existing,
+          ...rest,
+          vehicleId: localVehicleId,
+        };
+        const references = await this.getRemoteReferences(
+          localVehicleId,
+          updatedRecord.reminderTypeId,
+        );
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'maintenanceRecord', String(id), 0],
+            [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const dependencies = Array.from(
+          new Set([
+            ...previousOperations
+              .filter((operation) => operation.status !== 'acknowledged')
+              .map((operation) => operation.operationId),
+            ...references.dependencies,
+          ]),
+        );
+
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'maintenanceRecord',
+          localId: String(id),
+          remoteId: identity.remoteId,
+          operationType: 'update',
+          payload: this.buildRemotePayload(updatedRecord, references.remoteVehicleId, references.remoteReminderTypeId),
+          dependsOnOperationIds: dependencies,
+          createdAt: new Date(),
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await maintenanceRecordsTable.update(id, {
+          ...rest,
+          ...(updates.vehicleId !== undefined ? { vehicleId: localVehicleId } : {}),
+        });
+      },
+    );
   }
 
   async deleteMaintenanceRecord(recordId: string): Promise<void> {
-    const id = parseInt(recordId);
-    if (isNaN(id)) {
+    const id = Number(recordId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`Invalid record ID: ${recordId}`);
     }
-    const existing = await maintenanceRecordsTable.get(id);
-    if (existing && (existing.userId ?? 'local') === this.userId) await maintenanceRecordsTable.delete(id);
+
+    if (this.userId === 'local') {
+      const existing = await maintenanceRecordsTable.get(id);
+      if (existing && (existing.userId ?? 'local') === this.userId) {
+        await maintenanceRecordsTable.delete(id);
+      }
+      return;
+    }
+
+    await localDb.transaction(
+      'rw',
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
+      async () => {
+        const existing = await maintenanceRecordsTable.get(id);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+localId]')
+          .equals([this.userId, 'maintenanceRecord', String(id)])
+          .first();
+        if (!identity?.remoteId) {
+          throw new Error(
+            `Maintenance record ${recordId} has no remote identity; refusing to enqueue an unsafe delete.`,
+          );
+        }
+
+        const references = await this.getRemoteReferences(existing.vehicleId, existing.reminderTypeId);
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'maintenanceRecord', String(id), 0],
+            [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const dependencies = Array.from(
+          new Set([
+            ...previousOperations
+              .filter((operation) => operation.status !== 'acknowledged')
+              .map((operation) => operation.operationId),
+            ...references.dependencies,
+          ]),
+        );
+
+        await syncOutboxTable.add({
+          operationId: createStableId(),
+          userId: this.userId,
+          entityType: 'maintenanceRecord',
+          localId: String(id),
+          remoteId: identity.remoteId,
+          operationType: 'delete',
+          payload: { vehicleId: references.remoteVehicleId },
+          dependsOnOperationIds: dependencies,
+          createdAt: new Date(),
+          status: 'pending',
+          attemptCount: 0,
+        });
+        await maintenanceRecordsTable.delete(id);
+      },
+    );
   }
 
   async getLastMaintenanceRecord(
@@ -110,7 +395,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     const record = await maintenanceRecordsTable
       .where('vehicleId')
       .equals(parseInt(vehicleId))
-      .and((r) => (r.userId ?? 'local') === this.userId && r.reminderTypeId === reminderTypeId)
+      .and(
+        (item) =>
+          (item.userId ?? 'local') === this.userId && item.reminderTypeId === reminderTypeId,
+      )
       .reverse()
       .sortBy('date')
       .then((records) => records[0]);
