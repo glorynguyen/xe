@@ -1,4 +1,4 @@
-import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { auth, db } from '../../src/services/firebase';
 import {
@@ -13,12 +13,22 @@ import { SyncService } from '../../src/services/syncService';
  * Exercises the production migration with real Dexie auto-increment IDs and
  * the Firebase Auth/Firestore emulators. The browser test calls this module.
  */
-export async function migrateNumericReminderTypeReferences(seedLegacyPartialMigration = false) {
-  const email = `migration-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const credential = await createUserWithEmailAndPassword(auth, email, 'password123');
-  const userId = credential.user.uid;
+export async function migrateNumericReminderTypeReferences(
+  userId: string,
+  seedLegacyPartialMigration = false,
+) {
+  // Wait until Firebase Auth has restored the emulator session injected by
+  // the Playwright helper before issuing authenticated Firestore operations.
+  const authenticatedUser = await new Promise<import('firebase/auth').User | null>((resolve) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
+  if (!authenticatedUser || authenticatedUser.uid !== userId) {
+    throw new Error('Migration harness requires the expected authenticated emulator user');
+  }
 
-  try {
     await localDb.open();
     const now = new Date('2026-12-26T00:00:00.000Z');
     const vehicleId = Number(await vehiclesTable.add({
@@ -108,7 +118,4 @@ export async function migrateNumericReminderTypeReferences(seedLegacyPartialMigr
       reminderTypes: reminderTypes.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
       maintenanceRecords: maintenanceRecords.docs.map((snapshot) => snapshot.data()),
     };
-  } finally {
-    await signOut(auth);
-  }
 }
