@@ -46,7 +46,7 @@ async function seedDocument(
 
 async function callFunction(
   request: APIRequestContext,
-  idToken: string,
+  idToken: string | undefined,
   name: 'reserveVehicleDelete' | 'finalizeVehicleDelete',
   data: Record<string, unknown>,
 ) {
@@ -54,7 +54,7 @@ async function callFunction(
     `${FUNCTIONS_EMULATOR_URL}/${PROJECT_ID}/us-central1/${name}`,
     {
       headers: {
-        Authorization: `Bearer ${idToken}`,
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
         'Content-Type': 'application/json',
       },
       data: { data },
@@ -119,6 +119,53 @@ test('reserves a Vehicle once, rejects stale bases and prevents operation takeov
   });
   expect(stale.response.ok()).toBe(false);
   expect(stale.body.error.details.reason).toBe('STALE_REVISION');
+
+  const legacyVehicleId = `legacy-${Date.now()}`;
+  await seedDocument(request, 'vehicles', legacyVehicleId, {
+    userId: owner.localId,
+    nickname: 'Legacy without revision or lifecycle',
+  });
+  const legacy = await callFunction(request, owner.idToken, 'reserveVehicleDelete', {
+    vehicleId: legacyVehicleId,
+    operationId: `${operationId}-legacy`,
+    baseRevision: 0,
+  });
+  expect(legacy.response.ok()).toBe(true);
+  expect(legacy.body.result).toMatchObject({ status: 'reserved', revision: 1 });
+
+  const unknownVehicleId = `unknown-lifecycle-${Date.now()}`;
+  await seedDocument(request, 'vehicles', unknownVehicleId, {
+    userId: owner.localId,
+    lifecycle: 'archived',
+    revision: 0,
+  });
+  const unknown = await callFunction(request, owner.idToken, 'reserveVehicleDelete', {
+    vehicleId: unknownVehicleId,
+    operationId: `${operationId}-unknown`,
+    baseRevision: 0,
+  });
+  expect(unknown.response.ok()).toBe(false);
+  expect(unknown.body.error.details.reason).toBe('UNKNOWN_LIFECYCLE');
+
+  const collisionVehicleId = `receipt-collision-${Date.now()}`;
+  const collisionOperationId = `${operationId}-collision`;
+  await seedDocument(request, 'vehicles', collisionVehicleId, {
+    userId: owner.localId,
+    lifecycle: 'active',
+    revision: 0,
+  });
+  await seedDocument(request, 'vehicleDeleteReceipts', collisionOperationId, {
+    operationId: collisionOperationId,
+    userId: 'different-owner',
+    vehicleId: collisionVehicleId,
+  });
+  const collision = await callFunction(request, owner.idToken, 'reserveVehicleDelete', {
+    vehicleId: collisionVehicleId,
+    operationId: collisionOperationId,
+    baseRevision: 0,
+  });
+  expect(collision.response.ok()).toBe(false);
+  expect(collision.body.error.details.reason).toBe('RECEIPT_COLLISION');
 
   const storedVehicle = await request.get(documentUrl('vehicles', vehicleId), {
     headers: { Authorization: 'Bearer owner' },
@@ -247,4 +294,14 @@ test('another authenticated account cannot reserve or finalize a foreign Vehicle
   });
   expect(finalize.response.ok()).toBe(false);
   expect(finalize.body.error.status).toBe('PERMISSION_DENIED');
+});
+
+test('callable rejects unauthenticated requests', async ({ request }) => {
+  const response = await callFunction(request, undefined, 'reserveVehicleDelete', {
+    vehicleId: 'any-vehicle',
+    operationId: 'unauthenticated-operation',
+    baseRevision: 0,
+  });
+  expect(response.response.ok()).toBe(false);
+  expect(response.body.error.status).toBe('UNAUTHENTICATED');
 });

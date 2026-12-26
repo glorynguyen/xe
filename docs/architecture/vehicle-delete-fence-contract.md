@@ -100,7 +100,7 @@ The parent remains `deleting` throughout this phase. Never reset it to `active` 
 
 After every child collection has been re-queried and found empty, call the authenticated `finalizeVehicleDelete` callable with `{ vehicleId, operationId }`. The backend derives UID from callable auth and:
 
-1. Verifies the caller owns the parent and that it is still reserved by this exact operation ID.
+1. Derives the UID from the verified callable auth context; no caller-supplied UID is accepted as authority.
 2. Starts a server-side Firestore transaction and reads the parent, `vehicleDeleteReceipts/{operationId}`, and all six cascade queries using both owner UID and Vehicle ID filters, including both historical string/numeric query forms where applicable. The collection queries use `limit(1)` because finalization only needs to prove emptiness. Keeping these reads inside the transaction makes the empty-child check part of the same serializable operation as parent deletion. If any matching child exists, finalization is refused.
 3. If the parent exists, the transaction verifies the same owner, `lifecycle: deleting`, and `deleteOperationId`, and requires that no receipt exists at all for this operation ID. It then creates the server-owned receipt and deletes the parent in that same transaction. If the parent is already absent, it returns idempotent success only if the existing receipt at the deterministic operation path matches the authenticated UID and remote Vehicle ID; otherwise it returns a missing-parent or receipt-collision conflict. A receipt is never overwritten.
 4. Only after the callable reports success does the client durably acknowledge the outbox operation in Dexie. Local acknowledgement is idempotent and cannot remove unrelated operations.
