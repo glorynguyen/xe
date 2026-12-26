@@ -126,6 +126,12 @@ test('atomically journals maintenance record CRUD with account, Vehicle and remi
 
     // Failure after the outbox insert must roll back the local row and identity.
     const rollbackVehicleId = await vehicles.addVehicle({ nickname: 'Rollback parent' });
+    const maintenanceIdentityCountBefore = (await localDbModule.syncIdentityMapTable
+      .where('userId')
+      .equals(userId)
+      .toArray()).filter((entry) => entry.entityType === 'maintenanceRecord').length;
+    const maintenanceOperationCountBefore = (await outbox.where('userId').equals(userId).toArray())
+      .filter((operation) => operation.entityType === 'maintenanceRecord').length;
     const originalAdd = outbox.add.bind(outbox);
     outbox.add = async (entry: unknown) => {
       await originalAdd(entry);
@@ -151,13 +157,13 @@ test('atomically journals maintenance record CRUD with account, Vehicle and remi
       .where('vehicleId')
       .equals(Number(rollbackVehicleId))
       .first();
-    const rollbackIdentity = await localDbModule.syncIdentityMapTable
+    const rollbackIdentityCount = (await localDbModule.syncIdentityMapTable
       .where('userId')
       .equals(userId)
-      .toArray();
-    const rollbackOperations = (await outbox.where('userId').equals(userId).toArray()).filter(
+      .toArray()).filter((entry) => entry.entityType === 'maintenanceRecord').length;
+    const rollbackOperationCount = (await outbox.where('userId').equals(userId).toArray()).filter(
       (operation) => operation.entityType === 'maintenanceRecord',
-    );
+    ).length;
 
     database.close();
     return {
@@ -174,8 +180,10 @@ test('atomically journals maintenance record CRUD with account, Vehicle and remi
       rollbackVehicleId,
       rollbackError,
       rollbackLocal,
-      rollbackIdentity,
-      rollbackOperations,
+      maintenanceIdentityCountBefore,
+      maintenanceOperationCountBefore,
+      rollbackIdentityCount,
+      rollbackOperationCount,
     };
   });
 
@@ -240,10 +248,6 @@ test('atomically journals maintenance record CRUD with account, Vehicle and remi
   );
   expect(result.rollbackError).toContain('injected maintenance outbox failure');
   expect(result.rollbackLocal).toBeUndefined();
-  expect(result.rollbackIdentity).toEqual(
-    expect.not.arrayContaining([
-      expect.objectContaining({ entityType: 'maintenanceRecord' }),
-    ]),
-  );
-  expect(result.rollbackOperations).toHaveLength(0);
+  expect(result.rollbackIdentityCount).toBe(result.maintenanceIdentityCountBefore);
+  expect(result.rollbackOperationCount).toBe(result.maintenanceOperationCountBefore);
 });
