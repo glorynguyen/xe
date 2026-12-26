@@ -163,40 +163,30 @@ test('active parent permits valid child writes; deleting parent still permits ow
   expect(numericLegacyUpdate.status()).toBe(403);
 });
 
-test('scoped reminder type can be migrated before its Vehicle and linked after the parent exists', async ({ request }) => {
+test('scoped reminder type migration creates the child with its final remote Vehicle ID', async ({ request }) => {
   const owner = await createOwner();
   const auth = { Authorization: `Bearer ${owner.idToken}` };
   const reminderTypeId = `migration-reminder-${Date.now()}`;
   const vehicleId = `migration-vehicle-${Date.now()}`;
 
-  // Initial migration creates reminder types before Vehicles. The first write
-  // must therefore be user-wide and omit vehicleId rather than sending a
-  // numeric IndexedDB primary key.
+  // Initial migration must create the Vehicle first so a scoped reminder type
+  // can be created with its final remote parent ID in a single immutable write.
+  await seed(request, 'vehicles', vehicleId, {
+    userId: owner.localId,
+    revision: 1,
+    lifecycle: 'active',
+  });
+
   const createReminderType = await request.patch(url('reminderTypes', reminderTypeId), {
     headers: auth,
     data: { fields: {
       userId: { stringValue: owner.localId },
       name: { stringValue: 'Vehicle-scoped reminder' },
       isCustom: { booleanValue: true },
+      vehicleId: { stringValue: vehicleId },
     } },
   });
   expect(createReminderType.ok(), await createReminderType.text()).toBe(true);
-
-  // Once the Vehicle has a stable remote ID, the migration's second pass links
-  // the reminder type to that existing, same-owner active parent.
-  await seed(request, 'vehicles', vehicleId, {
-    userId: owner.localId,
-    revision: 1,
-    lifecycle: 'active',
-  });
-  const linkReminderType = await request.patch(
-    `${url('reminderTypes', reminderTypeId)}?updateMask.fieldPaths=vehicleId`,
-    {
-      headers: auth,
-      data: { fields: { vehicleId: { stringValue: vehicleId } } },
-    },
-  );
-  expect(linkReminderType.ok(), await linkReminderType.text()).toBe(true);
 
   const migratedReminderType = await request.get(url('reminderTypes', reminderTypeId), {
     headers: auth,
