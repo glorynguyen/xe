@@ -1,7 +1,7 @@
 # Outbox replay contract
 
 **Status:** Proposed implementation contract; no runtime behavior changes.
-**Baseline:** `main` after PR #121.
+**Baseline:** `main` after PR #123; this document is updated by the eligibility/serialization implementation.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -47,7 +47,7 @@ There is currently no replay worker consuming these operations. `SyncService` re
 
 Dexie v13 now provides schema fields for a durable claim: `claimToken` (fencing token), `claimedAt`, and `leaseExpiresAt`, plus an account/status/lease-expiry index. This migration is schema-only and deliberately does not rewrite existing rows. Existing `inFlight` rows therefore remain unchanged and have no lease metadata; because no replay worker has existed before this schema, they are legacy unleased work, but a future worker must handle that state explicitly rather than assuming every `inFlight` row is safe to reset.
 
-The schema does not yet provide atomic claim behavior. A worker must compare the exact claim token when renewing or completing a claim, and must not let a stale worker acknowledge an operation after another worker has reclaimed it. Claim acquisition, renewal, recovery, and completion must be implemented transactionally and tested across tabs before any replay is enabled.
+PR #123 implements atomic single-operation claims and fencing in `outboxLease.ts`. The follow-up eligibility layer evaluates explicit dependencies and earlier same-entity operations before a pending operation can be claimed. Claiming is serialized per account in a Dexie read-write transaction: a live or legacy unleased `inFlight` row blocks another claim for that account; an expired leased row must itself be reclaimed before newer work can proceed. Separate accounts remain independent. A stale worker cannot complete a claim after its token has been replaced.
 
 ## 4. Scheduling and concurrency
 
