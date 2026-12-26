@@ -102,6 +102,12 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       if (!reminderType?.isCustom || (reminderType.userId ?? 'local') !== this.userId) {
         throw new Error('The maintenance record must reference a reminder type owned by this account.');
       }
+      if (
+        reminderType.vehicleId !== undefined &&
+        String(reminderType.vehicleId) !== String(localVehicleId)
+      ) {
+        throw new Error('The custom reminder type belongs to a different Vehicle.');
+      }
       const reminderIdentity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
         .equals([this.userId, 'reminderType', reminderTypeId])
