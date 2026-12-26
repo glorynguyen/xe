@@ -1,4 +1,5 @@
 import db, { syncOutboxTable, type SyncOutboxEntry } from './localDb';
+import { evaluateOutboxEligibility } from './outboxEligibility';
 
 export interface OutboxClaimOptions {
   userId: string;
@@ -21,11 +22,13 @@ const isDue = (entry: SyncOutboxEntry, now: Date): boolean =>
   !entry.nextAttemptAt || entry.nextAttemptAt.getTime() <= now.getTime();
 
 /**
- * Atomically claims one due operation for one account.
+ * Atomically claims one operation while holding the account's single-flight
+ * lease. Only one delivery may be inFlight for an account at a time, including
+ * across tabs. An expired lease must be reclaimed before newer work can start.
  *
- * Only pending work and explicitly leased inFlight work whose lease has expired
- * are reclaimable. Legacy inFlight rows without lease metadata are deliberately
- * left untouched; they require an explicit recovery policy.
+ * Legacy inFlight rows without lease metadata deliberately block the account:
+ * there is no safe automatic way to distinguish a crashed legacy worker from
+ * work whose remote outcome is still ambiguous.
  */
 export async function claimOutboxOperation({
   userId,
@@ -48,6 +51,26 @@ export async function claimOutboxOperation({
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId) return null;
 
+    const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
+    const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
+    const activeOrLegacyLease = inFlightEntries.some(
+      (candidate) =>
+        !(candidate.leaseExpiresAt instanceof Date) ||
+        candidate.leaseExpiresAt.getTime() > now.getTime(),
+    );
+    if (activeOrLegacyLease) return null;
+
+    // Older versions could leave more than one leased operation inFlight.
+    // Recover those one at a time in sequence order before starting new work.
+    const expiredLeases = inFlightEntries
+      .filter(
+        (candidate) =>
+          candidate.leaseExpiresAt instanceof Date &&
+          candidate.leaseExpiresAt.getTime() <= now.getTime(),
+      )
+      .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
+    if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
+
     const pendingAndDue = entry.status === 'pending' && isDue(entry, now);
     const expiredLease =
       entry.status === 'inFlight' &&
@@ -55,6 +78,21 @@ export async function claimOutboxOperation({
       entry.leaseExpiresAt.getTime() <= now.getTime();
 
     if (!pendingAndDue && !expiredLease) return null;
+
+    if (pendingAndDue) {
+      const dependencyEntries = await Promise.all(
+        (entry.dependsOnOperationIds ?? []).map((operationId) =>
+          syncOutboxTable.where('operationId').equals(operationId).first(),
+        ),
+      );
+      const eligibility = evaluateOutboxEligibility(
+        entry,
+        accountEntries,
+        dependencyEntries,
+        now,
+      );
+      if (eligibility.status !== 'eligible') return null;
+    }
 
     const claimedAt = new Date(now.getTime());
     const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
@@ -79,7 +117,6 @@ export async function claimOutboxOperation({
     };
   });
 }
-
 
 export type OutboxClaimResultStatus = Exclude<SyncOutboxEntry['status'], 'inFlight'>;
 
