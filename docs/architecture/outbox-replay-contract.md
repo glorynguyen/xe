@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed implementation contract; no runtime behavior changes.
-**Baseline:** `main` after PR #123; this document is updated by the eligibility/serialization implementation.
+**Status:** Proposed replay contract with isolated Vehicle create/update adapter; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #125; see the Vehicle adapter section for the isolated create/update implementation.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
