@@ -218,7 +218,14 @@ export async function renewOutboxClaim({
       return false;
     }
 
-    const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+    const proposedExpiry = now.getTime() + leaseDurationMs;
+    if (!Number.isFinite(proposedExpiry)) {
+      throw new Error('Calculated lease expiry is outside the supported date range');
+    }
+    // A delayed tab or wall-clock adjustment must never shorten an existing lease.
+    const leaseExpiresAt = new Date(
+      Math.max(entry.leaseExpiresAt.getTime(), proposedExpiry),
+    );
     const updated = await syncOutboxTable.update(sequence, { leaseExpiresAt });
     return updated === 1;
   });
