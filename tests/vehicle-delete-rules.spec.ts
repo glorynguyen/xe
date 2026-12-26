@@ -189,10 +189,13 @@ test('scoped reminder type can be migrated before its Vehicle and linked after t
     revision: 1,
     lifecycle: 'active',
   });
-  const linkReminderType = await request.patch(url('reminderTypes', reminderTypeId), {
-    headers: auth,
-    data: { fields: { vehicleId: { stringValue: vehicleId } } },
-  });
+  const linkReminderType = await request.patch(
+    `${url('reminderTypes', reminderTypeId)}?updateMask.fieldPaths=vehicleId`,
+    {
+      headers: auth,
+      data: { fields: { vehicleId: { stringValue: vehicleId } } },
+    },
+  );
   expect(linkReminderType.ok(), await linkReminderType.text()).toBe(true);
 
   const migratedReminderType = await request.get(url('reminderTypes', reminderTypeId), {
@@ -201,5 +204,6 @@ test('scoped reminder type can be migrated before its Vehicle and linked after t
   expect(migratedReminderType.ok()).toBe(true);
   const document = await migratedReminderType.json();
   expect(document.fields.userId.stringValue).toBe(owner.localId);
+  expect(document.fields.name.stringValue).toBe('Vehicle-scoped reminder');
   expect(document.fields.vehicleId.stringValue).toBe(vehicleId);
 });
