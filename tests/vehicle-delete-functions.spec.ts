@@ -376,18 +376,13 @@ test('Firestore Vehicle provider drains the remote cascade through the callable 
   await page.evaluate(
     async ({ uid, remoteVehicleId }) => {
       const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
-      const { onAuthStateChanged } = await import('firebase/auth');
-      await new Promise<void>((resolve, reject) => {
-        let unsubscribe = () => {};
-        unsubscribe = onAuthStateChanged(auth, (user) => {
-          unsubscribe();
-          if (user?.uid !== uid) {
-            reject(new Error('Firebase Auth did not restore the expected Emulator user'));
-            return;
-          }
-          resolve();
-        }, reject);
-      });
+      const authDeadline = Date.now() + 5000;
+      while (!auth.currentUser && Date.now() < authDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (auth.currentUser?.uid !== uid) {
+        throw new Error('Firebase Auth did not restore the expected Emulator user');
+      }
 
       const { FirestoreVehicleProvider } = await import(
         /* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'
