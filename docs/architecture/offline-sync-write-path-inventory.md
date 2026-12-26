@@ -69,7 +69,7 @@ These are not currently atomic with any sync intent because no outbox exists. Th
 
 It removes the vehicle's local children and cleans up receipt-photo blobs only when no remaining maintenance/document record references them. Instrumentation must preserve this local atomicity. It must not turn the cascade into a sequence of independent local commits.
 
-The corresponding Firestore provider separately queries and batch-deletes cloud child collections before deleting the parent. That cloud cascade is resumable only at the level of repeated deletes; it is not one atomic cross-collection transaction. A future outbox design must represent delete intent and dependency progress explicitly rather than assuming local and remote cascades are equivalent.
+The Firestore provider now first commits an owner-authorized `active` → `deleting` parent tombstone, then queries and batch-deletes the cloud child collections. The parent is intentionally retained: Rules cannot prove a recursive cascade is empty, and a later app session resumes cleanup from the persisted operation ID. This remote tombstone lifecycle is separate from the atomic local Dexie cascade; a future outbox replay design must preserve that distinction.
 
 ### Identity mismatches that instrumentation must respect
 
