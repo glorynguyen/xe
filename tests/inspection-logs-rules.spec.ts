@@ -105,4 +105,29 @@ test('authenticated users can probe missing Inspection IDs but cannot read anoth
     },
   );
   expect(tamperReceipt.status()).toBe(403);
+  const checklistId = `${owner.localId}_owned-vehicle`;
+  const checklistUrl = `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents/inspectionChecklistStates/${checklistId}`;
+  const seedChecklist = await request.patch(checklistUrl, {
+    headers: { Authorization: 'Bearer owner' },
+    data: {
+      fields: {
+        userId: { stringValue: owner.localId },
+        vehicleId: { stringValue: 'owned-vehicle' },
+        checkedItems: { mapValue: { fields: { brakes: { booleanValue: true } } } },
+        updatedAt: { timestampValue: '2026-12-26T00:00:00.000Z' },
+        createOperationId: { stringValue: 'original-create-operation' },
+        lastMutationOperationId: { stringValue: 'original-create-operation' },
+      },
+    },
+  });
+  expect(seedChecklist.ok(), await seedChecklist.text()).toBe(true);
+  const tamperChecklistReceipt = await request.patch(
+    `${checklistUrl}?updateMask.fieldPaths=createOperationId`,
+    {
+      headers: { Authorization: `Bearer ${owner.idToken}` },
+      data: { fields: { createOperationId: { stringValue: 'forged-checklist-operation' } } },
+    },
+  );
+  expect(tamperChecklistReceipt.status()).toBe(403);
+
 });
