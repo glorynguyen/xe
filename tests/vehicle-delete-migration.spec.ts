@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { createTestUser, signInTestUser } from './utils/auth';
 
 test('initial migration maps numeric Dexie reminder IDs to remote IDs consistently', async ({ page }) => {
+  const email = `migration-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const user = await createTestUser(email, 'password123');
+  expect(user).toBeTruthy();
+  await signInTestUser(page, email, 'password123');
+
   // Keep the app origin blank so application startup cannot race the test's
   // explicit Auth, IndexedDB and Firestore emulator setup.
   await page.route('**/*', async (route) => {
@@ -17,10 +23,10 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
   await page.goto('/');
   await page.unroute('**/*');
 
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async (userId) => {
     const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
-    return harness.migrateNumericReminderTypeReferences();
-  });
+    return harness.migrateNumericReminderTypeReferences(userId);
+  }, user!.localId);
 
   expect(result.migration).toMatchObject({
     success: true,
@@ -48,6 +54,11 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
 
 
 test('initial migration recovers an interrupted legacy reminder type link without changing its document ID', async ({ page }) => {
+  const email = `migration-recovery-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const user = await createTestUser(email, 'password123');
+  expect(user).toBeTruthy();
+  await signInTestUser(page, email, 'password123');
+
   await page.route('**/*', async (route) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({
@@ -62,10 +73,10 @@ test('initial migration recovers an interrupted legacy reminder type link withou
   await page.goto('/');
   await page.unroute('**/*');
 
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async (userId) => {
     const harness = await import(/* @vite-ignore */ '/tests/utils/vehicle-migration-harness.ts');
-    return harness.migrateNumericReminderTypeReferences(true);
-  });
+    return harness.migrateNumericReminderTypeReferences(userId, true);
+  }, user!.localId);
 
   expect(result.migration).toMatchObject({
     success: true,
