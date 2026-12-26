@@ -187,6 +187,13 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
       .toArray()).filter((entry) => entry.entityType === 'inspectionLog').length;
     const operationCountAfter = (await outbox.where('userId').equals(userId).toArray())
       .filter((operation) => operation.entityType === 'inspectionLog').length;
+    const checklistRollbackLocal = await localDbModule.inspectionChecklistStatesTable.get(checklistRollbackVehicleId);
+    const checklistIdentityCountAfter = (await localDbModule.syncIdentityMapTable
+      .where('userId')
+      .equals(userId)
+      .toArray()).filter((entry) => entry.entityType === 'inspectionChecklistState').length;
+    const checklistOperationCountAfter = (await outbox.where('userId').equals(userId).toArray())
+      .filter((operation) => operation.entityType === 'inspectionChecklistState').length;
     database.close();
 
     return {
@@ -206,13 +213,9 @@ test('atomically journals Inspection checklist and log mutations with Vehicle de
       checklistRollbackError,
       checklistIdentityCountBefore,
       checklistOperationCountBefore,
-      checklistRollbackLocal: await localDbModule.inspectionChecklistStatesTable.get(checklistRollbackVehicleId),
-      checklistIdentityCountAfter: (await localDbModule.syncIdentityMapTable
-        .where('userId')
-        .equals(userId)
-        .toArray()).filter((entry) => entry.entityType === 'inspectionChecklistState').length,
-      checklistOperationCountAfter: (await outbox.where('userId').equals(userId).toArray())
-        .filter((operation) => operation.entityType === 'inspectionChecklistState').length,
+      checklistRollbackLocal,
+      checklistIdentityCountAfter,
+      checklistOperationCountAfter,
       rollbackVehicleId,
       rollbackError,
       rollbackLocal,
