@@ -77,6 +77,17 @@ test('Vehicle delete fence blocks parent deletion and vehicle-bound writes after
     } },
   });
   expect(mutateFence.status()).toBe(403);
+
+  const preserveFence = await request.patch(url('vehicles', vehicleId), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      revision: { integerValue: '3' },
+      lifecycle: { stringValue: 'deleting' },
+      deleteOperationId: { stringValue: 'delete-op' },
+    } },
+  });
+  expect(preserveFence.status()).toBe(403);
 });
 
 test('active parent permits valid child writes; deleting parent still permits owner child deletes', async ({ request }) => {

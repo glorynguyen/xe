@@ -90,6 +90,7 @@ service cloud.firestore {
       allow delete: if false;
       allow update: if (isOwnerExisting() || isAdmin())
         && isUserIdUnchanged()
+        && resource.data.get('lifecycle', 'active') == 'active'
         && reservationFieldsUnchanged()
         && hasNextVehicleRevision();
       allow list: if isAdmin();
