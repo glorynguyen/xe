@@ -469,8 +469,6 @@ export class SyncService {
         }
       }
 
-
-
       // Firestore accepts at most 500 writes per batch. Leave headroom for
       // future migration metadata and commit deterministic chunks for safe retries.
       let batch = writeBatch(db);
