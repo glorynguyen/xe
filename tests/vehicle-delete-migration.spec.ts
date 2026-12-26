@@ -87,6 +87,19 @@ test('initial migration maps numeric Dexie reminder IDs to remote IDs consistent
     warrantyUntilDate: '2027-12-26T00:00:00.000Z',
     warrantyUntilOdometer: 22000,
   }));
+
+  expect(result.materializedMaintenanceUpdateOperation).toEqual(expect.objectContaining({
+    operationType: 'update',
+    remoteId: expectedMaintenanceRecordId,
+    payload: expect.objectContaining({ notes: 'Updated after cloud materialization' }),
+  }));
+  expect(result.materializedMaintenanceDeleteOperation).toEqual(expect.objectContaining({
+    operationType: 'delete',
+    remoteId: expectedMaintenanceRecordId,
+    dependsOnOperationIds: expect.arrayContaining([
+      result.materializedMaintenanceUpdateOperation.operationId,
+    ]),
+  }));
   expect(result.inspectionLogs).toHaveLength(1);
   expect(result.vehicleDocuments).toHaveLength(1);
 
