@@ -96,11 +96,10 @@ The parent remains `deleting` throughout this phase. Never reset it to `active` 
 
 After every child collection has been re-queried and found empty:
 
-1. In a Firestore transaction, read the parent again.
-2. If absent, treat finalization as already complete.
-3. Verify owner UID, `lifecycle = deleting`, and `deleteOperationId` matches this operation.
-4. Delete the parent.
-5. Only after the remote operation succeeds, durably mark the outbox operation acknowledged in Dexie. The local acknowledgement must be idempotent and must not remove unrelated operations.
+1. Call the trusted server-side finalizer with the authenticated UID, remote Vehicle ID, and operation ID.
+2. The finalizer verifies ownership and the matching `deleting` reservation, queries all six child collections with owner + Vehicle filters, and refuses finalization if any matching child remains.
+3. In a server-side Firestore transaction, re-read the parent; if absent, return idempotent success; otherwise verify the same owner, lifecycle, and operation ID, then delete the parent.
+4. Only after the finalizer reports success, durably mark the outbox operation acknowledged in Dexie. The local acknowledgement must be idempotent and must not remove unrelated operations.
 
 If the parent is present but the reservation does not match, block rather than deleting it. The worker must never finalize a different operation's reservation.
 
