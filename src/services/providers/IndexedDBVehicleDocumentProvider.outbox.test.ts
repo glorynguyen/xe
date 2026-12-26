@@ -56,7 +56,12 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
       .mockReturnValueOnce('delete-operation') });
     provider = new IndexedDBVehicleDocumentProvider('account-1');
     mocks.vehiclesTable.get.mockResolvedValue({ id: 7, userId: 'account-1' });
-    mocks.identityQuery.first.mockResolvedValue({ remoteId: 'remote-vehicle-7' });
+    mocks.identityQuery.first.mockImplementation(async () => {
+      const key = (mocks.identityQuery.equals.mock.calls.at(-1)?.[0] ?? []) as unknown[];
+      return key[1] === 'vehicle'
+        ? { remoteId: 'remote-vehicle-7' }
+        : { remoteId: 'remote-document-1' };
+    });
     mocks.outboxQuery.toArray.mockResolvedValue([
       { operationId: 'vehicle-create', operationType: 'create', status: 'pending' },
       { operationId: 'old-ack', operationType: 'update', status: 'acknowledged' },
@@ -107,7 +112,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'update',
-      remoteId: 'remote-document-1',
+      remoteId: 'remote-vehicle-7',
       dependsOnOperationIds: ['prior-pending'],
       payload: expect.objectContaining({ title: 'Updated policy', vehicleId: 'remote-vehicle-7' }),
     }));
@@ -126,7 +131,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'delete',
-      remoteId: 'remote-document-1',
+      remoteId: 'remote-vehicle-7',
       payload: { vehicleId: 'remote-vehicle-7' },
       dependsOnOperationIds: ['prior-pending'],
     }));
