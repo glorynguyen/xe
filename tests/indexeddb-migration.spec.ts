@@ -216,7 +216,10 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
   expect(result.migrationOutboxCount).toBe(0);
   expect(result.receiptPhotoJobCount).toBe(0);
   expect(result.schema.find((store: { name: string }) => store.name === 'receiptPhotoJobs')?.indexes).toEqual(
-    expect.arrayContaining(['jobId', 'userId', 'photoId', 'action', 'status', 'createdAt', 'nextAttemptAt', '[userId+status+createdAt]', '[userId+status]', '[userId+photoId+action]']),
+    expect.arrayContaining(['jobId', 'userId', 'photoId', 'action', 'status', 'createdAt', 'nextAttemptAt', '[userId+status+createdAt]', '[userId+photoId+action]']),
+  );
+  expect(result.schema.find((store: { name: string }) => store.name === 'syncOutbox')?.indexes).toEqual(
+    expect.arrayContaining(['[userId+status]', '[userId+status+createdAt]', '[userId+entityType+localId+sequence]']),
   );
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),

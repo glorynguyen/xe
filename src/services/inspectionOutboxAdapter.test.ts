@@ -300,7 +300,7 @@ describe('Inspection outbox adapter', () => {
 
     mocks.runTransaction.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
     await expect(deliverInspectionMutation({} as never, base)).rejects.toMatchObject({
-      kind: 'retryable',
+      kind: 'ambiguous',
     });
   });
 

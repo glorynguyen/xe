@@ -268,7 +268,7 @@ describe('Vehicle Document outbox adapter', () => {
       code: 'firestore/unavailable',
     }));
     await expect(deliverVehicleDocumentMutation({} as never, baseOperation)).rejects.toMatchObject({
-      kind: 'retryable',
+      kind: 'ambiguous',
     });
   });
 });

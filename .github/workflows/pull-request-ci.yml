@@ -51,6 +51,9 @@ jobs:
       - name: Run real IndexedDB outbox lease concurrency tests
         run: yarn test:pw tests/sync-outbox-lease-concurrency.spec.ts --project=chromium
 
+      - name: Run real IndexedDB cross-tab outbox lease tests
+        run: yarn test:pw tests/outbox-lease.spec.ts --project=chromium
+
       - name: Run real IndexedDB Vehicle cascade rollback tests
         run: yarn test:pw tests/vehicle-delete-atomicity.spec.ts --project=chromium
 

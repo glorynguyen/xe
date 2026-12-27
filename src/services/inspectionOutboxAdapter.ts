@@ -16,7 +16,7 @@ export interface InspectionMutationAcknowledgement {
   alreadyApplied: boolean;
 }
 
-export type InspectionOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
+export type InspectionOutboxFailureKind = 'retryable' | 'ambiguous' | 'permanent' | 'conflict';
 
 export class InspectionOutboxOperationError extends Error {
   constructor(
@@ -268,12 +268,13 @@ export async function deliverInspectionMutation(
     const code = typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
-    const retryable = ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal'].some(
+    const retryable = code.endsWith('aborted');
+    const ambiguous = ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'internal'].some(
       (candidate) => code.endsWith(candidate),
     );
     throw new InspectionOutboxOperationError(
       error instanceof Error ? error.message : 'Inspection remote mutation failed.',
-      retryable ? 'retryable' : 'permanent',
+      retryable ? 'retryable' : ambiguous ? 'ambiguous' : 'permanent',
     );
   });
 }

@@ -16,7 +16,7 @@ export interface VehicleDocumentMutationAcknowledgement {
   alreadyApplied: boolean;
 }
 
-export type VehicleDocumentOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
+export type VehicleDocumentOutboxFailureKind = 'retryable' | 'ambiguous' | 'permanent' | 'conflict';
 
 export class VehicleDocumentOutboxOperationError extends Error {
   constructor(
@@ -140,16 +140,12 @@ function classifyFirestoreError(error: unknown): VehicleDocumentOutboxOperationE
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
-  const retryable = [
-    'unavailable',
-    'deadline-exceeded',
-    'aborted',
-    'resource-exhausted',
-    'internal',
-  ].some((candidate) => code.endsWith(candidate));
+  const retryable = code.endsWith('aborted');
+  const ambiguous = ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'internal']
+    .some((candidate) => code.endsWith(candidate));
   return new VehicleDocumentOutboxOperationError(
     error instanceof Error ? error.message : 'Vehicle Document remote mutation failed.',
-    retryable ? 'retryable' : 'permanent',
+    retryable ? 'retryable' : ambiguous ? 'ambiguous' : 'permanent',
   );
 }
 

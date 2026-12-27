@@ -18,7 +18,7 @@ export interface MaintenanceRecordMutationAcknowledgement {
   alreadyApplied: boolean;
 }
 
-export type MaintenanceRecordOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
+export type MaintenanceRecordOutboxFailureKind = 'retryable' | 'ambiguous' | 'permanent' | 'conflict';
 
 export class MaintenanceRecordOutboxOperationError extends Error {
   constructor(
@@ -274,16 +274,12 @@ function classifyFirestoreError(error: unknown): MaintenanceRecordOutboxOperatio
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
-  const retryable = [
-    'unavailable',
-    'deadline-exceeded',
-    'aborted',
-    'resource-exhausted',
-    'internal',
-  ].some((candidate) => code.endsWith(candidate));
+  const retryable = code.endsWith('aborted');
+  const ambiguous = ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'internal']
+    .some((candidate) => code.endsWith(candidate));
   return new MaintenanceRecordOutboxOperationError(
     error instanceof Error ? error.message : 'Maintenance Record remote mutation failed.',
-    retryable ? 'retryable' : 'permanent',
+    retryable ? 'retryable' : ambiguous ? 'ambiguous' : 'permanent',
   );
 }
 

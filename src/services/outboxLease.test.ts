@@ -59,7 +59,19 @@ describe('blockPendingOutboxOperation', () => {
         },
         first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
       }),
-      between: () => ({ toArray: async () => mocks.accountEntries }),
+      between: (lower: unknown[], upper: unknown[], includeLower: boolean, includeUpper: boolean) => ({
+        toArray: async () => {
+          const [userId, entityType, localId, lowerSequence] = lower as [string, string, string, number];
+          const [, , , upperSequence] = upper as [string, string, string, number];
+          return mocks.accountEntries.filter((row) => {
+            if (row.userId !== userId || row.entityType !== entityType || row.localId !== localId) return false;
+            const sequence = row.sequence as number;
+            const aboveLower = includeLower ? sequence >= lowerSequence : sequence > lowerSequence;
+            const belowUpper = includeUpper ? sequence <= upperSequence : sequence < upperSequence;
+            return aboveLower && belowUpper;
+          });
+        },
+      }),
     }));
   });
 
@@ -177,8 +189,7 @@ describe('outbox lease transaction clock and fencing', () => {
       return callback();
     });
     const pending = claimOutboxOperation({
-      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
-      now: new Date('2026-12-27T10:00:00.000Z'), leaseDurationMs: 60_000,
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a', leaseDurationMs: 60_000,
     });
     await Promise.resolve();
     vi.setSystemTime(new Date('2026-12-27T10:05:00.000Z'));
@@ -195,8 +206,7 @@ describe('outbox lease transaction clock and fencing', () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => { await gate; return callback(); });
     const pending = finishOutboxClaim({
-      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
-      now: new Date('2026-12-27T10:00:00.000Z'), status: 'acknowledged',
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a', status: 'acknowledged',
     });
     await Promise.resolve();
     vi.setSystemTime(new Date('2026-12-27T10:01:00.000Z'));
@@ -212,8 +222,7 @@ describe('outbox lease transaction clock and fencing', () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => { await gate; return callback(); });
     const pending = renewOutboxClaim({
-      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
-      now: new Date('2026-12-27T10:00:00.000Z'), leaseDurationMs: 60_000,
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a', leaseDurationMs: 60_000,
     });
     await Promise.resolve();
     vi.setSystemTime(new Date('2026-12-27T10:01:00.000Z'));

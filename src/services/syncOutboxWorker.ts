@@ -45,6 +45,7 @@ export interface SyncOutboxWorkerResult {
   blocked: number;
   skipped: number;
   stale: number;
+  ambiguous: number;
 }
 
 /**
@@ -63,21 +64,14 @@ export async function processSyncOutbox(
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
     throw new Error(`Outbox batch size must be between 1 and ${MAX_BATCH_SIZE}.`);
   }
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     throw new Error('A valid outbox worker timestamp is required.');
   }
 
-  const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
-  const candidates = accountEntries
-    .filter((entry) => {
-      if (entry.status === 'pending') {
-        return !entry.nextAttemptAt || entry.nextAttemptAt.getTime() <= now.getTime();
-      }
-      return entry.status === 'inFlight' &&
-        entry.leaseExpiresAt instanceof Date &&
-        entry.leaseExpiresAt.getTime() <= now.getTime();
-    })
-    .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
+  const [pendingEntries, inFlightEntries] = await Promise.all([
+    syncOutboxTable.where('[userId+status]').equals([userId, 'pending']).toArray(),
+    syncOutboxTable.where('[userId+status]').equals([userId, 'inFlight']).toArray(),
+  ]);
 
   const result: SyncOutboxWorkerResult = {
     considered: 0,
@@ -87,7 +81,32 @@ export async function processSyncOutbox(
     blocked: 0,
     skipped: 0,
     stale: 0,
+    ambiguous: 0,
   };
+
+  // An active or legacy lease owns the account's single-flight slot. Avoid
+  // touching pending rows while another tab may still be delivering remotely.
+  const hasActiveOrLegacyLease = inFlightEntries.some((entry) => {
+    if (!(entry.leaseExpiresAt instanceof Date)) return true;
+    const expiry = entry.leaseExpiresAt.getTime();
+    return !Number.isFinite(expiry) || expiry > now.getTime();
+  });
+  if (hasActiveOrLegacyLease) {
+    result.skipped = 1;
+    return result;
+  }
+
+  const duePending = pendingEntries.filter((entry) => {
+    if (entry.nextAttemptAt === undefined || entry.nextAttemptAt === null) return true;
+    if (!(entry.nextAttemptAt instanceof Date) || !Number.isFinite(entry.nextAttemptAt.getTime())) return true;
+    return entry.nextAttemptAt.getTime() <= now.getTime();
+  });
+  const expiredInFlight = inFlightEntries.filter((entry) =>
+    entry.leaseExpiresAt instanceof Date && Number.isFinite(entry.leaseExpiresAt.getTime()) &&
+    entry.leaseExpiresAt.getTime() <= now.getTime()
+  );
+  const candidates = [...duePending, ...expiredInFlight]
+    .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
 
   // Waiting/skipped rows do not consume the delivery budget. Continue scanning
   // so a blocked dependency chain at the front cannot starve independent work.
@@ -103,15 +122,10 @@ export async function processSyncOutbox(
       continue;
     }
 
-    // A batch may run longer than one lease duration. Capture a fresh timestamp
-    // for every claim so later operations never start with an already-expired lease.
-    const claimNow = new Date(Math.max(now.getTime(), Date.now()));
-
     if (candidate.status === 'pending') {
       const blockedReason = await blockPendingOutboxOperation({
         userId,
         sequence: candidate.sequence,
-        now: claimNow,
       });
       if (blockedReason) {
         result.blocked += 1;
@@ -124,7 +138,6 @@ export async function processSyncOutbox(
       userId,
       sequence: candidate.sequence,
       claimToken,
-      now: claimNow,
       leaseDurationMs: LEASE_DURATION_MS,
     });
     if (!claim) {
@@ -176,7 +189,7 @@ export async function processSyncOutbox(
       if (heartbeatPromise) await heartbeatPromise;
       if (!isCurrentOwner(userId) || leaseUncertain) {
         result.stale += 1;
-        continue;
+        break;
       }
 
       const acknowledged = await finishOutboxClaim({
@@ -201,12 +214,18 @@ export async function processSyncOutbox(
       if (heartbeatPromise) await heartbeatPromise;
       if (!isCurrentOwner(userId) || leaseUncertain) {
         result.stale += 1;
-        continue;
+        break;
       }
 
       const failure = classifyFailure(error);
       const attemptCount = claimedEntry.attemptCount;
       const message = errorMessage(error);
+      if (failure.status === 'ambiguous') {
+        // Remote outcome is unknown: retain inFlight and let the lease expire.
+        // A later reclaim retries the same operationId/remoteId idempotently.
+        result.ambiguous += 1;
+        break;
+      }
       const updates = failure.status === 'pending'
         ? {
             nextAttemptAt: new Date(Date.now() + retryDelay(attemptCount)),
@@ -227,11 +246,15 @@ export async function processSyncOutbox(
       });
       if (!finished) {
         result.stale += 1;
+        break;
       } else if (failure.status === 'pending') {
         result.retried += 1;
       } else {
         result.blocked += 1;
       }
+    } finally {
+      clearInterval(heartbeat);
+      if (heartbeatPromise) await heartbeatPromise;
     }
   }
 
@@ -283,8 +306,10 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
   );
 }
 
-function classifyFailure(error: unknown): { status: 'pending' | 'blocked' } {
+function classifyFailure(error: unknown): { status: 'pending' | 'blocked' | 'ambiguous' } {
   const candidate = error as { kind?: unknown; code?: unknown; name?: unknown } | null;
+  if (candidate?.kind === 'ambiguous') return { status: 'ambiguous' };
+  if (candidate?.kind === 'ambiguous') return { status: 'ambiguous' };
   if (candidate?.kind === 'retryable') return { status: 'pending' };
   if (candidate?.kind === 'permanent' || candidate?.kind === 'conflict') {
     return { status: 'blocked' };
@@ -294,16 +319,6 @@ function classifyFailure(error: unknown): { status: 'pending' | 'blocked' } {
     return { status: 'blocked' };
   }
   const code = typeof candidate?.code === 'string' ? candidate.code : '';
-  if (
-    code.includes('unavailable') ||
-    code.includes('deadline-exceeded') ||
-    code.includes('resource-exhausted') ||
-    code.includes('aborted') ||
-    code.includes('network') ||
-    code.includes('internal')
-  ) {
-    return { status: 'pending' };
-  }
   if (
     code.includes('permission-denied') ||
     code.includes('unauthenticated') ||
@@ -315,13 +330,19 @@ function classifyFailure(error: unknown): { status: 'pending' | 'blocked' } {
   ) {
     return { status: 'blocked' };
   }
-  // Unknown failures are retried rather than discarding the user's durable intent.
-  return { status: 'pending' };
+  if (
+    code.includes('unavailable') || code.includes('deadline-exceeded') ||
+    code.includes('resource-exhausted') || code.includes('aborted') ||
+    code.includes('network') || code.includes('internal')
+  ) return { status: 'ambiguous' };
+  // Unknown/programming errors are not safe to retry indefinitely.
+  return { status: 'blocked' };
 }
 
 function retryDelay(attemptCount: number): number {
   const exponent = Math.max(0, Math.min(20, attemptCount - 1));
-  return Math.min(1000 * 2 ** exponent, MAX_RETRY_DELAY_MS);
+  const capped = Math.min(1000 * 2 ** exponent, MAX_RETRY_DELAY_MS);
+  return Math.min(Math.round(capped * (0.5 + Math.random())), MAX_RETRY_DELAY_MS);
 }
 
 function errorMessage(error: unknown): string {

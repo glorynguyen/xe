@@ -22,9 +22,13 @@ vi.mock('./firebase', () => ({
 }));
 vi.mock('./localDb', () => ({
   syncOutboxTable: {
-    where: () => ({
-      equals: () => ({
-        toArray: async () => mocks.entries,
+    where: (index: string) => ({
+      equals: (key: unknown) => ({
+        toArray: async () => mocks.entries.filter((entry) => {
+          if (index === 'userId') return entry.userId === key;
+          const [userId, status] = key as [string, string];
+          return entry.userId === userId && entry.status === status;
+        }),
       }),
     }),
     get: mocks.get,
@@ -188,12 +192,62 @@ describe('dormant account-scoped sync outbox worker', () => {
   });
 
   test('retries transient delivery failures with a bounded retry timestamp', async () => {
-    mocks.vehicle.mockRejectedValue(Object.assign(new Error('temporarily unavailable'), { code: 'unavailable' }));
+    mocks.vehicle.mockRejectedValue(Object.assign(new Error('transient transaction aborted'), { kind: 'retryable' }));
     await expect(processSyncOutbox('u1')).resolves.toMatchObject({ retried: 1, blocked: 0 });
     expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
       status: 'pending',
       updates: expect.objectContaining({ nextAttemptAt: expect.any(Date) }),
     }));
+  });
+
+  test('leaves ambiguous remote outcomes inFlight until lease expiry', async () => {
+    mocks.vehicle.mockRejectedValue(Object.assign(new Error('connection lost after send'), { code: 'unavailable' }));
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ ambiguous: 1, retried: 0, blocked: 0 });
+    expect(mocks.finish).not.toHaveBeenCalled();
+  });
+
+  test('blocks unknown programming errors rather than retrying indefinitely', async () => {
+    mocks.vehicle.mockRejectedValue(new TypeError('invalid adapter result'));
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ blocked: 1, retried: 0 });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({ status: 'blocked' }));
+  });
+
+  test('does not mutate pending rows while another tab owns an active account lease', async () => {
+    mocks.entries = [entry({
+      status: 'inFlight',
+      claimToken: 'other-tab',
+      leaseExpiresAt: new Date(Date.now() + 60_000),
+    }), entry({ sequence: 2, localId: '2' })];
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ skipped: 1, considered: 0 });
+    expect(mocks.blockPending).not.toHaveBeenCalled();
+    expect(mocks.claim).not.toHaveBeenCalled();
+  });
+
+  test('stops the batch after account ownership changes with multiple candidates', async () => {
+    mocks.entries = [entry({ sequence: 1 }), entry({ sequence: 2, localId: '2' })];
+    mocks.vehicle.mockImplementation(async () => {
+      mocks.currentUser = { uid: 'u2' };
+      return { status: 'acknowledged', revision: 1 };
+    });
+    await expect(processSyncOutbox('u1', 5)).resolves.toMatchObject({ considered: 1, stale: 1 });
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not claim another candidate after lease renewal becomes uncertain', async () => {
+    mocks.entries = [entry({ sequence: 1 }), entry({ sequence: 2, localId: '2' })];
+    mocks.renew.mockResolvedValue(false);
+    vi.useFakeTimers();
+    try {
+      mocks.vehicle.mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ status: 'acknowledged', revision: 1 }), 50_000);
+      }));
+      const promise = processSyncOutbox('u1', 5);
+      await vi.advanceTimersByTimeAsync(50_000);
+      await expect(promise).resolves.toMatchObject({ considered: 1, stale: 1 });
+      expect(mocks.claim).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('does not acknowledge when the authenticated account changes during delivery', async () => {

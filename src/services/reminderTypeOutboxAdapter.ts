@@ -16,7 +16,7 @@ export interface ReminderTypeMutationAcknowledgement {
   alreadyApplied: boolean;
 }
 
-export type ReminderTypeOutboxFailureKind = 'retryable' | 'permanent' | 'conflict';
+export type ReminderTypeOutboxFailureKind = 'retryable' | 'ambiguous' | 'permanent' | 'conflict';
 
 export class ReminderTypeOutboxOperationError extends Error {
   constructor(
@@ -135,16 +135,12 @@ function classifyRemoteError(error: unknown): ReminderTypeOutboxOperationError {
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
-  const retryable = [
-    'unavailable',
-    'deadline-exceeded',
-    'aborted',
-    'resource-exhausted',
-    'internal',
-  ].some((candidate) => code.endsWith(candidate));
+  const retryable = code.endsWith('aborted');
+  const ambiguous = ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'internal']
+    .some((candidate) => code.endsWith(candidate));
   return new ReminderTypeOutboxOperationError(
     error instanceof Error ? error.message : 'Reminder Type remote mutation failed.',
-    retryable ? 'retryable' : 'permanent',
+    retryable ? 'retryable' : ambiguous ? 'ambiguous' : 'permanent',
   );
 }
 
