@@ -99,6 +99,7 @@ describe('Vehicle sync field contract', () => {
       oilChangeIntervalDays: 0,
       averageWeeklyKm: 0,
       isAverageWeeklyKmManual: false,
+      lifecycle: 'active',
       currentOdometer: null,
       currentOdometerUpdatedAt: null,
       purchasePrice: null,
