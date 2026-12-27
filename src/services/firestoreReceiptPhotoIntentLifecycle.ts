@@ -135,7 +135,7 @@ export async function failFirestoreReceiptPhotoIntent(
 
     transaction.update(reference, {
       status: blocked ? 'blocked' : 'pending',
-      claimToken: deleteField(),
+      claimToken: claim.claimToken,
       leaseExpiresAt: deleteField(),
       nextAttemptAt: blocked ? deleteField() : Timestamp.fromDate(new Date(now.getTime() + delayMs)),
       lastError: message,
