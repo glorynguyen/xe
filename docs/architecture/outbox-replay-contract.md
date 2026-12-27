@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed replay contract with isolated Vehicle, Inspection, and Maintenance Record adapters; no replay worker or delivery trigger is wired.
-**Baseline:** `main` after PR #129; see the entity adapter sections for isolated mutation implementations.
+**Status:** Proposed replay contract with isolated Vehicle, Inspection, Maintenance Record, and custom Reminder Type adapters; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #130 plus the custom Reminder Type adapter work in PR #131; see the entity adapter sections for isolated mutation implementations.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
