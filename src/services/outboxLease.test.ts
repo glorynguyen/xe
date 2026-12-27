@@ -175,7 +175,19 @@ describe('outbox lease transaction clock and fencing', () => {
         },
         first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
       }),
-      between: () => ({ toArray: async () => mocks.accountEntries }),
+      between: (lower: unknown[], upper: unknown[], includeLower: boolean, includeUpper: boolean) => ({
+        toArray: async () => {
+          const [userId, entityType, localId, lowerSequence] = lower as [string, string, string, number];
+          const [, , , upperSequence] = upper as [string, string, string, number];
+          return mocks.accountEntries.filter((row) => {
+            if (row.userId !== userId || row.entityType !== entityType || row.localId !== localId) return false;
+            const sequence = row.sequence as number;
+            const aboveLower = includeLower ? sequence >= lowerSequence : sequence > lowerSequence;
+            const belowUpper = includeUpper ? sequence <= upperSequence : sequence < upperSequence;
+            return aboveLower && belowUpper;
+          });
+        },
+      }),
     }));
   });
 

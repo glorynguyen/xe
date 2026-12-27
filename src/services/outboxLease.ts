@@ -253,7 +253,7 @@ export async function renewOutboxClaim({
     }
 
     const proposedExpiry = transactionNow.getTime() + leaseDurationMs;
-    if (!Number.isFinite(proposedExpiry)) {
+    if (!Number.isFinite(proposedExpiry) || !Number.isFinite(new Date(proposedExpiry).getTime())) {
       throw new Error('Calculated lease expiry is outside the supported date range');
     }
     // A delayed tab or wall-clock adjustment must never shorten an existing lease.

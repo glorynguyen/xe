@@ -154,7 +154,7 @@ export async function processSyncOutbox(
       claimedEntry.claimToken !== claim.claimToken
     ) {
       result.stale += 1;
-      continue;
+      break;
     }
     if (!isCurrentOwner(userId)) {
       result.stale += 1;
@@ -208,7 +208,10 @@ export async function processSyncOutbox(
         },
       });
       if (acknowledged) result.completed += 1;
-      else result.stale += 1;
+      else {
+        result.stale += 1;
+        break;
+      }
     } catch (error) {
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
@@ -308,7 +311,6 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
 
 function classifyFailure(error: unknown): { status: 'pending' | 'blocked' | 'ambiguous' } {
   const candidate = error as { kind?: unknown; code?: unknown; name?: unknown } | null;
-  if (candidate?.kind === 'ambiguous') return { status: 'ambiguous' };
   if (candidate?.kind === 'ambiguous') return { status: 'ambiguous' };
   if (candidate?.kind === 'retryable') return { status: 'pending' };
   if (candidate?.kind === 'permanent' || candidate?.kind === 'conflict') {
