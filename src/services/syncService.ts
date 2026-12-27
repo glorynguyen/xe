@@ -583,6 +583,7 @@ export class SyncService {
               mapping.localId,
               mapping.remoteId,
             );
+            await maintenanceRecordsTable.update(Number(mapping.localId), { syncRevision: 1 });
           }
           batchIdentityMappings = [];
           batch = writeBatch(db);
@@ -600,6 +601,7 @@ export class SyncService {
             mapping.localId,
             mapping.remoteId,
           );
+          await maintenanceRecordsTable.update(Number(mapping.localId), { syncRevision: 1 });
         }
       }
 
