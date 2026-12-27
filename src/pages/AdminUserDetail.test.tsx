@@ -91,108 +91,32 @@ describe('AdminUserDetail', () => {
     expect(mockOnNavigate).toHaveBeenCalledWith('admin-dashboard');
   });
 
-  test('deletes a maintenance record after confirmation', async () => {
+  test('does not expose admin maintenance-record deletion controls', async () => {
     (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
+      user: { uid: 'me' }, profile: { role: 'admin' }, profileStatus: 'ready',
     });
-    (adminService.deleteMaintenanceRecord as any).mockResolvedValue(undefined);
-
-    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
-
-    const recordDeleteButton = screen.getByRole('button', { name: /Delete record Oil Change/ });
-    expect(recordDeleteButton).toHaveClass('ui-button', 'ui-button--danger', 'delete-button', 'small');
-    fireEvent.click(recordDeleteButton);
-
-    const dialog = screen.getByRole('dialog', { name: 'Delete record?' });
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveClass('ui-button', 'ui-button--secondary');
-    expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveClass('ui-button', 'ui-button--danger');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-
-    await waitFor(() => expect(adminService.deleteMaintenanceRecord).toHaveBeenCalledWith('rec1'));
-    await waitFor(() => expect(screen.queryByText('Honda Service')).not.toBeInTheDocument());
-  });
-
-  test('prevents closing the confirmation while a record deletion is in progress', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
-    });
-    let resolveDelete!: () => void;
-    (adminService.deleteMaintenanceRecord as any).mockReturnValue(
-      new Promise<void>((resolve) => {
-        resolveDelete = resolve;
-      }),
-    );
-
-    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-
-    expect(await screen.findByRole('button', { name: 'Deleting…' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-
-    resolveDelete();
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  });
-
-  test('deletes a vehicle and its maintenance records after confirmation', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
-    });
-    (adminService.deleteVehicle as any).mockResolvedValue(undefined);
-
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
     await waitFor(() => expect(screen.getByText('Civic')).toBeInTheDocument());
-
-    const deleteVehicleButton = screen.getByRole('button', { name: 'Delete vehicle' });
-    expect(deleteVehicleButton).toHaveClass('ui-button', 'ui-button--danger', 'delete-button');
-    fireEvent.click(deleteVehicleButton);
-
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('and all of its maintenance records');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-
-    await waitFor(() => expect(adminService.deleteVehicle).toHaveBeenCalledWith('veh1'));
-    await waitFor(() => {
-      expect(screen.queryByText('Civic')).not.toBeInTheDocument();
-      expect(screen.queryByText('Honda Service')).not.toBeInTheDocument();
-    });
+    expect(screen.queryByRole('button', { name: /Delete record/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Admin deletion of vehicles and maintenance records is temporarily disabled/)).toBeInTheDocument();
   });
 
-  test('closes the confirmation with Escape without deleting the record', async () => {
+  
+
+    test('does not expose vehicle deletion controls', async () => {
     (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
+      user: { uid: 'me' }, profile: { role: 'admin' }, profileStatus: 'ready',
     });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
-    expect(screen.getByRole('dialog', { name: 'Delete record?' })).toBeInTheDocument();
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-
-    expect(screen.queryByRole('dialog', { name: 'Delete record?' })).not.toBeInTheDocument();
-    expect(adminService.deleteMaintenanceRecord).not.toHaveBeenCalled();
-    expect(screen.getByText('Honda Service')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Civic')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Delete vehicle' })).not.toBeInTheDocument();
   });
 
-  test('cancelling the confirmation keeps the record', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' },
-      profile: { role: 'admin' },
-      profileStatus: 'ready',
-    });
+  
+
+  
+
+  });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
     await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
 
