@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import db, { syncOutboxTable, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
@@ -51,7 +52,19 @@ export async function claimOutboxOperation({
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId) return null;
 
-    const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
+    const inFlightEntries = await syncOutboxTable
+      .where('[userId+status]')
+      .equals([userId, 'inFlight'])
+      .toArray();
+    const relatedEntityEntries = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, entry.entityType, entry.localId, Dexie.minKey],
+        [userId, entry.entityType, entry.localId, sequence],
+        true,
+        false,
+      )
+      .toArray();
     const dependencyEntries = entry.status === 'pending'
       ? await Promise.all(
           (entry.dependsOnOperationIds ?? []).map((operationId) =>
@@ -62,7 +75,8 @@ export async function claimOutboxOperation({
     // Capture time after every awaited read inside this transaction. The
     // caller's timestamp may be stale if the transaction waited or scans were slow.
     const transactionNow = new Date(Math.max(now.getTime(), Date.now()));
-    const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
+    // The compound account/status index includes legacy inFlight rows even when
+    // optional lease metadata is missing, preserving fail-closed recovery.
     const activeOrLegacyLease = inFlightEntries.some((candidate) => {
       if (!(candidate.leaseExpiresAt instanceof Date)) return true;
       const expiry = candidate.leaseExpiresAt.getTime();
@@ -94,7 +108,7 @@ export async function claimOutboxOperation({
     if (pendingAndDue) {
       const eligibility = evaluateOutboxEligibility(
         entry,
-        accountEntries,
+        relatedEntityEntries,
         dependencyEntries,
         transactionNow,
       );
@@ -275,7 +289,15 @@ export async function blockPendingOutboxOperation({
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId || entry.status !== 'pending') return null;
 
-    const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
+    const relatedEntityEntries = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, entry.entityType, entry.localId, Dexie.minKey],
+        [userId, entry.entityType, entry.localId, sequence],
+        true,
+        false,
+      )
+      .toArray();
     const dependencyEntries = await Promise.all(
       (entry.dependsOnOperationIds ?? []).map((operationId) =>
         syncOutboxTable.where('operationId').equals(operationId).first(),
@@ -283,7 +305,7 @@ export async function blockPendingOutboxOperation({
     );
     const eligibility = evaluateOutboxEligibility(
       entry,
-      accountEntries,
+      relatedEntityEntries,
       dependencyEntries,
       now,
     );
