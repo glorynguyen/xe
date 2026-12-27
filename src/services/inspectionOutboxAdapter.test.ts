@@ -92,7 +92,7 @@ describe('Inspection outbox adapter', () => {
     });
     expect(mocks.transaction.set).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ checkedItems: { brakes: false }, lastMutationOperationId: operation.operationId }),
+      expect.objectContaining({ checkedItems: { brakes: false }, isDeleted: false, lastMutationOperationId: operation.operationId }),
       { merge: true },
     );
 
