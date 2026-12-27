@@ -300,6 +300,7 @@ service cloud.firestore {
           && resource.data.leaseExpiresAt is timestamp
           && resource.data.leaseExpiresAt > request.time
           && request.resource.data.status == 'completed'
+          && request.resource.data.claimToken == resource.data.claimToken
           && request.resource.data.completedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'completedAt', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'

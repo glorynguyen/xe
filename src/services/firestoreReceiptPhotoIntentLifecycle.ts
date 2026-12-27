@@ -100,7 +100,8 @@ export async function completeFirestoreReceiptPhotoIntent(
     transaction.update(reference, {
       status: 'completed',
       completedAt: serverTimestamp(),
-      claimToken: deleteField(),
+      // Retain the fencing token on terminal completion so Rules can verify
+      // that the caller held the active cloud lease.
       leaseExpiresAt: deleteField(),
       nextAttemptAt: deleteField(),
       lastError: deleteField(),
