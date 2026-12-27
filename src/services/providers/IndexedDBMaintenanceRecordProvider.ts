@@ -1,4 +1,3 @@
-import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { liveQuery } from 'dexie';
 import { DEFAULT_REMINDER_TYPES } from '../defaults';
 import {
@@ -192,7 +191,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     };
   }
 
-  async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> { return withIndexedDbMutationLock(async () => {
+  async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> {
     const localVehicleId = parseLocalVehicleId(data.vehicleId);
     const now = new Date();
     const localRecord: Omit<LocalMaintenanceRecord, 'id'> = {
@@ -257,13 +256,12 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         });
       },
     );
-  
-}); }
+  }
 
   async updateMaintenanceRecord(
     recordId: string,
     updates: MaintenanceRecordUpdateData,
-  ): Promise<void> { return withIndexedDbMutationLock(async () => {
+  ): Promise<void> {
     const id = Number(recordId);
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`Invalid record ID: ${recordId}`);
@@ -390,10 +388,9 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         });
       },
     );
-  
-}); }
+  }
 
-  async deleteMaintenanceRecord(recordId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
+  async deleteMaintenanceRecord(recordId: string): Promise<void> {
     const id = Number(recordId);
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`Invalid record ID: ${recordId}`);
@@ -487,8 +484,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         await maintenanceRecordsTable.delete(id);
       },
     );
-  
-}); }
+  }
 
   async getLastMaintenanceRecord(
     vehicleId: string,

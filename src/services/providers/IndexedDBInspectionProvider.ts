@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { liveQuery } from 'dexie';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import localDb, {
@@ -82,7 +83,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
   public async saveChecklistState(
     vehicleId: string,
     checkedItems: Record<string, boolean>,
-  ): Promise<void> {
+  ): Promise<void> { return withIndexedDbMutationLock(async () => {
     const now = new Date();
     const localState: LocalInspectionChecklistState = {
       vehicleId,
@@ -163,9 +164,10 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         await inspectionChecklistStatesTable.put(localState);
       },
     );
-  }
+  
+}); }
 
-  public async clearChecklistState(vehicleId: string): Promise<void> {
+  public async clearChecklistState(vehicleId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
       const existing = await inspectionChecklistStatesTable.get(vehicleId);
       if (existing && (existing.userId ?? 'local') === this.userId) {
@@ -230,7 +232,8 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         await inspectionChecklistStatesTable.delete(vehicleId);
       },
     );
-  }
+  
+}); }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {
     const subscription = liveQuery(() =>
@@ -247,7 +250,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     return () => subscription.unsubscribe();
   }
 
-  public async addInspectionLog(log: InspectionLogData): Promise<void> {
+  public async addInspectionLog(log: InspectionLogData): Promise<void> { return withIndexedDbMutationLock(async () => {
     const localLog: LocalInspectionLog = {
       id: log.id,
       userId: this.userId,
@@ -304,9 +307,10 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         await inspectionLogsTable.add(localLog);
       },
     );
-  }
+  
+}); }
 
-  public async deleteInspectionLog(logId: string): Promise<void> {
+  public async deleteInspectionLog(logId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
       const existing = await inspectionLogsTable.get(logId);
       if (existing && (existing.userId ?? 'local') === this.userId) {
@@ -360,7 +364,8 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         await inspectionLogsTable.delete(logId);
       },
     );
-  }
+  
+}); }
 
   private mapToChecklistState(local: LocalInspectionChecklistState): InspectionChecklistState {
     return {

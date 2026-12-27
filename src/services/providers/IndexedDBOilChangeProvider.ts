@@ -1,4 +1,3 @@
-import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
 import { oilChangesTable, LocalOilChange } from '../localDb';
 import { OilChange } from '../../types';
@@ -84,7 +83,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     };
   }
 
-  public async addOilChange(data: OilChangeData): Promise<void> { return withIndexedDbMutationLock(async () => {
+  public async addOilChange(data: OilChangeData): Promise<void> {
     const newOilChange: Omit<LocalOilChange, 'id'> = {
       ...data,
       vehicleId: parseInt(data.vehicleId, 10), // convert string → number
@@ -93,10 +92,9 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     };
 
     await oilChangesTable.add(newOilChange);
-  
-}); }
+  }
 
-  public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> { return withIndexedDbMutationLock(async () => {
+  public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
     const idNum = parseInt(oilChangeId, 10);
     if (isNaN(idNum)) {
       throw new Error('Invalid oilChangeId for IndexedDB operation.');
@@ -125,10 +123,9 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     }
 
     await oilChangesTable.update(idNum, dataToUpdate);
-  
-}); }
+  }
 
-  public async deleteOilChange(oilChangeId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
+  public async deleteOilChange(oilChangeId: string): Promise<void> {
     const idNum = parseInt(oilChangeId, 10);
     if (isNaN(idNum)) {
       throw new Error('Invalid oilChangeId for IndexedDB operation.');
@@ -138,8 +135,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     await oilChangesTable.delete(idNum);
 
     await this.notifySubscribers(this.currentVehicleIdFilter);
-  
-}); }
+  }
 
   public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
     const vehicleIdNum = parseInt(vehicleId, 10);
