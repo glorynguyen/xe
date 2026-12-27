@@ -52,6 +52,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
 
     const checklistCreate = {
       operationId: `checklist-create-${uniqueId}`,
+      createdAt,
       userId: uid,
       entityType: 'inspectionChecklistState' as const,
       remoteId: checklistId,
@@ -69,13 +70,14 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
       ...checklistCreate,
       operationId: `checklist-update-${uniqueId}`,
       operationType: 'update' as const,
-      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true } },
+      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true }, updatedAt: new Date('2026-12-26T12:00:01.000Z') },
     };
     const checklistUpdated = await deliverInspectionMutation(db, checklistUpdate);
     const checklistUpdateRetried = await deliverInspectionMutation(db, checklistUpdate);
 
     const logCreate = {
       operationId: `log-create-${uniqueId}`,
+      createdAt,
       userId: uid,
       entityType: 'inspectionLog' as const,
       remoteId: logId,
@@ -95,6 +97,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const checklistDelete = {
       ...checklistCreate,
       operationId: `checklist-delete-${uniqueId}`,
+      createdAt: new Date('2026-12-26T12:00:02.000Z'),
       operationType: 'delete' as const,
       payload: { vehicleId },
     };
@@ -141,6 +144,8 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(result.checklistDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
   expect(result.logDeleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.logDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
-  expect(checklistSnapshot.status()).toBe(404);
+  expect(checklistSnapshot.ok()).toBe(true);
+  const checklistDocument = await checklistSnapshot.json();
+  expect(checklistDocument.fields.isDeleted.booleanValue).toBe(true);
   expect(logSnapshot.status()).toBe(404);
 });
