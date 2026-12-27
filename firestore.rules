@@ -288,7 +288,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       // Missing document IDs reveal no document data. Permit authenticated get()
       // so idempotent outbox transactions can distinguish first create from retry.
-      // Existing documents remain owner/admin-only; collection listing stays admin-only.
+      // Existing documents remain owner/admin-only; existing list permissions are unchanged.
       allow get: if resource == null
         ? isAuthenticated()
         : isOwnerExisting() || isAdmin();
