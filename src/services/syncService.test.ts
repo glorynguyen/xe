@@ -431,10 +431,11 @@ describe('SyncService', () => {
     });
   });
 
-  test('clearLocalData deletes only records owned by the active account', async () => {
+  test('clearLocalData deletes only records owned by the active account when no operations are pending', async () => {
     (reminderTypesTable.toArray as any).mockResolvedValue([
       { id: 'custom-1', userId, isCustom: true },
     ]);
+    mockScopedCollection.delete.mockClear();
     await syncService.clearLocalData();
     expect(vehiclesTable.toCollection).toHaveBeenCalled();
     expect(maintenanceRecordsTable.toCollection).toHaveBeenCalled();
@@ -444,6 +445,20 @@ describe('SyncService', () => {
     expect(reminderTypesTable.toCollection).toHaveBeenCalled();
     expect(mockScopedCollection.filter).toHaveBeenCalled();
     expect(mockScopedCollection.delete).toHaveBeenCalledTimes(6);
+    expect(mockOutboxQuery.count).toHaveBeenCalled();
+  });
+
+  test('clearLocalData refuses to delete account data or identities while operations are pending', async () => {
+    mockScopedCollection.delete.mockClear();
+    mockIdentityQuery.delete.mockClear();
+    mockOutboxQuery.count.mockResolvedValueOnce(2);
+
+    await expect(syncService.clearLocalData()).rejects.toThrow(
+      'Cannot clear the local cache while 2 sync operation(s) are pending.',
+    );
+
+    expect(mockScopedCollection.delete).not.toHaveBeenCalled();
+    expect(mockIdentityQuery.delete).not.toHaveBeenCalled();
   });
 
   test("does not treat another account's local records as current-account data", async () => {
