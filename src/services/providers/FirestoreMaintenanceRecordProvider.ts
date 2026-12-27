@@ -1,8 +1,5 @@
 import {
   collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
   doc,
   query,
   where,
@@ -10,6 +7,9 @@ import {
   orderBy,
   Timestamp,
   QueryConstraint,
+  getDocs,
+  limit,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MaintenanceRecord } from '../../types';
@@ -19,6 +19,37 @@ import {
   MaintenanceRecordUpdateData,
 } from './types';
 import { cleanData } from '../../utils/cleanData';
+
+function createOperationId(): string {
+  return crypto.randomUUID();
+}
+
+function readRevision(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error('Maintenance record revision must be a non-negative safe integer.');
+  }
+  return value;
+}
+
+function nextRevision(revision: number): number {
+  if (revision === Number.MAX_SAFE_INTEGER) {
+    throw new Error('Maintenance record revision cannot be incremented safely.');
+  }
+  return revision + 1;
+}
+
+function mapRecord(id: string, data: Record<string, any>): MaintenanceRecord {
+  return {
+    ...data,
+    id,
+    date: data.date?.toDate?.() || new Date(),
+    warrantyUntilDate: data.warrantyUntilDate?.toDate?.(),
+    createdAt: data.createdAt?.toDate?.() || new Date(),
+    receiptPhotos: data.receiptPhotos ?? [],
+    revision: readRevision(data.revision),
+  } as MaintenanceRecord;
+}
 
 export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordProvider {
   private userId: string;
@@ -36,98 +67,106 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     reminderTypeId?: string,
   ): () => void {
     const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
-
-    if (vehicleId) {
-      constraints.push(where('vehicleId', '==', vehicleId));
-    }
-
-    if (reminderTypeId) {
-      constraints.push(where('reminderTypeId', '==', reminderTypeId));
-    }
-
-    // Order by date descending
+    if (vehicleId) constraints.push(where('vehicleId', '==', vehicleId));
+    if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
     constraints.push(orderBy('date', 'desc'));
 
     const q = query(collection(db, 'maintenanceRecords'), ...constraints);
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const records: MaintenanceRecord[] = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          ...data,
-          id: doc.id,
-          date: data.date?.toDate() || new Date(),
-          warrantyUntilDate: data.warrantyUntilDate?.toDate(),
-          createdAt: data.createdAt?.toDate() || new Date(),
-          receiptPhotos: data.receiptPhotos ?? [],
-        } as MaintenanceRecord;
-      });
+    return onSnapshot(q, (snapshot) => {
+      const records = snapshot.docs
+        .filter((item) => item.data().isDeleted !== true)
+        .map((item) => mapRecord(item.id, item.data()));
       onUpdate(records);
     });
-
-    return unsubscribe;
   }
 
   public async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> {
-    await addDoc(
-      collection(db, 'maintenanceRecords'),
-      cleanData({
+    const operationId = createOperationId();
+    const recordRef = doc(collection(db, 'maintenanceRecords'));
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(recordRef);
+      if (snapshot.exists()) {
+        const existing = snapshot.data();
+        if (existing.userId === this.userId && existing.createOperationId === operationId) return;
+        throw new Error('Maintenance record ID already exists without this create receipt.');
+      }
+      transaction.set(recordRef, cleanData({
         ...data,
         userId: this.userId,
         createdAt: Timestamp.now(),
-      }),
-    );
+        revision: 1,
+        isDeleted: false,
+        createOperationId: operationId,
+        lastMutationOperationId: operationId,
+        lastMutationRevision: 1,
+      }));
+    });
   }
 
   public async updateMaintenanceRecord(
     recordId: string,
     updates: MaintenanceRecordUpdateData,
   ): Promise<void> {
+    const operationId = createOperationId();
     const recordRef = doc(db, 'maintenanceRecords', recordId);
-    await updateDoc(recordRef, cleanData(updates));
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(recordRef);
+      if (!snapshot.exists()) throw new Error('Maintenance record does not exist.');
+      const existing = snapshot.data();
+      if (existing.userId !== this.userId) {
+        throw new Error('You do not have permission to update this maintenance record.');
+      }
+      if (existing.isDeleted === true) throw new Error('Deleted maintenance records cannot be updated.');
+      if (existing.lastMutationOperationId === operationId) return;
+      const revision = nextRevision(readRevision(existing.revision));
+      const { userId: _userId, createdAt: _createdAt, revision: _revision, ...safeUpdates } =
+        updates as Record<string, unknown>;
+      transaction.update(recordRef, cleanData({
+        ...safeUpdates,
+        revision,
+        updatedAt: Timestamp.now(),
+        lastMutationOperationId: operationId,
+        lastMutationRevision: revision,
+      }));
+    });
   }
 
   public async deleteMaintenanceRecord(recordId: string): Promise<void> {
-    await deleteDoc(doc(db, 'maintenanceRecords', recordId));
+    const operationId = createOperationId();
+    const recordRef = doc(db, 'maintenanceRecords', recordId);
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(recordRef);
+      if (!snapshot.exists()) return;
+      const existing = snapshot.data();
+      if (existing.userId !== this.userId) {
+        throw new Error('You do not have permission to delete this maintenance record.');
+      }
+      if (existing.isDeleted === true) return;
+      const revision = nextRevision(readRevision(existing.revision));
+      transaction.update(recordRef, {
+        isDeleted: true,
+        revision,
+        updatedAt: Timestamp.now(),
+        lastMutationOperationId: operationId,
+        lastMutationRevision: revision,
+      });
+    });
   }
 
   public async getLastMaintenanceRecord(
     vehicleId: string,
     reminderTypeId: string,
   ): Promise<MaintenanceRecord | null> {
-    // This is a bit inefficient without a specific query, but we can reuse the query logic
-    // Or create a one-off query
     const q = query(
       collection(db, 'maintenanceRecords'),
       where('userId', '==', this.userId),
       where('vehicleId', '==', vehicleId),
       where('reminderTypeId', '==', reminderTypeId),
       orderBy('date', 'desc'),
-      // limit(1) // We could limit to 1, but we need to fetch it
+      limit(1),
     );
-
-    // We can't use getDocs easily here if we want to keep it consistent with the provider pattern
-    // But for a single fetch it's fine.
-    // However, the interface returns Promise<MaintenanceRecord | null>
-
-    // Let's use getDocs dynamically imported or just assume we can use it
-    const { getDocs, limit } = await import('firebase/firestore');
-
-    const limitedQ = query(q, limit(1));
-    const snapshot = await getDocs(limitedQ);
-
-    if (snapshot.empty) return null;
-
-    const doc = snapshot.docs[0];
-    const data = doc.data();
-
-    return {
-      ...data,
-      id: doc.id,
-      date: data.date?.toDate() || new Date(),
-      warrantyUntilDate: data.warrantyUntilDate?.toDate(),
-      createdAt: data.createdAt?.toDate() || new Date(),
-      receiptPhotos: data.receiptPhotos ?? [],
-    } as MaintenanceRecord;
+    const snapshot = await getDocs(q);
+    const active = snapshot.docs.find((item) => item.data().isDeleted !== true);
+    return active ? mapRecord(active.id, active.data()) : null;
   }
 }
