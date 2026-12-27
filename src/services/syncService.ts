@@ -829,7 +829,7 @@ export class SyncService {
   /**
    * Step 4: Download cloud data to local cache
    */
-  async downloadCloudDataToLocal(): Promise<void> { return withIndexedDbExclusiveLock('downloadCloudDataToLocal', async () => {
+  async downloadCloudDataToLocal(): Promise<void> {
     try {
       const userDocs = (collectionName: string) =>
         getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
@@ -849,6 +849,10 @@ export class SyncService {
         userDocs('vehicleDocuments'),
       ]);
 
+      // Network reads happen before taking the exclusive IndexedDB lock. Local
+      // mutations can continue while Firestore responds; once the lock is acquired,
+      // the outbox guard below rejects replacement if any durable intent was created.
+      await withIndexedDbExclusiveLock('downloadCloudDataToLocal', async () => {
       // Replace the local cache atomically. If any write fails, Dexie rolls back the
       // clears and all preceding writes, preserving the previous local dataset.
       await localDb.transaction(
@@ -1076,6 +1080,7 @@ export class SyncService {
           }
         },
       );
+      });
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       console.log('Cloud data downloaded to local cache');
@@ -1083,8 +1088,7 @@ export class SyncService {
       console.error('Error downloading cloud data:', error);
       throw error;
     }
-  
-}); }
+  }
 
   /**
    * Step 5: Handle user's choice when both local and cloud data exist
