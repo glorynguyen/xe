@@ -1,5 +1,5 @@
 import { doc, runTransaction } from 'firebase/firestore';
-import type { Firestore } from 'firebase/firestore';
+import type { Firestore, Transaction } from 'firebase/firestore';
 import { DEFAULT_REMINDER_TYPES } from './defaults';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
@@ -211,7 +211,7 @@ function assertOwnerAndParent(
 }
 
 async function assertActiveParents(
-  transaction: Parameters<Parameters<typeof runTransaction>[1]>[0],
+  transaction: Transaction,
   firestore: Firestore,
   operation: MaintenanceRecordOutboxOperation,
   payload: Payload,
