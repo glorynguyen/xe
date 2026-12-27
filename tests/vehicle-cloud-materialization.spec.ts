@@ -247,3 +247,92 @@ test('unmapped legacy account Vehicles block cloud inserts rather than creating 
     expect.objectContaining({ nickname: 'Legacy unmapped Vehicle' }),
   ]);
 });
+
+test('remote deletion tombstones hide mapped Vehicles from the offline cache without enqueuing a second delete', async ({ page, context }) => {
+  const uniqueId = Date.now().toString();
+  const email = `vehicle-tombstone-cache-${uniqueId}@example.com`;
+  const password = 'password123';
+
+  await context.grantPermissions(['local-network-access'], { origin: 'http://127.0.0.1:5173' });
+  await page.goto('/robots.txt');
+  const user = await openAuthenticatedDashboard(page, email, password);
+  const remoteId = `tombstone-cache-${uniqueId}`;
+
+  await page.evaluate(async ({ uid, remoteId }) => {
+    const [{ db }, { deliverVehicleMutation }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
+    ]);
+    const now = new Date();
+    await deliverVehicleMutation(db, {
+      operationId: `tombstone-create-${remoteId}`,
+      userId: uid,
+      entityType: 'vehicle',
+      remoteId,
+      operationType: 'create',
+      payload: {
+        userId: uid,
+        nickname: 'Vehicle to tombstone',
+        revision: 1,
+        lifecycle: 'active',
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+  }, { uid: user.localId, remoteId });
+
+  await expect.poll(async () => {
+    const identities = await readIndexedDB(page, DB_NAME, 'syncIdentityMap') as Array<{
+      userId: string; entityType: string; remoteId: string;
+    }>;
+    return identities.filter((row) =>
+      row.userId === user.localId && row.entityType === 'vehicle' && row.remoteId === remoteId,
+    ).length;
+  }).toBe(1);
+
+  const result = await page.evaluate(async ({ uid, remoteId }) => {
+    const { materializeVehicleSnapshot } = await import(/* @vite-ignore */ '/src/services/vehicleSnapshotReconciliation.ts');
+    return materializeVehicleSnapshot(uid, [{
+      id: remoteId,
+      data: {
+        userId: uid,
+        nickname: 'Vehicle to tombstone',
+        revision: 2,
+        lifecycle: 'deleting',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    }]);
+  }, { uid: user.localId, remoteId });
+  expect(result.ignoredDeleting).toBe(1);
+
+  const visibility = await page.evaluate(async ({ uid }) => {
+    const { IndexedDBVehicleProvider } = await import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts');
+    const provider = new IndexedDBVehicleProvider(uid);
+    return new Promise<{ visibleCount: number; visibleNames: string[] }>((resolve) => {
+      let unsubscribe = () => {};
+      unsubscribe = provider.getVehicles((vehicles) => {
+        unsubscribe();
+        resolve({
+          visibleCount: vehicles.length,
+          visibleNames: vehicles.map((vehicle) => vehicle.nickname),
+        });
+      });
+    });
+  }, { uid: user.localId });
+
+  expect(visibility.visibleNames).not.toContain('Vehicle to tombstone');
+  const vehicles = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
+    userId?: string; nickname: string; lifecycle?: string; syncRevision?: number;
+  }>;
+  expect(vehicles).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      userId: user.localId,
+      nickname: 'Vehicle to tombstone',
+      lifecycle: 'deleting',
+      syncRevision: 2,
+    }),
+  ]));
+  const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{ remoteId: string }>;
+  expect(outbox.some((entry) => entry.remoteId === remoteId)).toBe(false);
+});

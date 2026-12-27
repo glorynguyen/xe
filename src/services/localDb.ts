@@ -291,6 +291,8 @@ export interface LocalVehicle {
   monthlyLoanPayment?: number | null;
   loanTermMonths?: number | null;
   syncRevision?: number;
+  /** Remote deletion tombstone; retained locally so offline reads can hide it. */
+  lifecycle?: 'active' | 'deleting';
   reminderIntervals?: {
     [reminderTypeId: string]: {
       km?: number;

@@ -95,17 +95,47 @@ export async function materializeVehicleSnapshot(
       );
 
       for (const snapshot of normalized) {
-        if (snapshot.lifecycle === 'deleting') {
-          // Tombstones are hidden by the Firestore provider. Do not create or
-          // resurrect a local Vehicle while the remote cascade is in progress.
-          result.ignoredDeleting += 1;
-          continue;
-        }
-
         const identity = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
           .equals([userId, 'vehicle', snapshot.id])
           .first();
+
+        if (snapshot.lifecycle === 'deleting') {
+          // Keep the cache aligned with the Firestore provider's hidden tombstone.
+          // Pending local intent wins; otherwise mark the local row hidden without
+          // enqueueing another delete operation or touching child records.
+          if (!identity) {
+            result.ignoredDeleting += 1;
+            continue;
+          }
+          const localId = isValidLocalId(identity.localId);
+          const pendingOperations = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [userId, 'vehicle', identity.localId, 0],
+              [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+            )
+            .filter((operation) => operation.status !== 'acknowledged')
+            .count();
+          if (pendingOperations > 0) {
+            result.skippedPending += 1;
+            continue;
+          }
+          const localVehicle = await vehiclesTable.get(localId);
+          if (localVehicle && (localVehicle.userId ?? 'local') !== userId) {
+            throw new Error(
+              `Vehicle identity ${snapshot.id} points to a row owned by another account.`,
+            );
+          }
+          if (localVehicle) {
+            await vehiclesTable.update(localId, {
+              lifecycle: 'deleting',
+              syncRevision: readVehicleRevision(snapshot.data.revision),
+            });
+          }
+          result.ignoredDeleting += 1;
+          continue;
+        }
 
         if (!identity) {
           // A durable outbox row without its matching identity is an inconsistent

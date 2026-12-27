@@ -26,8 +26,9 @@ It does not:
 - If a remote document has no identity but an account-owned legacy Vehicle row
   also lacks a verified identity, new cloud rows are skipped. The system must not
   guess a match from nickname/model and create duplicate vehicles.
-- A Firestore tombstone (`lifecycle: deleting`) is ignored; it is not materialized
-  as an active Vehicle.
+- A Firestore tombstone (`lifecycle: deleting`) marks the mapped local row as
+  deleting so Dexie-backed offline reads hide it. Pending local intent still wins;
+  the mirror does not enqueue a second delete or mutate child records.
 - The entire snapshot batch is applied in one Dexie transaction. Invalid ownership,
   lifecycle, or revision data aborts the transaction rather than partially applying
   the batch.

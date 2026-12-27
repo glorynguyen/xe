@@ -71,6 +71,7 @@ export function mapFirestoreVehicleToLocal(
     monthlyLoanPayment: data.monthlyLoanPayment as number | null | undefined,
     loanTermMonths: data.loanTermMonths as number | null | undefined,
     syncRevision: readVehicleRevision(data.revision),
+    lifecycle: data.lifecycle === 'deleting' ? 'deleting' : 'active',
     reminderIntervals,
     createdAt: normalizeRequiredDate(data.createdAt, now),
     updatedAt: normalizeRequiredDate(data.updatedAt, now),
