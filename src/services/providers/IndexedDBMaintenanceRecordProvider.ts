@@ -309,7 +309,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           ...existing,
           ...rest,
           vehicleId: localVehicleId,
-          syncRevision: nextRevision,
+          syncRevision: existing.syncRevision ?? 0,
         };
         const references = await this.getRemoteReferences(
           localVehicleId,
