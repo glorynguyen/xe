@@ -23,11 +23,13 @@ function getLockManager(): LockManagerLike {
   return manager;
 }
 
-export function withIndexedDbMutationLock<T>(operation: () => Promise<T>): Promise<T> {
+export async function withIndexedDbMutationLock<T>(
+  operation: () => Promise<T>,
+): Promise<T> {
   return getLockManager().request(LOCK_NAME, { mode: 'shared' }, operation);
 }
 
-export function withIndexedDbExclusiveLock<T>(
+export async function withIndexedDbExclusiveLock<T>(
   _purpose: string,
   operation: () => Promise<T>,
 ): Promise<T> {
