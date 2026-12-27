@@ -354,6 +354,7 @@ describe('SyncService', () => {
           checkedItems: { 'oil-level': true },
           updatedAt: inspectionDate,
         }),
+        { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'updatedAt'] },
       );
       expect(setDoc).toHaveBeenCalledWith(
         expect.anything(),
