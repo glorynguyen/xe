@@ -68,7 +68,8 @@ service cloud.firestore {
       );
     }
     function maintenanceRecordMutationReceiptValid() {
-      return request.resource.data.revision is int
+      return request.resource.data == resource.data || (
+        request.resource.data.revision is int
         && request.resource.data.revision == resource.data.get('revision', 0) + 1
         && request.resource.data.lastMutationOperationId is string
         && request.resource.data.lastMutationOperationId.size() > 0
@@ -76,7 +77,8 @@ service cloud.firestore {
         && request.resource.data.lastMutationRevision == request.resource.data.revision
         && maintenanceRecordCreateReceiptUnchanged()
         && resource.data.get('isDeleted', false) == false
-        && request.resource.data.get('isDeleted', false) in [false, true];
+        && request.resource.data.get('isDeleted', false) in [false, true]
+      );
     }
     function inspectionCreateReceiptUnchanged() {
       return ('createOperationId' in request.resource.data)
