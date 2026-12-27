@@ -145,12 +145,39 @@ export async function deliverInspectionMutation(
   return runTransaction(firestore, async (transaction) => {
     const snapshot = await transaction.get(reference);
     if (operation.operationType === 'delete') {
+      if (operation.entityType === 'inspectionChecklistState') {
+        if (snapshot.exists()) {
+          const existing = snapshot.data();
+          assertOwnerAndParent(existing, operation, payload);
+          if (existing.isDeleted === true && existing.lastMutationOperationId === operation.operationId) {
+            return { status: 'acknowledged', alreadyApplied: true };
+          }
+          if (isSuperseded(existing, operation, payload)) {
+            return { status: 'acknowledged', alreadyApplied: true };
+          }
+          transaction.set(reference, cleanData({
+            userId: operation.userId,
+            vehicleId: payload.vehicleId,
+            isDeleted: true,
+            updatedAt: operation.createdAt,
+            lastMutationOperationId: operation.operationId,
+          }), { merge: true });
+          return { status: 'acknowledged', alreadyApplied: false };
+        }
+        // Retain a tombstone so a delayed create retry cannot resurrect this state.
+        transaction.set(reference, cleanData({
+          userId: operation.userId,
+          vehicleId: payload.vehicleId,
+          isDeleted: true,
+          updatedAt: operation.createdAt,
+          createOperationId: operation.operationId,
+          lastMutationOperationId: operation.operationId,
+        }));
+        return { status: 'acknowledged', alreadyApplied: false };
+      }
       if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
       const existing = snapshot.data();
       assertOwnerAndParent(existing, operation, payload);
-      if (isSuperseded(existing, operation, payload)) {
-        return { status: 'acknowledged', alreadyApplied: true };
-      }
       transaction.delete(reference);
       return { status: 'acknowledged', alreadyApplied: false };
     }
