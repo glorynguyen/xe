@@ -614,9 +614,10 @@ export class SyncService {
             userId: this.userId,
             vehicleId: newVehicleId,
             checkedItems: state.checkedItems,
+            isDeleted: false,
             updatedAt: Timestamp.fromDate(state.updatedAt),
           }),
-          { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'updatedAt'] },
+          { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
         );
         await persistSyncIdentity(
           this.userId,
@@ -891,6 +892,9 @@ export class SyncService {
 
           for (const docSnap of inspectionStatesSnapshot.docs) {
             const data = docSnap.data();
+            // Tombstones represent an absent checklist; never materialize their
+            // retained metadata or prior checked-items into a fresh local cache.
+            if (data.isDeleted === true) continue;
             const localVehicleId = vehicleIdMap.get(data.vehicleId);
             if (!localVehicleId) {
               throw new Error(
