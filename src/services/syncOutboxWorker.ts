@@ -248,6 +248,13 @@ function isCurrentOwner(userId: string): boolean {
   return auth.currentUser?.uid === userId;
 }
 
+class UnsupportedOutboxOperationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsupportedOutboxOperationError';
+  }
+}
+
 async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
   switch (entry.entityType) {
     case 'vehicle':
@@ -261,14 +268,17 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
     case 'maintenanceRecord':
       return deliverMaintenanceRecordMutation(db, entry as MaintenanceRecordOutboxOperation);
     case 'reminderType':
-      return deliverReminderTypeMutation(db, entry as ReminderTypeOutboxOperation);
+      await deliverReminderTypeMutation(db, entry as ReminderTypeOutboxOperation);
+      return {};
     case 'inspectionChecklistState':
     case 'inspectionLog':
-      return deliverInspectionMutation(db, entry as InspectionOutboxOperation);
+      await deliverInspectionMutation(db, entry as InspectionOutboxOperation);
+      return {};
     case 'vehicleDocument':
-      return deliverVehicleDocumentMutation(db, entry as VehicleDocumentOutboxOperation);
+      await deliverVehicleDocumentMutation(db, entry as VehicleDocumentOutboxOperation);
+      return {};
   }
-  throw new Error(
+  throw new UnsupportedOutboxOperationError(
     `Unsupported outbox operation: ${entry.entityType}/${entry.operationType}.`,
   );
 }

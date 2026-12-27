@@ -282,6 +282,25 @@ describe('dormant account-scoped sync outbox worker', () => {
     }));
   });
 
+  test('blocks unsupported outbox operations instead of retrying them forever', async () => {
+    const source = entry({ entityType: 'unknown-entity' });
+    mocks.entries = [source];
+    mocks.get.mockResolvedValue(claimedEntry(source));
+
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1,
+      blocked: 1,
+      retried: 0,
+      completed: 0,
+    });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'blocked',
+      updates: expect.objectContaining({
+        blockedReason: expect.stringContaining('Unsupported outbox operation'),
+      }),
+    }));
+  });
+
   test('rejects an unbounded batch size', async () => {
     await expect(processSyncOutbox('u1', 51)).rejects.toThrow('between 1 and 50');
   });
