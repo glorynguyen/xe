@@ -1,7 +1,7 @@
 # Outbox replay contract
 
-**Status:** Proposed replay contract with isolated Vehicle create/update/delete adapters; no replay worker or delivery trigger is wired.
-**Baseline:** `main` after PR #126; see the Vehicle adapter section for isolated create/update/delete implementations.
+**Status:** Proposed replay contract with isolated Vehicle and Inspection adapters; no replay worker or delivery trigger is wired.
+**Baseline:** `main` after PR #127; see the Vehicle and Inspection adapter sections for isolated mutation implementations.
 **Scope:** Deliver account-owned operations already persisted in `syncOutbox` by the signed-in IndexedDB providers.
 **Non-goals:** Provider switching, remote reconciliation/read-model migration, attachment blob transfer, Fuel/Parts/legacy oil-change sync, Firebase Functions, and production deployment.
 
@@ -89,12 +89,23 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 - The local Vehicle delete intent projects its `baseRevision` through all earlier unresolved Vehicle updates (and a pending create baseline), so the delete's expected revision matches the ordered remote history.
 - Child writes must not overtake a pending Vehicle delete. The existing dependency edges are part of this safety fence.
 
-### Maintenance records, reminder types, inspection state/logs, vehicle documents
+### Inspection checklist state and logs
+
+`inspectionOutboxAdapter.ts` implements isolated delivery for the two journaled Inspection entities; it is not wired to a replay worker.
+
+- Checklist state uses the deterministic persisted remote ID `<userId>_<remoteVehicleId>` and is an **upsert-like** entity. Create/update both replace the complete `checkedItems` map (not a recursive map merge) when its `updatedAt` is newer than the remote state; a missing document is created even for an update intent. Existing owner/Vehicle identity is immutable, unrelated fields and any existing `createOperationId` are preserved, and create/update receipts are recorded. A retry with an older or equal timestamp is acknowledged as superseded and cannot overwrite a newer remote state. Exact operation receipts are checked before timestamp comparison.
+- Checklist delete uses the persisted remote ID and Vehicle parent from the outbox payload. Its durable `createdAt` is the delete ordering timestamp. It writes a timestamped `isDeleted` tombstone with `checkedItems: {}` instead of physically deleting the deterministic document. Tombstone and upsert writes use an explicit field mask so old map entries cannot survive or reappear. An older create/update retry observes that tombstone and cannot resurrect the state; a delete retry is acknowledged by its mutation receipt. If a newer checklist exists, the old delete is acknowledged as superseded rather than deleting it. A later update with a newer timestamp clears the tombstone. If the parent Vehicle is already reserved for deletion, the checklist delete is acknowledged without creating a child tombstone; Vehicle child-drain owns cleanup. Logs retain physical delete semantics because they are immutable.
+- The online Firestore checklist provider mirrors successful writes/deletes into the same-device Dexie checklist cache and preserves the deterministic checklist identity mapping. Online writes replace the `checkedItems` map; online deletes write tombstones with an empty map, and listeners present tombstones to the UI as an absent checklist. Cloud download skips tombstones, while initial migration explicitly clears the tombstone flag. This allows a later offline edit to be journaled against an existing cloud identity; it does not switch the provider or enable a replay worker.
+- Inspection log create uses its persisted UUID as the document ID and records a create receipt. An occupied ID without the matching receipt fails closed. Log updates are unsupported because the local provider exposes create/delete only.
+- Inspection log delete verifies the owner and immutable Vehicle parent before deletion; a retry is acknowledged only after a read confirms absence.
+- Both entity types require the persisted remote Vehicle ID; no local numeric ID is translated or guessed during replay. Firestore Rules now permit authenticated reads of missing deterministic Inspection IDs (no data is disclosed), while existing documents remain owner/admin-only; create receipts are immutable on updates. These source Rules are tested against the Emulator and are not deployed.
+
+### Maintenance records, reminder types, vehicle documents
 
 - Use each entity's persisted remote ID and mapped remote Vehicle/custom reminder-type IDs.
 - Preserve immutable owner and parent references.
 - Deletes must be owner-scoped and idempotent. A repeated delete may be acknowledged only when the adapter can prove the target is already absent or is otherwise in the intended terminal state.
-- Inspection checklist state is an upsert-like entity with a deterministic account/Vehicle remote ID; adapter semantics must preserve this contract.
+- Inspection checklist state is an upsert-like entity with a deterministic account/Vehicle remote ID; adapter semantics must preserve timestamp ordering and stale-delete protection.
 - Vehicle-scoped custom reminder types must respect their Vehicle dependency and immutable parent reference.
 
 ## 6. Reconciliation and provider boundary

@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
+import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
 import { db } from '../firebase';
 import { IInspectionProvider, InspectionLogData } from './types';
 
@@ -39,6 +40,10 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         }
 
         const data = snapshot.data();
+        if (data.isDeleted === true) {
+          onUpdate(null);
+          return;
+        }
         onUpdate({
           ...data,
           id: snapshot.id,
@@ -57,20 +62,81 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     checkedItems: Record<string, boolean>,
   ): Promise<void> {
     const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId));
+    const updatedAt = new Date();
     await setDoc(
       stateRef,
       cleanData({
         userId: this.userId,
         vehicleId,
         checkedItems,
-        updatedAt: Timestamp.now(),
+        isDeleted: false,
+        updatedAt: Timestamp.fromDate(updatedAt),
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
+
+    // Keep the same-device IndexedDB cache coherent while online. If the user
+    // later goes offline, the provider can enqueue an update/upsert from this state.
+    await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
+      const vehicleIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([this.userId, 'vehicle', vehicleId])
+        .first();
+      // Online vehicle IDs are remote IDs; Dexie Inspection rows are keyed by
+      // the local numeric Vehicle ID. Never write a remote ID into that key.
+      if (!vehicleIdentity) return;
+      const localVehicleId = vehicleIdentity.localId;
+      await inspectionChecklistStatesTable.put({
+        userId: this.userId,
+        vehicleId: localVehicleId,
+        checkedItems,
+        updatedAt,
+      });
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([this.userId, 'inspectionChecklistState', localVehicleId])
+        .first();
+      if (identity) {
+        await syncIdentityMapTable.update(identity.id!, { remoteId: this.stateDocId(vehicleId), updatedAt });
+      } else {
+        await syncIdentityMapTable.add({
+          userId: this.userId,
+          entityType: 'inspectionChecklistState',
+          localId: localVehicleId,
+          remoteId: this.stateDocId(vehicleId),
+          createdAt: updatedAt,
+          updatedAt,
+        });
+      }
+    });
   }
 
   public async clearChecklistState(vehicleId: string): Promise<void> {
-    await deleteDoc(doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)));
+    const deletedAt = new Date();
+    // Keep a timestamped tombstone instead of physically removing the deterministic
+    // document. A delayed create retry must be able to observe and respect this delete.
+    await setDoc(
+      doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)),
+      cleanData({
+        userId: this.userId,
+        vehicleId,
+        checkedItems: {},
+        isDeleted: true,
+        updatedAt: Timestamp.fromDate(deletedAt),
+      }),
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
+    );
+    // Preserve the identity mapping so a subsequent offline save can upsert the
+    // deterministic document after this online delete.
+    await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
+      const vehicleIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([this.userId, 'vehicle', vehicleId])
+        .first();
+      if (vehicleIdentity) {
+        await inspectionChecklistStatesTable.delete(vehicleIdentity.localId);
+      }
+    });
   }
 
   public getInspectionLogs(onUpdate: (logs: InspectionLog[]) => void): () => void {

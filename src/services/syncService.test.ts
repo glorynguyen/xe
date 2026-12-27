@@ -352,8 +352,10 @@ describe('SyncService', () => {
           userId,
           vehicleId: 'mock-id',
           checkedItems: { 'oil-level': true },
+          isDeleted: false,
           updatedAt: inspectionDate,
         }),
+        { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
       );
       expect(setDoc).toHaveBeenCalledWith(
         expect.anything(),
@@ -511,7 +513,12 @@ describe('SyncService', () => {
         .mockResolvedValueOnce(mockVehiclesSnapshot)
         .mockResolvedValueOnce(mockRecordsSnapshot)
         .mockResolvedValueOnce(mockTypesSnapshot)
-        .mockResolvedValueOnce({ docs: [] })
+        .mockResolvedValueOnce({
+          docs: [
+            { id: 'deleted-checklist', data: () => ({ vehicleId: 'cv1', isDeleted: true, checkedItems: { old: true } }) },
+            { id: 'active-checklist', data: () => ({ vehicleId: 'cv1', isDeleted: false, checkedItems: { current: true }, updatedAt: { toDate: () => new Date('2026-12-27T00:00:00Z') } }) },
+          ],
+        })
         .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] });
 
@@ -537,6 +544,10 @@ describe('SyncService', () => {
       );
       expect(maintenanceRecordsTable.add).toHaveBeenCalledWith(
         expect.objectContaining({ odometer: 5000 }),
+      );
+      expect(inspectionChecklistStatesTable.put).toHaveBeenCalledTimes(1);
+      expect(inspectionChecklistStatesTable.put).toHaveBeenCalledWith(
+        expect.objectContaining({ checkedItems: { current: true } }),
       );
     });
 

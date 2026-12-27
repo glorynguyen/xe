@@ -1,5 +1,26 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+const mockLocalDb = vi.hoisted(() => ({
+  transaction: vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<void>) => callback()),
+}));
+const mockChecklistTable = vi.hoisted(() => ({
+  put: vi.fn().mockResolvedValue(undefined),
+  delete: vi.fn().mockResolvedValue(undefined),
+}));
+const mockIdentityTable = vi.hoisted(() => ({
+  where: vi.fn((index: string) => ({
+    equals: vi.fn((keys: string[]) => ({
+      first: vi.fn().mockResolvedValue(
+        index === '[userId+entityType+remoteId]'
+          ? { id: 7, localId: '42', remoteId: keys[2] }
+          : undefined,
+      ),
+    })),
+  })),
+  add: vi.fn().mockResolvedValue(1),
+  update: vi.fn().mockResolvedValue(1),
+}));
+
 const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -25,6 +46,11 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('../localDb', () => ({
+  default: mockLocalDb,
+  inspectionChecklistStatesTable: mockChecklistTable,
+  syncIdentityMapTable: mockIdentityTable,
+}));
 vi.mock('../../utils/cleanData', () => ({ cleanData: (value: unknown) => value }));
 
 import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
@@ -66,6 +92,19 @@ describe('FirestoreInspectionProvider', () => {
     }));
   });
 
+  test('hides a remote checklist tombstone from subscribers', () => {
+    mockOnSnapshot.mockImplementationOnce((_ref, next) => {
+      next({
+        exists: () => true,
+        data: () => ({ isDeleted: true, vehicleId: 'vehicle-1' }),
+      });
+      return vi.fn();
+    });
+    const onUpdate = vi.fn();
+    provider.getChecklistState('vehicle-1', onUpdate);
+    expect(onUpdate).toHaveBeenCalledWith(null);
+  });
+
   test('emits null when checklist state is missing or observation fails', () => {
     mockOnSnapshot.mockImplementationOnce((_ref, next) => {
       next({ exists: () => false });
@@ -95,15 +134,34 @@ describe('FirestoreInspectionProvider', () => {
         userId: 'user-1',
         vehicleId: 'vehicle-1',
         checkedItems: { lights: true },
-        updatedAt: 'server-now',
+        isDeleted: false,
+        updatedAt: { toDate: expect.any(Function) },
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
 
+    expect(mockChecklistTable.put).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1', vehicleId: '42', checkedItems: { lights: true }, updatedAt: expect.any(Date),
+    }));
+    expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: '42',
+      remoteId: 'user-1_vehicle-1',
+    }));
+
     await provider.clearChecklistState('vehicle-1');
-    expect(mockDeleteDoc).toHaveBeenCalledWith({
-      args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'],
-    });
+    expect(mockSetDoc).toHaveBeenLastCalledWith(
+      { args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'] },
+      expect.objectContaining({
+        userId: 'user-1',
+        vehicleId: 'vehicle-1',
+        checkedItems: {},
+        isDeleted: true,
+        updatedAt: { toDate: expect.any(Function) },
+      }),
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
+    );
+    expect(mockChecklistTable.delete).toHaveBeenCalledWith('42');
+    expect(mockDeleteDoc).not.toHaveBeenCalled();
   });
 
   test('maps inspection logs and handles listener errors', () => {
