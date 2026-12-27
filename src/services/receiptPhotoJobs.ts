@@ -29,13 +29,9 @@ function validateJobInput(userId: string, photoId: string): void {
 }
 
 /**
- * Adds a durable upload/delete intent. This is deliberately a primitive only:
- * callers must enqueue at the owning record's save/delete boundary, not when a
- * photo is merely attached to an unsaved form.
- */
-/**
- * Adds a job inside the caller's active Dexie transaction. The caller must
- * include receiptPhotoJobsTable in that transaction and hold the mutation lock.
+ * Persists one durable upload/delete intent in the caller's active Dexie
+ * transaction. Call only at the owning record's save/delete boundary, never
+ * when a photo is merely attached to an unsaved form.
  */
 export async function enqueueReceiptPhotoJobInTransaction(
   userId: string,
