@@ -128,12 +128,6 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     });
   }, user.localId);
 
-  // Simulate a browser/app restart while the device is still offline. The
-  // completed migration marker must restore sync readiness without trying to
-  // rewrite ownership while durable Vehicle outbox intent is pending.
-  await page.reload();
-  await ensureOnDashboard(page);
-  await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toBeVisible();
   await expect.poll(async () => {
     const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
       operationId: string; entityType: string; status: string;
@@ -141,7 +135,14 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     return outbox.filter((entry) => entry.entityType === 'vehicle' && entry.status === 'pending').length;
   }).toBe(2);
 
+  // Close the running app while offline without asking Chromium to fetch the
+  // uncached Vite shell. IndexedDB and Firebase Auth persistence survive this
+  // navigation; relaunch online must restore sync readiness and replay the queue.
+  await page.goto('about:blank');
   await context.setOffline(false);
+  await page.goto('/');
+  await ensureOnDashboard(page);
+  await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toBeVisible();
   await page.waitForFunction(() => navigator.onLine === true);
 
   await expect.poll(async () => {
