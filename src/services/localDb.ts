@@ -249,6 +249,29 @@ db.version(14).stores({
     '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
 });
 
+// Version 15: Add an account/status index so lease arbitration can find every
+// inFlight row (including legacy rows missing optional timestamps) without a full-account scan.
+db.version(15).stores({
+  vehicles:
+    '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords:
+    '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  syncIdentityMap:
+    '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox:
+    '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status], [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+  receiptPhotoJobs:
+    '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
+});
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
