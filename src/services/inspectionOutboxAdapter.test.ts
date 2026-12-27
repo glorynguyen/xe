@@ -141,25 +141,67 @@ describe('Inspection outbox adapter', () => {
     expect(mocks.transaction.delete).not.toHaveBeenCalled();
   });
 
-  test('deletes checklist only for the matching owner and parent; absent retries are idempotent', async () => {
+  test('writes a checklist tombstone and acknowledges its exact retry', async () => {
     const operation = {
       ...base,
       operationType: 'delete' as const,
       payload: { vehicleId: 'remote-vehicle-1' },
     };
     mocks.state.exists = true;
-    mocks.state.data = { userId: 'account-1', vehicleId: 'remote-vehicle-1' };
+    mocks.state.data = {
+      userId: 'account-1',
+      vehicleId: 'remote-vehicle-1',
+      updatedAt: new Date('2026-12-25T00:00:00.000Z'),
+      createOperationId: 'original-create',
+    };
     await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
       alreadyApplied: false,
     });
-    expect(mocks.transaction.delete).toHaveBeenCalled();
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: 'account-1',
+        vehicleId: 'remote-vehicle-1',
+        isDeleted: true,
+        lastMutationOperationId: operation.operationId,
+      }),
+      { merge: true },
+    );
+    expect(mocks.transaction.delete).not.toHaveBeenCalled();
 
-    mocks.state.exists = false;
+    mocks.state.data = {
+      userId: 'account-1',
+      vehicleId: 'remote-vehicle-1',
+      isDeleted: true,
+      updatedAt: operation.createdAt,
+      lastMutationOperationId: operation.operationId,
+    };
     await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
       alreadyApplied: true,
     });
+  });
+
+  test('stale create retry cannot resurrect a checklist tombstoned by a later delete', async () => {
+    const staleCreate = {
+      ...base,
+      payload: { ...base.payload, updatedAt: new Date('2026-12-25T00:00:00.000Z') },
+    };
+    mocks.state.exists = true;
+    mocks.state.data = {
+      userId: 'account-1',
+      vehicleId: 'remote-vehicle-1',
+      isDeleted: true,
+      updatedAt: new Date('2026-12-26T00:00:00.000Z'),
+      createOperationId: 'another-create',
+      lastMutationOperationId: 'later-delete',
+    };
+    await expect(deliverInspectionMutation({} as never, staleCreate)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
+    expect(mocks.transaction.set).not.toHaveBeenCalled();
   });
 
   test('creates Inspection logs and rejects occupied IDs without their create receipt', async () => {
