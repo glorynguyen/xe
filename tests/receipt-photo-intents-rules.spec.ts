@@ -109,6 +109,55 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
   );
   expect(rewrite.status()).toBe(403);
 
+  const claimToken = 'claim-token-' + suffix;
+  const leaseExpiresAt = new Date(Date.now() + 60_000).toISOString();
+  const claimUrl = new URL(documentUrl('receiptPhotoJobs', jobId));
+  for (const field of ['status', 'attemptCount', 'claimToken', 'leaseExpiresAt']) {
+    claimUrl.searchParams.append('updateMask.fieldPaths', field);
+  }
+  const claim = await request.patch(claimUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      status: { stringValue: 'inFlight' },
+      attemptCount: { integerValue: '1' },
+      claimToken: { stringValue: claimToken },
+      leaseExpiresAt: { timestampValue: leaseExpiresAt },
+    } },
+  });
+  expect(claim.ok(), await claim.text()).toBe(true);
+
+  const concurrentClaim = await request.patch(claimUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      status: { stringValue: 'inFlight' },
+      attemptCount: { integerValue: '2' },
+      claimToken: { stringValue: 'another-claim-token-' + suffix },
+      leaseExpiresAt: { timestampValue: new Date(Date.now() + 60_000).toISOString() },
+    } },
+  });
+  expect(concurrentClaim.status()).toBe(403);
+
+  const retryUrl = new URL(documentUrl('receiptPhotoJobs', jobId));
+  for (const field of ['status', 'lastError', 'nextAttemptAt', 'claimToken', 'leaseExpiresAt']) {
+    retryUrl.searchParams.append('updateMask.fieldPaths', field);
+  }
+  const retry = await request.patch(retryUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      status: { stringValue: 'pending' },
+      claimToken: { stringValue: claimToken },
+      lastError: { stringValue: 'temporary network failure' },
+      nextAttemptAt: { timestampValue: new Date(Date.now() + 60_000).toISOString() },
+    } },
+  });
+  expect(retry.ok(), await retry.text()).toBe(true);
+
+  const foreignUpdate = await request.patch(documentUrl('receiptPhotoJobs', jobId) + '?updateMask.fieldPaths=status', {
+    headers: { Authorization: 'Bearer ' + other.idToken },
+    data: { fields: { status: { stringValue: 'completed' } } },
+  });
+  expect(foreignUpdate.status()).toBe(403);
+
   const remove = await request.delete(documentUrl('receiptPhotoJobs', jobId), {
     headers: { Authorization: 'Bearer ' + owner.idToken },
   });
