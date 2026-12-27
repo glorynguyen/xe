@@ -98,6 +98,9 @@ vi.mock('firebase/messaging', () => ({
 vi.mock('dexie', () => {
   return {
     default: class MockDexie {
+      static minKey = -Infinity;
+      static maxKey = [[]];
+
       version() {
         const version = {
           stores: () => version,

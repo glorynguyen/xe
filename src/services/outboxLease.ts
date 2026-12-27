@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import db, { syncOutboxTable, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
@@ -34,7 +35,7 @@ export async function claimOutboxOperation({
   userId,
   sequence,
   claimToken,
-  now = new Date(),
+  now,
   leaseDurationMs,
 }: OutboxClaimOptions): Promise<OutboxClaim | null> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
@@ -45,19 +46,27 @@ export async function claimOutboxOperation({
   if (!Number.isFinite(leaseDurationMs) || leaseDurationMs <= 0) {
     throw new Error('Lease duration must be a positive finite number');
   }
-  if (Number.isNaN(now.getTime())) throw new Error('A valid claim timestamp is required');
+  if (now && !Number.isFinite(now.getTime())) throw new Error('A valid claim timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId) return null;
 
-    const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
-    const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
-    const activeOrLegacyLease = inFlightEntries.some(
-      (candidate) =>
-        !(candidate.leaseExpiresAt instanceof Date) ||
-        candidate.leaseExpiresAt.getTime() > now.getTime(),
-    );
+    const inFlightEntries = await syncOutboxTable
+      .where('[userId+status]')
+      .equals([userId, 'inFlight'])
+      .toArray();
+    // An explicit timestamp is an injected deterministic clock. Otherwise sample
+    // wall time after the transaction's reads so transaction lock wait is included.
+    const transactionNow = new Date(now?.getTime() ?? Date.now());
+    // The compound account/status index includes legacy inFlight rows even when
+    // optional lease metadata is missing, preserving fail-closed recovery.
+    const activeOrLegacyLease = inFlightEntries.some((candidate) => {
+      if (!(candidate.leaseExpiresAt instanceof Date)) return true;
+      const expiry = candidate.leaseExpiresAt.getTime();
+      // Invalid lease metadata is ambiguous; fail closed and block this account.
+      return !Number.isFinite(expiry) || expiry > transactionNow.getTime();
+    });
     if (activeOrLegacyLease) return null;
 
     // Older versions could leave more than one leased operation inFlight.
@@ -66,20 +75,30 @@ export async function claimOutboxOperation({
       .filter(
         (candidate) =>
           candidate.leaseExpiresAt instanceof Date &&
-          candidate.leaseExpiresAt.getTime() <= now.getTime(),
+          Number.isFinite(candidate.leaseExpiresAt.getTime()) &&
+          candidate.leaseExpiresAt.getTime() <= transactionNow.getTime(),
       )
       .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
     if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
 
-    const pendingAndDue = entry.status === 'pending' && isDue(entry, now);
+    const pendingAndDue = entry.status === 'pending' && isDue(entry, transactionNow);
     const expiredLease =
       entry.status === 'inFlight' &&
       entry.leaseExpiresAt instanceof Date &&
-      entry.leaseExpiresAt.getTime() <= now.getTime();
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime();
 
     if (!pendingAndDue && !expiredLease) return null;
 
     if (pendingAndDue) {
+      const relatedEntityEntries = await syncOutboxTable
+        .where('[userId+entityType+localId+sequence]')
+        .between(
+          [userId, entry.entityType, entry.localId, Dexie.minKey],
+          [userId, entry.entityType, entry.localId, sequence],
+          true,
+          false,
+        )
+        .toArray();
       const dependencyEntries = await Promise.all(
         (entry.dependsOnOperationIds ?? []).map((operationId) =>
           syncOutboxTable.where('operationId').equals(operationId).first(),
@@ -87,15 +106,19 @@ export async function claimOutboxOperation({
       );
       const eligibility = evaluateOutboxEligibility(
         entry,
-        accountEntries,
+        relatedEntityEntries,
         dependencyEntries,
-        now,
+        transactionNow,
       );
       if (eligibility.status !== 'eligible') return null;
     }
 
-    const claimedAt = new Date(now.getTime());
-    const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+    const claimedAt = new Date(transactionNow.getTime());
+    const expiry = transactionNow.getTime() + leaseDurationMs;
+    if (!Number.isFinite(expiry) || !Number.isFinite(new Date(expiry).getTime())) {
+      throw new Error('Calculated lease expiry is outside the supported date range');
+    }
+    const leaseExpiresAt = new Date(expiry);
     const updated = await syncOutboxTable.update(sequence, {
       status: 'inFlight',
       claimToken,
@@ -148,23 +171,26 @@ export async function finishOutboxClaim({
   userId,
   sequence,
   claimToken,
-  now = new Date(),
+  now,
   status,
   updates = {},
 }: FinishOutboxClaimOptions): Promise<boolean> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
-  if (Number.isNaN(now.getTime())) throw new Error('A valid finish timestamp is required');
+  if (now && !Number.isFinite(now.getTime())) throw new Error('A valid finish timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
+    // Check wall time after the transaction's row read, not before it waited.
+    const transactionNow = new Date(now?.getTime() ?? Date.now());
     if (
       !entry ||
       entry.userId !== userId ||
       entry.status !== 'inFlight' ||
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
-      entry.leaseExpiresAt.getTime() <= now.getTime()
+      !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
     ) {
       return false;
     }
@@ -197,7 +223,7 @@ export async function renewOutboxClaim({
   userId,
   sequence,
   claimToken,
-  now = new Date(),
+  now,
   leaseDurationMs,
 }: RenewOutboxClaimOptions): Promise<boolean> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
@@ -208,23 +234,26 @@ export async function renewOutboxClaim({
   if (!Number.isFinite(leaseDurationMs) || leaseDurationMs <= 0) {
     throw new Error('Lease duration must be a positive finite number');
   }
-  if (Number.isNaN(now.getTime())) throw new Error('A valid renewal timestamp is required');
+  if (now && !Number.isFinite(now.getTime())) throw new Error('A valid renewal timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
+    // A delayed transaction must not resurrect a lease using a stale timestamp.
+    const transactionNow = new Date(now?.getTime() ?? Date.now());
     if (
       !entry ||
       entry.userId !== userId ||
       entry.status !== 'inFlight' ||
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
-      entry.leaseExpiresAt.getTime() <= now.getTime()
+      !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
     ) {
       return false;
     }
 
-    const proposedExpiry = now.getTime() + leaseDurationMs;
-    if (!Number.isFinite(proposedExpiry)) {
+    const proposedExpiry = transactionNow.getTime() + leaseDurationMs;
+    if (!Number.isFinite(proposedExpiry) || !Number.isFinite(new Date(proposedExpiry).getTime())) {
       throw new Error('Calculated lease expiry is outside the supported date range');
     }
     // A delayed tab or wall-clock adjustment must never shorten an existing lease.
@@ -233,5 +262,80 @@ export async function renewOutboxClaim({
     );
     const updated = await syncOutboxTable.update(sequence, { leaseExpiresAt });
     return updated === 1;
+  });
+}
+
+
+export interface BlockPendingOutboxOptions {
+  userId: string;
+  sequence: number;
+  now?: Date;
+}
+
+/**
+ * Persists a fail-closed eligibility result. Waiting dependencies remain
+ * pending; only structurally blocked operations move to the blocked state.
+ */
+export async function blockPendingOutboxOperation({
+  userId,
+  sequence,
+  now = new Date(),
+}: BlockPendingOutboxOptions): Promise<string | null> {
+  if (!userId.trim()) throw new Error('An authenticated user ID is required');
+  if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+    throw new Error('A valid outbox sequence is required');
+  }
+  if (now && !Number.isFinite(now.getTime())) throw new Error('A valid eligibility timestamp is required');
+
+  return db.transaction('rw', syncOutboxTable, async () => {
+    const entry = await syncOutboxTable.get(sequence);
+    if (!entry || entry.userId !== userId || entry.status !== 'pending') return null;
+
+    const inFlightEntries = await syncOutboxTable
+      .where('[userId+status]')
+      .equals([userId, 'inFlight'])
+      .toArray();
+    if (inFlightEntries.length > 0) return null;
+
+    if (entry.nextAttemptAt !== undefined && entry.nextAttemptAt !== null &&
+      (!(entry.nextAttemptAt instanceof Date) || !Number.isFinite(entry.nextAttemptAt.getTime()))) {
+      const reason = 'Invalid nextAttemptAt timestamp.';
+      await syncOutboxTable.update(sequence, {
+        status: 'blocked', blockedReason: reason, lastError: reason,
+      });
+      return reason;
+    }
+
+    const relatedEntityEntries = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [userId, entry.entityType, entry.localId, Dexie.minKey],
+        [userId, entry.entityType, entry.localId, sequence],
+        true,
+        false,
+      )
+      .toArray();
+    const dependencyEntries = await Promise.all(
+      (entry.dependsOnOperationIds ?? []).map((operationId) =>
+        syncOutboxTable.where('operationId').equals(operationId).first(),
+      ),
+    );
+    const eligibility = evaluateOutboxEligibility(
+      entry,
+      relatedEntityEntries,
+      dependencyEntries,
+      now ?? new Date(),
+    );
+    if (eligibility.status !== 'blocked') return null;
+
+    await syncOutboxTable.update(sequence, {
+      status: 'blocked',
+      blockedReason: eligibility.reason,
+      lastError: eligibility.reason,
+      claimToken: undefined,
+      claimedAt: undefined,
+      leaseExpiresAt: undefined,
+    });
+    return eligibility.reason;
   });
 }

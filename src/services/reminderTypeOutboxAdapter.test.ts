@@ -290,7 +290,7 @@ describe('Reminder Type outbox adapter', () => {
       Object.assign(new Error('offline'), { code: 'unavailable' }),
     );
     await expect(deliverReminderTypeMutation({} as never, createOperation)).rejects.toMatchObject({
-      kind: 'retryable',
+      kind: 'ambiguous',
     });
   });
 });
