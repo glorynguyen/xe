@@ -369,6 +369,7 @@ export async function deliverMaintenanceRecordMutation(
       }
 
       const currentRevision = readRevision(existing.revision);
+      assertOwnerAndParent(existing, operation, payload);
       if (operation.operationType === 'update') {
         if (
           existing.lastMutationOperationId === operation.operationId &&
@@ -387,7 +388,6 @@ export async function deliverMaintenanceRecordMutation(
             'conflict',
           );
         }
-        assertOwnerAndParent(existing, operation, payload);
         await assertActiveParents(transaction, firestore, operation, payload);
         if (currentRevision !== baseRevision) {
           throw new MaintenanceRecordRevisionConflictError(baseRevision as number, currentRevision);
@@ -416,12 +416,6 @@ export async function deliverMaintenanceRecordMutation(
           revision: currentRevision,
           alreadyApplied: true,
         };
-      }
-      if (existing.vehicleId !== payload.vehicleId) {
-        throw new MaintenanceRecordOutboxOperationError(
-          'Remote Maintenance Record has a different immutable Vehicle parent.',
-          'conflict',
-        );
       }
       const vehicleSnapshot = await transaction.get(
         doc(firestore, 'vehicles', payload.vehicleId as string),
