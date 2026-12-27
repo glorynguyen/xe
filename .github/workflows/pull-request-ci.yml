@@ -87,6 +87,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/maintenance-record-outbox-adapter.spec.ts --project=chromium"
 
+      - name: Verify Reminder Type outbox adapter against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/reminder-type-outbox-adapter.spec.ts --project=chromium"
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
