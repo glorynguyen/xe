@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('firebase/firestore', () => ({
-  doc: (...args: unknown[]) => mocks.doc(...args),
+  doc: (db: unknown, collection: string, id: string) => mocks.doc(db, collection, id),
   runTransaction: (db: unknown, callback: (tx: typeof mocks.transaction) => unknown) =>
     mocks.runTransaction(db, callback),
 }));
