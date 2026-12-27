@@ -1,5 +1,5 @@
 import { doc, runTransaction } from 'firebase/firestore';
-import type { Firestore, Timestamp } from 'firebase/firestore';
+import type { Firestore, Timestamp, Transaction } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
 
@@ -114,7 +114,7 @@ function validateOperation(operation: ReminderTypeOutboxOperation): Payload | nu
 }
 
 async function assertVehicleParent(
-  transaction: Parameters<Parameters<typeof runTransaction>[1]>[0],
+  transaction: Transaction,
   firestore: Firestore,
   operation: ReminderTypeOutboxOperation,
   vehicleId: string,
@@ -252,7 +252,7 @@ export async function deliverReminderTypeMutation(
         throw new ReminderTypeOutboxOperationError('Remote Reminder Type belongs to another account.', 'conflict');
       }
       const vehicleId = (payload?.vehicleId ?? existing.vehicleId) as string | undefined;
-      if (existing.vehicleId !== undefined && existing.vehicleId !== vehicleId) {
+      if ((existing.vehicleId ?? null) !== (vehicleId ?? null)) {
         throw new ReminderTypeOutboxOperationError(
           'Reminder Type delete Vehicle parent does not match the remote record.',
           'conflict',
