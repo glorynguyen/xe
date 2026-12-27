@@ -280,6 +280,8 @@ export interface LocalMaintenanceRecord {
   warrantyUntilOdometer?: number;
   notes?: string;
   receiptPhotos?: { id: string; size: number; uploadedAt?: Date }[];
+  /** Last locally reserved remote revision; new authenticated records start at revision 1. */
+  syncRevision?: number;
   createdAt: Date;
 }
 
