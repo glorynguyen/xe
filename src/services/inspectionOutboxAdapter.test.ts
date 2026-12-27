@@ -240,5 +240,6 @@ describe('Inspection outbox adapter', () => {
       operationType: 'update',
       payload: { userId: 'account-1', vehicleId: 'remote-vehicle-1' },
     } as never)).rejects.toThrow('Inspection log update operations are unsupported');
+    expect(mocks.runTransaction).not.toHaveBeenCalled();
   });
 });
