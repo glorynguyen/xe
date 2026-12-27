@@ -1,0 +1,166 @@
+import { withIndexedDbMutationLock } from './indexedDbCoordination';
+import localDb, { LocalReceiptPhotoJob, ReceiptPhotoJobAction, receiptPhotoJobsTable } from './localDb';
+
+export const RECEIPT_PHOTO_JOB_MAX_ATTEMPTS = 8;
+export const RECEIPT_PHOTO_JOB_LEASE_MS = 60_000;
+const MIN_RETRY_DELAY_MS = 30_000;
+const MAX_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ClaimedReceiptPhotoJob extends LocalReceiptPhotoJob {
+  id: number;
+  claimToken: string;
+}
+
+/** Bounded exponential retry delay. The first retry waits 60 seconds. */
+export function getReceiptPhotoRetryDelayMs(attemptCount: number): number {
+  if (!Number.isSafeInteger(attemptCount) || attemptCount < 1) {
+    throw new Error('Receipt photo attempt count must be a positive safe integer.');
+  }
+  return Math.min(
+    MAX_RETRY_DELAY_MS,
+    Math.max(MIN_RETRY_DELAY_MS, MIN_RETRY_DELAY_MS * 2 ** attemptCount),
+  );
+}
+
+function validateJobInput(userId: string, photoId: string): void {
+  if (!userId || userId.includes('/') || !/^[A-Za-z0-9_-]{1,128}$/.test(photoId)) {
+    throw new Error('Invalid receipt photo owner or ID.');
+  }
+}
+
+/**
+ * Adds a durable upload/delete intent. This is deliberately a primitive only:
+ * callers must enqueue at the owning record's save/delete boundary, not when a
+ * photo is merely attached to an unsaved form.
+ */
+export async function enqueueReceiptPhotoJob(
+  userId: string,
+  photoId: string,
+  action: ReceiptPhotoJobAction,
+): Promise<string> {
+  validateJobInput(userId, photoId);
+  if (action !== 'upload' && action !== 'delete') {
+    throw new Error('Unsupported receipt photo job action.');
+  }
+
+  const jobId = crypto.randomUUID();
+  const now = new Date();
+  await withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      await receiptPhotoJobsTable.add({
+        jobId,
+        userId,
+        photoId,
+        action,
+        status: 'pending',
+        attemptCount: 0,
+        createdAt: now,
+        nextAttemptAt: now,
+      });
+    }),
+  );
+  return jobId;
+}
+
+/** Atomically leases due jobs for one authenticated owner. */
+export async function claimReceiptPhotoJobs(
+  userId: string,
+  limit = 5,
+  now = new Date(),
+): Promise<ClaimedReceiptPhotoJob[]> {
+  if (!userId || userId.includes('/')) throw new Error('Invalid receipt photo owner.');
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 25) {
+    throw new Error('Receipt photo claim limit must be between 1 and 25.');
+  }
+
+  return withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      const candidates = await receiptPhotoJobsTable
+        .where('userId')
+        .equals(userId)
+        .toArray();
+      const due = candidates
+        .filter((job) =>
+          (job.status === 'pending' && (!job.nextAttemptAt || job.nextAttemptAt <= now)) ||
+          (job.status === 'inFlight' && Boolean(job.leaseExpiresAt && job.leaseExpiresAt <= now)),
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, limit);
+
+      const claimed: ClaimedReceiptPhotoJob[] = [];
+      for (const job of due) {
+        if (job.id === undefined) continue;
+        const claimToken = crypto.randomUUID();
+        const attemptCount = job.attemptCount + 1;
+        await receiptPhotoJobsTable.update(job.id, {
+          status: 'inFlight',
+          attemptCount,
+          claimToken,
+          leaseExpiresAt: new Date(now.getTime() + RECEIPT_PHOTO_JOB_LEASE_MS),
+          lastError: undefined,
+        });
+        claimed.push({
+          ...job,
+          status: 'inFlight',
+          attemptCount,
+          claimToken,
+          leaseExpiresAt: new Date(now.getTime() + RECEIPT_PHOTO_JOB_LEASE_MS),
+        } as ClaimedReceiptPhotoJob);
+      }
+      return claimed;
+    }),
+  );
+}
+
+/** Complete only the exact lease holder; stale workers cannot acknowledge a reclaimed job. */
+export async function completeReceiptPhotoJob(
+  jobId: string,
+  claimToken: string,
+  now = new Date(),
+): Promise<boolean> {
+  return withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
+      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+        return false;
+      }
+      await receiptPhotoJobsTable.update(job.id, {
+        status: 'completed',
+        completedAt: now,
+        claimToken: undefined,
+        leaseExpiresAt: undefined,
+        nextAttemptAt: undefined,
+        lastError: undefined,
+      });
+      return true;
+    }),
+  );
+}
+
+/** Retry transient failures with bounded backoff; exhausted jobs remain visible as blocked. */
+export async function failReceiptPhotoJob(
+  jobId: string,
+  claimToken: string,
+  error: unknown,
+  now = new Date(),
+): Promise<boolean> {
+  return withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
+      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+        return false;
+      }
+      const exhausted = job.attemptCount >= RECEIPT_PHOTO_JOB_MAX_ATTEMPTS;
+      await receiptPhotoJobsTable.update(job.id, {
+        status: exhausted ? 'blocked' : 'pending',
+        nextAttemptAt: exhausted
+          ? undefined
+          : new Date(now.getTime() + getReceiptPhotoRetryDelayMs(job.attemptCount)),
+        claimToken: undefined,
+        leaseExpiresAt: undefined,
+        lastError: error instanceof Error ? error.message : String(error),
+      });
+      return true;
+    }),
+  );
+}
