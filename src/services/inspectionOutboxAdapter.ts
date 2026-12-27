@@ -158,16 +158,18 @@ export async function deliverInspectionMutation(
           transaction.set(reference, cleanData({
             userId: operation.userId,
             vehicleId: payload.vehicleId,
+            checkedItems: {},
             isDeleted: true,
             updatedAt: operation.createdAt,
             lastMutationOperationId: operation.operationId,
-          }), { merge: true });
+          }), { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt', 'lastMutationOperationId'] });
           return { status: 'acknowledged', alreadyApplied: false };
         }
         // Retain a tombstone so a delayed create retry cannot resurrect this state.
         transaction.set(reference, cleanData({
           userId: operation.userId,
           vehicleId: payload.vehicleId,
+          checkedItems: {},
           isDeleted: true,
           updatedAt: operation.createdAt,
           createOperationId: operation.operationId,
@@ -201,12 +203,18 @@ export async function deliverInspectionMutation(
         return { status: 'acknowledged', alreadyApplied: true };
       }
       // Upsert checklist state without changing its immutable original create receipt.
+      const preserveCreateReceipt = Object.prototype.hasOwnProperty.call(existing, 'createOperationId');
       transaction.set(reference, cleanData({
         ...payload,
-        ...(Object.prototype.hasOwnProperty.call(existing, 'createOperationId') ? { createOperationId: existing.createOperationId } : {}),
+        ...(preserveCreateReceipt ? { createOperationId: existing.createOperationId } : {}),
         isDeleted: false,
         lastMutationOperationId: operation.operationId,
-      }), { merge: true });
+      }), {
+        mergeFields: [
+          'userId', 'vehicleId', 'checkedItems', 'updatedAt', 'isDeleted', 'lastMutationOperationId',
+          ...(preserveCreateReceipt ? ['createOperationId'] : []),
+        ],
+      });
       return { status: 'acknowledged', alreadyApplied: false };
     }
 
