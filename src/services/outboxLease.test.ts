@@ -163,7 +163,7 @@ describe('outbox lease transaction clock and fencing', () => {
         },
         first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
       }),
-      between: async () => mocks.accountEntries,
+      between: () => ({ toArray: async () => mocks.accountEntries }),
     }));
   });
 
