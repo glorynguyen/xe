@@ -156,7 +156,7 @@ export async function deliverInspectionMutation(
         return { status: 'acknowledged', alreadyApplied: true };
       }
       transaction.delete(reference);
-      return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
+      return { status: 'acknowledged', alreadyApplied: false };
     }
 
     if (snapshot.exists()) {
@@ -166,7 +166,7 @@ export async function deliverInspectionMutation(
         (operation.operationType === 'create' && (existing.createOperationId === operation.operationId || existing.lastMutationOperationId === operation.operationId)) ||
         (operation.operationType === 'update' && existing.lastMutationOperationId === operation.operationId)
       ) {
-        return { status: 'acknowledged', alreadyApplied: true, outcome: 'applied' };
+        return { status: 'acknowledged', alreadyApplied: true };
       }
       if (operation.entityType === 'inspectionLog') {
         throw new InspectionOutboxOperationError(
@@ -175,7 +175,7 @@ export async function deliverInspectionMutation(
         );
       }
       if (isSuperseded(existing, operation, payload)) {
-        return { status: 'acknowledged', alreadyApplied: true, outcome: 'superseded' };
+        return { status: 'acknowledged', alreadyApplied: true };
       }
       // Upsert checklist state without changing its immutable original create receipt.
       transaction.set(reference, cleanData({
@@ -183,7 +183,7 @@ export async function deliverInspectionMutation(
         ...(Object.prototype.hasOwnProperty.call(existing, 'createOperationId') ? { createOperationId: existing.createOperationId } : {}),
         lastMutationOperationId: operation.operationId,
       }), { merge: true });
-      return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
+      return { status: 'acknowledged', alreadyApplied: false };
     }
 
     // An update may recreate a checklist after an online delete; checklist is
@@ -193,7 +193,7 @@ export async function deliverInspectionMutation(
       createOperationId: operation.operationId,
       lastMutationOperationId: operation.operationId,
     }));
-    return { status: 'acknowledged', alreadyApplied: false, outcome: 'applied' };
+    return { status: 'acknowledged', alreadyApplied: false };
   }).catch((error: unknown) => {
     if (error instanceof InspectionOutboxOperationError) throw error;
     const code = typeof error === 'object' && error !== null && 'code' in error
