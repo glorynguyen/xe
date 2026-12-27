@@ -114,6 +114,30 @@ export async function claimReceiptPhotoJobs(
   );
 }
 
+/** Release a local lease when no cloud lease was acquired; do not consume a retry. */
+export async function releaseReceiptPhotoJob(
+  jobId: string,
+  claimToken: string,
+  now = new Date(),
+): Promise<boolean> {
+  return withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
+      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+        return false;
+      }
+      await receiptPhotoJobsTable.update(job.id, {
+        status: 'pending',
+        attemptCount: Math.max(0, job.attemptCount - 1),
+        claimToken: undefined,
+        leaseExpiresAt: undefined,
+        nextAttemptAt: now,
+      });
+      return true;
+    }),
+  );
+}
+
 /** Complete only the exact lease holder; stale workers cannot acknowledge a reclaimed job. */
 export async function completeReceiptPhotoJob(
   jobId: string,

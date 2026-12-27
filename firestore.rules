@@ -359,7 +359,14 @@ service cloud.firestore {
         && request.resource.data.recordRevision > 0
         && request.resource.data.createdAt is timestamp
         && hasMatchingMaintenanceRecordAfterWrite();
-      allow update, delete: if false;
+      allow update: if isOwnerExisting()
+        && (
+          receiptPhotoIntentUpdateIsClaim()
+          || receiptPhotoIntentUpdateIsReclaim()
+          || receiptPhotoIntentUpdateIsComplete()
+          || receiptPhotoIntentUpdateIsFailure()
+        );
+      allow delete: if false;
     }
     match /inspectionChecklistStates/{stateId} {
       // A missing deterministic document reveals no data. Permit authenticated

@@ -5,6 +5,11 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   complete: vi.fn(),
   fail: vi.fn(),
+  release: vi.fn(),
+  reconcile: vi.fn(),
+  cloudClaim: vi.fn(),
+  cloudComplete: vi.fn(),
+  cloudFail: vi.fn(),
   getBlob: vi.fn(),
   upload: vi.fn(),
   deleteCloud: vi.fn(),
@@ -22,6 +27,15 @@ vi.mock('./receiptPhotoJobs', () => ({
   claimReceiptPhotoJobs: mocks.claim,
   completeReceiptPhotoJob: mocks.complete,
   failReceiptPhotoJob: mocks.fail,
+  releaseReceiptPhotoJob: mocks.release,
+}));
+vi.mock('./receiptPhotoIntentReconciliation', () => ({
+  reconcileReceiptPhotoIntents: mocks.reconcile,
+}));
+vi.mock('./firestoreReceiptPhotoIntentLifecycle', () => ({
+  claimFirestoreReceiptPhotoIntent: mocks.cloudClaim,
+  completeFirestoreReceiptPhotoIntent: mocks.cloudComplete,
+  failFirestoreReceiptPhotoIntent: mocks.cloudFail,
 }));
 
 import { processReceiptPhotoJobs } from './receiptPhotoWorker';
@@ -29,73 +43,113 @@ import { processReceiptPhotoJobs } from './receiptPhotoWorker';
 const uploadJob = {
   id: 1, jobId: 'job-1', userId: 'u1', photoId: 'photo-1',
   action: 'upload' as const, status: 'inFlight' as const,
-  attemptCount: 1, createdAt: new Date(), claimToken: 'lease-1',
+  attemptCount: 1, createdAt: new Date(), claimToken: 'local-lease-token',
+};
+const cloudLease = {
+  jobId: 'job-1', userId: 'u1', claimToken: 'cloud-lease-token', attemptCount: 1,
 };
 
-describe('dormant receipt photo worker', () => {
+describe('cloud-gated dormant receipt photo worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.currentUser = { uid: 'u1' };
+    mocks.reconcile.mockResolvedValue({ imported: 0 });
     mocks.claim.mockResolvedValue([uploadJob]);
+    mocks.cloudClaim.mockResolvedValue(cloudLease);
+    mocks.cloudComplete.mockResolvedValue(true);
+    mocks.cloudFail.mockResolvedValue(true);
     mocks.complete.mockResolvedValue(true);
     mocks.fail.mockResolvedValue(true);
+    mocks.release.mockResolvedValue(true);
     mocks.getBlob.mockResolvedValue(new Blob(['photo'], { type: 'image/webp' }));
   });
 
   test('refuses to claim jobs for a non-current account', async () => {
     mocks.currentUser = { uid: 'u2' };
     await expect(processReceiptPhotoJobs('u1')).rejects.toThrow('matching authenticated account');
+    expect(mocks.reconcile).not.toHaveBeenCalled();
     expect(mocks.claim).not.toHaveBeenCalled();
   });
 
-  test('uploads only the active account photo and acknowledges its fenced lease', async () => {
+  test('requires a cloud lease and keeps cloud/local fencing tokens separate', async () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
-      claimed: 1, completed: 1, failed: 0, stale: 0,
+      claimed: 1, cloudClaimed: 1, completed: 1, failed: 0, skipped: 0, stale: 0,
     });
-    expect(mocks.getBlob).toHaveBeenCalledWith('photo-1');
+    expect(mocks.cloudClaim).toHaveBeenCalledWith('u1', 'job-1', expect.any(Date));
     expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-1', expect.any(Blob));
-    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'lease-1');
-    expect(mocks.deleteLocal).not.toHaveBeenCalled();
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
+    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.cloudComplete.mock.calls[0][0].claimToken).not.toBe('local-lease-token');
   });
 
-  test('blocks an upload permanently when its local blob is missing', async () => {
+  test('releases local work without consuming retry when another device owns the cloud lease', async () => {
+    mocks.cloudClaim.mockResolvedValue(null);
+    await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
+      claimed: 1, cloudClaimed: 0, completed: 0, failed: 0, skipped: 1, stale: 0,
+    });
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.complete).not.toHaveBeenCalled();
+  });
+
+  test('blocks an upload permanently when its local blob is missing in both queues', async () => {
     mocks.getBlob.mockResolvedValue(null);
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
-      claimed: 1, completed: 0, failed: 1, stale: 0,
+      claimed: 1, cloudClaimed: 1, completed: 0, failed: 1, skipped: 0, stale: 0,
     });
-    expect(mocks.fail).toHaveBeenCalledWith(
-      'job-1', 'lease-1', expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
       expect.any(Date), true,
     );
-    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
+      expect.any(Date), true,
+    );
   });
 
-  test('deletes the local blob only after cloud delete succeeds', async () => {
+  test('deletes the local blob only after cloud delete and both cloud/local acknowledgements', async () => {
     mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'delete' }]);
     await processReceiptPhotoJobs('u1');
     expect(mocks.deleteCloud).toHaveBeenCalledWith('u1', 'photo-1');
     expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1');
-    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'lease-1');
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
+    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
   });
 
   test('does not acknowledge or clean local data after account switch during cloud delete', async () => {
     mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'delete' }]);
     mocks.deleteCloud.mockImplementation(async () => { mocks.currentUser = { uid: 'u2' }; });
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
-      claimed: 1, completed: 0, failed: 0, stale: 1,
+      claimed: 1, cloudClaimed: 1, completed: 0, failed: 0, skipped: 0, stale: 1,
     });
     expect(mocks.deleteLocal).not.toHaveBeenCalled();
+    expect(mocks.cloudComplete).not.toHaveBeenCalled();
     expect(mocks.complete).not.toHaveBeenCalled();
   });
 
-  test('retries transient upload failures through the durable queue', async () => {
+  test('does not acknowledge local failure if cloud failure acknowledgement is uncertain', async () => {
     mocks.upload.mockRejectedValue(new Error('network unavailable'));
-    await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
-      claimed: 1, completed: 0, failed: 1, stale: 0,
-    });
-    expect(mocks.fail).toHaveBeenCalledWith(
-      'job-1', 'lease-1', expect.objectContaining({ message: 'network unavailable' }),
+    mocks.cloudFail.mockRejectedValue(new Error('cloud acknowledgement timeout'));
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ stale: 1, failed: 0 });
+    expect(mocks.fail).not.toHaveBeenCalled();
+  });
+
+  test('retries transient storage failures in both queues with their respective lease tokens', async () => {
+    mocks.upload.mockRejectedValue(new Error('network unavailable'));
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ failed: 1, stale: 0 });
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.objectContaining({ message: 'network unavailable' }),
       expect.any(Date), false,
     );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.objectContaining({ message: 'network unavailable' }),
+      expect.any(Date), false,
+    );
+  });
+
+  test('does not locally acknowledge when cloud completion loses its lease', async () => {
+    mocks.cloudComplete.mockResolvedValue(false);
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.complete).not.toHaveBeenCalled();
   });
 });
