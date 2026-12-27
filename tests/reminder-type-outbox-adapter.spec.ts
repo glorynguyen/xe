@@ -5,6 +5,10 @@ import { ensureOnDashboard } from './fixtures';
 test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/update/delete', async ({
   page,
 }) => {
+  const PROJECT_ID = 'demo-test-project';
+  const FIRESTORE = 'http://127.0.0.1:8081';
+  const documentUrl = (id: string) =>
+    `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents/reminderTypes/${id}`;
   const uniqueId = Date.now().toString();
   const email = `reminder-type-outbox-${uniqueId}@example.com`;
   const password = 'password123';
@@ -110,9 +114,9 @@ test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/u
     const deleted = await deliverReminderTypeMutation(db, deletion);
     const deleteRetry = await deliverReminderTypeMutation(db, deletion);
 
-    const scopedSnapshot = await getDoc(doc(db, 'reminderTypes', scopedTypeId));
-    const globalSnapshot = await getDoc(doc(db, 'reminderTypes', globalTypeId));
     return {
+      scopedTypeId,
+      globalTypeId,
       created,
       createRetry,
       updated,
@@ -121,11 +125,18 @@ test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/u
       globalCreated,
       deleted,
       deleteRetry,
-      scopedExists: scopedSnapshot.exists(),
-      globalExists: globalSnapshot.exists(),
-      globalName: globalSnapshot.data()?.name,
     };
   }, { uid: user.localId, uniqueId });
+
+  const scopedResponse = await request.get(documentUrl(result.scopedTypeId), {
+    headers: { Authorization: `Bearer ${user.idToken}` },
+  });
+  const globalResponse = await request.get(documentUrl(result.globalTypeId), {
+    headers: { Authorization: `Bearer ${user.idToken}` },
+  });
+  expect(scopedResponse.status()).toBe(404);
+  expect(globalResponse.ok()).toBe(true);
+  const globalDocument = await globalResponse.json();
 
   expect(result.created).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.createRetry).toEqual({ status: 'acknowledged', alreadyApplied: true });
@@ -135,7 +146,5 @@ test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/u
   expect(result.globalCreated).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.deleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.deleteRetry).toEqual({ status: 'acknowledged', alreadyApplied: true });
-  expect(result.scopedExists).toBe(false);
-  expect(result.globalExists).toBe(true);
-  expect(result.globalName).toBe('General Service');
+  expect(globalDocument.fields.name.stringValue).toBe('General Service');
 });
