@@ -115,7 +115,7 @@ describe('deliverVehicleDelete', () => {
     expect(mockGetDocs).toHaveBeenCalledTimes(6);
   });
 
-  test('fails closed when a different operation owns the tombstone', async () => {
+  test('acknowledges a duplicate delete after another device reserved the tombstone and drains children', async () => {
     mockGet.mockResolvedValueOnce({
       exists: () => true,
       data: () => ({
@@ -126,10 +126,13 @@ describe('deliverVehicleDelete', () => {
       }),
     });
 
-    await expect(deliverVehicleDelete({} as never, operation)).rejects.toThrow(
-      'already tombstoned by a different delete operation',
-    );
-    expect(mockGetDocs).not.toHaveBeenCalled();
+    await expect(deliverVehicleDelete({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      revision: 5,
+      alreadyApplied: true,
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockGetDocs).toHaveBeenCalledTimes(6);
   });
 
   test('rejects stale base revisions before reserving deletion', async () => {
