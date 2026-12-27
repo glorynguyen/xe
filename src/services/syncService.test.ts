@@ -59,6 +59,7 @@ vi.mock('./localDb', () => ({
     toArray: vi.fn(),
     clear: vi.fn(),
     add: vi.fn(),
+    update: vi.fn().mockResolvedValue(1),
   },
   reminderTypesTable: {
     toCollection: vi.fn(() => mockScopedCollection),
