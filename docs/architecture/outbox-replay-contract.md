@@ -110,11 +110,21 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 - Transient Firestore failures are classified separately from permanent validation errors and revision/ownership conflicts. The adapter never claims an outbox row, retries by itself, or starts a replay loop.
 - The emulator test verifies create/update/delete revisions, exact-operation retry acknowledgement, stale revision conflict, and retained tombstone state.
 
-### Reminder types and vehicle documents
+### Custom Reminder Types
 
-- Use each entity's persisted remote ID and mapped remote Vehicle/custom reminder-type IDs.
-- Preserve immutable owner and parent references.
-- Deletes must be owner-scoped and idempotent. A repeated delete may be acknowledged only when the adapter can prove the target is already absent or is otherwise in the intended terminal state.
+`reminderTypeOutboxAdapter.ts` implements isolated transaction-based delivery for the create/update/delete operations journaled by the IndexedDB Reminder Type provider. It is not wired to a replay worker.
+
+- Create uses the persisted remote ID and writes immutable `createOperationId` plus `lastMutationOperationId` receipts. An occupied ID without the matching owner-scoped create receipt fails closed.
+- Update requires an existing owner-matched document and preserves its immutable Vehicle parent and create receipt. The mutation receipt acknowledges an exact retry; updates cannot create missing documents.
+- User-wide custom types omit `vehicleId`; Vehicle-scoped types require a persisted remote Vehicle ID and an active parent. The adapter does not infer or translate local Vehicle IDs.
+- Delete is owner-scoped and physically removes the custom type. A retry after confirmed absence is acknowledged. If the parent Vehicle is already reserved as `deleting`, the parent child-drain owns cleanup and the adapter acknowledges without racing it.
+- Transient Firestore errors are classified separately from permanent validation errors and ownership/dependency conflicts. The adapter does not claim outbox rows, retry itself, or activate replay.
+
+### Vehicle Documents
+
+- Vehicle Document create/update/delete operations are already journaled atomically by the IndexedDB provider, with persisted remote identity and dependencies on earlier Vehicle operations.
+- No Vehicle Document delivery adapter exists yet. These operations must remain undispatched and blocked by any future worker until a dedicated adapter defines owner/parent validation, stable create identity, update semantics, and delete retry behavior.
+- Receipt photo blobs are not included in outbox payloads and attachment transfer remains out of scope.
 - Vehicle-scoped custom reminder types must respect their Vehicle dependency and immutable parent reference.
 
 ## 6. Reconciliation and provider boundary
