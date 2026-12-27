@@ -62,6 +62,9 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.fail.mockResolvedValue(true);
     mocks.release.mockResolvedValue(true);
     mocks.getBlob.mockResolvedValue(new Blob(['photo'], { type: 'image/webp' }));
+    // clearAllMocks preserves implementations; reset per-test behavior changed by
+    // earlier failure-path tests so later tests exercise the intended success path.
+    mocks.upload.mockResolvedValue(undefined);
   });
 
   test('refuses to claim jobs for a non-current account', async () => {
