@@ -40,6 +40,10 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         }
 
         const data = snapshot.data();
+        if (data.isDeleted === true) {
+          onUpdate(null);
+          return;
+        }
         onUpdate({
           ...data,
           id: snapshot.id,
@@ -65,6 +69,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         userId: this.userId,
         vehicleId,
         checkedItems,
+        isDeleted: false,
         updatedAt: Timestamp.fromDate(updatedAt),
       }),
       { merge: true },
@@ -107,7 +112,19 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
   }
 
   public async clearChecklistState(vehicleId: string): Promise<void> {
-    await deleteDoc(doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)));
+    const deletedAt = new Date();
+    // Keep a timestamped tombstone instead of physically removing the deterministic
+    // document. A delayed create retry must be able to observe and respect this delete.
+    await setDoc(
+      doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)),
+      cleanData({
+        userId: this.userId,
+        vehicleId,
+        isDeleted: true,
+        updatedAt: Timestamp.fromDate(deletedAt),
+      }),
+      { merge: true },
+    );
     // Preserve the identity mapping so a subsequent offline save can upsert the
     // deterministic document after this online delete.
     await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
