@@ -1138,11 +1138,11 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
 }> {
   const syncService = new SyncService(user.uid);
 
-  // Schema v11 marks pre-existing rows as device-local. For a returning
-  // account with an unambiguous completed migration marker, restore ownership
-  // of its sync-supported rows before deciding whether user input is needed.
-  await syncService.claimLegacyDataForReturningAccount();
-
+  // A completed migration with no unclaimed sync-supported rows needs no
+  // ownership rewrite. In particular, do not let an unrelated pending outbox
+  // operation block a returning account from becoming sync-ready after reload.
+  // claimLegacyDataForReturningAccount performs a guarded rewrite and correctly
+  // refuses to run while pending intent exists, so it belongs after this fast path.
   if (
     localStorage.getItem(`migration_completed_${user.uid}`) === 'true' &&
     !(await syncService.hasUnclaimedLocalData())
@@ -1150,6 +1150,10 @@ export async function performUserSignInSync(user: AuthUser): Promise<{
     console.log('Migration already completed, using cloud data');
     return { needsUserInput: false };
   }
+
+  // Schema v11 marks pre-existing rows as device-local. Only attempt ownership
+  // recovery when there is legacy data that actually needs that transition.
+  await syncService.claimLegacyDataForReturningAccount();
   const status = await syncService.checkSyncStatus();
 
   console.log('Sync status:', status);

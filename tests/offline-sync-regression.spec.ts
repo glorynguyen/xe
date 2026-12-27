@@ -128,6 +128,19 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     });
   }, user.localId);
 
+  // Simulate a browser/app restart while the device is still offline. The
+  // completed migration marker must restore sync readiness without trying to
+  // rewrite ownership while durable Vehicle outbox intent is pending.
+  await page.reload();
+  await ensureOnDashboard(page);
+  await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toBeVisible();
+  await expect.poll(async () => {
+    const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
+      operationId: string; entityType: string; status: string;
+    }>;
+    return outbox.filter((entry) => entry.entityType === 'vehicle' && entry.status === 'pending').length;
+  }).toBe(2);
+
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine === true);
 
