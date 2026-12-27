@@ -23,7 +23,7 @@ describe('IndexedDB coordination locks', () => {
   });
 
   it('runs a migration under an exclusive Web Lock', async () => {
-    const request = vi.fn(async (_name, options, callback) => callback());
+    const request = vi.fn(async <T>(_name: string, _options: { mode: 'shared' | 'exclusive' }, callback: () => Promise<T>) => callback());
     vi.stubGlobal('navigator', { locks: { request } });
     const operation = vi.fn(async () => 'migrated');
 
