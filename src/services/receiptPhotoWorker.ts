@@ -11,7 +11,7 @@ import {
   claimFirestoreReceiptPhotoIntent,
   completeFirestoreReceiptPhotoIntent,
   failFirestoreReceiptPhotoIntent,
-  type ClaimedFirestoreReceiptPhotoIntent,
+  type FirestoreReceiptPhotoIntentClaimResult,
 } from './firestoreReceiptPhotoIntentLifecycle';
 import { reconcileReceiptPhotoIntents } from './receiptPhotoIntentReconciliation';
 
@@ -61,22 +61,30 @@ export async function processReceiptPhotoJobs(
       continue;
     }
 
-    let cloudClaim: ClaimedFirestoreReceiptPhotoIntent | null;
+    let claimResult: FirestoreReceiptPhotoIntentClaimResult;
     try {
-      cloudClaim = await claimFirestoreReceiptPhotoIntent(userId, job.jobId, now);
-    } catch (error) {
-      await releaseReceiptPhotoJob(job.jobId, job.claimToken);
-      throw error;
-    }
-
-    // No cloud intent, an active lease on another device, or a cloud terminal
-    // state: release our local lease without consuming a local retry attempt.
-    if (!cloudClaim) {
-      const released = await releaseReceiptPhotoJob(job.jobId, job.claimToken);
+      claimResult = await claimFirestoreReceiptPhotoIntent(userId, job.jobId, now);
+    } catch {
+      // A failed cloud claim (e.g. offline Firestore) must not abort the batch
+      // or burn retries: refund this lease and keep processing remaining jobs.
+      const released = await releaseReceiptPhotoJob(job.jobId, job.claimToken, now);
       if (released) result.skipped += 1;
       else result.stale += 1;
       continue;
     }
+
+    // No cloud intent, an active lease on another device, or a cloud terminal
+    // state: release our local lease without consuming a local retry attempt,
+    // deferring to the cloud retry/lease time so we do not re-poll in a hot loop.
+    if (claimResult.outcome === 'skipped') {
+      const released = await releaseReceiptPhotoJob(
+        job.jobId, job.claimToken, claimResult.notBefore ?? now,
+      );
+      if (released) result.skipped += 1;
+      else result.stale += 1;
+      continue;
+    }
+    const cloudClaim = claimResult.claim;
     result.cloudClaimed += 1;
 
     if (!isCurrentOwner(userId)) {
@@ -93,6 +101,8 @@ export async function processReceiptPhotoJobs(
 
       // Complete the cross-device lease first. If this acknowledgement is
       // ambiguous/fails, leave the local lease untouched for later reconciliation.
+      // Rules reject acknowledgements once the cloud lease expires, so a side
+      // effect slower than the lease is replayed idempotently by the next holder.
       const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim);
       if (!cloudCompleted) {
         result.stale += 1;

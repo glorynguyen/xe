@@ -48,6 +48,7 @@ const uploadJob = {
 const cloudLease = {
   jobId: 'job-1', userId: 'u1', claimToken: 'cloud-lease-token', attemptCount: 1,
 };
+const cloudClaimed = { outcome: 'claimed' as const, claim: cloudLease };
 
 describe('cloud-gated dormant receipt photo worker', () => {
   beforeEach(() => {
@@ -55,7 +56,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.currentUser = { uid: 'u1' };
     mocks.reconcile.mockResolvedValue({ imported: 0 });
     mocks.claim.mockResolvedValue([uploadJob]);
-    mocks.cloudClaim.mockResolvedValue(cloudLease);
+    mocks.cloudClaim.mockResolvedValue(cloudClaimed);
     mocks.cloudComplete.mockResolvedValue(true);
     mocks.cloudFail.mockResolvedValue(true);
     mocks.complete.mockResolvedValue(true);
@@ -86,13 +87,39 @@ describe('cloud-gated dormant receipt photo worker', () => {
   });
 
   test('releases local work without consuming retry when another device owns the cloud lease', async () => {
-    mocks.cloudClaim.mockResolvedValue(null);
+    mocks.cloudClaim.mockResolvedValue({ outcome: 'skipped' });
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
       claimed: 1, cloudClaimed: 0, completed: 0, failed: 0, skipped: 1, stale: 0,
     });
-    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date));
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.complete).not.toHaveBeenCalled();
+  });
+
+  test('defers the released local job to the cloud retry time instead of re-polling', async () => {
+    const notBefore = new Date('2026-12-27T02:00:00Z');
+    mocks.cloudClaim.mockResolvedValue({ outcome: 'skipped', notBefore });
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ skipped: 1, stale: 0 });
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', notBefore);
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  test('a failed cloud claim refunds the lease and does not abort the remaining batch', async () => {
+    const secondJob = { ...uploadJob, id: 2, jobId: 'job-2', photoId: 'photo-2' };
+    mocks.claim.mockResolvedValue([uploadJob, secondJob]);
+    mocks.cloudClaim
+      .mockRejectedValueOnce(new Error('firestore unavailable'))
+      .mockResolvedValue({
+        outcome: 'claimed',
+        claim: { ...cloudLease, jobId: 'job-2' },
+      });
+    await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
+      claimed: 2, cloudClaimed: 1, completed: 1, failed: 0, skipped: 1, stale: 0,
+    });
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date));
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-2', expect.any(Blob));
+    expect(mocks.complete).toHaveBeenCalledWith('job-2', 'local-lease-token');
   });
 
   test('blocks an upload permanently when its local blob is missing in both queues', async () => {
