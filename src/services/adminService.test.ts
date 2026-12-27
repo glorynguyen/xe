@@ -387,22 +387,14 @@ describe('adminService', () => {
   });
 
   describe('deletes', () => {
-    test('deleteMaintenanceRecord deletes a single record', async () => {
-      await adminService.deleteMaintenanceRecord('rec1');
-      expect(doc).toHaveBeenCalledWith(expect.anything(), 'maintenanceRecords', 'rec1');
-      expect(deleteDoc).toHaveBeenCalledTimes(1);
-    });
-
-    test('deleteVehicle cascades to its maintenance records', async () => {
-      (getDocs as any).mockResolvedValueOnce({
-        docs: [{ ref: 'rec-ref-1' }, { ref: 'rec-ref-2' }],
-      });
-
-      await adminService.deleteVehicle('veh1');
-
-      // Two records + the vehicle itself
-      expect(deleteDoc).toHaveBeenCalledTimes(3);
-      expect(doc).toHaveBeenCalledWith(expect.anything(), 'vehicles', 'veh1');
+    test('admin destructive mutations are disabled pending sync-safe deletion', async () => {
+      await expect(adminService.deleteMaintenanceRecord('rec1')).rejects.toThrow(
+        'Admin deletion is temporarily disabled',
+      );
+      await expect(adminService.deleteVehicle('veh1')).rejects.toThrow(
+        'Admin deletion is temporarily disabled',
+      );
+      expect(deleteDoc).not.toHaveBeenCalled();
     });
   });
 
