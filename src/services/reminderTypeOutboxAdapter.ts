@@ -1,5 +1,5 @@
 import { doc, runTransaction } from 'firebase/firestore';
-import type { Firestore, Timestamp, Transaction } from 'firebase/firestore';
+import type { Firestore, Transaction } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
 
@@ -32,19 +32,6 @@ type Payload = Record<string, unknown>;
 
 function validDate(value: unknown): value is Date {
   return value instanceof Date && Number.isFinite(value.getTime());
-}
-
-function remoteMillis(value: unknown): number | null {
-  if (value instanceof Date) return validDate(value) ? value.getTime() : null;
-  if (
-    value &&
-    typeof value === 'object' &&
-    'toMillis' in value &&
-    typeof (value as Timestamp).toMillis === 'function'
-  ) {
-    return (value as Timestamp).toMillis();
-  }
-  return null;
 }
 
 function validateOperation(operation: ReminderTypeOutboxOperation): Payload | null {
