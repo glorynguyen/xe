@@ -4,6 +4,7 @@ import { ensureOnDashboard } from './fixtures';
 
 test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/update/delete', async ({
   page,
+  request,
 }) => {
   const PROJECT_ID = 'demo-test-project';
   const FIRESTORE = 'http://127.0.0.1:8081';
@@ -23,12 +24,10 @@ test('Reminder Type outbox adapter replays user-wide and Vehicle-scoped create/u
   const result = await page.evaluate(async ({ uid, uniqueId }) => {
     const [
       { db },
-      { doc, getDoc },
       { deliverVehicleMutation },
       { deliverReminderTypeMutation },
     ] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/firebase.ts'),
-      import('firebase/firestore'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
       import(/* @vite-ignore */ '/src/services/reminderTypeOutboxAdapter.ts'),
     ]);
