@@ -1,11 +1,9 @@
 import {
   collection,
   doc,
-  documentId,
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   startAfter,
   where,
@@ -111,7 +109,6 @@ export async function importPendingReceiptPhotoIntents(
 
   const constraints = [
     where('userId', '==', userId),
-    orderBy(documentId()),
     ...(cursorSnapshot ? [startAfter(cursorSnapshot)] : []),
     limit(pageSize + 1),
   ];
