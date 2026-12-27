@@ -38,7 +38,9 @@ export class FirestoreVehicleDocumentProvider implements IVehicleDocumentProvide
     const q = query(collection(db, 'vehicleDocuments'), ...constraints);
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs: VehicleDocument[] = snapshot.docs.map((docSnap) => {
+      const docs: VehicleDocument[] = snapshot.docs
+        .filter((docSnap) => docSnap.data().isDeleted !== true)
+        .map((docSnap) => {
         const data = docSnap.data();
         return {
           ...data,
