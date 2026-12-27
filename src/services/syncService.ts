@@ -99,6 +99,28 @@ export class SyncService {
     return !record.userId || record.userId === 'local';
   }
 
+  /**
+   * Ownership recovery changes which account owns materialized rows. Do not
+   * perform that transition while this account still has durable local intent
+   * that may refer to the pre-claim state.
+   *
+   * Call only inside a Dexie transaction that includes syncOutboxTable so the
+   * guard and ownership update are serialized with outbox writers.
+   */
+  private async assertNoPendingOperationsForOwnershipClaim(): Promise<void> {
+    const pendingOperations = await syncOutboxTable
+      .where('userId')
+      .equals(this.userId)
+      .filter((operation) => operation.status !== 'acknowledged')
+      .count();
+
+    if (pendingOperations > 0) {
+      throw new Error(
+        `Cannot claim local data while ${pendingOperations} sync operation(s) are pending; replay or reconcile them first.`,
+      );
+    }
+  }
+
   async hasUnclaimedLocalData(): Promise<boolean> {
     // Only records supported by account sync require an ownership decision.
     // Legacy oil changes, fuel records and parts are intentionally device-local
@@ -143,8 +165,10 @@ export class SyncService {
         inspectionLogsTable,
         vehicleDocumentsTable,
         reminderTypesTable,
+        syncOutboxTable,
       ],
       async () => {
+        await this.assertNoPendingOperationsForOwnershipClaim();
         await Promise.all([
           claim(vehiclesTable),
           claim(oilChangesTable),
@@ -206,8 +230,10 @@ export class SyncService {
         inspectionChecklistStatesTable,
         inspectionLogsTable,
         vehicleDocumentsTable,
+        syncOutboxTable,
       ],
       async () => {
+        await this.assertNoPendingOperationsForOwnershipClaim();
         await Promise.all([
           claim(vehiclesTable),
           claim(maintenanceRecordsTable),

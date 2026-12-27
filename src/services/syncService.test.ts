@@ -204,6 +204,16 @@ describe('SyncService', () => {
       await expect(syncService.claimLegacyDataForReturningAccount()).resolves.toBe(false);
       expect(mockScopedCollection.modify).not.toHaveBeenCalled();
     });
+
+    test('does not recover ownership while account outbox operations are pending', async () => {
+      localStorage.setItem(`migration_completed_${userId}`, 'true');
+      mockOutboxQuery.count.mockResolvedValueOnce(1);
+
+      await expect(syncService.claimLegacyDataForReturningAccount()).rejects.toThrow(
+        'Cannot claim local data while 1 sync operation(s) are pending; replay or reconcile them first.',
+      );
+      expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    });
   });
 
   describe('checkSyncStatus', () => {
@@ -502,6 +512,18 @@ describe('SyncService', () => {
     claim(legacyRow);
     expect(legacyRow.userId).toBe(userId);
     expect(migration).toHaveBeenCalled();
+  });
+
+  test('does not claim unclaimed rows while account outbox operations are pending', async () => {
+    const migration = vi.spyOn(syncService, 'performInitialMigration');
+    mockOutboxQuery.count.mockResolvedValueOnce(1);
+
+    await expect(syncService.handleDataConflict('keep-local')).rejects.toThrow(
+      'Cannot claim local data while 1 sync operation(s) are pending; replay or reconcile them first.',
+    );
+
+    expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    expect(migration).not.toHaveBeenCalled();
   });
 
   describe('downloadCloudDataToLocal', () => {
