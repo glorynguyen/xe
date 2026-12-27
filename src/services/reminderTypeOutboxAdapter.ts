@@ -5,7 +5,7 @@ import { cleanData } from '../utils/cleanData';
 
 export type ReminderTypeOutboxOperation = Pick<
   SyncOutboxEntry,
-  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload' | 'createdAt'
+  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload' | 'createdAt' | 'dependsOnOperationIds'
 > & {
   entityType: 'reminderType';
   operationType: 'create' | 'update' | 'delete';
@@ -218,7 +218,8 @@ export async function deliverReminderTypeMutation(
         // not replay its older snapshot over a newer remote mutation.
         if (
           existing.lastMutationOperationId !== undefined &&
-          existing.lastMutationOperationId !== existing.createOperationId
+          existing.lastMutationOperationId !== existing.createOperationId &&
+          !operation.dependsOnOperationIds?.includes(existing.lastMutationOperationId)
         ) {
           throw new ReminderTypeOutboxOperationError(
             'Remote Reminder Type has a newer mutation receipt; refusing to apply a stale update.',
