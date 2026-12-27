@@ -122,10 +122,15 @@ Vehicle create/update delivery is implemented as a typed, transaction-based adap
 
 ### Vehicle Documents
 
-- Vehicle Document create/update/delete operations are already journaled atomically by the IndexedDB provider, with persisted remote identity and dependencies on earlier Vehicle operations.
-- No Vehicle Document delivery adapter exists yet. These operations must remain undispatched and blocked by any future worker until a dedicated adapter defines owner/parent validation, stable create identity, update semantics, and delete retry behavior.
-- Receipt photo blobs are not included in outbox payloads and attachment transfer remains out of scope.
-- Vehicle-scoped custom reminder types must respect their Vehicle dependency and immutable parent reference.
+`vehicleDocumentOutboxAdapter.ts` implements isolated transaction-based delivery for the create/update/delete operations journaled by the IndexedDB Vehicle Document provider. It is not wired to a replay worker.
+
+- Create uses the persisted remote ID, validates the active owner-matched Vehicle parent, and writes immutable `createOperationId` plus `lastMutationOperationId` receipts. An occupied ID without the matching owner-scoped create receipt fails closed.
+- Update requires an existing owner-matched document and immutable Vehicle parent, validates the active parent, preserves the original create receipt, and records `lastMutationOperationId`. Exact retries are acknowledged only while that operation remains the latest mutation; per-entity dependency ordering is therefore mandatory.
+- Delete writes an `isDeleted: true` tombstone and mutation receipt instead of physically deleting the document. This gives retries a durable proof of the exact delete operation. The Firestore Vehicle Document provider hides tombstones from normal UI results.
+- If the parent Vehicle is already reserved as `deleting`, its child-drain phase owns cleanup. The adapter acknowledges child delete intents without racing the cascade and rejects creates/updates.
+- Missing remote documents for update/delete while the parent remains active are conflicts, not assumed successes. If the parent is deleting, the parent cascade is the authority for cleanup.
+- Transient Firestore failures are classified separately from permanent validation errors and ownership/dependency conflicts. The adapter never claims outbox rows, retries itself, or starts a replay loop.
+- Receipt photo references may remain as metadata in the payload, but receipt photo blobs are not uploaded/downloaded by this adapter. Attachment transfer remains out of scope.
 
 ## 6. Reconciliation and provider boundary
 

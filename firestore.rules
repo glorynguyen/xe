@@ -286,6 +286,12 @@ service cloud.firestore {
     }
     match /vehicleDocuments/{docId} {
       allow create: if canCreateVehicleChild(false);
+      // Missing document IDs reveal no document data. Permit authenticated get()
+      // so idempotent outbox transactions can distinguish first create from retry.
+      // Existing documents remain owner/admin-only; existing list permissions are unchanged.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false);
       allow list: if isAdmin();
