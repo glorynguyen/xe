@@ -599,6 +599,44 @@ describe('SyncService', () => {
       );
     });
 
+    test('fetches cloud snapshots before acquiring the exclusive IndexedDB lock', async () => {
+      const lockRequest = vi.fn(
+        async (
+          _name: string,
+          _options: { mode: 'shared' | 'exclusive' },
+          callback: () => Promise<unknown>,
+        ) => callback(),
+      );
+      vi.stubGlobal('navigator', { locks: { request: lockRequest } });
+
+      let resolveFetch!: (snapshot: { docs: never[] }) => void;
+      (getDocs as any).mockReturnValue(
+        new Promise<{ docs: never[] }>((resolve) => {
+          resolveFetch = resolve;
+        }),
+      );
+
+      try {
+        const download = syncService.downloadCloudDataToLocal();
+        await Promise.resolve();
+
+        expect(getDocs).toHaveBeenCalledTimes(6);
+        expect(lockRequest).not.toHaveBeenCalled();
+
+        resolveFetch({ docs: [] });
+        await download;
+
+        expect(lockRequest).toHaveBeenCalledTimes(1);
+        expect(lockRequest).toHaveBeenCalledWith(
+          'oil-reminder:indexeddb-coordination',
+          { mode: 'exclusive' },
+          expect.any(Function),
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     test('should handle download error', async () => {
       (getDocs as any).mockRejectedValue(new Error('Cloud Fail'));
       await expect(syncService.downloadCloudDataToLocal()).rejects.toThrow('Cloud Fail');
