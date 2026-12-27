@@ -7,7 +7,7 @@ import {
   canUploadPhoto,
   compressImage,
   deletePhotoLocal,
-  getPhotoBlob,
+  resolvePhotoUrl,
   savePhotoLocal,
 } from '../services/photoService';
 import '../styles/ReceiptPhotoUploader.css';
@@ -24,6 +24,7 @@ interface ReceiptPhotoUploaderProps {
 interface ThumbnailState {
   url: string;
   isObjectUrl: boolean;
+  ownerUid: string | null;
 }
 
 export default function ReceiptPhotoUploader({
@@ -42,26 +43,35 @@ export default function ReceiptPhotoUploader({
   const [zoomLevel, setZoomLevel] = useState(1);
   const allCreatedUrls = useRef<Set<string>>(new Set());
 
-  // Resolve thumbnail URLs from local IndexedDB.
-  // v1 is local-only; v2 will add cloud fallback.
+  // Resolve thumbnails from local IndexedDB first, then authenticated cloud storage.
   useEffect(() => {
     let cancelled = false;
-    const localUrls: string[] = [];
+    const ownerUid = user?.uid ?? null;
 
     (async () => {
       const next: Record<string, ThumbnailState> = {};
       for (const photo of photos) {
-        if (thumbnails[photo.id]) {
-          next[photo.id] = thumbnails[photo.id];
+        const cached = thumbnails[photo.id];
+        if (cached?.ownerUid === ownerUid) {
+          next[photo.id] = cached;
           continue;
         }
-        const blob = await getPhotoBlob(photo.id);
-        if (cancelled) return;
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          localUrls.push(url);
-          allCreatedUrls.current.add(url);
-          next[photo.id] = { url, isObjectUrl: true };
+        if (cached?.isObjectUrl) {
+          URL.revokeObjectURL(cached.url);
+          allCreatedUrls.current.delete(cached.url);
+        }
+
+        try {
+          const resolved = await resolvePhotoUrl(photo.id, ownerUid);
+          if (cancelled) {
+            if (resolved.isObjectUrl) URL.revokeObjectURL(resolved.url);
+            return;
+          }
+          next[photo.id] = { ...resolved, ownerUid };
+          if (resolved.isObjectUrl) allCreatedUrls.current.add(resolved.url);
+        } catch {
+          // Keep the existing placeholder when neither local nor cloud data is available.
+          if (cancelled) return;
         }
       }
       if (!cancelled) setThumbnails(next);
@@ -69,11 +79,8 @@ export default function ReceiptPhotoUploader({
 
     return () => {
       cancelled = true;
-      // Revoke ONLY the URLs created in this specific effect run
-      localUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-    // thumbnails is excluded to prevent loops, which is okay if
-    // we only use it as a cache check at the start of the effect.
+    // thumbnails is intentionally a cache lookup, not an effect trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos, user?.uid]);
 

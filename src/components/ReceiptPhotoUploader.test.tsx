@@ -3,7 +3,7 @@ import ReceiptPhotoUploader from './ReceiptPhotoUploader';
 import { useAuth } from '../contexts/AuthContext';
 import { useMaintenanceRecords } from '../hooks/useMaintenanceRecords';
 import {
-  getPhotoBlob,
+  resolvePhotoUrl,
   compressImage,
   savePhotoLocal,
   canUploadPhoto,
@@ -20,7 +20,7 @@ vi.mock('../hooks/useMaintenanceRecords', () => ({
 }));
 
 vi.mock('../services/photoService', () => ({
-  getPhotoBlob: vi.fn(),
+  resolvePhotoUrl: vi.fn(),
   compressImage: vi.fn(),
   savePhotoLocal: vi.fn(),
   canUploadPhoto: vi.fn(),
@@ -38,12 +38,13 @@ describe('ReceiptPhotoUploader', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
     (useAuth as any).mockReturnValue({ user: { uid: 'u1' } });
     (useMaintenanceRecords as any).mockReturnValue({ maintenanceRecords: [] });
   });
 
   test('renders correctly', async () => {
-    (getPhotoBlob as any).mockResolvedValue(new Blob());
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
 
     render(
       <ReceiptPhotoUploader
@@ -56,6 +57,27 @@ describe('ReceiptPhotoUploader', () => {
 
     await waitFor(() => expect(screen.getByAltText('Receipt')).toBeInTheDocument());
     expect(screen.getByText('Add photo')).toBeInTheDocument();
+  });
+
+  test('resolves cloud-backed thumbnails for the authenticated owner', async () => {
+    (resolvePhotoUrl as any).mockResolvedValue({
+      url: 'blob:cloud-photo',
+      isObjectUrl: true,
+    });
+
+    render(
+      <ReceiptPhotoUploader
+        vehicleId="v1"
+        photos={mockPhotos}
+        onChange={mockOnChange}
+        onCapHit={mockOnCapHit}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByAltText('Receipt')).toHaveAttribute('src', 'blob:cloud-photo'),
+    );
+    expect(resolvePhotoUrl).toHaveBeenCalledWith('p1', 'u1');
   });
 
   test('handles file upload', async () => {
@@ -103,7 +125,7 @@ describe('ReceiptPhotoUploader', () => {
   });
 
   test('removes photo', async () => {
-    (getPhotoBlob as any).mockResolvedValue(new Blob());
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
 
     render(
       <ReceiptPhotoUploader
@@ -123,7 +145,7 @@ describe('ReceiptPhotoUploader', () => {
   });
 
   test('opens and closes preview', async () => {
-    (getPhotoBlob as any).mockResolvedValue(new Blob());
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
 
     render(
       <ReceiptPhotoUploader
