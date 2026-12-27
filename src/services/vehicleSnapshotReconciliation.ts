@@ -1,0 +1,202 @@
+import {
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
+  type LocalVehicle,
+} from './localDb';
+import localDb from './localDb';
+import { mapFirestoreVehicleToLocal } from '../utils/vehicleSyncMapper';
+import { readVehicleRevision } from './vehicleRevision';
+
+export interface FirestoreVehicleSnapshot {
+  id: string;
+  data: Record<string, unknown>;
+}
+
+export interface VehicleMaterializationResult {
+  inserted: number;
+  updated: number;
+  skippedPending: number;
+  skippedStale: number;
+  skippedUnmapped: number;
+  ignoredDeleting: number;
+}
+
+const isValidLocalId = (value: string): number => {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) {
+    throw new Error(`Vehicle identity contains an invalid local ID: ${value}`);
+  }
+  return id;
+};
+
+/**
+ * Materializes one owner-scoped Firestore snapshot into Dexie.
+ *
+ * This is intentionally a one-way cache operation: it never creates Firestore
+ * documents, acknowledges outbox work, or activates replay. Any non-acknowledged
+ * local intent wins over the incoming snapshot so a remote refresh cannot erase
+ * a user's pending offline changes.
+ */
+export async function materializeVehicleSnapshot(
+  userId: string,
+  snapshots: FirestoreVehicleSnapshot[],
+  now = new Date(),
+): Promise<VehicleMaterializationResult> {
+  if (!userId.trim()) throw new Error('Vehicle materialization requires an account ID.');
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new Error('Vehicle materialization requires a valid timestamp.');
+  }
+
+  const seenRemoteIds = new Set<string>();
+  const normalized = snapshots.map((snapshot) => {
+    if (!snapshot.id.trim() || seenRemoteIds.has(snapshot.id)) {
+      throw new Error('Vehicle snapshot contains an empty or duplicate remote ID.');
+    }
+    seenRemoteIds.add(snapshot.id);
+    if (snapshot.data.userId !== userId) {
+      throw new Error(`Remote Vehicle ${snapshot.id} is not owned by account ${userId}.`);
+    }
+    const lifecycle = snapshot.data.lifecycle ?? 'active';
+    if (lifecycle !== 'active' && lifecycle !== 'deleting') {
+      throw new Error(`Remote Vehicle ${snapshot.id} has an unsupported lifecycle.`);
+    }
+    readVehicleRevision(snapshot.data.revision);
+    return { ...snapshot, lifecycle };
+  });
+
+  const result: VehicleMaterializationResult = {
+    inserted: 0,
+    updated: 0,
+    skippedPending: 0,
+    skippedStale: 0,
+    skippedUnmapped: 0,
+    ignoredDeleting: 0,
+  };
+
+  await localDb.transaction(
+    'rw',
+    [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+    async () => {
+      const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+      const reminderTypeIdMap = new Map(
+        identities
+          .filter((identity) => identity.entityType === 'reminderType')
+          .map((identity) => [identity.remoteId, identity.localId]),
+      );
+      const mappedLocalVehicleIds = new Set(
+        identities
+          .filter((identity) => identity.entityType === 'vehicle')
+          .map((identity) => identity.localId),
+      );
+      const accountVehicles = await vehiclesTable.where('userId').equals(userId).toArray();
+      const hasUnmappedAccountVehicle = accountVehicles.some(
+        (vehicle) => vehicle.id != null && !mappedLocalVehicleIds.has(String(vehicle.id)),
+      );
+
+      for (const snapshot of normalized) {
+        if (snapshot.lifecycle === 'deleting') {
+          // Tombstones are hidden by the Firestore provider. Do not create or
+          // resurrect a local Vehicle while the remote cascade is in progress.
+          result.ignoredDeleting += 1;
+          continue;
+        }
+
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([userId, 'vehicle', snapshot.id])
+          .first();
+
+        if (!identity) {
+          // A durable outbox row without its matching identity is an inconsistent
+          // state. Fail closed rather than creating a second local representation.
+          const orphanedIntent = await syncOutboxTable
+            .where('userId')
+            .equals(userId)
+            .filter(
+              (operation) =>
+                operation.entityType === 'vehicle' &&
+                operation.remoteId === snapshot.id &&
+                operation.status !== 'acknowledged',
+            )
+            .first();
+          if (orphanedIntent) {
+            result.skippedPending += 1;
+            continue;
+          }
+          // Legacy account-owned rows without a verified remote identity cannot
+          // be matched by nickname/model. Avoid silently creating duplicate cars.
+          if (hasUnmappedAccountVehicle) {
+            result.skippedUnmapped += 1;
+            continue;
+          }
+
+          const localVehicle = mapFirestoreVehicleToLocal(
+            snapshot.data,
+            userId,
+            reminderTypeIdMap,
+            now,
+          );
+          const localId = await vehiclesTable.add(localVehicle);
+          const timestamp = new Date(now.getTime());
+          await syncIdentityMapTable.add({
+            userId,
+            entityType: 'vehicle',
+            localId: String(localId),
+            remoteId: snapshot.id,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          });
+          mappedLocalVehicleIds.add(String(localId));
+          result.inserted += 1;
+          continue;
+        }
+
+        const localId = isValidLocalId(identity.localId);
+        const localVehicle = await vehiclesTable.get(localId);
+        const pendingOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [userId, 'vehicle', identity.localId, 0],
+            [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+          )
+          .filter((operation) => operation.status !== 'acknowledged')
+          .count();
+
+        if (pendingOperations > 0) {
+          result.skippedPending += 1;
+          continue;
+        }
+
+        const remoteVehicle = mapFirestoreVehicleToLocal(
+          snapshot.data,
+          userId,
+          reminderTypeIdMap,
+          now,
+        );
+
+        if (!localVehicle) {
+          // Identity survives cache eviction. Recreate the same local key instead
+          // of allocating a new key and leaving the identity pointing nowhere.
+          await vehiclesTable.add(remoteVehicle, localId);
+          result.inserted += 1;
+          continue;
+        }
+        if ((localVehicle.userId ?? 'local') !== userId) {
+          throw new Error(
+            `Vehicle identity ${snapshot.id} points to a row owned by another account.`,
+          );
+        }
+        if (remoteVehicle.syncRevision! < (localVehicle.syncRevision ?? 0)) {
+          result.skippedStale += 1;
+          continue;
+        }
+
+        await vehiclesTable.update(localId, remoteVehicle as Partial<LocalVehicle>);
+        result.updated += 1;
+      }
+    },
+  );
+
+  return result;
+}
