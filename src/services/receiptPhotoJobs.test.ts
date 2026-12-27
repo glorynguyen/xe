@@ -55,6 +55,7 @@ describe('durable receipt photo jobs', () => {
     state.table.__reset();
     vi.stubGlobal('crypto', { randomUUID: vi.fn()
       .mockReturnValueOnce('job-1')
+      .mockReturnValueOnce('job-2')
       .mockReturnValueOnce('lease-1')
       .mockReturnValueOnce('lease-2') });
   });
@@ -74,7 +75,8 @@ describe('durable receipt photo jobs', () => {
   test('claims due jobs for the requested owner and ignores other accounts', async () => {
     await enqueueReceiptPhotoJob('u1', 'photo-1', 'upload');
     await enqueueReceiptPhotoJob('u2', 'photo-2', 'delete');
-    const claimed = await claimReceiptPhotoJobs('u1', 5, new Date('2026-01-01T00:00:00Z'));
+    // Enqueue timestamps are generated at runtime; claim just after them.
+    const claimed = await claimReceiptPhotoJobs('u1', 5, new Date(Date.now() + 1_000));
     expect(claimed).toHaveLength(1);
     expect(claimed[0]).toMatchObject({
       jobId: 'job-1', userId: 'u1', status: 'inFlight',
