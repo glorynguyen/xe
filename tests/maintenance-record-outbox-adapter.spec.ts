@@ -57,9 +57,9 @@ test('Maintenance Record outbox adapter replays revisioned create, update, and t
     const create = {
       operationId: `maintenance-create-${uniqueId}`,
       userId: uid,
-      entityType: 'maintenanceRecord',
+      entityType: 'maintenanceRecord' as const,
       remoteId: recordId,
-      operationType: 'create',
+      operationType: 'create' as const,
       createdAt,
       payload: {
         userId: uid,
@@ -78,7 +78,7 @@ test('Maintenance Record outbox adapter replays revisioned create, update, and t
     const update = {
       ...create,
       operationId: `maintenance-update-${uniqueId}`,
-      operationType: 'update',
+      operationType: 'update' as const,
       baseRevision: 1,
       payload: { ...create.payload, odometer: 53000, notes: 'Outbox update' },
     };
@@ -100,7 +100,7 @@ test('Maintenance Record outbox adapter replays revisioned create, update, and t
     const deletion = {
       ...create,
       operationId: `maintenance-delete-${uniqueId}`,
-      operationType: 'delete',
+      operationType: 'delete' as const,
       baseRevision: 2,
       payload: { vehicleId },
     };
