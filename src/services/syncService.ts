@@ -337,15 +337,14 @@ export class SyncService {
   /**
    * Step 2: Perform initial migration when user first signs in
    */
-  async performInitialMigration(): Promise<{ return withIndexedDbExclusiveLock('performInitialMigration', async () => {
+  async performInitialMigration(): Promise<{
     success: boolean;
     vehiclesMigrated: number;
     recordsMigrated: number;
     typesMigrated: number;
     docsMigrated: number;
     errors: string[];
-  
-}); }> {
+  }> { return withIndexedDbExclusiveLock('performInitialMigration', async () => {
     const errors: string[] = [];
     let vehiclesMigrated = 0;
     let recordsMigrated = 0;
@@ -771,7 +770,8 @@ export class SyncService {
         errors,
       };
     }
-  }
+  
+}); }
 
   /**
    * Step 3: Clear local data after successful migration
