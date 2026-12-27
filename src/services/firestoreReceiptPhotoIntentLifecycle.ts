@@ -17,6 +17,10 @@ export interface ClaimedFirestoreReceiptPhotoIntent {
   attemptCount: number;
 }
 
+export type FirestoreReceiptPhotoIntentClaimResult =
+  | { outcome: 'claimed'; claim: ClaimedFirestoreReceiptPhotoIntent }
+  | { outcome: 'skipped'; notBefore?: Date };
+
 function assertOwner(userId: string): void {
   if (!userId || userId.includes('/') || auth.currentUser?.uid !== userId) {
     throw new Error('Receipt photo intent lifecycle requires the matching authenticated account.');
@@ -27,12 +31,16 @@ function createClaimToken(): string {
   return crypto.randomUUID();
 }
 
-/** Claims a pending intent (or reclaims an expired lease) using a fenced token. */
+/**
+ * Claims a pending intent (or reclaims an expired lease) using a fenced token.
+ * A skip carries the cloud-side earliest retry time so callers can defer their
+ * local lease instead of re-polling Firestore in a hot loop.
+ */
 export async function claimFirestoreReceiptPhotoIntent(
   userId: string,
   jobId: string,
   now = new Date(),
-): Promise<ClaimedFirestoreReceiptPhotoIntent | null> {
+): Promise<FirestoreReceiptPhotoIntentClaimResult> {
   assertOwner(userId);
   if (!jobId || jobId.includes('/')) throw new Error('Invalid receipt photo intent ID.');
 
@@ -43,7 +51,7 @@ export async function claimFirestoreReceiptPhotoIntent(
     assertOwner(userId);
     const snapshot = await transaction.get(reference);
     assertOwner(userId);
-    if (!snapshot.exists()) return null;
+    if (!snapshot.exists()) return { outcome: 'skipped' };
 
     const data = snapshot.data();
     if (data.userId !== userId) {
@@ -55,12 +63,20 @@ export async function claimFirestoreReceiptPhotoIntent(
       data.status === 'inFlight' &&
       data.leaseExpiresAt instanceof Timestamp &&
       data.leaseExpiresAt.toDate().getTime() <= now.getTime();
-    if ((data.status !== 'pending' || !retryDue) && !leaseExpired) return null;
+    if ((data.status !== 'pending' || !retryDue) && !leaseExpired) {
+      const notBefore =
+        data.status === 'pending' && data.nextAttemptAt instanceof Timestamp
+          ? data.nextAttemptAt.toDate()
+          : data.status === 'inFlight' && data.leaseExpiresAt instanceof Timestamp
+            ? data.leaseExpiresAt.toDate()
+            : undefined;
+      return { outcome: 'skipped', ...(notBefore ? { notBefore } : {}) };
+    }
 
     const attemptCount = Number(data.attemptCount);
     if (!Number.isSafeInteger(attemptCount) || attemptCount < 0 ||
         attemptCount >= FIRESTORE_RECEIPT_PHOTO_JOB_MAX_ATTEMPTS) {
-      return null;
+      return { outcome: 'skipped' };
     }
 
     transaction.update(reference, {
@@ -74,7 +90,10 @@ export async function claimFirestoreReceiptPhotoIntent(
       lastError: deleteField(),
     });
 
-    return { jobId, userId, claimToken, attemptCount: attemptCount + 1 };
+    return {
+      outcome: 'claimed',
+      claim: { jobId, userId, claimToken, attemptCount: attemptCount + 1 },
+    };
   });
 }
 
@@ -100,7 +119,8 @@ export async function completeFirestoreReceiptPhotoIntent(
     transaction.update(reference, {
       status: 'completed',
       completedAt: serverTimestamp(),
-      claimToken: deleteField(),
+      // Retain the fencing token on terminal completion so Rules can verify
+      // that the caller held the active cloud lease.
       leaseExpiresAt: deleteField(),
       nextAttemptAt: deleteField(),
       lastError: deleteField(),

@@ -48,6 +48,7 @@ import {
   enqueueReceiptPhotoJobInTransaction,
   failReceiptPhotoJob,
   getReceiptPhotoRetryDelayMs,
+  releaseReceiptPhotoJob,
 } from './receiptPhotoJobs';
 
 describe('durable receipt photo jobs', () => {
@@ -94,6 +95,20 @@ describe('durable receipt photo jobs', () => {
       jobId: 'job-1', userId: 'u1', status: 'inFlight',
       attemptCount: 1, claimToken: 'lease-1',
     });
+  });
+
+  test('releases a local lease without consuming a retry attempt', async () => {
+    await enqueueReceiptPhotoJob('u1', 'photo-1', 'upload');
+    const [job] = await claimReceiptPhotoJobs('u1');
+    const releasedAt = new Date('2026-12-27T01:00:00Z');
+    await expect(releaseReceiptPhotoJob(job.jobId, 'stale-token', releasedAt)).resolves.toBe(false);
+    await expect(releaseReceiptPhotoJob(job.jobId, job.claimToken, releasedAt)).resolves.toBe(true);
+    expect(state.table.__rows()[0]).toMatchObject({
+      status: 'pending',
+      attemptCount: 0,
+      nextAttemptAt: releasedAt,
+    });
+    expect(state.table.__rows()[0]).toMatchObject({ claimToken: undefined, leaseExpiresAt: undefined });
   });
 
   test('uses a fencing token when completing a job', async () => {

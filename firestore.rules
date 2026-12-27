@@ -300,6 +300,7 @@ service cloud.firestore {
           && resource.data.leaseExpiresAt is timestamp
           && resource.data.leaseExpiresAt > request.time
           && request.resource.data.status == 'completed'
+          && request.resource.data.claimToken == resource.data.claimToken
           && request.resource.data.completedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'completedAt', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'
@@ -359,7 +360,14 @@ service cloud.firestore {
         && request.resource.data.recordRevision > 0
         && request.resource.data.createdAt is timestamp
         && hasMatchingMaintenanceRecordAfterWrite();
-      allow update, delete: if false;
+      allow update: if isOwnerExisting()
+        && (
+          receiptPhotoIntentUpdateIsClaim()
+          || receiptPhotoIntentUpdateIsReclaim()
+          || receiptPhotoIntentUpdateIsComplete()
+          || receiptPhotoIntentUpdateIsFailure()
+        );
+      allow delete: if false;
     }
     match /inspectionChecklistStates/{stateId} {
       // A missing deterministic document reveals no data. Permit authenticated

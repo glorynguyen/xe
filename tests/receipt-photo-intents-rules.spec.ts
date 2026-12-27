@@ -62,6 +62,7 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
   const recordId = 'receipt-intent-record-' + suffix;
   const operationId = 'create-operation-' + suffix;
   const jobId = operationId + '_photo-1_upload';
+  const completeJobId = 'complete-' + suffix + '_photo-1_upload';
   await seedVehicle(request, vehicleId, owner.localId);
 
   const orphan = await request.patch(documentUrl('receiptPhotoJobs', jobId), {
@@ -81,7 +82,11 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
         } },
         { update: {
           name: 'projects/' + PROJECT_ID + '/databases/(default)/documents/receiptPhotoJobs/' + jobId,
-          fields: intentFields(owner.localId, recordId, jobId),
+          fields: intentFields(owner.localId, recordId, jobId, operationId),
+        } },
+        { update: {
+          name: 'projects/' + PROJECT_ID + '/databases/(default)/documents/receiptPhotoJobs/' + completeJobId,
+          fields: intentFields(owner.localId, recordId, completeJobId, operationId),
         } },
       ] },
     },
@@ -136,6 +141,84 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
     } },
   });
   expect(concurrentClaim.status()).toBe(403);
+
+  const completeJobName =
+    'projects/' + PROJECT_ID + '/databases/(default)/documents/receiptPhotoJobs/' + completeJobId;
+  const shortLeaseUrl = new URL(documentUrl('receiptPhotoJobs', completeJobId));
+  for (const field of ['status', 'attemptCount', 'claimToken', 'leaseExpiresAt']) {
+    shortLeaseUrl.searchParams.append('updateMask.fieldPaths', field);
+  }
+  const shortLease = await request.patch(shortLeaseUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      status: { stringValue: 'inFlight' },
+      attemptCount: { integerValue: '1' },
+      claimToken: { stringValue: 'short-lease-token-' + suffix },
+      leaseExpiresAt: { timestampValue: new Date(Date.now() + 1500).toISOString() },
+    } },
+  });
+  expect(shortLease.ok(), await shortLease.text()).toBe(true);
+
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+
+  const reclaimToken = 'reclaim-token-' + suffix;
+  const reclaimUrl = new URL(documentUrl('receiptPhotoJobs', completeJobId));
+  for (const field of ['attemptCount', 'claimToken', 'leaseExpiresAt']) {
+    reclaimUrl.searchParams.append('updateMask.fieldPaths', field);
+  }
+  const reclaim = await request.patch(reclaimUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      attemptCount: { integerValue: '2' },
+      claimToken: { stringValue: reclaimToken },
+      leaseExpiresAt: { timestampValue: new Date(Date.now() + 60_000).toISOString() },
+    } },
+  });
+  expect(reclaim.ok(), await reclaim.text()).toBe(true);
+
+  const rotatedCompleteUrl = new URL(documentUrl('receiptPhotoJobs', completeJobId));
+  for (const field of ['status', 'claimToken']) {
+    rotatedCompleteUrl.searchParams.append('updateMask.fieldPaths', field);
+  }
+  const rotatedComplete = await request.patch(rotatedCompleteUrl.toString(), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: {
+      status: { stringValue: 'completed' },
+      claimToken: { stringValue: 'rotated-token-' + suffix },
+    } },
+  });
+  expect(rotatedComplete.status()).toBe(403);
+
+  const completeCommit = await request.post(
+    FIRESTORE + '/v1/projects/' + PROJECT_ID + '/databases/(default)/documents:commit',
+    {
+      headers: { Authorization: 'Bearer ' + owner.idToken },
+      data: { writes: [ {
+        update: { name: completeJobName, fields: { status: { stringValue: 'completed' } } },
+        updateMask: { fieldPaths: ['status', 'completedAt', 'leaseExpiresAt'] },
+        updateTransforms: [ { fieldPath: 'completedAt', setToServerValue: 'REQUEST_TIME' } ],
+      } ] },
+    },
+  );
+  expect(completeCommit.ok(), await completeCommit.text()).toBe(true);
+
+  const completedDoc = await request.get(documentUrl('receiptPhotoJobs', completeJobId), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+  });
+  expect(completedDoc.ok(), await completedDoc.text()).toBe(true);
+  const completedFields = (await completedDoc.json()).fields;
+  expect(completedFields.status.stringValue).toBe('completed');
+  expect(completedFields.claimToken.stringValue).toBe(reclaimToken);
+  expect(completedFields.leaseExpiresAt).toBeUndefined();
+
+  const terminalComplete = await request.patch(
+    documentUrl('receiptPhotoJobs', completeJobId) + '?updateMask.fieldPaths=status',
+    {
+      headers: { Authorization: 'Bearer ' + owner.idToken },
+      data: { fields: { status: { stringValue: 'completed' } } },
+    },
+  );
+  expect(terminalComplete.status()).toBe(403);
 
   const retryUrl = new URL(documentUrl('receiptPhotoJobs', jobId));
   for (const field of ['status', 'lastError', 'nextAttemptAt', 'claimToken', 'leaseExpiresAt']) {

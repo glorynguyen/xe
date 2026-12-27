@@ -39,6 +39,10 @@ export async function listBlockedReceiptPhotoJobs(
  * Upload jobs require their local Blob to exist; delete jobs are safe to retry
  * because cloud deletion is idempotent. The owner check and state transition
  * happen inside the same coordinated IndexedDB transaction.
+ *
+ * NOTE: this only resets the local queue. While the matching cloud intent stays
+ * `blocked`, the cloud-gated worker skips the job and reconciliation re-marks it
+ * blocked. A cloud-side requeue transition must exist before this is wired to UI.
  */
 export async function retryBlockedReceiptPhotoJob(
   userId: string,
