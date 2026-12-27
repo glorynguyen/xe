@@ -144,11 +144,16 @@ test('remote snapshots never overwrite an account Vehicle with pending local out
   const user = await openAuthenticatedDashboard(page, email, password);
 
   const localVehicle = await page.evaluate(async ({ uid }) => {
-    const [{ db, syncOutboxTable }, { IndexedDBVehicleProvider }, { deliverVehicleMutation }] = await Promise.all([
+    const [localDbModule, firebaseModule, providerModule, adapterModule] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/localDb.ts'),
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
       import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
     ]);
+    const { syncOutboxTable } = localDbModule;
+    const { db } = firebaseModule;
+    const { IndexedDBVehicleProvider } = providerModule;
+    const { deliverVehicleMutation } = adapterModule;
     const provider = new IndexedDBVehicleProvider(uid);
     const localId = await provider.addVehicle({ nickname: 'Local pending intent' });
     const operation = await syncOutboxTable
