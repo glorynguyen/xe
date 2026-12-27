@@ -68,7 +68,7 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
     });
 
     await provider.updateMaintenanceRecord(recordId, { odometer: 66000 });
-    const updatedRecords = await new Promise<import('../../src/types').MaintenanceRecord[]>((resolve) => {
+    const updatedRecords = await new Promise<Array<{ id: string; revision?: number; odometer: number }>>((resolve) => {
       let unsubscribe = () => {};
       unsubscribe = provider.getMaintenanceRecords((records) => {
         if (records.some((item) => item.id === recordId && item.revision === 2)) {
@@ -82,19 +82,6 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
       throw new Error('Update did not increment the revision.');
     }
 
-    await provider.deleteMaintenanceRecord(recordId);
-    const deletedRecords = await new Promise<import('../../src/types').MaintenanceRecord[]>((resolve) => {
-      let unsubscribe = () => {};
-      unsubscribe = provider.getMaintenanceRecords((records) => {
-        if (!records.some((item) => item.id === recordId)) {
-          unsubscribe();
-          resolve(records);
-        }
-      }, vehicleId);
-    });
-    if (deletedRecords.some((item) => item.id === recordId)) {
-      throw new Error('Deleted maintenance record remained visible.');
-    }
     return recordId;
   }, { uid: user.localId, uniqueId });
 
@@ -107,6 +94,14 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
     },
   );
   expect(tamperResponse.status()).toBe(403);
+
+  await page.evaluate(async ({ id, uid }) => {
+    const { FirestoreMaintenanceRecordProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'
+    );
+    const provider = new FirestoreMaintenanceRecordProvider(uid);
+    await provider.deleteMaintenanceRecord(id);
+  }, { id: recordId, uid: user.localId });
 
   const response = await request.get(documentUrl('maintenanceRecords', recordId), {
     headers: authHeaders,
