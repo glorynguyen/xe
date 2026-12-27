@@ -2,15 +2,25 @@ import { withIndexedDbMutationLock } from './indexedDbCoordination';
 import { receiptPhotosTable } from './localDb';
 import { MaintenanceRecord, ReceiptPhotoRef, AuthUser } from '../types';
 import { idsMatch } from '../utils/id';
+import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage';
+import { storage } from './firebase';
 
 // v1 soft-cap thresholds for free users.
 export const PHOTOS_PER_VEHICLE_CAP = 50;
 export const TOTAL_BYTES_CAP = 200 * 1024 * 1024; // 200 MB
+export const MAX_CLOUD_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB per object
 
 // Compression target — webp at quality 0.6 with max 1600px on the long edge.
-// Receipts are mostly text + a logo; this preserves legibility at ~150KB.
 const TARGET_QUALITY = 0.6;
 const MAX_DIMENSION = 1600;
+const ALLOWED_CLOUD_MIME_TYPES = new Set(['image/webp', 'image/jpeg']);
+
+function getCloudPhotoRef(uid: string, photoId: string) {
+  if (!uid || uid.includes('/') || !photoId || !/^[A-Za-z0-9_-]{1,128}$/.test(photoId)) {
+    throw new Error('Invalid receipt photo owner or ID.');
+  }
+  return ref(storage, `users/${uid}/receiptPhotos/${photoId}`);
+}
 
 function loadImage(file: File | Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -81,30 +91,56 @@ export async function deletePhotoLocal(id: string): Promise<void> {
   await withIndexedDbMutationLock(() => receiptPhotosTable.delete(id));
 }
 
-export async function uploadPhotoCloud(_uid: string, _photoId: string, _blob: Blob): Promise<void> {
-  // v2: Cloud storage not yet enabled. Photos are local-only for now.
-  // This is a no-op; photos stay in IndexedDB until premium tier launches.
+/**
+ * Uploads one compressed receipt image to the authenticated owner's private path.
+ * The Storage Rules independently enforce ownership, MIME type and size.
+ */
+export async function uploadPhotoCloud(uid: string, photoId: string, blob: Blob): Promise<void> {
+  if (!ALLOWED_CLOUD_MIME_TYPES.has(blob.type)) {
+    throw new Error('Receipt photos must be WebP or JPEG images.');
+  }
+  if (blob.size <= 0 || blob.size > MAX_CLOUD_PHOTO_BYTES) {
+    throw new Error(`Receipt photos must be between 1 byte and ${MAX_CLOUD_PHOTO_BYTES} bytes.`);
+  }
+
+  await uploadBytes(getCloudPhotoRef(uid, photoId), blob, {
+    contentType: blob.type,
+    customMetadata: { ownerUid: uid, photoId },
+  });
 }
 
-export async function deletePhotoCloud(_uid: string, _photoId: string): Promise<void> {
-  // v2: Cloud storage not yet enabled. No-op.
+/** Deletes a cloud object; a missing object is already in the desired state. */
+export async function deletePhotoCloud(uid: string, photoId: string): Promise<void> {
+  try {
+    await deleteObject(getCloudPhotoRef(uid, photoId));
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'storage/object-not-found') throw error;
+  }
 }
 
-export async function getPhotoCloudUrl(_uid: string, _photoId: string): Promise<string> {
-  throw new Error('Cloud storage not yet enabled. Use local blob only.');
+/**
+ * Reads through the authenticated Storage SDK and returns a temporary object URL.
+ * Avoids exposing long-lived Firebase download-token URLs to the UI.
+ * The caller must revoke the returned URL when it is no longer needed.
+ */
+export async function getPhotoCloudUrl(uid: string, photoId: string): Promise<string> {
+  const blob = await getBlob(getCloudPhotoRef(uid, photoId));
+  return URL.createObjectURL(blob);
 }
 
-// Resolve a photo for display from local IndexedDB.
-// v1 is local-only; v2 will add cloud fallback.
+// Resolve a photo from local IndexedDB first, then private cloud storage.
 export async function resolvePhotoUrl(
   photoId: string,
-  _uid: string | null,
+  uid: string | null,
 ): Promise<{ url: string; isObjectUrl: boolean }> {
   const blob = await getPhotoBlob(photoId);
   if (blob) {
     return { url: URL.createObjectURL(blob), isObjectUrl: true };
   }
-  throw new Error(`Photo ${photoId} not found in local storage`);
+  if (uid) {
+    return { url: await getPhotoCloudUrl(uid, photoId), isObjectUrl: true };
+  }
+  throw new Error(`Photo ${photoId} not found in local storage or authenticated cloud storage`);
 }
 
 export interface CapStatus {
@@ -114,11 +150,6 @@ export interface CapStatus {
   totalBytes: number;
 }
 
-// Pure check — caller passes in current records and the vehicle being added to.
-// We deliberately compute from existing records rather than a counter doc:
-// it's truthful even if photos failed to upload, and there's no extra read.
-// pendingCount / pendingBytes represent photos already accepted in the current
-// batch but not yet persisted, so cap checks remain accurate across multi-file uploads.
 export function checkPhotoCap(
   records: MaintenanceRecord[],
   vehicleId: string,
@@ -146,8 +177,6 @@ export function checkPhotoCap(
   return { allowed: true, perVehicleCount, totalBytes };
 }
 
-// Single seam for v2 (premium tier). Today this just calls checkPhotoCap;
-// later this becomes the entitlement check (free vs premium).
 export function canUploadPhoto(
   _user: AuthUser | null,
   records: MaintenanceRecord[],

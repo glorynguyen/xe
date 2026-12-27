@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidReceiptPhoto() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(webp|jpeg)');
+    }
+
+    match /users/{userId}/receiptPhotos/{photoId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidReceiptPhoto();
+      allow delete: if isOwner(userId);
+    }
+
+    // Deny all paths not explicitly covered above.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
