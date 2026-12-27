@@ -205,6 +205,26 @@ describe('dormant account-scoped sync outbox worker', () => {
     expect(mocks.finish).not.toHaveBeenCalled();
   });
 
+  test('stops renewing the old account lease after an account switch during delivery', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.vehicle.mockImplementation(async () => {
+        mocks.currentUser = { uid: 'u2' };
+        await new Promise((resolve) => setTimeout(resolve, 100000));
+        return { status: 'acknowledged', revision: 1 };
+      });
+
+      const promise = processSyncOutbox('u1');
+      await vi.advanceTimersByTimeAsync(100000);
+      await promise;
+
+      expect(mocks.renew).not.toHaveBeenCalled();
+      expect(mocks.finish).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('does not acknowledge when the fencing lease can no longer be renewed', async () => {
     mocks.renew.mockResolvedValue(false);
     vi.useFakeTimers();

@@ -152,6 +152,10 @@ export async function processSyncOutbox(
     let heartbeatPromise: Promise<void> | null = null;
     const heartbeat = setInterval(() => {
       if (heartbeatPromise || leaseUncertain) return;
+      if (!isCurrentOwner(userId)) {
+        leaseUncertain = true;
+        return;
+      }
       heartbeatPromise = renewOutboxClaim({
         userId,
         sequence: claim.sequence,
