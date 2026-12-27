@@ -8,9 +8,7 @@ import {
   reminderTypesTable,
   syncIdentityMapTable,
   syncOutboxTable,
-  receiptPhotoJobsTable,
 } from '../localDb';
-import { enqueueReceiptPhotoJobInTransaction } from '../receiptPhotoJobs';
 import localDb from '../localDb';
 import { MaintenanceRecord } from '../../types';
 import {
@@ -29,10 +27,6 @@ function parseLocalVehicleId(vehicleId: string | number): number {
     throw new Error(`Invalid vehicle ID: ${vehicleId}`);
   }
   return id;
-}
-
-function getReceiptPhotoIds(photos: LocalMaintenanceRecord['receiptPhotos']): string[] {
-  return Array.from(new Set((photos ?? []).map((photo) => photo.id)));
 }
 
 export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordProvider {
@@ -227,7 +221,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
 
     await localDb.transaction(
       'rw',
-      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable, receiptPhotoJobsTable],
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const references = await this.getRemoteReferences(localVehicleId, data.reminderTypeId);
         const localId = await maintenanceRecordsTable.add(localRecord);
@@ -261,9 +255,6 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           status: 'pending',
           attemptCount: 0,
         });
-        for (const photoId of getReceiptPhotoIds(localRecord.receiptPhotos)) {
-          await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'upload', now);
-        }
       },
     );
   
@@ -292,7 +283,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
 
     await localDb.transaction(
       'rw',
-      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable, receiptPhotoJobsTable],
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const existing = await maintenanceRecordsTable.get(id);
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
@@ -392,21 +383,6 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           status: 'pending',
           attemptCount: 0,
         });
-
-        const previousPhotoIds = new Set(getReceiptPhotoIds(existing.receiptPhotos));
-        const nextPhotoIds = new Set(getReceiptPhotoIds(updatedRecord.receiptPhotos));
-        const photoMutationAt = new Date();
-        for (const photoId of nextPhotoIds) {
-          if (!previousPhotoIds.has(photoId)) {
-            await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'upload', photoMutationAt);
-          }
-        }
-        for (const photoId of previousPhotoIds) {
-          if (!nextPhotoIds.has(photoId)) {
-            await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'delete', photoMutationAt);
-          }
-        }
-
         await maintenanceRecordsTable.update(id, {
           ...rest,
           ...(updates.vehicleId !== undefined ? { vehicleId: localVehicleId } : {}),
@@ -433,7 +409,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
 
     await localDb.transaction(
       'rw',
-      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable, receiptPhotoJobsTable],
+      [maintenanceRecordsTable, vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const existing = await maintenanceRecordsTable.get(id);
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
@@ -508,10 +484,6 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           status: 'pending',
           attemptCount: 0,
         });
-        const photoMutationAt = new Date();
-        for (const photoId of getReceiptPhotoIds(existing.receiptPhotos)) {
-          await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'delete', photoMutationAt);
-        }
         await maintenanceRecordsTable.delete(id);
       },
     );

@@ -7,7 +7,6 @@ import {
   compressImage,
   savePhotoLocal,
   canUploadPhoto,
-  deletePhotoLocal,
 } from '../services/photoService';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
@@ -24,7 +23,6 @@ vi.mock('../services/photoService', () => ({
   compressImage: vi.fn(),
   savePhotoLocal: vi.fn(),
   canUploadPhoto: vi.fn(),
-  deletePhotoLocal: vi.fn(),
 }));
 
 // Mock URL.createObjectURL and revokeObjectURL
@@ -141,7 +139,7 @@ describe('ReceiptPhotoUploader', () => {
     fireEvent.click(screen.getByLabelText('Remove photo'));
 
     expect(mockOnChange).toHaveBeenCalledWith([]);
-    expect(deletePhotoLocal).toHaveBeenCalledWith('p1');
+    // Keep the blob if the user cancels the edit before saving.
   });
 
   test('opens and closes preview', async () => {
