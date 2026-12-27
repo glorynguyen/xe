@@ -135,10 +135,18 @@ describe('FirestoreInspectionProvider', () => {
     }));
 
     await provider.clearChecklistState('vehicle-1');
+    expect(mockSetDoc).toHaveBeenLastCalledWith(
+      { args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'] },
+      expect.objectContaining({
+        userId: 'user-1',
+        vehicleId: 'vehicle-1',
+        isDeleted: true,
+        updatedAt: { toDate: expect.any(Function) },
+      }),
+      { merge: true },
+    );
     expect(mockChecklistTable.delete).toHaveBeenCalledWith('42');
-    expect(mockDeleteDoc).toHaveBeenCalledWith({
-      args: [{}, 'inspectionChecklistStates', 'user-1_vehicle-1'],
-    });
+    expect(mockDeleteDoc).not.toHaveBeenCalled();
   });
 
   test('maps inspection logs and handles listener errors', () => {
