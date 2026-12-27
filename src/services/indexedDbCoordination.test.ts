@@ -10,7 +10,7 @@ describe('IndexedDB coordination locks', () => {
   });
 
   it('runs a mutation under a shared Web Lock', async () => {
-    const request = vi.fn(async (_name, options, callback) => callback());
+    const request = vi.fn(async <T>(_name: string, _options: { mode: 'shared' | 'exclusive' }, callback: () => Promise<T>) => callback());
     vi.stubGlobal('navigator', { locks: { request } });
     const operation = vi.fn(async () => 'saved');
 
@@ -47,7 +47,7 @@ describe('IndexedDB coordination locks', () => {
 
   it('propagates operation failures and releases the lock through Web Locks', async () => {
     const failure = new Error('mutation failed');
-    const request = vi.fn(async (_name, _options, callback) => callback());
+    const request = vi.fn(async <T>(_name: string, _options: { mode: 'shared' | 'exclusive' }, callback: () => Promise<T>) => callback());
     vi.stubGlobal('navigator', { locks: { request } });
 
     await expect(withIndexedDbMutationLock(async () => { throw failure; })).rejects.toBe(failure);
