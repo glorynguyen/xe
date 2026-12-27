@@ -178,6 +178,7 @@ export async function deliverVehicleDocumentMutation(
           const existing = snapshot.data();
           if (
             existing.userId === operation.userId &&
+            existing.vehicleId === payload.vehicleId &&
             existing.createOperationId === operation.operationId
           ) {
             return { status: 'acknowledged', alreadyApplied: true };
