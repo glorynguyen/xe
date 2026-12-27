@@ -157,6 +157,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       'fuelRecordsTable',
       'partsTable',
       'vehicleDocumentsTable',
+      'receiptPhotoJobsTable',
     ];
     const records: Record<string, Array<Record<string, unknown>>> = {};
     const receiptPhotoSnapshotsByTable: Record<string, Array<{ id: string; size: number }>> = {};
@@ -173,6 +174,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     }));
     const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
     const migrationOutboxCount = await localDb.syncOutboxTable.count();
+    const receiptPhotoJobCount = await localDb.receiptPhotoJobsTable.count();
 
     let rollbackObserved = false;
     try {
@@ -197,6 +199,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
       schema,
       migrationIdentityCount,
       migrationOutboxCount,
+      receiptPhotoJobCount,
       rollbackObserved,
       rolledBackCount,
       receiptPhotosBeforeDexie,
@@ -208,9 +211,13 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(13);
+  expect(result.version).toBe(14);
   expect(result.migrationIdentityCount).toBe(0);
   expect(result.migrationOutboxCount).toBe(0);
+  expect(result.receiptPhotoJobCount).toBe(0);
+  expect(result.schema.find((store: { name: string }) => store.name === 'receiptPhotoJobs')?.indexes).toEqual(
+    expect.arrayContaining(['jobId', 'userId', 'photoId', 'action', 'status', 'createdAt', 'nextAttemptAt', '[userId+status+createdAt]', '[userId+photoId+action]']),
+  );
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 100, nickname: 'Account vehicle', userId: 'account-a' }),
@@ -368,7 +375,7 @@ test('upgrades a real v11 database with account-scoped sync and lease schema', a
       indexes: table.schema.indexes.map((index) => ({ name: index.name, unique: index.unique })),
     }));
 
-    // Capture the state immediately after the v11 -> v13 upgrade, before this
+    // Capture the state immediately after the v11 -> v14 upgrade, before this
     // test deliberately inserts identity and outbox fixtures for index checks.
     const migrationIdentityCount = await localDb.syncIdentityMapTable.count();
     const migrationOutboxCount = await localDb.syncOutboxTable.count();
@@ -560,7 +567,7 @@ test('upgrades a real v11 database with account-scoped sync and lease schema', a
     };
   });
 
-  expect(result.version).toBe(13);
+  expect(result.version).toBe(14);
   expect(result.vehicles).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
@@ -685,7 +692,7 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     };
   });
 
-  expect(result.version).toBe(13);
+  expect(result.version).toBe(14);
   expect(result.identities).toHaveLength(1);
   expect(result.identities[0]).toEqual(expect.objectContaining({
     userId: 'persistence-account',
@@ -811,7 +818,7 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
     };
   });
 
-  expect(result.version).toBe(13);
+  expect(result.version).toBe(14);
   expect(result.leaseIndex).toBe(true);
   expect(result.beforeClaim).toEqual(expect.objectContaining({
     operationId: 'legacy-inflight-operation',

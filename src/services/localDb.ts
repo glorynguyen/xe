@@ -225,6 +225,30 @@ db.version(13).stores({
     '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
 });
 
+ 
+// Version 14: Persist receipt-photo upload/delete work separately from entity outbox
+// payloads. Binary data remains in receiptPhotos; jobs contain only owner and photo IDs.
+db.version(14).stores({
+  vehicles:
+    '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords:
+    '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  syncIdentityMap:
+    '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox:
+    '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+  receiptPhotoJobs:
+    '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
+});
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
@@ -283,6 +307,27 @@ export interface LocalMaintenanceRecord {
   /** Last locally reserved remote revision; new authenticated records start at revision 1. */
   syncRevision?: number;
   createdAt: Date;
+}
+
+
+export type ReceiptPhotoJobAction = 'upload' | 'delete';
+export type ReceiptPhotoJobStatus = 'pending' | 'inFlight' | 'blocked' | 'completed';
+
+/** Durable receipt-photo work item; intentionally stores no binary payload. */
+export interface LocalReceiptPhotoJob {
+  id?: number;
+  jobId: string;
+  userId: string;
+  photoId: string;
+  action: ReceiptPhotoJobAction;
+  status: ReceiptPhotoJobStatus;
+  attemptCount: number;
+  createdAt: Date;
+  nextAttemptAt?: Date;
+  claimToken?: string;
+  leaseExpiresAt?: Date;
+  completedAt?: Date;
+  lastError?: string;
 }
 
 export interface LocalReceiptPhoto {
@@ -423,6 +468,7 @@ export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
 export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
 export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
 export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
+export const receiptPhotoJobsTable = db.table<LocalReceiptPhotoJob>('receiptPhotoJobs');
 export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>(
   'inspectionChecklistStates',
 );

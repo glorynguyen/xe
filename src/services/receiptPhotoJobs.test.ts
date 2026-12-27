@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const state = vi.hoisted(() => {
+  let rows: Array<Record<string, any>> = [];
+  let nextId = 1;
+  const table = {
+    add: vi.fn(async (row: Record<string, any>) => {
+      const stored = { ...row, id: nextId++ };
+      rows.push(stored);
+      return stored.id;
+    }),
+    update: vi.fn(async (id: number, changes: Record<string, any>) => {
+      const index = rows.findIndex((row) => row.id === id);
+      if (index < 0) return 0;
+      rows[index] = { ...rows[index], ...changes };
+      return 1;
+    }),
+    where: vi.fn((field: string) => ({
+      equals: (value: unknown) => ({
+        toArray: async () => rows.filter((row) => row[field] === value).map((row) => ({ ...row })),
+        first: async () => {
+          const row = rows.find((item) => item[field] === value);
+          return row ? { ...row } : undefined;
+        },
+      }),
+    })),
+    __reset: () => { rows = []; nextId = 1; },
+    __rows: () => rows,
+  };
+  const db = {
+    transaction: async (_mode: string, _tables: unknown[], callback: () => unknown) => callback(),
+  };
+  return { table, db };
+});
+
+vi.mock('./localDb', () => ({
+  default: state.db,
+  receiptPhotoJobsTable: state.table,
+}));
+vi.mock('./indexedDbCoordination', () => ({
+  withIndexedDbMutationLock: (operation: () => Promise<unknown>) => operation(),
+}));
+
+import {
+  claimReceiptPhotoJobs,
+  completeReceiptPhotoJob,
+  enqueueReceiptPhotoJob,
+  failReceiptPhotoJob,
+  getReceiptPhotoRetryDelayMs,
+} from './receiptPhotoJobs';
+
+describe('durable receipt photo jobs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.table.__reset();
+    vi.stubGlobal('crypto', { randomUUID: vi.fn()
+      .mockReturnValueOnce('job-1')
+      .mockReturnValueOnce('job-2')
+      .mockReturnValueOnce('lease-1')
+      .mockReturnValueOnce('lease-2') });
+  });
+
+  test('validates inputs and persists metadata without binary payloads', async () => {
+    await expect(enqueueReceiptPhotoJob('u1', 'photo-1', 'upload')).resolves.toBe('job-1');
+    const [job] = state.table.__rows();
+    expect(job).toMatchObject({
+      jobId: 'job-1', userId: 'u1', photoId: 'photo-1',
+      action: 'upload', status: 'pending', attemptCount: 0,
+    });
+    expect(job).not.toHaveProperty('blob');
+    await expect(enqueueReceiptPhotoJob('u/1', 'photo-2', 'upload')).rejects.toThrow('Invalid');
+    await expect(enqueueReceiptPhotoJob('u1', '../photo', 'upload')).rejects.toThrow('Invalid');
+  });
+
+  test('claims due jobs for the requested owner and ignores other accounts', async () => {
+    await enqueueReceiptPhotoJob('u1', 'photo-1', 'upload');
+    await enqueueReceiptPhotoJob('u2', 'photo-2', 'delete');
+    // Enqueue timestamps are generated at runtime; claim just after them.
+    const claimed = await claimReceiptPhotoJobs('u1', 5, new Date(Date.now() + 1_000));
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]).toMatchObject({
+      jobId: 'job-1', userId: 'u1', status: 'inFlight',
+      attemptCount: 1, claimToken: 'lease-1',
+    });
+  });
+
+  test('uses a fencing token when completing a job', async () => {
+    await enqueueReceiptPhotoJob('u1', 'photo-1', 'upload');
+    const [job] = await claimReceiptPhotoJobs('u1');
+    await expect(completeReceiptPhotoJob(job.jobId, 'stale-token')).resolves.toBe(false);
+    await expect(completeReceiptPhotoJob(job.jobId, job.claimToken)).resolves.toBe(true);
+    expect(state.table.__rows()[0]).toMatchObject({ status: 'completed' });
+  });
+
+  test('retries transient errors with bounded backoff and blocks exhausted jobs', async () => {
+    await enqueueReceiptPhotoJob('u1', 'photo-1', 'upload');
+    const [job] = await claimReceiptPhotoJobs('u1');
+    await expect(failReceiptPhotoJob(job.jobId, job.claimToken, new Error('offline'))).resolves.toBe(true);
+    expect(state.table.__rows()[0]).toMatchObject({ status: 'pending', attemptCount: 1, lastError: 'offline' });
+    expect(getReceiptPhotoRetryDelayMs(1)).toBe(60_000);
+    expect(getReceiptPhotoRetryDelayMs(30)).toBe(24 * 60 * 60 * 1000);
+    expect(() => getReceiptPhotoRetryDelayMs(0)).toThrow('positive');
+  });
+
+  test('rejects invalid claim limits and ignores stale failure acknowledgements', async () => {
+    await expect(claimReceiptPhotoJobs('u1', 0)).rejects.toThrow('between 1 and 25');
+    await enqueueReceiptPhotoJob('u1', 'photo-1', 'delete');
+    const [job] = await claimReceiptPhotoJobs('u1');
+    await expect(failReceiptPhotoJob(job.jobId, 'stale-token', 'error')).resolves.toBe(false);
+  });
+});
