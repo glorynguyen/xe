@@ -42,6 +42,7 @@ export async function claimFirestoreReceiptPhotoIntent(
   return runTransaction(db, async (transaction) => {
     assertOwner(userId);
     const snapshot = await transaction.get(reference);
+    assertOwner(userId);
     if (!snapshot.exists()) return null;
 
     const data = snapshot.data();
@@ -49,11 +50,12 @@ export async function claimFirestoreReceiptPhotoIntent(
       throw new Error('Receipt photo intent belongs to another account.');
     }
 
+    const retryDue = !(data.nextAttemptAt instanceof Timestamp) || data.nextAttemptAt.toDate().getTime() <= now.getTime();
     const leaseExpired =
       data.status === 'inFlight' &&
       data.leaseExpiresAt instanceof Timestamp &&
       data.leaseExpiresAt.toDate().getTime() <= now.getTime();
-    if (data.status !== 'pending' && !leaseExpired) return null;
+    if ((data.status !== 'pending' || !retryDue) && !leaseExpired) return null;
 
     const attemptCount = Number(data.attemptCount);
     if (!Number.isSafeInteger(attemptCount) || attemptCount < 0 ||
@@ -86,6 +88,7 @@ export async function completeFirestoreReceiptPhotoIntent(
   return runTransaction(db, async (transaction) => {
     assertOwner(claim.userId);
     const snapshot = await transaction.get(reference);
+    assertOwner(claim.userId);
     if (!snapshot.exists()) return false;
     const data = snapshot.data();
     if (
