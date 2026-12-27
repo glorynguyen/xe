@@ -298,8 +298,10 @@ describe('dormant account-scoped sync outbox worker', () => {
     try {
       mocks.entries = [entry({ sequence: 1 }), entry({ sequence: 2 })];
       mocks.get.mockImplementation(async () => claimedEntry());
+      const claimTimes: Date[] = [];
       mocks.claim.mockImplementation(async (options: { sequence: number; claimToken: string }) => {
         const claimedAt = new Date();
+        claimTimes.push(claimedAt);
         return {
           sequence: options.sequence,
           operationId: `op-${options.sequence}`,
@@ -320,9 +322,9 @@ describe('dormant account-scoped sync outbox worker', () => {
       await promise;
 
       expect(mocks.claim).toHaveBeenCalledTimes(2);
-      const firstClaimTime = mocks.claim.mock.calls[0][0].now as Date;
-      const secondClaimTime = mocks.claim.mock.calls[1][0].now as Date;
-      expect(secondClaimTime.getTime()).toBeGreaterThan(firstClaimTime.getTime());
+      expect(mocks.claim.mock.calls[0][0].now).toBeUndefined();
+      expect(mocks.claim.mock.calls[1][0].now).toBeUndefined();
+      expect(claimTimes[1].getTime()).toBeGreaterThan(claimTimes[0].getTime());
     } finally {
       vi.useRealTimers();
     }
