@@ -1,4 +1,3 @@
-import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { liveQuery } from 'dexie';
 import { ReminderType } from '../../types';
 import {
@@ -145,7 +144,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
     };
   }
 
-  async create(typeData: ReminderTypeData): Promise<string> { return withIndexedDbMutationLock(async () => {
+  async create(typeData: ReminderTypeData): Promise<string> {
     const idBase = typeData.name.toLowerCase().replace(/\s+/g, '-');
 
     if (this.userId === 'local' || !typeData.isCustom) {
@@ -223,10 +222,9 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
       },
     );
     return localId;
-  
-}); }
+  }
 
-  async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> { return withIndexedDbMutationLock(async () => {
+  async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> {
     if (this.userId === 'local') {
       const existing = await reminderTypesTable.get(id);
       if (existing?.isCustom && (existing.userId ?? 'local') === this.userId) {
@@ -291,10 +289,9 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
         await reminderTypesTable.update(id, updates);
       },
     );
-  
-}); }
+  }
 
-  async delete(id: string): Promise<void> { return withIndexedDbMutationLock(async () => {
+  async delete(id: string): Promise<void> {
     if (this.userId === 'local') {
       const existing = await reminderTypesTable.get(id);
       if (existing?.isCustom && (existing.userId ?? 'local') === this.userId) {
@@ -343,8 +340,7 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
         await reminderTypesTable.delete(id);
       },
     );
-  
-}); }
+  }
 
   private mapToReminderType(localType: LocalReminderType): ReminderType {
     return {

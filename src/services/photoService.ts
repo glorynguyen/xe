@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from './indexedDbCoordination';
 import { receiptPhotosTable } from './localDb';
 import { MaintenanceRecord, ReceiptPhotoRef, AuthUser } from '../types';
 import { idsMatch } from '../utils/id';
@@ -62,12 +63,12 @@ export async function compressImage(file: File): Promise<Blob> {
 export async function savePhotoLocal(blob: Blob): Promise<ReceiptPhotoRef> {
   const id = crypto.randomUUID();
   const ref: ReceiptPhotoRef = { id, size: blob.size };
-  await receiptPhotosTable.put({
+  await withIndexedDbMutationLock(() => receiptPhotosTable.put({
     id,
     blob,
     size: blob.size,
     createdAt: new Date(),
-  });
+  }));
   return ref;
 }
 
@@ -77,7 +78,7 @@ export async function getPhotoBlob(id: string): Promise<Blob | null> {
 }
 
 export async function deletePhotoLocal(id: string): Promise<void> {
-  await receiptPhotosTable.delete(id);
+  await withIndexedDbMutationLock(() => receiptPhotosTable.delete(id));
 }
 
 export async function uploadPhotoCloud(_uid: string, _photoId: string, _blob: Blob): Promise<void> {

@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from '../services/indexedDbCoordination';
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
@@ -48,36 +49,36 @@ export function useParts(vehicleId?: string) {
     () => ({
       addPart: async (data: PartData) => {
         const now = new Date();
-        await partsTable.add({
+        await withIndexedDbMutationLock(() => partsTable.add({
           ...data,
           id: crypto.randomUUID(),
           userId,
           createdAt: now,
           updatedAt: now,
-        });
+        }));
       },
       updatePart: async (id: string, updates: PartUpdateData) => {
         const existing = await partsTable.get(id);
         if (existing?.userId !== userId) return;
 
-        await partsTable.update(id, {
+        await withIndexedDbMutationLock(() => partsTable.update(id, {
           ...updates,
           updatedAt: new Date(),
-        });
+        }));
       },
       adjustPartQuantity: async (id: string, delta: number) => {
         const existing = await partsTable.get(id);
         if (existing?.userId !== userId) return;
 
-        await partsTable.update(id, {
+        await withIndexedDbMutationLock(() => partsTable.update(id, {
           quantity: Math.max(0, existing.quantity + delta),
           updatedAt: new Date(),
-        });
+        }));
       },
       deletePart: async (id: string) => {
         const existing = await partsTable.get(id);
         if (existing?.userId === userId) {
-          await partsTable.delete(id);
+          await withIndexedDbMutationLock(() => partsTable.delete(id));
         }
       },
     }),
