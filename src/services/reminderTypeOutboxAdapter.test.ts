@@ -153,6 +153,26 @@ describe('Reminder Type outbox adapter', () => {
     expect(mocks.transaction.update).toHaveBeenCalledTimes(1);
   });
 
+  test('blocks a stale update when a newer mutation receipt is already present', async () => {
+    mocks.documents.set('reminderTypes/reminder-1', {
+      ...createOperation.payload,
+      createOperationId: createOperation.operationId,
+      lastMutationOperationId: 'newer-update-operation',
+    });
+    const staleUpdate = {
+      ...createOperation,
+      operationId: 'reminder-update-old',
+      operationType: 'update' as const,
+      payload: { ...createOperation.payload, name: 'Stale name' },
+    };
+
+    await expect(deliverReminderTypeMutation({} as never, staleUpdate)).rejects.toMatchObject({
+      kind: 'conflict',
+      message: expect.stringContaining('newer mutation receipt'),
+    });
+    expect(mocks.transaction.update).not.toHaveBeenCalled();
+  });
+
   test('rejects an update with a changed parent or a missing remote record', async () => {
     mocks.documents.set('reminderTypes/reminder-1', {
       ...createOperation.payload,
