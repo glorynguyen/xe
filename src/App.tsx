@@ -132,6 +132,8 @@ function AppContent() {
           // Both local and cloud data exist - show modal for user choice
           setShowSyncModal(true);
         } else {
+          // Do not replay durable local intent until ownership/migration checks finish.
+          window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
           // Sync completed automatically
           console.log('Sync completed automatically:', result);
           if (result.migrationResult) {
@@ -208,6 +210,9 @@ function AppContent() {
 
   const handleSyncComplete = () => {
     setShowSyncModal(false);
+    if (user) {
+      window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
+    }
     setCurrentPage('today');
   };
 

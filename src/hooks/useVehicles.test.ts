@@ -8,6 +8,9 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
+vi.mock('../services/syncOutboxWorker', () => ({ processVehicleSyncOutbox: vi.fn().mockResolvedValue({ completed: 0 }) }));
+
 vi.mock('../services/providers/VehicleRepository', () => ({
   getVehicleProvider: vi.fn(),
 }));

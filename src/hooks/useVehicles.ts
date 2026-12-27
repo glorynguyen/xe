@@ -1,51 +1,84 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
+import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
+import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
+
+interface VehicleSyncReadyEvent extends CustomEvent<{ userId: string }> {}
 
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [syncReadyUserId, setSyncReadyUserId] = useState<string | null>(null);
   const { user } = useAuth();
 
-  const vehicleProvider = useMemo(() => getVehicleProvider(user, isOffline), [user, isOffline]);
+  // Authenticated Vehicle reads and writes always use Dexie. Firestore is a
+  // one-way snapshot source and the outbox delivery target, never the UI CRUD path.
+  const vehicleProvider = useMemo(() => getVehicleProvider(user, false), [user]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
+    const handleSyncReady = (event: Event) => {
+      const detail = (event as VehicleSyncReadyEvent).detail;
+      if (detail?.userId) setSyncReadyUserId(detail.userId);
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
+    window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('vehicle-sync-ready', handleSyncReady);
     };
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-
     const unsubscribe = vehicleProvider.getVehicles((updatedVehicles) => {
       setVehicles(updatedVehicles);
       setLoading(false);
     });
-
     return () => unsubscribe();
   }, [vehicleProvider]);
 
+  const replayWhenOnline = useCallback(() => {
+    if (!user || syncReadyUserId !== user.uid || !navigator.onLine) return;
+    void processVehicleSyncOutbox(user.uid).catch((error) => {
+      // Local writes are already durable. A later online event/startup retries delivery.
+      console.error('Vehicle outbox replay failed:', error);
+    });
+  }, [user, syncReadyUserId]);
+
+  useEffect(() => {
+    if (!user || syncReadyUserId !== user.uid || isOffline) return;
+
+    // Keep the local cache current from owner-scoped Firestore snapshots.
+    // materializeVehicleSnapshot preserves all non-acknowledged local intent.
+    const cloudMirror = new FirestoreVehicleProvider(user.uid);
+    const unsubscribe = cloudMirror.getVehicles(() => {});
+    replayWhenOnline();
+    return () => unsubscribe();
+  }, [user, syncReadyUserId, isOffline, replayWhenOnline]);
+
   const addVehicle = async (vehicleData: VehicleData): Promise<string> => {
-    return vehicleProvider.addVehicle(vehicleData);
+    const id = await vehicleProvider.addVehicle(vehicleData);
+    replayWhenOnline();
+    return id;
   };
 
   const updateVehicle = async (vehicleId: string, updates: VehicleUpdateData) => {
     await vehicleProvider.updateVehicle(vehicleId, updates);
+    replayWhenOnline();
   };
 
   const deleteVehicle = async (vehicleId: string) => {
     await vehicleProvider.deleteVehicle(vehicleId);
+    replayWhenOnline();
   };
 
   return {

@@ -65,8 +65,9 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
         } as Vehicle;
       });
 
-      // Mirror owner-scoped snapshots into Dexie for the offline cache. The
-      // reconciler is account-scoped and preserves every non-acknowledged local intent.
+      // Mirror owner-scoped snapshots into Dexie. Authenticated UI reads are now
+      // Dexie-first; this provider remains the one-way cloud snapshot source.
+      // The reconciler preserves every non-acknowledged local intent.
       void materializeVehicleSnapshot(
         this.userId,
         snapshot.docs.map((snapshotDoc) => ({ id: snapshotDoc.id, data: snapshotDoc.data() })),

@@ -52,10 +52,10 @@ describe('VehicleRepository - getVehicleProvider', () => {
     // Offline users should use local storage
   });
 
-  test('returns Firestore provider when user is logged in and online', () => {
+  test('returns IndexedDB provider when user is logged in and online', () => {
     const provider = getVehicleProvider(mockUser, false);
     expect(provider).toBeDefined();
-    expect(provider).toBe(mockFirestoreProvider);
+    expect(provider).toBe(mockIndexedDBProvider);
   });
 
   test('returns same local provider instance for multiple calls', () => {

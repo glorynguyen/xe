@@ -29,7 +29,7 @@ import {
   finishOutboxClaim,
   renewOutboxClaim,
 } from './outboxLease';
-import { syncOutboxTable, type SyncOutboxEntry } from './localDb';
+import { syncOutboxTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
 
 const DEFAULT_BATCH_SIZE = 10;
 const MAX_BATCH_SIZE = 50;
@@ -51,14 +51,14 @@ export interface SyncOutboxWorkerResult {
 /**
  * Runs one bounded, account-scoped outbox batch.
  *
- * This is deliberately dormant: no startup, reconnect, timer, service-worker,
- * or UI call site invokes it. Online Firestore CRUD paths still bypass the
- * outbox, so this runner must not be activated until that coverage is complete.
+ * Callers may restrict a batch to an allowlist. The Vehicle rollout uses the
+ * Vehicle-only wrapper below; other entity adapters remain dormant.
  */
 export async function processSyncOutbox(
   userId: string,
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
+  allowedEntityTypes?: readonly SyncEntityType[],
 ): Promise<SyncOutboxWorkerResult> {
   assertCurrentOwner(userId);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
@@ -96,13 +96,16 @@ export async function processSyncOutbox(
     return result;
   }
 
+  const isAllowed = (entry: SyncOutboxEntry) =>
+    !allowedEntityTypes || allowedEntityTypes.includes(entry.entityType);
   const duePending = pendingEntries.filter((entry) => {
+    if (!isAllowed(entry)) return false;
     if (entry.nextAttemptAt === undefined || entry.nextAttemptAt === null) return true;
     if (!(entry.nextAttemptAt instanceof Date) || !Number.isFinite(entry.nextAttemptAt.getTime())) return true;
     return entry.nextAttemptAt.getTime() <= now.getTime();
   });
   const expiredInFlight = inFlightEntries.filter((entry) =>
-    entry.leaseExpiresAt instanceof Date && Number.isFinite(entry.leaseExpiresAt.getTime()) &&
+    isAllowed(entry) && entry.leaseExpiresAt instanceof Date && Number.isFinite(entry.leaseExpiresAt.getTime()) &&
     entry.leaseExpiresAt.getTime() <= now.getTime()
   );
   const candidates = [...duePending, ...expiredInFlight]
@@ -262,6 +265,15 @@ export async function processSyncOutbox(
   }
 
   return result;
+}
+
+/** Replays only Vehicle operations; non-Vehicle work is never dispatched. */
+export function processVehicleSyncOutbox(
+  userId: string,
+  limit = DEFAULT_BATCH_SIZE,
+  now = new Date(),
+): Promise<SyncOutboxWorkerResult> {
+  return processSyncOutbox(userId, limit, now, ['vehicle']);
 }
 
 function assertCurrentOwner(userId: string): void {

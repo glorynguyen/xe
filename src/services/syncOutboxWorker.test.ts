@@ -47,7 +47,7 @@ vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: moc
 vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
 vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
 
-import { processSyncOutbox } from './syncOutboxWorker';
+import { processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -70,7 +70,7 @@ function claimedEntry(source = entry()) {
   return { ...source, status: 'inFlight', claimToken: 'lease-1', leaseExpiresAt: new Date(Date.now() + 120000) };
 }
 
-describe('dormant account-scoped sync outbox worker', () => {
+describe('account-scoped sync outbox worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.currentUser = { uid: 'u1' };
@@ -89,6 +89,22 @@ describe('dormant account-scoped sync outbox worker', () => {
     mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
     mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
     mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+  });
+
+  test('Vehicle-only replay never dispatches pending non-Vehicle operations', async () => {
+    mocks.entries = [
+      entry({ sequence: 1 }),
+      entry({ sequence: 2, entityType: 'maintenanceRecord', localId: 'record-2' }),
+    ];
+
+    await expect(processVehicleSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1,
+      completed: 1,
+      blocked: 0,
+    });
+    expect(mocks.vehicle).toHaveBeenCalledTimes(1);
+    expect(mocks.maintenance).not.toHaveBeenCalled();
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {

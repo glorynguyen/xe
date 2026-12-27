@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import db, { syncOutboxTable, type SyncOutboxEntry } from './localDb';
+import db, { syncOutboxTable, vehiclesTable, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
 export interface OutboxClaimOptions {
@@ -179,7 +179,7 @@ export async function finishOutboxClaim({
   if (!claimToken.trim()) throw new Error('A claim token is required');
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid finish timestamp is required');
 
-  return db.transaction('rw', syncOutboxTable, async () => {
+  return db.transaction('rw', [syncOutboxTable, vehiclesTable], async () => {
     const entry = await syncOutboxTable.get(sequence);
     // Check wall time after the transaction's row read, not before it waited.
     const transactionNow = new Date(now?.getTime() ?? Date.now());
@@ -202,6 +202,22 @@ export async function finishOutboxClaim({
       claimedAt: undefined,
       leaseExpiresAt: undefined,
     });
+
+    // The next local update must use the server-acknowledged revision, even if
+    // Firestore's snapshot arrived while this operation was still inFlight and
+    // was therefore correctly ignored by the materializer.
+    if (status === 'acknowledged' && entry.entityType === 'vehicle' &&
+      typeof updates.acknowledgedRevision === 'number') {
+      const localId = Number(entry.localId);
+      if (Number.isSafeInteger(localId) && localId > 0) {
+        const vehicle = await vehiclesTable.get(localId);
+        if (vehicle && (vehicle.userId ?? 'local') === userId) {
+          await vehiclesTable.update(localId, {
+            syncRevision: Math.max(vehicle.syncRevision ?? 0, updates.acknowledgedRevision),
+          });
+        }
+      }
+    }
     return true;
   });
 }
