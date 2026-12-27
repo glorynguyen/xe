@@ -130,6 +130,48 @@ describe('FirestoreVehicleDocumentProvider', () => {
       ]);
     });
 
+    test('hides soft-deleted Vehicle Document tombstones from subscribers', () => {
+      mockOnSnapshot.mockImplementation((_q, callback) => {
+        callback({
+          docs: [
+            {
+              id: 'visible-document',
+              data: () => ({
+                vehicleId: 'v1',
+                userId: 'user123',
+                type: 'insurance',
+                title: 'Visible policy',
+                expiryDate: { toDate: () => new Date('2027-01-01') },
+                createdAt: { toDate: () => new Date('2026-01-01') },
+                updatedAt: { toDate: () => new Date('2026-01-01') },
+              }),
+            },
+            {
+              id: 'deleted-document',
+              data: () => ({
+                vehicleId: 'v1',
+                userId: 'user123',
+                type: 'insurance',
+                title: 'Deleted policy',
+                isDeleted: true,
+                expiryDate: { toDate: () => new Date('2027-01-01') },
+                createdAt: { toDate: () => new Date('2026-01-01') },
+                updatedAt: { toDate: () => new Date('2026-01-01') },
+              }),
+            },
+          ],
+        });
+        return vi.fn();
+      });
+
+      const onUpdate = vi.fn();
+      provider.getVehicleDocuments(onUpdate);
+
+      expect(onUpdate).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 'visible-document', title: 'Visible policy' }),
+      ]);
+    });
+
     test('uses fallback new Date() when expiryDate missing', () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
