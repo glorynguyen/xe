@@ -7,8 +7,8 @@ import {
   orderBy,
   Timestamp,
   QueryConstraint,
+  DocumentData,
   getDocs,
-  limit,
   runTransaction,
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -39,7 +39,7 @@ function nextRevision(revision: number): number {
   return revision + 1;
 }
 
-function mapRecord(id: string, data: Record<string, any>): MaintenanceRecord {
+function mapRecord(id: string, data: DocumentData): MaintenanceRecord {
   return {
     ...data,
     id,
@@ -119,8 +119,10 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       if (existing.isDeleted === true) throw new Error('Deleted maintenance records cannot be updated.');
       if (existing.lastMutationOperationId === operationId) return;
       const revision = nextRevision(readRevision(existing.revision));
-      const { userId: _userId, createdAt: _createdAt, revision: _revision, ...safeUpdates } =
-        updates as Record<string, unknown>;
+      const safeUpdates: Record<string, unknown> = { ...updates };
+      delete safeUpdates.userId;
+      delete safeUpdates.createdAt;
+      delete safeUpdates.revision;
       transaction.update(recordRef, cleanData({
         ...safeUpdates,
         revision,
@@ -163,7 +165,6 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       where('vehicleId', '==', vehicleId),
       where('reminderTypeId', '==', reminderTypeId),
       orderBy('date', 'desc'),
-      limit(1),
     );
     const snapshot = await getDocs(q);
     const active = snapshot.docs.find((item) => item.data().isDeleted !== true);
