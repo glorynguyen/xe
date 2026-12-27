@@ -746,7 +746,7 @@ export class SyncService {
   /**
    * Step 3: Clear local data after successful migration
    */
-  async clearLocalData(): Promise<void> {
+  private async clearLocalDataWithinTransaction(): Promise<void> {
     const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -759,6 +759,40 @@ export class SyncService {
       .delete();
     await syncIdentityMapTable.where('userId').equals(this.userId).delete();
     console.log('Local data cleared for the active account');
+  }
+
+  /**
+   * Clears the active account's materialized cache only when no local intent
+   * is waiting for remote acknowledgement. Keep the guard and deletion in one
+   * Dexie transaction so a concurrent writer cannot enqueue between them.
+   */
+  async clearLocalData(): Promise<void> {
+    await localDb.transaction(
+      'rw',
+      [
+        vehiclesTable,
+        maintenanceRecordsTable,
+        reminderTypesTable,
+        inspectionChecklistStatesTable,
+        inspectionLogsTable,
+        vehicleDocumentsTable,
+        syncIdentityMapTable,
+        syncOutboxTable,
+      ],
+      async () => {
+        const pendingOperations = await syncOutboxTable
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) => operation.status !== 'acknowledged')
+          .count();
+        if (pendingOperations > 0) {
+          throw new Error(
+            `Cannot clear the local cache while ${pendingOperations} sync operation(s) are pending.`,
+          );
+        }
+        await this.clearLocalDataWithinTransaction();
+      },
+    );
   }
 
   /**
@@ -809,7 +843,7 @@ export class SyncService {
               `Cannot replace the local cache while ${pendingOperations} Vehicle or related sync operation(s) are pending.`,
             );
           }
-          await this.clearLocalData();
+          await this.clearLocalDataWithinTransaction();
 
           const vehicleIdMap = new Map<string, number>();
           const reminderTypeIdMap = new Map<string, string>();
