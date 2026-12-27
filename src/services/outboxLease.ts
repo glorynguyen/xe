@@ -87,7 +87,7 @@ export async function claimOutboxOperation({
     const expiredLease =
       entry.status === 'inFlight' &&
       entry.leaseExpiresAt instanceof Date &&
-      entry.leaseExpiresAt.getTime() <= now.getTime();
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime();
 
     if (!pendingAndDue && !expiredLease) return null;
 
