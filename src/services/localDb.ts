@@ -225,6 +225,24 @@ db.version(13).stores({
     '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
 });
 
+// Version 14 adds a crash-recoverable marker for exclusive sync operations.
+
+db.version(14).stores({
+  vehicles: '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+  oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+  maintenanceRecords: '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+  reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+  receiptPhotos: 'id, size, createdAt',
+  inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+  inspectionLogs: 'id, userId, vehicleId, date',
+  fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+  parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+  vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+  syncIdentityMap: '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+  syncOutbox: '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+  syncCoordination: 'id',
+});
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
@@ -435,3 +453,4 @@ export default db;
 
 export const syncIdentityMapTable = db.table<SyncIdentityMapEntry>('syncIdentityMap');
 export const syncOutboxTable = db.table<SyncOutboxEntry>('syncOutbox');
+export const syncCoordinationTable = db.table<{ id: string; token: string; purpose: string; startedAt: Date }>('syncCoordination');
