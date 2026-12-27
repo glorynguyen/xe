@@ -167,11 +167,10 @@ export async function deliverVehicleDelete(
     const currentRevision = readVehicleRevision(vehicle.revision);
 
     if (lifecycle === 'deleting') {
-      if (vehicle.deleteOperationId !== operation.operationId) {
-        throw new VehicleDeleteOutboxOperationError(
-          'Remote Vehicle is already tombstoned by a different delete operation.',
-        );
-      }
+      // A different device may have reserved deletion first. The owner check
+      // above proves this is the same account's Vehicle; continue draining its
+      // children and acknowledge this duplicate delete instead of retrying a
+      // new tombstone write against a parent that is no longer active.
       return { revision: currentRevision, alreadyApplied: true };
     }
 
