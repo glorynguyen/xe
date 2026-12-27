@@ -50,10 +50,22 @@ service cloud.firestore {
       );
     }
     function maintenanceRecordCreateReceiptUnchanged() {
-      return ('createOperationId' in request.resource.data)
-          == ('createOperationId' in resource.data)
+      return (
+        !('createOperationId' in resource.data)
+        && !('createOperationId' in request.resource.data)
+      ) || (
+        'createOperationId' in resource.data
         && request.resource.data.get('createOperationId', null)
-          == resource.data.get('createOperationId', null);
+          == resource.data.get('createOperationId', null)
+      ) || (
+        !('createOperationId' in resource.data)
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && resource.data.get('revision', 0) == 0
+        && request.resource.data.revision == 1
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+      );
     }
     function maintenanceRecordMutationReceiptValid() {
       return request.resource.data.revision is int
