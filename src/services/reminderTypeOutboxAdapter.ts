@@ -5,7 +5,7 @@ import { cleanData } from '../utils/cleanData';
 
 export type ReminderTypeOutboxOperation = Pick<
   SyncOutboxEntry,
-  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload' | 'createdAt'
+  'operationId' | 'userId' | 'remoteId' | 'entityType' | 'operationType' | 'payload' | 'createdAt' | 'dependsOnOperationIds'
 > & {
   entityType: 'reminderType';
   operationType: 'create' | 'update' | 'delete';
@@ -212,6 +212,19 @@ export async function deliverReminderTypeMutation(
         }
         if (existing.lastMutationOperationId === operation.operationId) {
           return { status: 'acknowledged', alreadyApplied: true };
+        }
+        // A create receipt is the expected baseline for the first update. Any
+        // different later mutation receipt means this operation is stale; do
+        // not replay its older snapshot over a newer remote mutation.
+        if (
+          existing.lastMutationOperationId !== undefined &&
+          existing.lastMutationOperationId !== existing.createOperationId &&
+          !operation.dependsOnOperationIds?.includes(existing.lastMutationOperationId)
+        ) {
+          throw new ReminderTypeOutboxOperationError(
+            'Remote Reminder Type has a newer mutation receipt; refusing to apply a stale update.',
+            'conflict',
+          );
         }
         if (payload?.vehicleId) {
           await assertVehicleParent(transaction, firestore, operation, payload.vehicleId as string);
