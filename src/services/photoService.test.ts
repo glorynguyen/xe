@@ -3,6 +3,7 @@ import {
   canUploadPhoto,
   PHOTOS_PER_VEHICLE_CAP,
   TOTAL_BYTES_CAP,
+  MAX_CLOUD_PHOTO_BYTES,
   compressImage,
   savePhotoLocal,
   getPhotoBlob,
@@ -14,6 +15,7 @@ import {
 } from './photoService';
 import { MaintenanceRecord, User } from '../types';
 import { receiptPhotosTable } from './localDb';
+import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage';
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 
 vi.mock('./localDb', () => ({
@@ -22,6 +24,14 @@ vi.mock('./localDb', () => ({
     get: vi.fn(),
     delete: vi.fn(),
   },
+}));
+
+vi.mock('./firebase', () => ({ storage: {} }));
+vi.mock('firebase/storage', () => ({
+  deleteObject: vi.fn(),
+  getBlob: vi.fn(),
+  ref: vi.fn((_storage, path) => path),
+  uploadBytes: vi.fn(),
 }));
 
 describe('Photo Service', () => {
@@ -36,9 +46,7 @@ describe('Photo Service', () => {
         reminderTypeId: 'oil-change',
         date: new Date(),
         odometer: 1000,
-        receiptPhotos: [
-          { id: 'p1', size: 1024 * 1024 }, // 1MB
-        ],
+        receiptPhotos: [{ id: 'p1', size: 1024 * 1024 }],
         createdAt: new Date(),
       },
     ];
@@ -58,14 +66,9 @@ describe('Photo Service', () => {
     });
 
     test('should reject if vehicle photo cap reached', () => {
-      // Create records with many photos for v1
       const manyPhotosRecords: MaintenanceRecord[] = [
-        {
-          ...mockRecords[0],
-          receiptPhotos: Array(PHOTOS_PER_VEHICLE_CAP).fill({ id: 'p', size: 100 }),
-        },
+        { ...mockRecords[0], receiptPhotos: Array(PHOTOS_PER_VEHICLE_CAP).fill({ id: 'p', size: 100 }) },
       ];
-
       const status = checkPhotoCap(manyPhotosRecords, 'v1', 100);
       expect(status.allowed).toBe(false);
       expect(status.reason).toBe('vehicle-cap');
@@ -73,12 +76,8 @@ describe('Photo Service', () => {
 
     test('should reject if total bytes cap reached', () => {
       const largePhotoRecords: MaintenanceRecord[] = [
-        {
-          ...mockRecords[0],
-          receiptPhotos: [{ id: 'p_large', size: TOTAL_BYTES_CAP - 100 }],
-        },
+        { ...mockRecords[0], receiptPhotos: [{ id: 'p_large', size: TOTAL_BYTES_CAP - 100 }] },
       ];
-
       const status = checkPhotoCap(largePhotoRecords, 'v1', 200);
       expect(status.allowed).toBe(false);
       expect(status.reason).toBe('total-cap');
@@ -130,119 +129,120 @@ describe('Photo Service', () => {
     });
   });
 
-  describe('resolvePhotoUrl', () => {
-    beforeEach(() => {
-      vi.clearAllMocks();
-      globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:url');
+  describe('Cloud Storage operations', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    test('uploads only compressed JPEG/WebP blobs to the owner-scoped path', async () => {
+      const blob = new Blob(['receipt'], { type: 'image/webp' });
+      await uploadPhotoCloud('u1', 'photo-1', blob);
+      expect(ref).toHaveBeenCalledWith({}, 'users/u1/receiptPhotos/photo-1');
+      expect(uploadBytes).toHaveBeenCalledWith('users/u1/receiptPhotos/photo-1', blob, {
+        contentType: 'image/webp',
+        customMetadata: { ownerUid: 'u1', photoId: 'photo-1' },
+      });
     });
 
-    test('should return object URL if blob exists', async () => {
-      const blob = new Blob(['test']);
-      (receiptPhotosTable.get as any).mockResolvedValue({ blob });
-      const result = await resolvePhotoUrl('p1', 'u1');
-      expect(result.url).toBe('blob:url');
-      expect(result.isObjectUrl).toBe(true);
+    test('rejects unsupported MIME types and oversized blobs before upload', async () => {
+      await expect(uploadPhotoCloud('u1', 'p1', new Blob(['x'], { type: 'text/plain' })))
+        .rejects.toThrow('WebP or JPEG');
+      await expect(uploadPhotoCloud('u1', 'p2', new Blob([new Uint8Array(MAX_CLOUD_PHOTO_BYTES + 1)], { type: 'image/webp' })))
+        .rejects.toThrow('between 1 byte');
+      expect(uploadBytes).not.toHaveBeenCalled();
     });
 
-    test('should throw if blob missing', async () => {
-      (receiptPhotosTable.get as any).mockResolvedValue(null);
-      await expect(resolvePhotoUrl('p1', 'u1')).rejects.toThrow('Photo p1 not found');
-    });
-  });
-
-  describe('Cloud placeholders', () => {
-    test('uploadPhotoCloud should be no-op', async () => {
-      await expect(uploadPhotoCloud('u1', 'p1', new Blob())).resolves.toBeUndefined();
+    test('rejects path traversal photo IDs', async () => {
+      await expect(uploadPhotoCloud('u1', '../other', new Blob(['x'], { type: 'image/webp' })))
+        .rejects.toThrow('Invalid receipt photo');
     });
 
-    test('deletePhotoCloud should be no-op', async () => {
+    test('deletes cloud objects idempotently when already missing', async () => {
+      (deleteObject as any).mockRejectedValue({ code: 'storage/object-not-found' });
       await expect(deletePhotoCloud('u1', 'p1')).resolves.toBeUndefined();
     });
 
-    test('getPhotoCloudUrl should throw', async () => {
-      await expect(getPhotoCloudUrl('u1', 'p1')).rejects.toThrow('Cloud storage not yet enabled');
+    test('rethrows cloud delete errors other than object-not-found', async () => {
+      (deleteObject as any).mockRejectedValue(new Error('network'));
+      await expect(deletePhotoCloud('u1', 'p1')).rejects.toThrow('network');
+    });
+
+    test('reads cloud photos through authenticated SDK and returns an object URL', async () => {
+      const blob = new Blob(['receipt'], { type: 'image/webp' });
+      (getBlob as any).mockResolvedValue(blob);
+      globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:cloud-photo');
+      await expect(getPhotoCloudUrl('u1', 'p1')).resolves.toBe('blob:cloud-photo');
+    });
+
+    test('resolvePhotoUrl falls back to cloud when local blob is absent', async () => {
+      (receiptPhotosTable.get as any).mockResolvedValue(null);
+      (getBlob as any).mockResolvedValue(new Blob(['receipt'], { type: 'image/webp' }));
+      globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:cloud-photo');
+      await expect(resolvePhotoUrl('p1', 'u1')).resolves.toEqual({
+        url: 'blob:cloud-photo',
+        isObjectUrl: true,
+      });
+    });
+
+    test('resolvePhotoUrl rejects when no local blob and no signed-in user', async () => {
+      (receiptPhotosTable.get as any).mockResolvedValue(null);
+      await expect(resolvePhotoUrl('p1', null)).rejects.toThrow('not found');
     });
   });
 
   describe('compressImage', () => {
     test('should compress image using canvas', async () => {
-      // Mocking Image and Canvas is complex in JSDOM, but we can mock the basics
       const mockImg = { width: 2000, height: 1000, onload: null, onerror: null, src: '' };
-      globalThis.Image = vi.fn().mockImplementation(function () {
-        return mockImg;
-      }) as any;
-
+      globalThis.Image = vi.fn().mockImplementation(function () { return mockImg; }) as any;
       globalThis.URL.createObjectURL = vi.fn().mockReturnValue('blob:url');
       globalThis.URL.revokeObjectURL = vi.fn();
-
       const mockCanvas = {
         width: 0,
         height: 0,
-        getContext: vi.fn().mockReturnValue({
-          drawImage: vi.fn(),
-        }),
+        getContext: vi.fn().mockReturnValue({ drawImage: vi.fn() }),
         toDataURL: vi.fn().mockReturnValue('data:image/webp;base64,'),
         toBlob: vi.fn().mockImplementation((cb) => cb(new Blob(['compressed']))),
       };
       globalThis.document.createElement = vi.fn().mockReturnValue(mockCanvas) as any;
-
       const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' });
-
       const compressPromise = compressImage(file);
-
-      // Trigger onload manually
       if (mockImg.onload) (mockImg as any).onload();
-
       const result = await compressPromise;
       expect(result).toBeInstanceOf(Blob);
-      expect(mockCanvas.width).toBe(1600); // MAX_DIMENSION
-      expect(mockCanvas.height).toBe(800); // scaled
+      expect(mockCanvas.width).toBe(1600);
+      expect(mockCanvas.height).toBe(800);
     });
 
     test('should throw if context unavailable', async () => {
       const mockImg = { width: 100, height: 100, onload: null, src: '' };
-      globalThis.Image = vi.fn().mockImplementation(function () {
-        return mockImg;
-      }) as any;
-
+      globalThis.Image = vi.fn().mockImplementation(function () { return mockImg; }) as any;
       const mockCanvas = {
         getContext: vi.fn().mockReturnValue(null),
         toDataURL: vi.fn().mockReturnValue('data:image/webp;base64,'),
       };
       globalThis.document.createElement = vi.fn().mockReturnValue(mockCanvas) as any;
-
       const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' });
       const compressPromise = compressImage(file);
       if (mockImg.onload) (mockImg as any).onload();
-
       await expect(compressPromise).rejects.toThrow('Canvas 2d context unavailable');
     });
 
     test('should throw if toBlob returns null', async () => {
       const mockImg = { width: 100, height: 100, onload: null, src: '' };
-      globalThis.Image = vi.fn().mockImplementation(function () {
-        return mockImg;
-      }) as any;
-
+      globalThis.Image = vi.fn().mockImplementation(function () { return mockImg; }) as any;
       const mockCanvas = {
         getContext: vi.fn().mockReturnValue({ drawImage: vi.fn() }),
         toDataURL: vi.fn().mockReturnValue('data:image/webp;base64,'),
         toBlob: vi.fn().mockImplementation((cb) => cb(null)),
       };
       globalThis.document.createElement = vi.fn().mockReturnValue(mockCanvas) as any;
-
       const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' });
       const compressPromise = compressImage(file);
       if (mockImg.onload) (mockImg as any).onload();
-
       await expect(compressPromise).rejects.toThrow('Canvas toBlob returned null');
     });
 
     test('should handle image load error', async () => {
       const mockImg = { width: 100, height: 100, onerror: null, src: '' };
-      globalThis.Image = vi.fn().mockImplementation(function () {
-        return mockImg;
-      }) as any;
+      globalThis.Image = vi.fn().mockImplementation(function () { return mockImg; }) as any;
     });
   });
 });
