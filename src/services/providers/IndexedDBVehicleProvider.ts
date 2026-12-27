@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import {
   vehiclesTable,
@@ -123,7 +124,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
     return () => subscription.unsubscribe();
   }
 
-  public async addVehicle(vehicleData: VehicleData): Promise<string> {
+  public async addVehicle(vehicleData: VehicleData): Promise<string> { return withIndexedDbMutationLock(async () => {
     const now = new Date();
     const newVehicle: LocalVehicle = {
       ...vehicleData,
@@ -192,9 +193,10 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       },
     );
     return String(localId);
-  }
+  
+}); }
 
-  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> {
+  public async updateVehicle(vehicleId: string, updates: VehicleUpdateData): Promise<void> { return withIndexedDbMutationLock(async () => {
     const id = Number(vehicleId);
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid vehicle ID: ${vehicleId}`);
 
@@ -284,9 +286,10 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
         await vehiclesTable.update(id, { ...updates, updatedAt: now });
       },
     );
-  }
+  
+}); }
 
-  public async deleteVehicle(vehicleId: string): Promise<void> {
+  public async deleteVehicle(vehicleId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     const id = Number(vehicleId);
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`Invalid vehicle ID: ${vehicleId}`);
 
@@ -462,5 +465,6 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
         await vehiclesTable.delete(id);
       },
     );
-  }
+  
+}); }
 }
