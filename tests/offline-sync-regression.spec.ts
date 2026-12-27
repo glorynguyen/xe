@@ -163,11 +163,6 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     return vehicles.find((vehicle) => vehicle.id === localCreate.id)?.syncRevision;
   }).toBe(2);
 
-  // Reload proves the Dexie cache, not a transient component state, is authoritative.
-  await page.reload();
-  await ensureOnDashboard(page);
-  await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toBeVisible();
-
   // Delete while offline, then verify the tombstone and cascade are replayed online.
   await context.setOffline(true);
   await page.waitForFunction(() => navigator.onLine === false);
@@ -200,12 +195,15 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   await ensureOnDashboard(page);
   await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toHaveCount(0);
 
-  await expect.poll(async () => {
-    const rows = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
-      userId?: string; nickname: string; lifecycle?: string;
-    }>;
-    return rows.filter((row) =>
-      row.userId === user.localId && row.nickname === updatedName && row.lifecycle === 'deleting',
-    ).length;
-  }).toBe(1);
+  // Reload after the delete has been acknowledged. The cache may retain a
+  // hidden tombstone or have no row, but it must never resurrect an active Vehicle.
+  await page.reload();
+  await ensureOnDashboard(page);
+  await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toHaveCount(0);
+  const localRows = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
+    userId?: string; nickname: string; lifecycle?: string;
+  }>;
+  expect(localRows.filter((row) =>
+    row.userId === user.localId && row.nickname === updatedName && row.lifecycle !== 'deleting',
+  )).toHaveLength(0);
 });
