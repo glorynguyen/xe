@@ -298,14 +298,17 @@ describe('dormant account-scoped sync outbox worker', () => {
     try {
       mocks.entries = [entry({ sequence: 1 }), entry({ sequence: 2 })];
       mocks.get.mockImplementation(async () => claimedEntry());
-      mocks.claim.mockImplementation(async (options: { sequence: number; claimToken: string; now: Date }) => ({
-        sequence: options.sequence,
-        operationId: `op-${options.sequence}`,
-        userId: 'u1',
-        claimToken: 'lease-1',
-        claimedAt: options.now,
-        leaseExpiresAt: new Date(options.now.getTime() + 120000),
-      }));
+      mocks.claim.mockImplementation(async (options: { sequence: number; claimToken: string }) => {
+        const claimedAt = new Date();
+        return {
+          sequence: options.sequence,
+          operationId: `op-${options.sequence}`,
+          userId: 'u1',
+          claimToken: 'lease-1',
+          claimedAt,
+          leaseExpiresAt: new Date(claimedAt.getTime() + 120000),
+        };
+      });
       mocks.vehicle
         .mockImplementationOnce(() => new Promise((resolve) => {
           setTimeout(() => resolve({ status: 'acknowledged', revision: 1 }), 130000);
