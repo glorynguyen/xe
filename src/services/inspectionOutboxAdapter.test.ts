@@ -94,7 +94,7 @@ describe('Inspection outbox adapter', () => {
     expect(mocks.transaction.set).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ checkedItems: { brakes: false }, isDeleted: false, lastMutationOperationId: operation.operationId }),
-      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'updatedAt', 'isDeleted', 'lastMutationOperationId', 'createOperationId'] },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'updatedAt', 'isDeleted', 'lastMutationOperationId'] },
     );
 
     mocks.state.data = {
