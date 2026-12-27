@@ -1,3 +1,4 @@
+import { withIndexedDbExclusiveLock } from './indexedDbCoordination';
 // src/services/syncService.ts
 // Complete sync architecture for merging IndexedDB with Firebase
 
@@ -140,7 +141,7 @@ export class SyncService {
    * Legacy device data has no verified account owner. Claiming it is only
    * allowed after the user explicitly chooses "Claim Device Data".
    */
-  private async claimUnclaimedLocalData(): Promise<void> {
+  private async claimUnclaimedLocalData(): Promise<void> { return withIndexedDbExclusiveLock('claimUnclaimedLocalData', async () => {
     const claim = async <T extends { userId?: string }>(
       table: Table<T>,
       predicate: (record: T) => boolean = this.isUnclaimedLocalRecord,
@@ -186,7 +187,8 @@ export class SyncService {
         ]);
       },
     );
-  }
+  
+}); }
 
   /**
    * Recover legacy rows for a returning account after schema v11 assigned
@@ -197,7 +199,7 @@ export class SyncService {
    * Device-local tables (legacy oil changes, fuel and parts) are deliberately
    * excluded and remain on this device.
    */
-  async claimLegacyDataForReturningAccount(): Promise<boolean> {
+  async claimLegacyDataForReturningAccount(): Promise<boolean> { return withIndexedDbExclusiveLock('claimLegacyDataForReturningAccount', async () => {
     const migrationKey = `migration_completed_${this.userId}`;
     if (localStorage.getItem(migrationKey) !== 'true') return false;
 
@@ -251,7 +253,8 @@ export class SyncService {
     );
 
     return true;
-  }
+  
+}); }
 
   /**
    * Step 1: Check sync status - determine what data exists where
@@ -341,7 +344,7 @@ export class SyncService {
     typesMigrated: number;
     docsMigrated: number;
     errors: string[];
-  }> {
+  }> { return withIndexedDbExclusiveLock('performInitialMigration', async () => {
     const errors: string[] = [];
     let vehiclesMigrated = 0;
     let recordsMigrated = 0;
@@ -767,7 +770,8 @@ export class SyncService {
         errors,
       };
     }
-  }
+  
+}); }
 
   /**
    * Step 3: Clear local data after successful migration
@@ -792,7 +796,7 @@ export class SyncService {
    * is waiting for remote acknowledgement. Keep the guard and deletion in one
    * Dexie transaction so a concurrent writer cannot enqueue between them.
    */
-  async clearLocalData(): Promise<void> {
+  async clearLocalData(): Promise<void> { return withIndexedDbExclusiveLock('clearLocalData', async () => {
     await localDb.transaction(
       'rw',
       [
@@ -819,12 +823,13 @@ export class SyncService {
         await this.clearLocalDataWithinTransaction();
       },
     );
-  }
+  
+}); }
 
   /**
    * Step 4: Download cloud data to local cache
    */
-  async downloadCloudDataToLocal(): Promise<void> {
+  async downloadCloudDataToLocal(): Promise<void> { return withIndexedDbExclusiveLock('downloadCloudDataToLocal', async () => {
     try {
       const userDocs = (collectionName: string) =>
         getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
@@ -1078,7 +1083,8 @@ export class SyncService {
       console.error('Error downloading cloud data:', error);
       throw error;
     }
-  }
+  
+}); }
 
   /**
    * Step 5: Handle user's choice when both local and cloud data exist

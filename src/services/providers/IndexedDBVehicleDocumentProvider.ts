@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from '../indexedDbCoordination';
 import { liveQuery } from 'dexie';
 import localDb, {
   LocalVehicleDocument,
@@ -101,7 +102,7 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     };
   }
 
-  public async addVehicleDocument(data: VehicleDocumentData): Promise<void> {
+  public async addVehicleDocument(data: VehicleDocumentData): Promise<void> { return withIndexedDbMutationLock(async () => {
     const now = new Date();
     const localRecord: Omit<LocalVehicleDocument, 'id'> = {
       ...data,
@@ -148,12 +149,13 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         });
       },
     );
-  }
+  
+}); }
 
   public async updateVehicleDocument(
     id: string,
     updates: VehicleDocumentUpdateData,
-  ): Promise<void> {
+  ): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
       const existing = await vehicleDocumentsTable.get(id);
       if (!existing || (existing.userId ?? 'local') !== this.userId) return;
@@ -207,9 +209,10 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         await vehicleDocumentsTable.update(id, { ...rest, updatedAt: updated.updatedAt });
       },
     );
-  }
+  
+}); }
 
-  public async deleteVehicleDocument(id: string): Promise<void> {
+  public async deleteVehicleDocument(id: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
       const existing = await vehicleDocumentsTable.get(id);
       if (existing && (existing.userId ?? 'local') === this.userId) {
@@ -259,7 +262,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         await vehicleDocumentsTable.delete(id);
       },
     );
-  }
+  
+}); }
 
   private mapToVehicleDocument(doc: LocalVehicleDocument): VehicleDocument {
     return {

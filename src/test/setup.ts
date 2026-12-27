@@ -40,6 +40,17 @@ beforeEach(() => {
   testLocalStorage.clear();
 });
 
+// Web Locks are available in supported browsers; provide a deterministic test shim.
+if (typeof navigator !== 'undefined') {
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: async (_name: string, _options: { mode: 'shared' | 'exclusive' }, callback: () => Promise<unknown>) =>
+        callback(),
+    },
+  });
+}
+
 // Mock Firebase
 vi.mock('firebase/app', () => ({
   initializeApp: vi.fn(() => ({})),

@@ -1,3 +1,4 @@
+import { withIndexedDbMutationLock } from '../services/indexedDbCoordination';
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
@@ -44,18 +45,20 @@ export function useFuelRecords(vehicleId?: string) {
   const actions = useMemo(
     () => ({
       addFuelRecord: async (data: FuelRecordData) => {
-        await fuelRecordsTable.add({
+        await withIndexedDbMutationLock(() => fuelRecordsTable.add({
           ...data,
           id: crypto.randomUUID(),
           userId,
           createdAt: new Date(),
-        });
+        }));
       },
       deleteFuelRecord: async (id: string) => {
-        const existing = await fuelRecordsTable.get(id);
-        if (existing?.userId === userId) {
-          await fuelRecordsTable.delete(id);
-        }
+        await withIndexedDbMutationLock(async () => {
+          const existing = await fuelRecordsTable.get(id);
+          if (existing?.userId === userId) {
+            await fuelRecordsTable.delete(id);
+          }
+        });
       },
     }),
     [userId],
