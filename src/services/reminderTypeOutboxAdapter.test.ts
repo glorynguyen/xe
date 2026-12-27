@@ -153,6 +153,30 @@ describe('Reminder Type outbox adapter', () => {
     expect(mocks.transaction.update).toHaveBeenCalledTimes(1);
   });
 
+  test('allows an update whose preceding mutation receipt is an explicit dependency', async () => {
+    mocks.documents.set('reminderTypes/reminder-1', {
+      ...createOperation.payload,
+      createOperationId: createOperation.operationId,
+      lastMutationOperationId: 'prior-update',
+    });
+    const nextUpdate = {
+      ...createOperation,
+      operationId: 'next-update',
+      operationType: 'update' as const,
+      dependsOnOperationIds: ['prior-update'],
+      payload: { ...createOperation.payload, name: 'Latest name' },
+    };
+
+    await expect(deliverReminderTypeMutation({} as never, nextUpdate)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: false,
+    });
+    expect(mocks.transaction.update).toHaveBeenCalledWith(
+      { collection: 'reminderTypes', id: 'reminder-1' },
+      expect.objectContaining({ name: 'Latest name' }),
+    );
+  });
+
   test('blocks a stale update when a newer mutation receipt is already present', async () => {
     mocks.documents.set('reminderTypes/reminder-1', {
       ...createOperation.payload,
