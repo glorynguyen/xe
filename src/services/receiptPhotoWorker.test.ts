@@ -148,8 +148,10 @@ describe('cloud-gated dormant receipt photo worker', () => {
   });
 
   test('does not locally acknowledge when cloud completion loses its lease', async () => {
-    mocks.cloudComplete.mockResolvedValue(false);
-    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ stale: 1, completed: 0 });
+    mocks.cloudComplete.mockImplementation(async () => false);
+    const result = await processReceiptPhotoJobs('u1');
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
+    expect(result).toMatchObject({ stale: 1, completed: 0 });
     expect(mocks.complete).not.toHaveBeenCalled();
   });
 });
