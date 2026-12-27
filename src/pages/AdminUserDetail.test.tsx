@@ -91,41 +91,17 @@ describe('AdminUserDetail', () => {
     expect(mockOnNavigate).toHaveBeenCalledWith('admin-dashboard');
   });
 
-  test('does not expose admin maintenance-record deletion controls', async () => {
+  test('does not expose destructive admin controls', async () => {
     (useAuth as any).mockReturnValue({
-      user: { uid: 'me' }, profile: { role: 'admin' }, profileStatus: 'ready',
+      user: { uid: 'me' },
+      profile: { role: 'admin' },
+      profileStatus: 'ready',
     });
     render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText('Civic')).toBeInTheDocument());
+
+    await waitFor(() => expect(screen.getByText('User One')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Delete vehicle' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete record/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Admin deletion of vehicles and maintenance records is temporarily disabled/)).toBeInTheDocument();
-  });
-
-  
-
-    test('does not expose vehicle deletion controls', async () => {
-    (useAuth as any).mockReturnValue({
-      user: { uid: 'me' }, profile: { role: 'admin' }, profileStatus: 'ready',
-    });
-    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText('Civic')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Delete vehicle' })).not.toBeInTheDocument();
-  });
-
-  
-
-  
-
-  });
-    render(<AdminUserDetail userId="u1" onNavigate={mockOnNavigate} />);
-    await waitFor(() => expect(screen.getByText(/Oil Change/)).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: /Delete record Oil Change/ }));
-    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancelButton).toHaveClass('ui-button', 'ui-button--secondary');
-    fireEvent.click(cancelButton);
-
-    expect(adminService.deleteMaintenanceRecord).not.toHaveBeenCalled();
-    expect(screen.getByText('Honda Service')).toBeInTheDocument();
   });
 });
