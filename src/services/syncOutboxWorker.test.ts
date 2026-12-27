@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  currentUser: { uid: 'u1' } as { uid: string } | null,
+  entries: [] as Array<Record<string, unknown>>,
+  get: vi.fn(),
+  blockPending: vi.fn(),
+  claim: vi.fn(),
+  finish: vi.fn(),
+  renew: vi.fn(),
+  vehicle: vi.fn(),
+  vehicleDelete: vi.fn(),
+  maintenance: vi.fn(),
+  reminderType: vi.fn(),
+  inspection: vi.fn(),
+  vehicleDocument: vi.fn(),
+}));
+
+vi.mock('./firebase', () => ({
+  auth: { get currentUser() { return mocks.currentUser; } },
+  db: {},
+}));
+vi.mock('./localDb', () => ({
+  syncOutboxTable: {
+    where: () => ({
+      equals: () => ({
+        toArray: async () => mocks.entries,
+      }),
+    }),
+    get: mocks.get,
+  },
+}));
+vi.mock('./outboxLease', () => ({
+  blockPendingOutboxOperation: mocks.blockPending,
+  claimOutboxOperation: mocks.claim,
+  finishOutboxClaim: mocks.finish,
+  renewOutboxClaim: mocks.renew,
+}));
+vi.mock('./vehicleOutboxAdapter', () => ({ deliverVehicleMutation: mocks.vehicle }));
+vi.mock('./vehicleDeleteOutboxAdapter', () => ({ deliverVehicleDelete: mocks.vehicleDelete }));
+vi.mock('./maintenanceRecordOutboxAdapter', () => ({ deliverMaintenanceRecordMutation: mocks.maintenance }));
+vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: mocks.reminderType }));
+vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
+vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
+
+import { processSyncOutbox } from './syncOutboxWorker';
+
+function entry(overrides: Record<string, unknown> = {}) {
+  return {
+    sequence: 1,
+    operationId: 'op-1',
+    userId: 'u1',
+    entityType: 'vehicle',
+    localId: '1',
+    remoteId: 'remote-1',
+    operationType: 'create',
+    payload: { nickname: 'Daily' },
+    createdAt: new Date('2026-12-27T00:00:00Z'),
+    status: 'pending',
+    attemptCount: 0,
+    ...overrides,
+  };
+}
+
+function claimedEntry(source = entry()) {
+  return { ...source, status: 'inFlight', claimToken: 'lease-1', leaseExpiresAt: new Date(Date.now() + 120000) };
+}
+
+describe('dormant account-scoped sync outbox worker', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.currentUser = { uid: 'u1' };
+    mocks.entries = [entry()];
+    mocks.get.mockImplementation(async () => claimedEntry());
+    mocks.blockPending.mockResolvedValue(null);
+    mocks.claim.mockResolvedValue({
+      sequence: 1, operationId: 'op-1', userId: 'u1', claimToken: 'lease-1',
+      claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120000),
+    });
+    mocks.finish.mockResolvedValue(true);
+    mocks.renew.mockResolvedValue(true);
+    mocks.vehicle.mockResolvedValue({ status: 'acknowledged', revision: 1 });
+    mocks.vehicleDelete.mockResolvedValue({ status: 'acknowledged' });
+    mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
+    mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
+    mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
+    mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+  });
+
+  test('refuses to inspect or claim work for a different authenticated account', async () => {
+    mocks.currentUser = { uid: 'u2' };
+    await expect(processSyncOutbox('u1')).rejects.toThrow('matching authenticated account');
+    expect(mocks.claim).not.toHaveBeenCalled();
+  });
+
+  test('marks structurally invalid dependencies blocked without attempting delivery', async () => {
+    mocks.blockPending.mockResolvedValue('Missing dependency: missing-op');
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({
+      blocked: 1, claimed: 0, completed: 0,
+    });
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.vehicle).not.toHaveBeenCalled();
+  });
+
+  test('claims and acknowledges a Vehicle create with its remote revision', async () => {
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({
+      considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0,
+    });
+    expect(mocks.vehicle).toHaveBeenCalledWith({}, expect.objectContaining({
+      entityType: 'vehicle', operationType: 'create', remoteId: 'remote-1',
+    }));
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'acknowledged',
+      updates: expect.objectContaining({ acknowledgedRevision: 1 }),
+    }));
+  });
+
+  test('dispatches Vehicle deletes through the tombstone cascade adapter', async () => {
+    mocks.entries = [entry({ operationType: 'delete' })];
+    mocks.get.mockResolvedValue(claimedEntry(entry({ operationType: 'delete' })));
+    await processSyncOutbox('u1');
+    expect(mocks.vehicleDelete).toHaveBeenCalled();
+    expect(mocks.vehicle).not.toHaveBeenCalled();
+  });
+
+  test('dispatches every supported non-Vehicle entity to its adapter', async () => {
+    const cases = [
+      ['maintenanceRecord', mocks.maintenance],
+      ['reminderType', mocks.reminderType],
+      ['inspectionChecklistState', mocks.inspection],
+      ['inspectionLog', mocks.inspection],
+      ['vehicleDocument', mocks.vehicleDocument],
+    ] as const;
+    for (const [entityType, adapter] of cases) {
+      vi.clearAllMocks();
+      mocks.currentUser = { uid: 'u1' };
+      const source = entry({ entityType });
+      mocks.entries = [source];
+      mocks.get.mockResolvedValue(claimedEntry(source));
+      mocks.claim.mockResolvedValue({
+        sequence: 1, operationId: 'op-1', userId: 'u1', claimToken: 'lease-1',
+        claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120000),
+      });
+      mocks.finish.mockResolvedValue(true);
+      mocks.renew.mockResolvedValue(true);
+      mocks.vehicle.mockResolvedValue({ status: 'acknowledged', revision: 1 });
+      mocks.vehicleDelete.mockResolvedValue({ status: 'acknowledged' });
+      mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
+      mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
+      mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
+      mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+      await processSyncOutbox('u1');
+      expect(adapter).toHaveBeenCalled();
+    }
+  });
+
+  test('blocks permanent validation failures and retains the reason', async () => {
+    const error = Object.assign(new Error('invalid payload'), { name: 'VehicleOutboxOperationError' });
+    mocks.vehicle.mockRejectedValue(error);
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ blocked: 1, retried: 0 });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'blocked',
+      updates: expect.objectContaining({
+        lastError: 'invalid payload',
+        blockedReason: 'invalid payload',
+      }),
+    }));
+  });
+
+  test('retries transient delivery failures with a bounded retry timestamp', async () => {
+    mocks.vehicle.mockRejectedValue(Object.assign(new Error('temporarily unavailable'), { code: 'unavailable' }));
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ retried: 1, blocked: 0 });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'pending',
+      updates: expect.objectContaining({ nextAttemptAt: expect.any(Date) }),
+    }));
+  });
+
+  test('does not acknowledge when the authenticated account changes during delivery', async () => {
+    mocks.vehicle.mockImplementation(async () => {
+      mocks.currentUser = { uid: 'u2' };
+      return { status: 'acknowledged', revision: 1 };
+    });
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.finish).not.toHaveBeenCalled();
+  });
+
+  test('does not acknowledge when the fencing lease can no longer be renewed', async () => {
+    mocks.renew.mockResolvedValue(false);
+    vi.useFakeTimers();
+    mocks.vehicle.mockImplementation(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ status: 'acknowledged', revision: 1 }), 50000);
+    }));
+    const promise = processSyncOutbox('u1');
+    await vi.advanceTimersByTimeAsync(50000);
+    await promise;
+    vi.useRealTimers();
+    expect(mocks.finish).not.toHaveBeenCalled();
+  });
+
+  test('rejects an unbounded batch size', async () => {
+    await expect(processSyncOutbox('u1', 51)).rejects.toThrow('between 1 and 50');
+  });
+});

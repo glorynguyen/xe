@@ -235,3 +235,55 @@ export async function renewOutboxClaim({
     return updated === 1;
   });
 }
+
+
+export interface BlockPendingOutboxOptions {
+  userId: string;
+  sequence: number;
+  now?: Date;
+}
+
+/**
+ * Persists a fail-closed eligibility result. Waiting dependencies remain
+ * pending; only structurally blocked operations move to the blocked state.
+ */
+export async function blockPendingOutboxOperation({
+  userId,
+  sequence,
+  now = new Date(),
+}: BlockPendingOutboxOptions): Promise<string | null> {
+  if (!userId.trim()) throw new Error('An authenticated user ID is required');
+  if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+    throw new Error('A valid outbox sequence is required');
+  }
+  if (Number.isNaN(now.getTime())) throw new Error('A valid eligibility timestamp is required');
+
+  return db.transaction('rw', syncOutboxTable, async () => {
+    const entry = await syncOutboxTable.get(sequence);
+    if (!entry || entry.userId !== userId || entry.status !== 'pending') return null;
+
+    const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
+    const dependencyEntries = await Promise.all(
+      (entry.dependsOnOperationIds ?? []).map((operationId) =>
+        syncOutboxTable.where('operationId').equals(operationId).first(),
+      ),
+    );
+    const eligibility = evaluateOutboxEligibility(
+      entry,
+      accountEntries,
+      dependencyEntries,
+      now,
+    );
+    if (eligibility.status !== 'blocked') return null;
+
+    await syncOutboxTable.update(sequence, {
+      status: 'blocked',
+      blockedReason: eligibility.reason,
+      lastError: eligibility.reason,
+      claimToken: undefined,
+      claimedAt: undefined,
+      leaseExpiresAt: undefined,
+    });
+    return eligibility.reason;
+  });
+}
