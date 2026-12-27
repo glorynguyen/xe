@@ -521,6 +521,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       warrantyUntilOdometer: local.warrantyUntilOdometer,
       notes: local.notes,
       receiptPhotos: local.receiptPhotos,
+      revision: local.syncRevision,
       createdAt: local.createdAt,
     };
   }
