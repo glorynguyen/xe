@@ -24,10 +24,12 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
       { db },
       { deliverVehicleMutation },
       { deliverInspectionMutation },
+      { FirestoreInspectionProvider },
     ] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/firebase.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
       import(/* @vite-ignore */ '/src/services/inspectionOutboxAdapter.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/FirestoreInspectionProvider.ts'),
     ]);
     const vehicleId = `inspection-parent-${uniqueId}`;
     const checklistId = `${uid}_${vehicleId}`;
@@ -112,6 +114,13 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const logDeleted = await deliverInspectionMutation(db, logDelete);
     const logDeleteRetried = await deliverInspectionMutation(db, logDelete);
 
+    // Exercise the actual online provider path: a tombstone must clear the old
+    // map, and a later save must replace it rather than merge stale keys back.
+    const inspectionProvider = new FirestoreInspectionProvider(uid);
+    await inspectionProvider.saveChecklistState(vehicleId, { a: true });
+    await inspectionProvider.clearChecklistState(vehicleId);
+    await inspectionProvider.saveChecklistState(vehicleId, { b: true });
+
     return {
       checklistId,
       logId,
@@ -146,6 +155,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(result.logDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
   expect(checklistSnapshot.ok()).toBe(true);
   const checklistDocument = await checklistSnapshot.json();
-  expect(checklistDocument.fields.isDeleted.booleanValue).toBe(true);
+  expect(checklistDocument.fields.isDeleted.booleanValue).toBe(false);
+  expect(checklistDocument.fields.checkedItems.mapValue.fields).toEqual({
+    b: { booleanValue: true },
+  });
   expect(logSnapshot.status()).toBe(404);
 });
