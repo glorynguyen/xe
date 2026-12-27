@@ -20,6 +20,12 @@ service cloud.firestore {
       return (allowUserWide && !('vehicleId' in data))
         || hasActiveVehicleParent(data);
     }
+    function hasDeletingVehicleParent(data) {
+      return data.get('vehicleId', null) is string
+        && exists(/databases/$(database)/documents/vehicles/$(data.vehicleId))
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.userId == data.userId
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.get('lifecycle', 'active') == 'deleting';
+    }
     function canCreateVehicleChild(allowUserWide) {
       return isOwnerNew() && hasValidChildParent(request.resource.data, allowUserWide);
     }
@@ -222,7 +228,9 @@ service cloud.firestore {
         && (!('revision' in request.resource.data) || request.resource.data.revision == 1);
       allow read: if isOwnerExisting() || isAdmin();
       // Maintenance records are retained as revisioned tombstones for idempotent delete replay.
-      allow delete: if false;
+      // Vehicle cascade cleanup may physically remove children only after the parent
+      // has entered its owner-scoped deleting lifecycle. User deletes stay tombstoned.
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
       allow update: if canUpdateVehicleChild(false)
         && maintenanceRecordMutationReceiptValid();
       allow list: if isAdmin();
