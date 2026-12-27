@@ -145,6 +145,7 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
     headers: { Authorization: 'Bearer ' + owner.idToken },
     data: { fields: {
       status: { stringValue: 'pending' },
+      claimToken: { stringValue: claimToken },
       lastError: { stringValue: 'temporary network failure' },
       nextAttemptAt: { timestampValue: new Date(Date.now() + 60_000).toISOString() },
     } },
