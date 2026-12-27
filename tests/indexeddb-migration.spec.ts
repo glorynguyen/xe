@@ -211,12 +211,12 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(14);
+  expect(result.version).toBe(15);
   expect(result.migrationIdentityCount).toBe(0);
   expect(result.migrationOutboxCount).toBe(0);
   expect(result.receiptPhotoJobCount).toBe(0);
   expect(result.schema.find((store: { name: string }) => store.name === 'receiptPhotoJobs')?.indexes).toEqual(
-    expect.arrayContaining(['jobId', 'userId', 'photoId', 'action', 'status', 'createdAt', 'nextAttemptAt', '[userId+status+createdAt]', '[userId+photoId+action]']),
+    expect.arrayContaining(['jobId', 'userId', 'photoId', 'action', 'status', 'createdAt', 'nextAttemptAt', '[userId+status+createdAt]', '[userId+status]', '[userId+photoId+action]']),
   );
   expect(result.records.vehiclesTable).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Legacy vehicle', userId: 'local' }),
@@ -567,7 +567,7 @@ test('upgrades a real v11 database with account-scoped sync and lease schema', a
     };
   });
 
-  expect(result.version).toBe(14);
+  expect(result.version).toBe(15);
   expect(result.vehicles).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
@@ -692,7 +692,7 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     };
   });
 
-  expect(result.version).toBe(14);
+  expect(result.version).toBe(15);
   expect(result.identities).toHaveLength(1);
   expect(result.identities[0]).toEqual(expect.objectContaining({
     userId: 'persistence-account',
@@ -818,7 +818,7 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
     };
   });
 
-  expect(result.version).toBe(14);
+  expect(result.version).toBe(15);
   expect(result.leaseIndex).toBe(true);
   expect(result.beforeClaim).toEqual(expect.objectContaining({
     operationId: 'legacy-inflight-operation',
