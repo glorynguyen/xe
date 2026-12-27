@@ -398,20 +398,16 @@ export const adminService = {
     };
   },
 
-  /** Admin-only: delete a single maintenance record on a user's behalf. */
-  async deleteMaintenanceRecord(recordId: string): Promise<void> {
-    await deleteDoc(doc(db, 'maintenanceRecords', recordId));
+  /**
+   * Destructive admin mutations are intentionally disabled until they use the
+   * same tombstone, ownership, and outbox lifecycle as user-initiated writes.
+   */
+  async deleteMaintenanceRecord(_recordId: string): Promise<void> {
+    throw new Error('Admin deletion is temporarily disabled until sync-safe deletion is available.');
   },
 
-  /**
-   * Admin-only: delete a vehicle and cascade-delete its maintenance records
-   * so no orphaned records remain.
-   */
-  async deleteVehicle(vehicleId: string): Promise<void> {
-    const recordsSnap = await getDocs(
-      query(collection(db, 'maintenanceRecords'), where('vehicleId', '==', vehicleId)),
-    );
-    await Promise.all(recordsSnap.docs.map((recordDoc) => deleteDoc(recordDoc.ref)));
-    await deleteDoc(doc(db, 'vehicles', vehicleId));
+  /** Vehicle deletion must retain its tombstone and coordinate child draining. */
+  async deleteVehicle(_vehicleId: string): Promise<void> {
+    throw new Error('Admin deletion is temporarily disabled until sync-safe deletion is available.');
   },
 };
