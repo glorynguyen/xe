@@ -52,8 +52,15 @@ export async function claimOutboxOperation({
     if (!entry || entry.userId !== userId) return null;
 
     const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
-    // Capture time only after this transaction has acquired its read/write
-    // scope and completed the account scan. The caller's timestamp may be stale.
+    const dependencyEntries = entry.status === 'pending'
+      ? await Promise.all(
+          (entry.dependsOnOperationIds ?? []).map((operationId) =>
+            syncOutboxTable.where('operationId').equals(operationId).first(),
+          ),
+        )
+      : [];
+    // Capture time after every awaited read inside this transaction. The
+    // caller's timestamp may be stale if the transaction waited or scans were slow.
     const transactionNow = new Date(Math.max(now.getTime(), Date.now()));
     const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
     const activeOrLegacyLease = inFlightEntries.some((candidate) => {
@@ -85,16 +92,11 @@ export async function claimOutboxOperation({
     if (!pendingAndDue && !expiredLease) return null;
 
     if (pendingAndDue) {
-      const dependencyEntries = await Promise.all(
-        (entry.dependsOnOperationIds ?? []).map((operationId) =>
-          syncOutboxTable.where('operationId').equals(operationId).first(),
-        ),
-      );
       const eligibility = evaluateOutboxEligibility(
         entry,
         accountEntries,
         dependencyEntries,
-        now,
+        transactionNow,
       );
       if (eligibility.status !== 'eligible') return null;
     }
@@ -159,7 +161,7 @@ export async function finishOutboxClaim({
 }: FinishOutboxClaimOptions): Promise<boolean> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
-  if (Number.isNaN(now.getTime())) throw new Error('A valid finish timestamp is required');
+  if (!Number.isFinite(now.getTime())) throw new Error('A valid finish timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
