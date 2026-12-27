@@ -41,17 +41,17 @@ export class FirestoreVehicleDocumentProvider implements IVehicleDocumentProvide
       const docs: VehicleDocument[] = snapshot.docs
         .filter((docSnap) => docSnap.data().isDeleted !== true)
         .map((docSnap) => {
-        const data = docSnap.data();
-        return {
-          ...data,
-          id: docSnap.id,
-          issueDate: data.issueDate?.toDate(),
-          expiryDate: data.expiryDate?.toDate() || new Date(),
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-          receiptPhotos: data.receiptPhotos ?? [],
-        } as VehicleDocument;
-      });
+          const data = docSnap.data();
+          return {
+            ...data,
+            id: docSnap.id,
+            issueDate: data.issueDate?.toDate(),
+            expiryDate: data.expiryDate?.toDate() || new Date(),
+            createdAt: data.createdAt?.toDate() || new Date(),
+            updatedAt: data.updatedAt?.toDate() || new Date(),
+            receiptPhotos: data.receiptPhotos ?? [],
+          } as VehicleDocument;
+        });
       docs.sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime());
       onUpdate(docs);
     });
