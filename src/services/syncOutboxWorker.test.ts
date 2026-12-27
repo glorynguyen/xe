@@ -198,6 +198,50 @@ describe('dormant account-scoped sync outbox worker', () => {
     expect(mocks.finish).not.toHaveBeenCalled();
   });
 
+  test('uses a fresh lease timestamp for each item in a long-running batch', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T00:00:00.000Z'));
+    try {
+      mocks.entries = [entry({ sequence: 1 }), entry({ sequence: 2 })];
+      mocks.get.mockImplementation(async () => claimedEntry());
+      mocks.claim.mockImplementation(async (options: { sequence: number; claimToken: string; now: Date }) => ({
+        sequence: options.sequence,
+        operationId: `op-${options.sequence}`,
+        userId: 'u1',
+        claimToken: 'lease-1',
+        claimedAt: options.now,
+        leaseExpiresAt: new Date(options.now.getTime() + 120000),
+      }));
+      mocks.vehicle
+        .mockImplementationOnce(() => new Promise((resolve) => {
+          setTimeout(() => resolve({ status: 'acknowledged', revision: 1 }), 130000);
+        }))
+        .mockResolvedValue({ status: 'acknowledged', revision: 2 });
+
+      const promise = processSyncOutbox('u1', 2);
+      await vi.advanceTimersByTimeAsync(130000);
+      await promise;
+
+      expect(mocks.claim).toHaveBeenCalledTimes(2);
+      const firstClaimTime = mocks.claim.mock.calls[0][0].now as Date;
+      const secondClaimTime = mocks.claim.mock.calls[1][0].now as Date;
+      expect(secondClaimTime.getTime()).toBeGreaterThan(firstClaimTime.getTime());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('blocks permanent Firestore authorization failures instead of retrying forever', async () => {
+    mocks.vehicle.mockRejectedValue(Object.assign(new Error('permission denied'), {
+      code: 'permission-denied',
+    }));
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({ blocked: 1, retried: 0 });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'blocked',
+      updates: expect.objectContaining({ blockedReason: 'permission denied' }),
+    }));
+  });
+
   test('rejects an unbounded batch size', async () => {
     await expect(processSyncOutbox('u1', 51)).rejects.toThrow('between 1 and 50');
   });

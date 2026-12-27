@@ -100,11 +100,15 @@ export async function processSyncOutbox(
       continue;
     }
 
+    // A batch may run longer than one lease duration. Capture a fresh timestamp
+    // for every claim so later operations never start with an already-expired lease.
+    const claimNow = new Date(Math.max(now.getTime(), Date.now()));
+
     if (candidate.status === 'pending') {
       const blockedReason = await blockPendingOutboxOperation({
         userId,
         sequence: candidate.sequence,
-        now,
+        now: claimNow,
       });
       if (blockedReason) {
         result.blocked += 1;
@@ -117,7 +121,7 @@ export async function processSyncOutbox(
       userId,
       sequence: candidate.sequence,
       claimToken,
-      now,
+      now: claimNow,
       leaseDurationMs: LEASE_DURATION_MS,
     });
     if (!claim) {
@@ -282,6 +286,17 @@ function classifyFailure(error: unknown): { status: 'pending' | 'blocked' } {
     code.includes('internal')
   ) {
     return { status: 'pending' };
+  }
+  if (
+    code.includes('permission-denied') ||
+    code.includes('unauthenticated') ||
+    code.includes('invalid-argument') ||
+    code.includes('failed-precondition') ||
+    code.includes('not-found') ||
+    code.includes('already-exists') ||
+    code.includes('out-of-range')
+  ) {
+    return { status: 'blocked' };
   }
   // Unknown failures are retried rather than discarding the user's durable intent.
   return { status: 'pending' };
