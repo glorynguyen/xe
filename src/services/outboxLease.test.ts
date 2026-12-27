@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   target: null as Record<string, unknown> | null,
@@ -48,10 +48,18 @@ describe('blockPendingOutboxOperation', () => {
     mocks.update.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => callback());
     mocks.where.mockImplementation((index: string) => ({
-      equals: (value: string) => ({
-        toArray: async () => index === 'userId' ? mocks.accountEntries : [],
-        first: async () => index === 'operationId' ? mocks.dependencies.get(value) : undefined,
+      equals: (value: string | unknown[]) => ({
+        toArray: async () => {
+          if (index === 'userId') return mocks.accountEntries;
+          if (index === '[userId+status]') {
+            const [userId, status] = value as [string, string];
+            return mocks.accountEntries.filter((row) => row.userId === userId && row.status === status);
+          }
+          return [];
+        },
+        first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
       }),
+      between: async () => mocks.accountEntries,
     }));
   });
 
@@ -144,10 +152,18 @@ describe('outbox lease transaction clock and fencing', () => {
     mocks.update.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => callback());
     mocks.where.mockImplementation((index: string) => ({
-      equals: (value: string) => ({
-        toArray: async () => index === 'userId' ? mocks.accountEntries : [],
-        first: async () => index === 'operationId' ? mocks.dependencies.get(value) : undefined,
+      equals: (value: string | unknown[]) => ({
+        toArray: async () => {
+          if (index === 'userId') return mocks.accountEntries;
+          if (index === '[userId+status]') {
+            const [userId, status] = value as [string, string];
+            return mocks.accountEntries.filter((row) => row.userId === userId && row.status === status);
+          }
+          return [];
+        },
+        first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
       }),
+      between: async () => mocks.accountEntries,
     }));
   });
 
