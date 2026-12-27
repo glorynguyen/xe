@@ -92,6 +92,19 @@ describe('FirestoreInspectionProvider', () => {
     }));
   });
 
+  test('hides a remote checklist tombstone from subscribers', () => {
+    mockOnSnapshot.mockImplementationOnce((_ref, next) => {
+      next({
+        exists: () => true,
+        data: () => ({ isDeleted: true, vehicleId: 'vehicle-1' }),
+      });
+      return vi.fn();
+    });
+    const onUpdate = vi.fn();
+    provider.getChecklistState('vehicle-1', onUpdate);
+    expect(onUpdate).toHaveBeenCalledWith(null);
+  });
+
   test('emits null when checklist state is missing or observation fails', () => {
     mockOnSnapshot.mockImplementationOnce((_ref, next) => {
       next({ exists: () => false });
@@ -121,6 +134,7 @@ describe('FirestoreInspectionProvider', () => {
         userId: 'user-1',
         vehicleId: 'vehicle-1',
         checkedItems: { lights: true },
+        isDeleted: false,
         updatedAt: { toDate: expect.any(Function) },
       }),
       { merge: true },
