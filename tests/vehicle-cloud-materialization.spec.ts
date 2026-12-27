@@ -306,6 +306,22 @@ test('remote deletion tombstones hide mapped Vehicles from the offline cache wit
   }, { uid: user.localId, remoteId });
   expect(result.ignoredDeleting).toBe(1);
 
+  const staleActiveResult = await page.evaluate(async ({ uid, remoteId }) => {
+    const { materializeVehicleSnapshot } = await import(/* @vite-ignore */ '/src/services/vehicleSnapshotReconciliation.ts');
+    return materializeVehicleSnapshot(uid, [{
+      id: remoteId,
+      data: {
+        userId: uid,
+        nickname: 'Stale active Vehicle',
+        revision: 1,
+        lifecycle: 'active',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    }]);
+  }, { uid: user.localId, remoteId });
+  expect(staleActiveResult.skippedStale).toBe(1);
+
   const visibility = await page.evaluate(async ({ uid }) => {
     const { IndexedDBVehicleProvider } = await import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts');
     const provider = new IndexedDBVehicleProvider(uid);

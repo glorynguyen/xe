@@ -127,10 +127,15 @@ export async function materializeVehicleSnapshot(
               `Vehicle identity ${snapshot.id} points to a row owned by another account.`,
             );
           }
+          const tombstoneRevision = readVehicleRevision(snapshot.data.revision);
+          if (localVehicle && tombstoneRevision < (localVehicle.syncRevision ?? 0)) {
+            result.skippedStale += 1;
+            continue;
+          }
           if (localVehicle) {
             await vehiclesTable.update(localId, {
               lifecycle: 'deleting',
-              syncRevision: readVehicleRevision(snapshot.data.revision),
+              syncRevision: tombstoneRevision,
             });
           }
           result.ignoredDeleting += 1;
