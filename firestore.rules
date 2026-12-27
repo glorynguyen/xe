@@ -249,6 +249,44 @@ service cloud.firestore {
         && maintenanceRecordMutationReceiptValid();
       allow list: if isAdmin();
     }
+    match /receiptPhotoJobs/{jobId} {
+      function hasMatchingMaintenanceRecordAfterWrite() {
+        let record = getAfter(
+          /databases/$(database)/documents/maintenanceRecords/$(request.resource.data.maintenanceRecordId)
+        );
+        return record.data.userId == request.auth.uid
+          && record.data.revision == request.resource.data.recordRevision;
+      }
+      allow get, list: if isOwnerExisting();
+      // Intents are created atomically with their owning Maintenance Record mutation.
+      // The client cannot rewrite or delete delivery state outside that transaction.
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'jobId', 'userId', 'maintenanceRecordId', 'photoId', 'action',
+          'status', 'attemptCount', 'operationId', 'recordRevision', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'jobId', 'userId', 'maintenanceRecordId', 'photoId', 'action',
+          'status', 'attemptCount', 'operationId', 'recordRevision', 'createdAt'
+        ])
+        && request.resource.data.jobId == jobId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.maintenanceRecordId is string
+        && request.resource.data.photoId is string
+        && request.resource.data.photoId.size() > 0
+        && request.resource.data.photoId.size() <= 128
+        && request.resource.data.action in ['upload', 'delete']
+        && request.resource.data.status == 'pending'
+        && request.resource.data.attemptCount == 0
+        && request.resource.data.operationId is string
+        && request.resource.data.operationId.size() > 0
+        && request.resource.data.operationId.size() <= 128
+        && request.resource.data.recordRevision is int
+        && request.resource.data.recordRevision > 0
+        && request.resource.data.createdAt is timestamp
+        && hasMatchingMaintenanceRecordAfterWrite();
+      allow update, delete: if false;
+    }
     match /inspectionChecklistStates/{stateId} {
       // A missing deterministic document reveals no data. Permit authenticated
       // get() so an idempotent outbox transaction can distinguish create/retry.

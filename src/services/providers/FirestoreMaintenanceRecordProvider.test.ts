@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => {
   );
   const onSnapshot = vi.fn();
   const getDocs = vi.fn().mockResolvedValue({ docs: [] });
-  const doc = vi.fn().mockReturnValue({ id: 'record-id' });
+  const doc = vi.fn((...args: unknown[]) =>
+    args.length === 2 ? { id: args[1], kind: 'intent' } : { id: 'record-id' },
+  );
   const collection = vi.fn().mockReturnValue('collection-ref');
   const query = vi.fn().mockReturnValue('query-ref');
   const where = vi.fn().mockReturnValue('where-constraint');
@@ -78,13 +80,35 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
     );
   });
 
-  test('increments revision transactionally on update', async () => {
+  test('creates one durable upload intent per unique receipt photo in the same transaction', async () => {
+    await provider.addMaintenanceRecord({
+      vehicleId: 'vehicle-1',
+      reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'),
+      odometer: 50000,
+      receiptPhotos: [
+        { id: 'photo-1', size: 1200 },
+        { id: 'photo-1', size: 1200 },
+        { id: 'photo-2', size: 2400 },
+      ],
+    });
+    expect(mocks.transactionSet).toHaveBeenCalledTimes(3);
+    expect(mocks.transactionSet).toHaveBeenCalledWith(
+      { id: 'stable-operation-id_photo-1_upload', kind: 'intent' },
+      expect.objectContaining({
+        userId: 'user123', maintenanceRecordId: 'record-id', photoId: 'photo-1',
+        action: 'upload', status: 'pending', attemptCount: 0,
+        operationId: 'stable-operation-id', recordRevision: 1,
+      }),
+    );
+  });
+  test('increments revision transactionally on update and records added and removed photo intents', async () => {
     mocks.transactionGet.mockResolvedValue({
       exists: () => true,
-      data: () => ({ userId: 'user123', revision: 4, isDeleted: false }),
+      data: () => ({ userId: 'user123', revision: 4, isDeleted: false, receiptPhotos: [{ id: 'photo-old', size: 100 }] }),
     });
 
-    await provider.updateMaintenanceRecord('record-1', { odometer: 55000 });
+    await provider.updateMaintenanceRecord('record-1', { odometer: 55000, receiptPhotos: [{ id: 'photo-new', size: 200 }] });
 
     expect(mocks.transactionUpdate).toHaveBeenCalledWith(
       { id: 'record-id' },
@@ -94,6 +118,15 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
         lastMutationOperationId: 'stable-operation-id',
         lastMutationRevision: 5,
       }),
+    );
+    expect(mocks.transactionSet).toHaveBeenCalledTimes(2);
+    expect(mocks.transactionSet).toHaveBeenCalledWith(
+      { id: 'stable-operation-id_photo-new_upload', kind: 'intent' },
+      expect.objectContaining({ action: 'upload', recordRevision: 5 }),
+    );
+    expect(mocks.transactionSet).toHaveBeenCalledWith(
+      { id: 'stable-operation-id_photo-old_delete', kind: 'intent' },
+      expect.objectContaining({ action: 'delete', recordRevision: 5 }),
     );
   });
 
@@ -116,7 +149,7 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
   test('deletes with a revisioned tombstone rather than physically deleting', async () => {
     mocks.transactionGet.mockResolvedValue({
       exists: () => true,
-      data: () => ({ userId: 'user123', revision: 2, isDeleted: false }),
+      data: () => ({ userId: 'user123', revision: 2, isDeleted: false, receiptPhotos: [{ id: 'photo-delete', size: 100 }] }),
     });
 
     await provider.deleteMaintenanceRecord('record-1');
@@ -129,6 +162,10 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
         lastMutationOperationId: 'stable-operation-id',
         lastMutationRevision: 3,
       }),
+    );
+    expect(mocks.transactionSet).toHaveBeenCalledWith(
+      { id: 'stable-operation-id_photo-delete_delete', kind: 'intent' },
+      expect.objectContaining({ action: 'delete', recordRevision: 3 }),
     );
   });
 

@@ -10,9 +10,10 @@ import {
   DocumentData,
   getDocs,
   runTransaction,
+  type Transaction,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { MaintenanceRecord } from '../../types';
+import { MaintenanceRecord, ReceiptPhotoRef } from '../../types';
 import {
   IMaintenanceRecordProvider,
   MaintenanceRecordData,
@@ -39,6 +40,46 @@ function nextRevision(revision: number): number {
   return revision + 1;
 }
 
+function createReceiptPhotoIntentId(
+  operationId: string,
+  photoId: string,
+  action: 'upload' | 'delete',
+): string {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(photoId)) {
+    throw new Error('Invalid receipt photo ID.');
+  }
+  return `${operationId}_${photoId}_${action}`;
+}
+
+function enqueueReceiptPhotoIntents(
+  transaction: Transaction,
+  operationId: string,
+  recordId: string,
+  userId: string,
+  photos: ReceiptPhotoRef[],
+  action: 'upload' | 'delete',
+  revision: number,
+  createdAt: ReturnType<typeof Timestamp.now>,
+): void {
+  const uniquePhotoIds = Array.from(new Set(photos.map((photo) => photo.id)));
+
+  for (const photoId of uniquePhotoIds) {
+    const jobId = createReceiptPhotoIntentId(operationId, photoId, action);
+    const intentRef = doc(collection(db, 'receiptPhotoJobs'), jobId);
+    transaction.set(intentRef, {
+      jobId,
+      userId,
+      maintenanceRecordId: recordId,
+      photoId,
+      action,
+      status: 'pending',
+      attemptCount: 0,
+      operationId,
+      recordRevision: revision,
+      createdAt,
+    });
+  }
+}
 function mapRecord(id: string, data: DocumentData): MaintenanceRecord {
   return {
     ...data,
@@ -90,16 +131,21 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         if (existing.userId === this.userId && existing.createOperationId === operationId) return;
         throw new Error('Maintenance record ID already exists without this create receipt.');
       }
+      const createdAt = Timestamp.now();
       transaction.set(recordRef, cleanData({
         ...data,
         userId: this.userId,
-        createdAt: Timestamp.now(),
+        createdAt,
         revision: 1,
         isDeleted: false,
         createOperationId: operationId,
         lastMutationOperationId: operationId,
         lastMutationRevision: 1,
       }));
+      enqueueReceiptPhotoIntents(
+        transaction, operationId, recordRef.id, this.userId,
+        data.receiptPhotos ?? [], 'upload', 1, createdAt,
+      );
     });
   }
 
@@ -126,13 +172,30 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       delete safeUpdates.userId;
       delete safeUpdates.createdAt;
       delete safeUpdates.revision;
+      const updatedAt = Timestamp.now();
       transaction.update(recordRef, cleanData({
         ...safeUpdates,
         revision,
-        updatedAt: Timestamp.now(),
+        updatedAt,
         lastMutationOperationId: operationId,
         lastMutationRevision: revision,
       }));
+      if (updates.receiptPhotos !== undefined) {
+        const previousPhotos = (existing.receiptPhotos ?? []) as ReceiptPhotoRef[];
+        const previousIds = new Set(previousPhotos.map((photo) => photo.id));
+        const nextPhotos = updates.receiptPhotos ?? [];
+        const nextIds = new Set(nextPhotos.map((photo) => photo.id));
+        enqueueReceiptPhotoIntents(
+          transaction, operationId, recordRef.id, this.userId,
+          nextPhotos.filter((photo) => !previousIds.has(photo.id)),
+          'upload', revision, updatedAt,
+        );
+        enqueueReceiptPhotoIntents(
+          transaction, operationId, recordRef.id, this.userId,
+          previousPhotos.filter((photo) => !nextIds.has(photo.id)),
+          'delete', revision, updatedAt,
+        );
+      }
     });
   }
 
@@ -148,13 +211,19 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       }
       if (existing.isDeleted === true) return;
       const revision = nextRevision(readRevision(existing.revision));
+      const updatedAt = Timestamp.now();
       transaction.update(recordRef, {
         isDeleted: true,
         revision,
-        updatedAt: Timestamp.now(),
+        updatedAt,
         lastMutationOperationId: operationId,
         lastMutationRevision: revision,
       });
+      enqueueReceiptPhotoIntents(
+        transaction, operationId, recordRef.id, this.userId,
+        (existing.receiptPhotos ?? []) as ReceiptPhotoRef[],
+        'delete', revision, updatedAt,
+      );
     });
   }
 
