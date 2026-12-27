@@ -96,19 +96,30 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
     expect(mocks.transactionSet).toHaveBeenCalledWith(
       { id: 'stable-operation-id_photo-1_upload', kind: 'intent' },
       expect.objectContaining({
-        userId: 'user123', maintenanceRecordId: 'record-id', photoId: 'photo-1',
-        action: 'upload', status: 'pending', attemptCount: 0,
-        operationId: 'stable-operation-id', recordRevision: 1,
+        userId: 'user123',
+        maintenanceRecordId: 'record-id',
+        photoId: 'photo-1',
+        action: 'upload',
+        status: 'pending',
+        attemptCount: 0,
+        operationId: 'stable-operation-id',
+        recordRevision: 1,
       }),
     );
   });
   test('increments revision transactionally on update and records added and removed photo intents', async () => {
     mocks.transactionGet.mockResolvedValue({
       exists: () => true,
-      data: () => ({ userId: 'user123', revision: 4, isDeleted: false, receiptPhotos: [{ id: 'photo-old', size: 100 }] }),
+      data: () => ({
+        userId: 'user123', revision: 4, isDeleted: false,
+        receiptPhotos: [{ id: 'photo-old', size: 100 }],
+      }),
     });
 
-    await provider.updateMaintenanceRecord('record-1', { odometer: 55000, receiptPhotos: [{ id: 'photo-new', size: 200 }] });
+    await provider.updateMaintenanceRecord('record-1', {
+      odometer: 55000,
+      receiptPhotos: [{ id: 'photo-new', size: 200 }],
+    });
 
     expect(mocks.transactionUpdate).toHaveBeenCalledWith(
       { id: 'record-id' },
@@ -149,7 +160,10 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
   test('deletes with a revisioned tombstone rather than physically deleting', async () => {
     mocks.transactionGet.mockResolvedValue({
       exists: () => true,
-      data: () => ({ userId: 'user123', revision: 2, isDeleted: false, receiptPhotos: [{ id: 'photo-delete', size: 100 }] }),
+      data: () => ({
+        userId: 'user123', revision: 2, isDeleted: false,
+        receiptPhotos: [{ id: 'photo-delete', size: 100 }],
+      }),
     });
 
     await provider.deleteMaintenanceRecord('record-1');

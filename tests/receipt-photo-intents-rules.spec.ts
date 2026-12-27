@@ -18,7 +18,7 @@ async function seedVehicle(request: APIRequestContext, vehicleId: string, userId
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-function recordFields(userId: string, vehicleId: string) {
+function recordFields(userId: string, vehicleId: string, operationId: string) {
   return {
     userId: { stringValue: userId },
     vehicleId: { stringValue: vehicleId },
@@ -31,13 +31,13 @@ function recordFields(userId: string, vehicleId: string) {
     } } }] } },
     revision: { integerValue: '1' },
     isDeleted: { booleanValue: false },
-    createOperationId: { stringValue: 'create-operation-1' },
-    lastMutationOperationId: { stringValue: 'create-operation-1' },
+    createOperationId: { stringValue: operationId },
+    lastMutationOperationId: { stringValue: operationId },
     lastMutationRevision: { integerValue: '1' },
   };
 }
 
-function intentFields(userId: string, recordId: string, jobId: string, operationId = 'create-operation-1') {
+function intentFields(userId: string, recordId: string, jobId: string, operationId: string) {
   return {
     jobId: { stringValue: jobId },
     userId: { stringValue: userId },
@@ -60,12 +60,13 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
 
   const vehicleId = 'receipt-intent-vehicle-' + suffix;
   const recordId = 'receipt-intent-record-' + suffix;
-  const jobId = 'create-operation-1_photo-1_upload';
+  const operationId = 'create-operation-' + suffix;
+  const jobId = operationId + '_photo-1_upload';
   await seedVehicle(request, vehicleId, owner.localId);
 
   const orphan = await request.patch(documentUrl('receiptPhotoJobs', jobId), {
     headers: { Authorization: 'Bearer ' + owner.idToken },
-    data: { fields: intentFields(owner.localId, recordId, jobId) },
+    data: { fields: intentFields(owner.localId, recordId, jobId, operationId) },
   });
   expect(orphan.status()).toBe(403);
 
@@ -76,7 +77,7 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
       data: { writes: [
         { update: {
           name: 'projects/' + PROJECT_ID + '/databases/(default)/documents/maintenanceRecords/' + recordId,
-          fields: recordFields(owner.localId, vehicleId),
+          fields: recordFields(owner.localId, vehicleId, operationId),
         } },
         { update: {
           name: 'projects/' + PROJECT_ID + '/databases/(default)/documents/receiptPhotoJobs/' + jobId,
@@ -87,16 +88,16 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
   );
   expect(commit.ok(), await commit.text()).toBe(true);
 
-  const foreignJobId = 'foreign-operation_photo-1_upload';
+  const foreignJobId = 'foreign-' + suffix + '_photo-1_upload';
   const foreignJob = await request.patch(documentUrl('receiptPhotoJobs', foreignJobId), {
     headers: { Authorization: 'Bearer ' + other.idToken },
-    data: { fields: intentFields(other.localId, recordId, foreignJobId) },
+    data: { fields: intentFields(other.localId, recordId, foreignJobId, operationId) },
   });
   expect(foreignJob.status()).toBe(403);
 
-  const mismatchedReceipt = await request.patch(documentUrl('receiptPhotoJobs', 'wrong-operation_photo-1_upload'), {
+  const mismatchedReceipt = await request.patch(documentUrl('receiptPhotoJobs', 'wrong-' + suffix + '_photo-1_upload'), {
     headers: { Authorization: 'Bearer ' + owner.idToken },
-    data: { fields: intentFields(owner.localId, recordId, 'wrong-operation_photo-1_upload', 'not-the-record-operation') },
+    data: { fields: intentFields(owner.localId, recordId, 'wrong-' + suffix + '_photo-1_upload', 'not-the-record-operation') },
   });
   expect(mismatchedReceipt.status()).toBe(403);
   const rewrite = await request.patch(

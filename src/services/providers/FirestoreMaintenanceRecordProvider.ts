@@ -143,8 +143,14 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         lastMutationRevision: 1,
       }));
       enqueueReceiptPhotoIntents(
-        transaction, operationId, recordRef.id, this.userId,
-        data.receiptPhotos ?? [], 'upload', 1, createdAt,
+        transaction,
+        operationId,
+        recordRef.id,
+        this.userId,
+        data.receiptPhotos ?? [],
+        'upload',
+        1,
+        createdAt,
       );
     });
   }
@@ -186,14 +192,24 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         const nextPhotos = updates.receiptPhotos ?? [];
         const nextIds = new Set(nextPhotos.map((photo) => photo.id));
         enqueueReceiptPhotoIntents(
-          transaction, operationId, recordRef.id, this.userId,
+          transaction,
+          operationId,
+          recordRef.id,
+          this.userId,
           nextPhotos.filter((photo) => !previousIds.has(photo.id)),
-          'upload', revision, updatedAt,
+          'upload',
+          revision,
+          updatedAt,
         );
         enqueueReceiptPhotoIntents(
-          transaction, operationId, recordRef.id, this.userId,
+          transaction,
+          operationId,
+          recordRef.id,
+          this.userId,
           previousPhotos.filter((photo) => !nextIds.has(photo.id)),
-          'delete', revision, updatedAt,
+          'delete',
+          revision,
+          updatedAt,
         );
       }
     });
@@ -220,9 +236,14 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         lastMutationRevision: revision,
       });
       enqueueReceiptPhotoIntents(
-        transaction, operationId, recordRef.id, this.userId,
+        transaction,
+        operationId,
+        recordRef.id,
+        this.userId,
         (existing.receiptPhotos ?? []) as ReceiptPhotoRef[],
-        'delete', revision, updatedAt,
+        'delete',
+        revision,
+        updatedAt,
       );
     });
   }
