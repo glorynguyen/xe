@@ -24,12 +24,10 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
       { db },
       { deliverVehicleMutation },
       { FirestoreMaintenanceRecordProvider },
-      { collection, getDocs, query, where, updateDoc, doc },
     ] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/firebase.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
       import(/* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'),
-      import(/* @vite-ignore */ 'firebase/firestore'),
     ]);
 
     const vehicleId = `maintenance-parent-${uniqueId}`;
@@ -58,52 +56,60 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
       odometer: 65000,
       cost: 120,
     });
-    const records = await getDocs(query(
-      collection(db, 'maintenanceRecords'),
-      where('userId', '==', uid),
-      where('vehicleId', '==', vehicleId),
-    ));
-    if (records.size !== 1) throw new Error(`Expected one record, got ${records.size}`);
-    const record = records.docs[0];
-    const created = record.data();
-    if (created.revision !== 1 || !created.createOperationId) {
-      throw new Error('Create did not persist revision 1 and its receipt.');
-    }
+    const recordId = await new Promise<string>((resolve) => {
+      let unsubscribe = () => {};
+      unsubscribe = provider.getMaintenanceRecords((records) => {
+        const created = records.find((item) => item.vehicleId === vehicleId);
+        if (created) {
+          unsubscribe();
+          resolve(created.id);
+        }
+      }, vehicleId);
+    });
 
-    await provider.updateMaintenanceRecord(record.id, { odometer: 66000 });
-    const updated = (await getDocs(query(
-      collection(db, 'maintenanceRecords'),
-      where('userId', '==', uid),
-      where('vehicleId', '==', vehicleId),
-    ))).docs[0].data();
-    if (updated.revision !== 2 || updated.odometer !== 66000) {
+    await provider.updateMaintenanceRecord(recordId, { odometer: 66000 });
+    const updatedRecords = await new Promise<import('../../src/types').MaintenanceRecord[]>((resolve) => {
+      let unsubscribe = () => {};
+      unsubscribe = provider.getMaintenanceRecords((records) => {
+        if (records.some((item) => item.id === recordId && item.revision === 2)) {
+          unsubscribe();
+          resolve(records);
+        }
+      }, vehicleId);
+    });
+    const updated = updatedRecords.find((item) => item.id === recordId);
+    if (updated?.revision !== 2 || updated.odometer !== 66000) {
       throw new Error('Update did not increment the revision.');
     }
 
-    let receiptMutationDenied = false;
-    try {
-      await updateDoc(doc(db, 'maintenanceRecords', record.id), {
-        createOperationId: 'tampered-create-receipt',
-      });
-    } catch {
-      receiptMutationDenied = true;
+    await provider.deleteMaintenanceRecord(recordId);
+    const deletedRecords = await new Promise<import('../../src/types').MaintenanceRecord[]>((resolve) => {
+      let unsubscribe = () => {};
+      unsubscribe = provider.getMaintenanceRecords((records) => {
+        if (!records.some((item) => item.id === recordId)) {
+          unsubscribe();
+          resolve(records);
+        }
+      }, vehicleId);
+    });
+    if (deletedRecords.some((item) => item.id === recordId)) {
+      throw new Error('Deleted maintenance record remained visible.');
     }
-    if (!receiptMutationDenied) throw new Error('Firestore Rules allowed create receipt mutation.');
-
-    await provider.deleteMaintenanceRecord(record.id);
-    const deleted = (await getDocs(query(
-      collection(db, 'maintenanceRecords'),
-      where('userId', '==', uid),
-      where('vehicleId', '==', vehicleId),
-    ))).docs[0].data();
-    if (deleted.isDeleted !== true || deleted.revision !== 3) {
-      throw new Error('Delete did not persist a revisioned tombstone.');
-    }
-    return record.id;
+    return recordId;
   }, { uid: user.localId, uniqueId });
 
+  const authHeaders = { Authorization: `Bearer ${user.idToken}` };
+  const tamperResponse = await request.patch(
+    `${documentUrl('maintenanceRecords', recordId)}?updateMask.fieldPaths=createOperationId`,
+    {
+      headers: authHeaders,
+      data: { fields: { createOperationId: { stringValue: 'tampered-create-receipt' } } },
+    },
+  );
+  expect(tamperResponse.status()).toBe(403);
+
   const response = await request.get(documentUrl('maintenanceRecords', recordId), {
-    headers: { Authorization: `Bearer ${user.idToken}` },
+    headers: authHeaders,
   });
   expect(response.ok()).toBe(true);
   const document = await response.json();
