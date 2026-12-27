@@ -429,6 +429,35 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
           )
           .toArray();
+        const recordOperations = previousOperations.filter(
+          (operation) => operation.entityType === 'maintenanceRecord',
+        );
+        const pendingRecordOperations = recordOperations.filter(
+          (operation) => operation.status !== 'acknowledged',
+        );
+        if (pendingRecordOperations.some(
+          (operation) => operation.operationType === 'update' && operation.baseRevision === undefined,
+        )) {
+          throw new Error(
+            'A legacy pending Maintenance Record update has no base revision; reconcile it before deleting this record.',
+          );
+        }
+        const latestPendingRecordOperation =
+          pendingRecordOperations[pendingRecordOperations.length - 1];
+        const acknowledgedRevision = recordOperations.reduce(
+          (revision, operation) => Math.max(revision, operation.acknowledgedRevision ?? 0),
+          0,
+        );
+        const operationBaseRevision =
+          latestPendingRecordOperation?.operationType === 'create'
+            ? 1
+            : latestPendingRecordOperation?.operationType === 'update'
+              ? (latestPendingRecordOperation.baseRevision ?? 0) + 1
+              : acknowledgedRevision;
+        const baseRevision = Math.max(existing.syncRevision ?? 0, operationBaseRevision);
+        if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
+          throw new Error('Maintenance record has an invalid sync revision.');
+        }
         const dependencies = Array.from(
           new Set([
             ...previousOperations
@@ -445,7 +474,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           localId: String(id),
           remoteId: identity.remoteId,
           operationType: 'delete',
-          baseRevision: existing.syncRevision ?? 0,
+          baseRevision,
           payload: { vehicleId: references.remoteVehicleId },
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
