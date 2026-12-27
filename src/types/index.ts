@@ -133,6 +133,8 @@ export interface MaintenanceRecord {
   warrantyUntilOdometer?: number;
   notes?: string;
   receiptPhotos?: ReceiptPhotoRef[];
+  /** Monotonic remote revision used by offline outbox optimistic concurrency. */
+  revision?: number;
   createdAt: Date;
 }
 
