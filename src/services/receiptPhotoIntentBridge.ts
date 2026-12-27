@@ -1,5 +1,6 @@
 import {
   collection,
+  type DocumentSnapshot,
   doc,
   getDoc,
   getDocs,
@@ -98,7 +99,7 @@ export async function importPendingReceiptPhotoIntents(
     throw new Error(`Receipt photo intent page size must be between 1 and ${MAX_RECEIPT_PHOTO_INTENT_PAGE_SIZE}.`);
   }
 
-  let cursorSnapshot;
+  let cursorSnapshot: DocumentSnapshot | undefined;
   if (cursor) {
     const snapshot = await getDoc(doc(db, 'receiptPhotoJobs', cursor));
     if (!snapshot.exists() || snapshot.data().userId !== userId) {
@@ -157,6 +158,7 @@ export async function importPendingReceiptPhotoIntents(
         });
         imported += 1;
       }
+      assertCurrentAccount(userId);
     }),
   );
 
