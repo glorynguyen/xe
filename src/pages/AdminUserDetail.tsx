@@ -3,18 +3,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserDetail } from '../services/adminService';
 import { MaintenanceRecord, Page, Vehicle } from '../types';
 import '../styles/AdminUserDetail.css';
-import { Alert, Button, Modal } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import { useFormatDistance } from '../hooks/useFormatDistance';
 
 interface AdminUserDetailProps {
   userId: string;
   onNavigate: (page: Page) => void;
 }
-
-type PendingDelete =
-  | { type: 'record'; id: string; label: string }
-  | { type: 'vehicle'; id: string; label: string }
-  | null;
 
 const formatDate = (date?: Date) => {
   if (!date || Number.isNaN(date.getTime()) || date.getTime() === 0) return '—';
@@ -27,8 +22,6 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
-  const [deleting, setDeleting] = useState(false);
   const { formatDistance } = useFormatDistance();
 
   useEffect(() => {
@@ -65,32 +58,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
     return map;
   }, [detail]);
 
-  const confirmDelete = async () => {
-    if (!pendingDelete || !detail) return;
-    setDeleting(true);
-    try {
-      if (pendingDelete.type === 'record') {
-        await adminService.deleteMaintenanceRecord(pendingDelete.id);
-        setDetail({
-          ...detail,
-          records: detail.records.filter((r) => r.id !== pendingDelete.id),
-        });
-      } else {
-        await adminService.deleteVehicle(pendingDelete.id);
-        setDetail({
-          ...detail,
-          vehicles: detail.vehicles.filter((v) => v.id !== pendingDelete.id),
-          records: detail.records.filter((r) => r.vehicleId !== pendingDelete.id),
-        });
-      }
-      setPendingDelete(null);
-    } catch (err) {
-      console.error('Delete failed:', err);
-      setError('Failed to delete. Please try again.');
-    } finally {
-      setDeleting(false);
-    }
-  };
+
 
   if (profileStatus === 'loading') {
     return <div className="admin-container admin-user-detail-page loading">Loading...</div>;
@@ -137,16 +105,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                 ` · ${formatDistance(vehicle.currentOdometer)}`}
             </p>
           </div>
-          <Button
-            variant="danger"
-            size="sm"
-            className="delete-button"
-            onClick={() =>
-              setPendingDelete({ type: 'vehicle', id: vehicle.id, label: vehicle.nickname })
-            }
-          >
-            Delete vehicle
-          </Button>
+
         </div>
 
         {records.length === 0 ? (
@@ -171,21 +130,7 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
                       <span className="user-record-provider">{record.serviceProviderName}</span>
                     )}
                   </div>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    className="delete-button small"
-                    aria-label={`Delete record ${type?.name || record.reminderTypeId}`}
-                    onClick={() =>
-                      setPendingDelete({
-                        type: 'record',
-                        id: record.id,
-                        label: `${type?.name || 'record'} (${formatDate(record.date)})`,
-                      })
-                    }
-                  >
-                    Delete
-                  </Button>
+
                 </li>
               );
             })}
@@ -208,6 +153,10 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
 
       {detail && (
         <>
+          <Alert variant="warning" className="error-banner">
+            Admin deletion of vehicles and maintenance records is temporarily disabled while
+            sync-safe tombstone and outbox handling is implemented.
+          </Alert>
           <section className="user-profile-card">
             <img
               src={detail.user.photoURL || '/default-avatar.png'}
@@ -241,48 +190,6 @@ export default function AdminUserDetail({ userId, onNavigate }: AdminUserDetailP
         </>
       )}
 
-      <Modal
-        isOpen={Boolean(pendingDelete)}
-        onClose={() => {
-          if (!deleting) setPendingDelete(null);
-        }}
-        title={pendingDelete ? `Delete ${pendingDelete.type}?` : ''}
-        size="sm"
-        className="admin-user-detail-delete-modal"
-        closeOnBackdrop={!deleting}
-        closeOnEscape={!deleting}
-        closeDisabled={deleting}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="secondary-button"
-              onClick={() => setPendingDelete(null)}
-              disabled={deleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              className="delete-button"
-              onClick={confirmDelete}
-              disabled={deleting}
-            >
-              {deleting ? 'Deleting…' : 'Delete'}
-            </Button>
-          </>
-        }
-      >
-        {pendingDelete && (
-          <p>
-            You are about to delete <strong>{pendingDelete.label}</strong>
-            {pendingDelete.type === 'vehicle' && ' and all of its maintenance records'}. This
-            cannot be undone.
-          </p>
-        )}
-      </Modal>
     </div>
   );
 }
