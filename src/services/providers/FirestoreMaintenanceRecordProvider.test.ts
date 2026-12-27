@@ -14,10 +14,9 @@ const mocks = vi.hoisted(() => {
   const query = vi.fn().mockReturnValue('query-ref');
   const where = vi.fn().mockReturnValue('where-constraint');
   const orderBy = vi.fn().mockReturnValue('order-constraint');
-  const limit = vi.fn().mockReturnValue('limit-constraint');
   return {
     transactionGet, transactionSet, transactionUpdate, runTransaction,
-    onSnapshot, getDocs, doc, collection, query, where, orderBy, limit,
+    onSnapshot, getDocs, doc, collection, query, where, orderBy,
   };
 });
 
