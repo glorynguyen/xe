@@ -33,33 +33,39 @@ function validateJobInput(userId: string, photoId: string): void {
  * callers must enqueue at the owning record's save/delete boundary, not when a
  * photo is merely attached to an unsaved form.
  */
-export async function enqueueReceiptPhotoJob(
+/**
+ * Adds a job inside the caller's active Dexie transaction. The caller must
+ * include receiptPhotoJobsTable in that transaction and hold the mutation lock.
+ */
+export async function enqueueReceiptPhotoJobInTransaction(
   userId: string,
   photoId: string,
   action: ReceiptPhotoJobAction,
+  now = new Date(),
 ): Promise<string> {
   validateJobInput(userId, photoId);
   if (action !== 'upload' && action !== 'delete') {
     throw new Error('Unsupported receipt photo job action.');
   }
-
   const jobId = crypto.randomUUID();
-  const now = new Date();
-  await withIndexedDbMutationLock(() =>
-    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
-      await receiptPhotoJobsTable.add({
-        jobId,
-        userId,
-        photoId,
-        action,
-        status: 'pending',
-        attemptCount: 0,
-        createdAt: now,
-        nextAttemptAt: now,
-      });
-    }),
-  );
+  await receiptPhotoJobsTable.add({
+    jobId, userId, photoId, action, status: 'pending',
+    attemptCount: 0, createdAt: now, nextAttemptAt: now,
+  });
   return jobId;
+}
+
+/** Adds a durable job independently when no owning-record transaction exists. */
+export async function enqueueReceiptPhotoJob(
+  userId: string,
+  photoId: string,
+  action: ReceiptPhotoJobAction,
+): Promise<string> {
+  return withIndexedDbMutationLock(() =>
+    localDb.transaction('rw', [receiptPhotoJobsTable], () =>
+      enqueueReceiptPhotoJobInTransaction(userId, photoId, action),
+    ),
+  );
 }
 
 /** Atomically leases due jobs for one authenticated owner. */
