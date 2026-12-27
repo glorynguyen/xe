@@ -329,7 +329,6 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'
           ])
-          && !('claimToken' in request.resource.data)
           && !('leaseExpiresAt' in request.resource.data);
       }
       allow get, list: if isOwnerExisting();
