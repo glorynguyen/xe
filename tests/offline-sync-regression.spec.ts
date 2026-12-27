@@ -7,6 +7,10 @@ const DB_NAME = 'OilReminderDB';
 const PROJECT_ID = 'demo-test-project';
 const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
 
+interface EmulatorVehicleDocument {
+  fields?: Record<string, { stringValue?: string; integerValue?: string }>;
+}
+
 async function queryVehicles(request: APIRequestContext, idToken: string, uid: string) {
   const response = await request.post(
     `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
@@ -29,7 +33,9 @@ async function queryVehicles(request: APIRequestContext, idToken: string, uid: s
   expect(response.ok(), 'Firestore Emulator owner-scoped query should succeed').toBe(true);
   const data = await response.json();
   return Array.isArray(data)
-    ? data.map((entry: { document?: Record<string, unknown> }) => entry.document).filter(Boolean)
+    ? data.flatMap((entry: { document?: EmulatorVehicleDocument }) =>
+        entry.document ? [entry.document] : [],
+      )
     : [];
 }
 
@@ -101,7 +107,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   }).toEqual(['create', 'update']);
 
   const cloudBeforeReconnect = await queryVehicles(request, signedIn.idToken, user.localId);
-  expect(cloudBeforeReconnect.some((doc: { fields?: { nickname?: { stringValue?: string } } }) =>
+  expect(cloudBeforeReconnect.some((doc) =>
     doc.fields?.nickname?.stringValue === initialName || doc.fields?.nickname?.stringValue === updatedName,
   )).toBe(false);
 
@@ -127,9 +133,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
 
   await expect.poll(async () => {
     const cloud = await queryVehicles(request, signedIn.idToken, user.localId);
-    const document = cloud.find((doc: { fields?: { nickname?: { stringValue?: string } } }) =>
-      doc.fields?.nickname?.stringValue === updatedName,
-    ) as { fields?: Record<string, { integerValue?: string; stringValue?: string }> } | undefined;
+    const document = cloud.find((doc) => doc.fields?.nickname?.stringValue === updatedName);
     return document ? {
       nickname: document.fields?.nickname?.stringValue,
       revision: document.fields?.revision?.integerValue,
@@ -177,9 +181,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   await page.waitForFunction(() => navigator.onLine === true);
   await expect.poll(async () => {
     const cloud = await queryVehicles(request, signedIn.idToken, user.localId);
-    const document = cloud.find((doc: { fields?: { nickname?: { stringValue?: string } } }) =>
-      doc.fields?.nickname?.stringValue === updatedName,
-    ) as { fields?: Record<string, { integerValue?: string; stringValue?: string }> } | undefined;
+    const document = cloud.find((doc) => doc.fields?.nickname?.stringValue === updatedName);
     return document ? {
       lifecycle: document.fields?.lifecycle?.stringValue,
       revision: document.fields?.revision?.integerValue,
@@ -198,14 +200,12 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   await ensureOnDashboard(page);
   await expect(page.locator('.vehicle-card').filter({ hasText: updatedName })).toHaveCount(0);
 
-  const localRows = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
-    userId?: string; nickname: string; lifecycle?: string;
-  }>;
-  expect(localRows).toEqual(expect.arrayContaining([
-    expect.objectContaining({
-      userId: user.localId,
-      nickname: updatedName,
-      lifecycle: 'deleting',
-    }),
-  ]));
+  await expect.poll(async () => {
+    const rows = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
+      userId?: string; nickname: string; lifecycle?: string;
+    }>;
+    return rows.filter((row) =>
+      row.userId === user.localId && row.nickname === updatedName && row.lifecycle === 'deleting',
+    ).length;
+  }).toBe(1);
 });

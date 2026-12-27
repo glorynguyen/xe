@@ -6,7 +6,7 @@ import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicle
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 
-interface VehicleSyncReadyEvent extends CustomEvent<{ userId: string }> {}
+type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -53,6 +53,16 @@ export function useVehicles() {
       console.error('Vehicle outbox replay failed:', error);
     });
   }, [user, syncReadyUserId]);
+
+  // Replay directly from the browser event as well as the online-state effect.
+  // This avoids depending on React observing an offline→online state transition
+  // before a durable delete (or any other queued operation) can be delivered.
+  useEffect(() => {
+    if (!user || syncReadyUserId !== user.uid) return;
+    const handleOnline = () => replayWhenOnline();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [user, syncReadyUserId, replayWhenOnline]);
 
   useEffect(() => {
     if (!user || syncReadyUserId !== user.uid || isOffline) return;
