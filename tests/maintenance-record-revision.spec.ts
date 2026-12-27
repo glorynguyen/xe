@@ -87,10 +87,15 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
 
   const authHeaders = { Authorization: `Bearer ${user.idToken}` };
   const tamperResponse = await request.patch(
-    `${documentUrl('maintenanceRecords', recordId)}?updateMask.fieldPaths=createOperationId`,
+    `${documentUrl('maintenanceRecords', recordId)}?updateMask.fieldPaths=createOperationId&updateMask.fieldPaths=revision&updateMask.fieldPaths=lastMutationOperationId&updateMask.fieldPaths=lastMutationRevision`,
     {
       headers: authHeaders,
-      data: { fields: { createOperationId: { stringValue: 'tampered-create-receipt' } } },
+      data: { fields: {
+        createOperationId: { stringValue: 'tampered-create-receipt' },
+        revision: { integerValue: '3' },
+        lastMutationOperationId: { stringValue: 'tampered-operation' },
+        lastMutationRevision: { integerValue: '3' },
+      } },
     },
   );
   expect(tamperResponse.status()).toBe(403);
