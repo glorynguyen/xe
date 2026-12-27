@@ -18,10 +18,11 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('firebase/firestore', () => ({
   doc: (...args: unknown[]) => mocks.doc(...args),
-  runTransaction: (...args: unknown[]) => mocks.runTransaction(...args),
+  runTransaction: (db: unknown, callback: (tx: typeof mocks.transaction) => unknown) =>
+    mocks.runTransaction(db, callback),
 }));
 
-import { deliverInspectionMutation, InspectionOutboxOperationError } from './inspectionOutboxAdapter';
+import { deliverInspectionMutation } from './inspectionOutboxAdapter';
 
 const base = {
   operationId: 'inspection-op-1',
