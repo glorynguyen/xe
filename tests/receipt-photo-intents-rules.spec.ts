@@ -37,7 +37,7 @@ function recordFields(userId: string, vehicleId: string) {
   };
 }
 
-function intentFields(userId: string, recordId: string, jobId: string) {
+function intentFields(userId: string, recordId: string, jobId: string, operationId = 'create-operation-1') {
   return {
     jobId: { stringValue: jobId },
     userId: { stringValue: userId },
@@ -46,7 +46,7 @@ function intentFields(userId: string, recordId: string, jobId: string) {
     action: { stringValue: 'upload' },
     status: { stringValue: 'pending' },
     attemptCount: { integerValue: '0' },
-    operationId: { stringValue: 'create-operation-1' },
+    operationId: { stringValue: operationId },
     recordRevision: { integerValue: '1' },
     createdAt: { timestampValue: '2026-12-27T00:00:00.000Z' },
   };
@@ -94,6 +94,11 @@ test('receipt photo intent must be committed atomically with its owner Maintenan
   });
   expect(foreignJob.status()).toBe(403);
 
+  const mismatchedReceipt = await request.patch(documentUrl('receiptPhotoJobs', 'wrong-operation_photo-1_upload'), {
+    headers: { Authorization: 'Bearer ' + owner.idToken },
+    data: { fields: intentFields(owner.localId, recordId, 'wrong-operation_photo-1_upload', 'not-the-record-operation') },
+  });
+  expect(mismatchedReceipt.status()).toBe(403);
   const rewrite = await request.patch(
     documentUrl('receiptPhotoJobs', jobId) + '?updateMask.fieldPaths=status',
     {

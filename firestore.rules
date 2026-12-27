@@ -255,7 +255,9 @@ service cloud.firestore {
           /databases/$(database)/documents/maintenanceRecords/$(request.resource.data.maintenanceRecordId)
         );
         return record.data.userId == request.auth.uid
-          && record.data.revision == request.resource.data.recordRevision;
+          && record.data.revision == request.resource.data.recordRevision
+          && record.data.lastMutationOperationId == request.resource.data.operationId
+          && record.data.lastMutationRevision == request.resource.data.recordRevision;
       }
       allow get, list: if isOwnerExisting();
       // Intents are created atomically with their owning Maintenance Record mutation.
