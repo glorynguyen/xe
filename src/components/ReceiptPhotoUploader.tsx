@@ -71,6 +71,7 @@ export default function ReceiptPhotoUploader({
           if (resolved.isObjectUrl) allCreatedUrls.current.add(resolved.url);
         } catch {
           // Keep the existing placeholder when neither local nor cloud data is available.
+          if (cancelled) return;
         }
       }
       if (!cancelled) setThumbnails(next);

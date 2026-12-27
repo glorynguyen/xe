@@ -74,7 +74,9 @@ describe('ReceiptPhotoUploader', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByAltText('Receipt')).toHaveAttribute('src', 'blob:cloud-photo'));
+    await waitFor(() =>
+      expect(screen.getByAltText('Receipt')).toHaveAttribute('src', 'blob:cloud-photo'),
+    );
     expect(resolvePhotoUrl).toHaveBeenCalledWith('p1', 'u1');
   });
 
@@ -123,7 +125,7 @@ describe('ReceiptPhotoUploader', () => {
   });
 
   test('removes photo', async () => {
-    (getPhotoBlob as any).mockResolvedValue(new Blob());
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
 
     render(
       <ReceiptPhotoUploader
@@ -143,7 +145,7 @@ describe('ReceiptPhotoUploader', () => {
   });
 
   test('opens and closes preview', async () => {
-    (getPhotoBlob as any).mockResolvedValue(new Blob());
+    (resolvePhotoUrl as any).mockResolvedValue({ url: 'mock-url', isObjectUrl: true });
 
     render(
       <ReceiptPhotoUploader
