@@ -117,6 +117,9 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         throw new Error('You do not have permission to update this maintenance record.');
       }
       if (existing.isDeleted === true) throw new Error('Deleted maintenance records cannot be updated.');
+      if (updates.vehicleId !== undefined && updates.vehicleId !== existing.vehicleId) {
+        throw new Error('A maintenance record cannot be moved to a different Vehicle.');
+      }
       if (existing.lastMutationOperationId === operationId) return;
       const revision = nextRevision(readRevision(existing.revision));
       const safeUpdates: Record<string, unknown> = { ...updates };
