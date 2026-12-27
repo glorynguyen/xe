@@ -142,7 +142,7 @@ export async function deliverInspectionMutation(
     : 'inspectionLogs';
   const reference = doc(firestore, collectionName, operation.remoteId);
 
-  return runTransaction(firestore, async (transaction) => {
+  return runTransaction<InspectionMutationAcknowledgement>(firestore, async (transaction) => {
     const snapshot = await transaction.get(reference);
     if (operation.operationType === 'delete') {
       if (operation.entityType === 'inspectionChecklistState') {
