@@ -183,7 +183,7 @@ export async function deliverReminderTypeMutation(
         }
 
         if (payload?.vehicleId) {
-          await assertVehicleParent(transaction, firestore, operation, payload.vehicleId);
+          await assertVehicleParent(transaction, firestore, operation, payload.vehicleId as string);
         }
         transaction.set(reference, cleanData({
           ...payload,
