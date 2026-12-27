@@ -137,7 +137,7 @@ describe('FirestoreInspectionProvider', () => {
         isDeleted: false,
         updatedAt: { toDate: expect.any(Function) },
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
 
     expect(mockChecklistTable.put).toHaveBeenCalledWith(expect.objectContaining({
@@ -154,10 +154,11 @@ describe('FirestoreInspectionProvider', () => {
       expect.objectContaining({
         userId: 'user-1',
         vehicleId: 'vehicle-1',
+        checkedItems: {},
         isDeleted: true,
         updatedAt: { toDate: expect.any(Function) },
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
     expect(mockChecklistTable.delete).toHaveBeenCalledWith('42');
     expect(mockDeleteDoc).not.toHaveBeenCalled();
