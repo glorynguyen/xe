@@ -729,6 +729,7 @@ describe('performUserSignInSync', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    mockOutboxQuery.count.mockResolvedValue(0);
     (vehiclesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
