@@ -141,7 +141,7 @@ describe('ReceiptPhotoUploader', () => {
     fireEvent.click(screen.getByLabelText('Remove photo'));
 
     expect(mockOnChange).toHaveBeenCalledWith([]);
-    expect(deletePhotoLocal).toHaveBeenCalledWith('p1');
+    expect(deletePhotoLocal).not.toHaveBeenCalled();
   });
 
   test('opens and closes preview', async () => {

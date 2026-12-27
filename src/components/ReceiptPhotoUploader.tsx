@@ -6,7 +6,6 @@ import { ReceiptPhotoRef } from '../types';
 import {
   canUploadPhoto,
   compressImage,
-  deletePhotoLocal,
   resolvePhotoUrl,
   savePhotoLocal,
 } from '../services/photoService';
@@ -134,8 +133,9 @@ export default function ReceiptPhotoUploader({
   };
 
   const handleRemove = async (photoId: string) => {
+    // Keep the blob until the owning Maintenance Record mutation is persisted.
+    // The provider records the upload/delete intent atomically with that mutation.
     onChange(photos.filter((p) => p.id !== photoId));
-    void deletePhotoLocal(photoId);
     setThumbnails((prev) => {
       const copy = { ...prev };
       const t = copy[photoId];

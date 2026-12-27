@@ -19,12 +19,13 @@ const mocks = vi.hoisted(() => {
   const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
   outboxQuery.between.mockReturnValue(outboxQuery);
   const syncOutboxTable = { where: vi.fn(() => outboxQuery), add: vi.fn().mockResolvedValue(undefined) };
+  const receiptPhotoJobsTable = {};
   const localDb = {
     transaction: vi.fn(async (_mode: string, _tables: unknown[], callback: () => unknown) => callback()),
   };
   return {
     maintenanceRecordsTable, vehiclesTable, reminderTypesTable,
-    syncIdentityMapTable, syncOutboxTable, identityQuery, outboxQuery, localDb,
+    syncIdentityMapTable, syncOutboxTable, receiptPhotoJobsTable, identityQuery, outboxQuery, localDb,
   };
 });
 
@@ -36,6 +37,10 @@ vi.mock('../localDb', () => ({
   reminderTypesTable: mocks.reminderTypesTable,
   syncIdentityMapTable: mocks.syncIdentityMapTable,
   syncOutboxTable: mocks.syncOutboxTable,
+  receiptPhotoJobsTable: mocks.receiptPhotoJobsTable,
+}));
+vi.mock('../receiptPhotoJobs', () => ({
+  enqueueReceiptPhotoJobInTransaction: vi.fn(async () => 'photo-job-id'),
 }));
 
 import { IndexedDBMaintenanceRecordProvider } from './IndexedDBMaintenanceRecordProvider';
@@ -67,7 +72,8 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     odometer: 50000, cost: 100, currency: 'USD',
     serviceProviderName: 'Workshop', serviceProviderPhone: '123',
     serviceProviderAddress: 'Street', warrantyUntilDate: new Date('2027-01-01'),
-    warrantyUntilOdometer: 60000, notes: 'service', receiptPhotos: ['photo-1'],
+    warrantyUntilOdometer: 60000, notes: 'service',
+    receiptPhotos: [{ id: 'photo-1', size: 100 }],
   };
 
   test('creates a record with stable identity and a dependent create operation', async () => {
@@ -83,10 +89,14 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
       entityType: 'maintenanceRecord', operationType: 'create',
       payload: expect.objectContaining({
         vehicleId: 'remote-vehicle-7', reminderTypeId: 'oil-change',
-        serviceProviderName: 'Workshop', receiptPhotos: ['photo-1'],
+        serviceProviderName: 'Workshop', receiptPhotos: [{ id: 'photo-1', size: 100 }],
       }),
       dependsOnOperationIds: ['vehicle-create'],
     }));
+    const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
+    expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
+      'account-1', 'photo-1', 'upload', expect.any(Date),
+    );
   });
 
   test('updates a record and queues dependencies on prior and parent operations', async () => {
@@ -113,6 +123,40 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
       dependsOnOperationIds: ['vehicle-create'],
     }));
     expect(mocks.maintenanceRecordsTable.delete).toHaveBeenCalledWith(21);
+  });
+
+  test('queues upload and delete intents for the photo diff in the same record update', async () => {
+    mocks.maintenanceRecordsTable.get.mockResolvedValueOnce({
+      id: 21, userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), odometer: 50000, createdAt: new Date('2026-01-01'),
+      receiptPhotos: [{ id: 'keep-photo', size: 10 }, { id: 'removed-photo', size: 20 }],
+    });
+    await provider.updateMaintenanceRecord('21', {
+      receiptPhotos: [{ id: 'keep-photo', size: 10 }, { id: 'added-photo', size: 30 }],
+    });
+    const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
+    expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
+      'account-1', 'added-photo', 'upload', expect.any(Date),
+    );
+    expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
+      'account-1', 'removed-photo', 'delete', expect.any(Date),
+    );
+    expect(enqueueReceiptPhotoJobInTransaction).not.toHaveBeenCalledWith(
+      'account-1', 'keep-photo', expect.anything(), expect.anything(),
+    );
+  });
+
+  test('queues cloud deletes for attached photos when a record is deleted', async () => {
+    mocks.maintenanceRecordsTable.get.mockResolvedValueOnce({
+      id: 21, userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), odometer: 50000, createdAt: new Date('2026-01-01'),
+      receiptPhotos: [{ id: 'photo-to-delete', size: 40 }],
+    });
+    await provider.deleteMaintenanceRecord('21');
+    const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
+    expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
+      'account-1', 'photo-to-delete', 'delete', expect.any(Date),
+    );
   });
 
   test('rejects cross-account parents and Vehicles pending deletion', async () => {

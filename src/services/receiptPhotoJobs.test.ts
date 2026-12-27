@@ -45,6 +45,7 @@ import {
   claimReceiptPhotoJobs,
   completeReceiptPhotoJob,
   enqueueReceiptPhotoJob,
+  enqueueReceiptPhotoJobInTransaction,
   failReceiptPhotoJob,
   getReceiptPhotoRetryDelayMs,
 } from './receiptPhotoJobs';
@@ -58,6 +59,17 @@ describe('durable receipt photo jobs', () => {
       .mockReturnValueOnce('job-2')
       .mockReturnValueOnce('lease-1')
       .mockReturnValueOnce('lease-2') });
+  });
+
+  test('supports adding a photo job inside an existing record transaction', async () => {
+    const now = new Date('2026-12-27T00:00:00Z');
+    await expect(
+      enqueueReceiptPhotoJobInTransaction('u1', 'photo-1', 'upload', now),
+    ).resolves.toBe('job-1');
+    expect(state.table.add).toHaveBeenCalledWith(expect.objectContaining({
+      jobId: 'job-1', userId: 'u1', photoId: 'photo-1', action: 'upload',
+      status: 'pending', createdAt: now, nextAttemptAt: now,
+    }));
   });
 
   test('validates inputs and persists metadata without binary payloads', async () => {
