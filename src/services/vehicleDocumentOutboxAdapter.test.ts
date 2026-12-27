@@ -93,6 +93,42 @@ describe('Vehicle Document outbox adapter', () => {
     });
   });
 
+  test('delete validation accepts the minimal vehicleId-only payload', async () => {
+    mocks.documents.set('vehicleDocuments/document-1', {
+      userId: 'account-1',
+      vehicleId: 'vehicle-1',
+      title: 'Policy',
+      isDeleted: false,
+    });
+    const deletion: VehicleDocumentOutboxOperation = {
+      ...baseOperation,
+      operationId: 'document-delete-minimal-payload',
+      operationType: 'delete',
+      payload: { vehicleId: 'vehicle-1' },
+    };
+
+    await expect(deliverVehicleDocumentMutation({} as never, deletion)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: false,
+    });
+  });
+
+  test('rejects a create payload whose userId differs from the outbox owner', async () => {
+    const mismatchedOwner: VehicleDocumentOutboxOperation = {
+      ...baseOperation,
+      payload: {
+        ...baseOperation.payload as Record<string, unknown>,
+        userId: 'another-account',
+      },
+    };
+
+    await expect(deliverVehicleDocumentMutation({} as never, mismatchedOwner)).rejects.toMatchObject({
+      kind: 'permanent',
+      message: 'Vehicle Document payload owner does not match the outbox account.',
+    });
+    expect(mocks.documents.has('vehicleDocuments/document-1')).toBe(false);
+  });
+
   test('fails closed when the persisted ID is occupied by another record', async () => {
     mocks.documents.set('vehicleDocuments/document-1', {
       userId: 'account-1',
@@ -229,7 +265,7 @@ describe('Vehicle Document outbox adapter', () => {
 
   test('classifies transient Firestore failures as retryable', async () => {
     mocks.runTransaction.mockRejectedValueOnce(Object.assign(new Error('offline'), {
-      code: 'unavailable',
+      code: 'firestore/unavailable',
     }));
     await expect(deliverVehicleDocumentMutation({} as never, baseOperation)).rejects.toMatchObject({
       kind: 'retryable',
