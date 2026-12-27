@@ -28,7 +28,7 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: (...args: unknown[]) => mocks.onSnapshot(...args),
   orderBy: (...args: unknown[]) => mocks.orderBy(...args),
   getDocs: (...args: unknown[]) => mocks.getDocs(...args),
-  runTransaction: (...args: unknown[]) => mocks.runTransaction(...args),
+  runTransaction: (db: unknown, callback: (tx: unknown) => unknown) => mocks.runTransaction(db, callback),
   Timestamp: {
     now: () => ({ seconds: 1000, nanoseconds: 0 }),
     fromDate: (date: Date) => ({ seconds: date.getTime() / 1000, nanoseconds: 0 }),
