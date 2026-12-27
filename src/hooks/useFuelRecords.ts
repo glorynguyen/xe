@@ -53,10 +53,12 @@ export function useFuelRecords(vehicleId?: string) {
         }));
       },
       deleteFuelRecord: async (id: string) => {
-        const existing = await fuelRecordsTable.get(id);
-        if (existing?.userId === userId) {
-          await withIndexedDbMutationLock(() => fuelRecordsTable.delete(id));
-        }
+        await withIndexedDbMutationLock(async () => {
+          const existing = await fuelRecordsTable.get(id);
+          if (existing?.userId === userId) {
+            await fuelRecordsTable.delete(id);
+          }
+        });
       },
     }),
     [userId],
