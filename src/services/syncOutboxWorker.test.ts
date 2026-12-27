@@ -102,6 +102,26 @@ describe('dormant account-scoped sync outbox worker', () => {
     expect(mocks.vehicle).not.toHaveBeenCalled();
   });
 
+  test('skips a waiting operation and continues to independent work in the same batch', async () => {
+    mocks.entries = [
+      entry({ sequence: 1, operationId: 'waiting-op', dependsOnOperationIds: ['parent-op'] }),
+      entry({ sequence: 2, operationId: 'independent-op', localId: '2' }),
+    ];
+    mocks.claim
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        sequence: 2, operationId: 'independent-op', userId: 'u1', claimToken: 'lease-1',
+        claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120000),
+      });
+
+    await expect(processSyncOutbox('u1', 1)).resolves.toMatchObject({
+      considered: 2, claimed: 1, completed: 1, skipped: 1,
+    });
+
+    expect(mocks.claim).toHaveBeenCalledTimes(2);
+    expect(mocks.vehicle).toHaveBeenCalledTimes(1);
+  });
+
   test('claims and acknowledges a Vehicle create with its remote revision', async () => {
     await expect(processSyncOutbox('u1')).resolves.toMatchObject({
       considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0,

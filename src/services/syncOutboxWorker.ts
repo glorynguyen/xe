@@ -77,11 +77,10 @@ export async function processSyncOutbox(
         entry.leaseExpiresAt instanceof Date &&
         entry.leaseExpiresAt.getTime() <= now.getTime();
     })
-    .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0))
-    .slice(0, limit);
+    .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
 
   const result: SyncOutboxWorkerResult = {
-    considered: candidates.length,
+    considered: 0,
     claimed: 0,
     completed: 0,
     retried: 0,
@@ -90,7 +89,11 @@ export async function processSyncOutbox(
     stale: 0,
   };
 
+  // Waiting/skipped rows do not consume the delivery budget. Continue scanning
+  // so a blocked dependency chain at the front cannot starve independent work.
   for (const candidate of candidates) {
+    if (result.claimed >= limit) break;
+    result.considered += 1;
     if (!isCurrentOwner(userId)) {
       result.stale += 1;
       break;
