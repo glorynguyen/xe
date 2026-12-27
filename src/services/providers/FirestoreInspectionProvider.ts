@@ -72,7 +72,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         isDeleted: false,
         updatedAt: Timestamp.fromDate(updatedAt),
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
 
     // Keep the same-device IndexedDB cache coherent while online. If the user
@@ -120,10 +120,11 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       cleanData({
         userId: this.userId,
         vehicleId,
+        checkedItems: {},
         isDeleted: true,
         updatedAt: Timestamp.fromDate(deletedAt),
       }),
-      { merge: true },
+      { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
     // Preserve the identity mapping so a subsequent offline save can upsert the
     // deterministic document after this online delete.
