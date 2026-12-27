@@ -2,14 +2,21 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const state = { exists: false, data: {} as Record<string, unknown> };
+  const vehicleState = { exists: true, data: { userId: 'account-1', lifecycle: 'active' } as Record<string, unknown> };
   const transaction = {
-    get: vi.fn(async () => ({ exists: () => state.exists, data: () => state.data })),
+    get: vi.fn(async (reference: { args?: unknown[] }) => {
+      if (reference.args?.[1] === 'vehicles') {
+        return { exists: () => vehicleState.exists, data: () => vehicleState.data };
+      }
+      return { exists: () => state.exists, data: () => state.data };
+    }),
     set: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
   };
   return {
     state,
+    vehicleState,
     transaction,
     doc: vi.fn((...args: unknown[]) => ({ args })),
     runTransaction: vi.fn(async (_db: unknown, callback: (tx: typeof transaction) => unknown) => callback(transaction)),
@@ -44,6 +51,8 @@ describe('Inspection outbox adapter', () => {
     vi.clearAllMocks();
     mocks.state.exists = false;
     mocks.state.data = {};
+    mocks.vehicleState.exists = true;
+    mocks.vehicleState.data = { userId: 'account-1', lifecycle: 'active' };
   });
 
   test('creates checklist state and acknowledges its exact create receipt on retry', async () => {
@@ -200,6 +209,25 @@ describe('Inspection outbox adapter', () => {
       lastMutationOperationId: 'later-delete',
     };
     await expect(deliverInspectionMutation({} as never, staleCreate)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
+    expect(mocks.transaction.set).not.toHaveBeenCalled();
+  });
+
+  test('acknowledges a missing checklist delete when its Vehicle is already deleting', async () => {
+    const operation = {
+      ...base,
+      operationType: 'delete' as const,
+      payload: { vehicleId: 'remote-vehicle-1' },
+    };
+    mocks.vehicleState.data = {
+      userId: 'account-1',
+      lifecycle: 'deleting',
+      deleteOperationId: 'delete-from-another-device',
+    };
+
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
       alreadyApplied: true,
     });
