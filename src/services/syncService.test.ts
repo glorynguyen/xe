@@ -284,6 +284,16 @@ describe('SyncService', () => {
       expect(vehiclesTable.update).toHaveBeenCalledWith(1, { syncRevision: 1 });
       expect(setDoc).toHaveBeenCalled();
       expect(batchCommitMock).toHaveBeenCalled();
+      expect(batchSetMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          revision: 1,
+          isDeleted: false,
+          createOperationId: expect.stringContaining(`migration_${userId}_`),
+          lastMutationRevision: 1,
+        }),
+      );
+      expect(maintenanceRecordsTable.update).toHaveBeenCalledWith(101, { syncRevision: 1 });
       expect(localStorage.getItem(`migration_completed_${userId}`)).toBe('true');
     });
 
