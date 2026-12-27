@@ -17,6 +17,7 @@ import { db } from '../firebase';
 import { Vehicle } from '../../types';
 import { IVehicleProvider, VehicleData, VehicleUpdateData } from './types';
 import { cleanData } from '../../utils/cleanData';
+import { materializeVehicleSnapshot } from '../vehicleSnapshotReconciliation';
 import {
   nextVehicleRevision,
   readVehicleRevision,
@@ -62,6 +63,15 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
           currentOdometerUpdatedAt:
             data.currentOdometerUpdatedAt?.toDate?.() ?? data.currentOdometerUpdatedAt,
         } as Vehicle;
+      });
+
+      // Mirror owner-scoped snapshots into Dexie for the offline cache. The
+      // reconciler is account-scoped and preserves every non-acknowledged local intent.
+      void materializeVehicleSnapshot(
+        this.userId,
+        snapshot.docs.map((snapshotDoc) => ({ id: snapshotDoc.id, data: snapshotDoc.data() })),
+      ).catch((error) => {
+        console.error('Error materializing Firestore Vehicles to IndexedDB:', error);
       });
 
       // A tombstone is intentionally hidden from normal UI reads. Seeing one on

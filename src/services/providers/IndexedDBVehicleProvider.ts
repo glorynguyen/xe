@@ -105,7 +105,8 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
   public getVehicles(onVehiclesUpdate: (vehicles: Vehicle[]) => void): () => void {
     const subscription = liveQuery(async () =>
       (await vehiclesTable.orderBy('createdAt').reverse().toArray()).filter(
-        (vehicle) => (vehicle.userId ?? 'local') === this.userId,
+        (vehicle) =>
+          (vehicle.userId ?? 'local') === this.userId && vehicle.lifecycle !== 'deleting',
       ),
     ).subscribe({
       next: (localVehicles) =>
@@ -207,6 +208,9 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
       async () => {
         const existing = await vehiclesTable.get(id);
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+        if (existing.lifecycle === 'deleting') {
+          throw new Error('Cannot update a Vehicle while its remote deletion is in progress.');
+        }
 
         const updatedVehicle: LocalVehicle = {
           ...existing,

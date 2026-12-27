@@ -66,6 +66,20 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase', () => ({ db: {} }));
 vi.mock('../../utils/cleanData', () => ({ cleanData: (data: unknown) => data }));
 
+const mockMaterializeVehicleSnapshot = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    inserted: 0,
+    updated: 0,
+    skippedPending: 0,
+    skippedStale: 0,
+    skippedUnmapped: 0,
+    ignoredDeleting: 0,
+  }),
+);
+vi.mock('../vehicleSnapshotReconciliation', () => ({
+  materializeVehicleSnapshot: (...args: unknown[]) => mockMaterializeVehicleSnapshot(...args),
+}));
+
 import { FirestoreVehicleProvider } from './FirestoreVehicleProvider';
 
 describe('FirestoreVehicleProvider', () => {
@@ -79,6 +93,7 @@ describe('FirestoreVehicleProvider', () => {
       data: () => ({ userId: 'user123', revision: 3, lifecycle: 'active' }),
     });
     mockGetDocs.mockResolvedValue({ docs: [] });
+    mockMaterializeVehicleSnapshot.mockClear();
     provider = new FirestoreVehicleProvider('user123');
   });
 
@@ -131,6 +146,13 @@ describe('FirestoreVehicleProvider', () => {
       expect.objectContaining({ id: 'active-v1', lifecycle: 'active' }),
     ]);
     expect(mockRunTransaction).toHaveBeenCalled();
+    expect(mockMaterializeVehicleSnapshot).toHaveBeenCalledWith(
+      'user123',
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'active-v1', data: expect.objectContaining({ userId: 'user123' }) }),
+        expect.objectContaining({ id: 'deleting-v2', data: expect.objectContaining({ lifecycle: 'deleting' }) }),
+      ]),
+    );
   });
 
   test('creates Vehicles with the initial revision and active lifecycle', async () => {
