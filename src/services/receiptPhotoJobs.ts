@@ -145,6 +145,7 @@ export async function failReceiptPhotoJob(
   claimToken: string,
   error: unknown,
   now = new Date(),
+  permanent = false,
 ): Promise<boolean> {
   return withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
@@ -152,7 +153,7 @@ export async function failReceiptPhotoJob(
       if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
         return false;
       }
-      const exhausted = job.attemptCount >= RECEIPT_PHOTO_JOB_MAX_ATTEMPTS;
+      const exhausted = permanent || job.attemptCount >= RECEIPT_PHOTO_JOB_MAX_ATTEMPTS;
       await receiptPhotoJobsTable.update(job.id, {
         status: exhausted ? 'blocked' : 'pending',
         nextAttemptAt: exhausted
