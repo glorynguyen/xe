@@ -45,19 +45,23 @@ export async function claimOutboxOperation({
   if (!Number.isFinite(leaseDurationMs) || leaseDurationMs <= 0) {
     throw new Error('Lease duration must be a positive finite number');
   }
-  if (Number.isNaN(now.getTime())) throw new Error('A valid claim timestamp is required');
+  if (!Number.isFinite(now.getTime())) throw new Error('A valid claim timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId) return null;
 
     const accountEntries = await syncOutboxTable.where('userId').equals(userId).toArray();
+    // Capture time only after this transaction has acquired its read/write
+    // scope and completed the account scan. The caller's timestamp may be stale.
+    const transactionNow = new Date(Math.max(now.getTime(), Date.now()));
     const inFlightEntries = accountEntries.filter((candidate) => candidate.status === 'inFlight');
-    const activeOrLegacyLease = inFlightEntries.some(
-      (candidate) =>
-        !(candidate.leaseExpiresAt instanceof Date) ||
-        candidate.leaseExpiresAt.getTime() > now.getTime(),
-    );
+    const activeOrLegacyLease = inFlightEntries.some((candidate) => {
+      if (!(candidate.leaseExpiresAt instanceof Date)) return true;
+      const expiry = candidate.leaseExpiresAt.getTime();
+      // Invalid lease metadata is ambiguous; fail closed and block this account.
+      return !Number.isFinite(expiry) || expiry > transactionNow.getTime();
+    });
     if (activeOrLegacyLease) return null;
 
     // Older versions could leave more than one leased operation inFlight.
@@ -66,12 +70,13 @@ export async function claimOutboxOperation({
       .filter(
         (candidate) =>
           candidate.leaseExpiresAt instanceof Date &&
-          candidate.leaseExpiresAt.getTime() <= now.getTime(),
+          Number.isFinite(candidate.leaseExpiresAt.getTime()) &&
+          candidate.leaseExpiresAt.getTime() <= transactionNow.getTime(),
       )
       .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
     if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
 
-    const pendingAndDue = entry.status === 'pending' && isDue(entry, now);
+    const pendingAndDue = entry.status === 'pending' && isDue(entry, transactionNow);
     const expiredLease =
       entry.status === 'inFlight' &&
       entry.leaseExpiresAt instanceof Date &&
@@ -94,8 +99,8 @@ export async function claimOutboxOperation({
       if (eligibility.status !== 'eligible') return null;
     }
 
-    const claimedAt = new Date(now.getTime());
-    const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+    const claimedAt = new Date(transactionNow.getTime());
+    const leaseExpiresAt = new Date(transactionNow.getTime() + leaseDurationMs);
     const updated = await syncOutboxTable.update(sequence, {
       status: 'inFlight',
       claimToken,
@@ -158,13 +163,16 @@ export async function finishOutboxClaim({
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
+    // Check wall time after the transaction's row read, not before it waited.
+    const transactionNow = new Date(Math.max(now.getTime(), Date.now()));
     if (
       !entry ||
       entry.userId !== userId ||
       entry.status !== 'inFlight' ||
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
-      entry.leaseExpiresAt.getTime() <= now.getTime()
+      !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
     ) {
       return false;
     }
@@ -212,18 +220,21 @@ export async function renewOutboxClaim({
 
   return db.transaction('rw', syncOutboxTable, async () => {
     const entry = await syncOutboxTable.get(sequence);
+    // A delayed transaction must not resurrect a lease using a stale timestamp.
+    const transactionNow = new Date(Math.max(now.getTime(), Date.now()));
     if (
       !entry ||
       entry.userId !== userId ||
       entry.status !== 'inFlight' ||
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
-      entry.leaseExpiresAt.getTime() <= now.getTime()
+      !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
     ) {
       return false;
     }
 
-    const proposedExpiry = now.getTime() + leaseDurationMs;
+    const proposedExpiry = transactionNow.getTime() + leaseDurationMs;
     if (!Number.isFinite(proposedExpiry)) {
       throw new Error('Calculated lease expiry is outside the supported date range');
     }

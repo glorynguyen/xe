@@ -19,7 +19,7 @@ vi.mock('./localDb', () => ({
   },
 }));
 
-import { blockPendingOutboxOperation } from './outboxLease';
+import { blockPendingOutboxOperation, claimOutboxOperation, finishOutboxClaim, renewOutboxClaim } from './outboxLease';
 
 function operation(overrides: Record<string, unknown> = {}) {
   return {
@@ -129,5 +129,91 @@ describe('blockPendingOutboxOperation', () => {
       status: 'blocked',
       blockedReason: 'Earlier entity operation is blocked: earlier-op',
     }));
+  });
+});
+
+describe('outbox lease transaction clock and fencing', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    vi.clearAllMocks();
+    const source = operation({ status: 'pending', sequence: 2 });
+    mocks.target = source;
+    mocks.accountEntries = [source];
+    mocks.get.mockImplementation(async () => mocks.target);
+    mocks.update.mockResolvedValue(1);
+    mocks.transaction.mockImplementation(async (_mode, _table, callback) => callback());
+    mocks.where.mockImplementation((index: string) => ({
+      equals: (value: string) => ({
+        toArray: async () => index === 'userId' ? mocks.accountEntries : [],
+        first: async () => index === 'operationId' ? mocks.dependencies.get(value) : undefined,
+      }),
+    }));
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  test('claims using transaction time after waiting, not the stale caller timestamp', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    mocks.transaction.mockImplementation(async (_mode, _table, callback) => {
+      await gate;
+      return callback();
+    });
+    const pending = claimOutboxOperation({
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
+      now: new Date('2026-12-27T10:00:00.000Z'), leaseDurationMs: 60_000,
+    });
+    await Promise.resolve();
+    vi.setSystemTime(new Date('2026-12-27T10:05:00.000Z'));
+    release();
+    const claim = await pending;
+    expect(claim?.claimedAt).toEqual(new Date('2026-12-27T10:05:00.000Z'));
+    expect(claim?.leaseExpiresAt).toEqual(new Date('2026-12-27T10:06:00.000Z'));
+  });
+
+  test('does not finish a lease that expires while the transaction is waiting', async () => {
+    mocks.target = operation({ status: 'inFlight', claimToken: 'claim-a',
+      leaseExpiresAt: new Date('2026-12-27T10:00:30.000Z') });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    mocks.transaction.mockImplementation(async (_mode, _table, callback) => { await gate; return callback(); });
+    const pending = finishOutboxClaim({
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
+      now: new Date('2026-12-27T10:00:00.000Z'), status: 'acknowledged',
+    });
+    await Promise.resolve();
+    vi.setSystemTime(new Date('2026-12-27T10:01:00.000Z'));
+    release();
+    await expect(pending).resolves.toBe(false);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  test('does not renew a lease that expires while the transaction is waiting', async () => {
+    mocks.target = operation({ status: 'inFlight', claimToken: 'claim-a',
+      leaseExpiresAt: new Date('2026-12-27T10:00:30.000Z') });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    mocks.transaction.mockImplementation(async (_mode, _table, callback) => { await gate; return callback(); });
+    const pending = renewOutboxClaim({
+      userId: 'account-a', sequence: 2, claimToken: 'claim-a',
+      now: new Date('2026-12-27T10:00:00.000Z'), leaseDurationMs: 60_000,
+    });
+    await Promise.resolve();
+    vi.setSystemTime(new Date('2026-12-27T10:01:00.000Z'));
+    release();
+    await expect(pending).resolves.toBe(false);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  test('treats invalid inFlight lease expiry as an account-blocking lease', async () => {
+    const invalidLease = operation({ sequence: 1, operationId: 'invalid-lease',
+      status: 'inFlight', leaseExpiresAt: new Date(Number.NaN) });
+    mocks.accountEntries = [invalidLease, operation({sequence: 2})];
+    mocks.target = operation({sequence: 2});
+    await expect(claimOutboxOperation({
+      userId: 'account-a', sequence: 2, claimToken: 'claim-b', leaseDurationMs: 60_000,
+    })).resolves.toBeNull();
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });
