@@ -1,208 +1,159 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
-const mockOnSnapshot = vi.hoisted(() => vi.fn());
-const mockAddDoc = vi.hoisted(() => vi.fn().mockResolvedValue({ id: 'new-doc-id' }));
-const mockUpdateDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockGetDocs = vi.hoisted(() => vi.fn().mockResolvedValue({ empty: true, docs: [] }));
-const mockDoc = vi.hoisted(() => vi.fn().mockReturnValue({ id: 'doc-ref' }));
-const mockCollection = vi.hoisted(() => vi.fn().mockReturnValue('collection-ref'));
-const mockQuery = vi.hoisted(() => vi.fn().mockReturnValue('query-ref'));
-const mockWhere = vi.hoisted(() => vi.fn().mockReturnValue('where-constraint'));
-const mockOrderBy = vi.hoisted(() => vi.fn().mockReturnValue('orderBy-constraint'));
-const mockLimit = vi.hoisted(() => vi.fn().mockReturnValue('limit-constraint'));
+const mocks = vi.hoisted(() => {
+  const transactionGet = vi.fn();
+  const transactionSet = vi.fn();
+  const transactionUpdate = vi.fn();
+  const runTransaction = vi.fn(async (_db: unknown, callback: (tx: unknown) => unknown) =>
+    callback({ get: transactionGet, set: transactionSet, update: transactionUpdate }),
+  );
+  const onSnapshot = vi.fn();
+  const getDocs = vi.fn().mockResolvedValue({ docs: [] });
+  const doc = vi.fn().mockReturnValue({ id: 'record-id' });
+  const collection = vi.fn().mockReturnValue('collection-ref');
+  const query = vi.fn().mockReturnValue('query-ref');
+  const where = vi.fn().mockReturnValue('where-constraint');
+  const orderBy = vi.fn().mockReturnValue('order-constraint');
+  return {
+    transactionGet, transactionSet, transactionUpdate, runTransaction,
+    onSnapshot, getDocs, doc, collection, query, where, orderBy,
+  };
+});
 
 vi.mock('firebase/firestore', () => ({
-  collection: (...args: unknown[]) => mockCollection(...args),
-  addDoc: (...args: unknown[]) => mockAddDoc(...args),
-  updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
-  deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
-  getDocs: (...args: unknown[]) => mockGetDocs(...args),
-  doc: (...args: unknown[]) => mockDoc(...args),
-  query: (...args: unknown[]) => mockQuery(...args),
-  where: (...args: unknown[]) => mockWhere(...args),
-  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
-  orderBy: (...args: unknown[]) => mockOrderBy(...args),
-  limit: (...args: unknown[]) => mockLimit(...args),
-  QueryConstraint: class {},
+  collection: (...args: unknown[]) => mocks.collection(...args),
+  doc: (...args: unknown[]) => mocks.doc(...args),
+  query: (...args: unknown[]) => mocks.query(...args),
+  where: (...args: unknown[]) => mocks.where(...args),
+  onSnapshot: (...args: unknown[]) => mocks.onSnapshot(...args),
+  orderBy: (...args: unknown[]) => mocks.orderBy(...args),
+  getDocs: (...args: unknown[]) => mocks.getDocs(...args),
+  runTransaction: (db: unknown, callback: (tx: unknown) => unknown) => mocks.runTransaction(db, callback),
   Timestamp: {
     now: () => ({ seconds: 1000, nanoseconds: 0 }),
-    fromDate: (d: Date) => ({ seconds: d.getTime() / 1000, nanoseconds: 0 }),
+    fromDate: (date: Date) => ({ seconds: date.getTime() / 1000, nanoseconds: 0 }),
   },
 }));
 
-vi.mock('../firebase', () => ({
-  db: {},
-}));
-
-vi.mock('../../utils/cleanData', () => ({
-  cleanData: (data: unknown) => data,
-}));
+vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('../../utils/cleanData', () => ({ cleanData: (data: unknown) => data }));
 
 import { FirestoreMaintenanceRecordProvider } from './FirestoreMaintenanceRecordProvider';
 
-describe('FirestoreMaintenanceRecordProvider', () => {
+describe('FirestoreMaintenanceRecordProvider revision contract', () => {
   let provider: FirestoreMaintenanceRecordProvider;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('crypto', { randomUUID: vi.fn().mockReturnValue('stable-operation-id') });
     provider = new FirestoreMaintenanceRecordProvider('user123');
+    mocks.transactionGet.mockResolvedValue({ exists: () => false });
   });
 
-  test('throws error if no userId provided', () => {
+  test('requires an authenticated user ID', () => {
     expect(() => new FirestoreMaintenanceRecordProvider('')).toThrow(
       'FirestoreMaintenanceRecordProvider requires a user ID.',
     );
   });
 
-  describe('getMaintenanceRecords', () => {
-    test('sets up onSnapshot listener and returns unsubscribe', () => {
-      const mockUnsub = vi.fn();
-      mockOnSnapshot.mockReturnValue(mockUnsub);
-
-      const onUpdate = vi.fn();
-      const unsub = provider.getMaintenanceRecords(onUpdate);
-
-      expect(mockOnSnapshot).toHaveBeenCalled();
-      expect(unsub).toBe(mockUnsub);
+  test('creates revision 1 with immutable create and mutation receipts', async () => {
+    await provider.addMaintenanceRecord({
+      vehicleId: 'vehicle-1',
+      reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'),
+      odometer: 50000,
     });
 
-    test('applies vehicleId filter when provided', () => {
-      mockOnSnapshot.mockReturnValue(vi.fn());
-
-      provider.getMaintenanceRecords(vi.fn(), 'v1');
-
-      expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 'v1');
-    });
-
-    test('applies reminderTypeId filter when provided', () => {
-      mockOnSnapshot.mockReturnValue(vi.fn());
-
-      provider.getMaintenanceRecords(vi.fn(), undefined, 'oil-change');
-
-      expect(mockWhere).toHaveBeenCalledWith('reminderTypeId', '==', 'oil-change');
-    });
-
-    test('maps snapshot docs to MaintenanceRecord objects', () => {
-      mockOnSnapshot.mockImplementation((_q, callback) => {
-        callback({
-          docs: [
-            {
-              id: 'rec1',
-              data: () => ({
-                vehicleId: 'v1',
-                userId: 'user123',
-                reminderTypeId: 'oil-change',
-                odometer: 50000,
-                cost: 45.99,
-                currency: 'USD',
-                date: { toDate: () => new Date('2024-01-01') },
-                createdAt: { toDate: () => new Date('2024-01-01') },
-                receiptPhotos: [],
-              }),
-            },
-          ],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getMaintenanceRecords(onUpdate);
-
-      expect(onUpdate).toHaveBeenCalledWith([
-        expect.objectContaining({
-          id: 'rec1',
-          vehicleId: 'v1',
-          reminderTypeId: 'oil-change',
-          odometer: 50000,
-          cost: 45.99,
-        }),
-      ]);
-    });
+    expect(mocks.runTransaction).toHaveBeenCalled();
+    expect(mocks.transactionSet).toHaveBeenCalledWith(
+      { id: 'record-id' },
+      expect.objectContaining({
+        userId: 'user123',
+        revision: 1,
+        isDeleted: false,
+        createOperationId: 'stable-operation-id',
+        lastMutationOperationId: 'stable-operation-id',
+        lastMutationRevision: 1,
+      }),
+    );
   });
 
-  describe('addMaintenanceRecord', () => {
-    test('adds document with userId and timestamp', async () => {
-      await provider.addMaintenanceRecord({
-        vehicleId: 'v1',
-        reminderTypeId: 'oil-change',
-        date: new Date('2024-01-01'),
-        odometer: 50000,
-        cost: 45.99,
-        currency: 'USD',
-      });
-
-      expect(mockAddDoc).toHaveBeenCalledWith(
-        'collection-ref',
-        expect.objectContaining({
-          vehicleId: 'v1',
-          reminderTypeId: 'oil-change',
-          userId: 'user123',
-          odometer: 50000,
-          cost: 45.99,
-        }),
-      );
+  test('increments revision transactionally on update', async () => {
+    mocks.transactionGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ userId: 'user123', revision: 4, isDeleted: false }),
     });
+
+    await provider.updateMaintenanceRecord('record-1', { odometer: 55000 });
+
+    expect(mocks.transactionUpdate).toHaveBeenCalledWith(
+      { id: 'record-id' },
+      expect.objectContaining({
+        odometer: 55000,
+        revision: 5,
+        lastMutationOperationId: 'stable-operation-id',
+        lastMutationRevision: 5,
+      }),
+    );
   });
 
-  describe('updateMaintenanceRecord', () => {
-    test('updates document', async () => {
-      await provider.updateMaintenanceRecord('rec1', { odometer: 55000 });
-
-      expect(mockDoc).toHaveBeenCalled();
-      expect(mockUpdateDoc).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          odometer: 55000,
-        }),
-      );
+  test('rejects updates by another account and refuses updates to tombstones', async () => {
+    mocks.transactionGet.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ userId: 'another-user', revision: 1 }),
     });
+    await expect(provider.updateMaintenanceRecord('record-1', { odometer: 55000 }))
+      .rejects.toThrow('permission to update');
+
+    mocks.transactionGet.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ userId: 'user123', revision: 1, isDeleted: true }),
+    });
+    await expect(provider.updateMaintenanceRecord('record-1', { odometer: 55000 }))
+      .rejects.toThrow('Deleted maintenance records');
   });
 
-  describe('deleteMaintenanceRecord', () => {
-    test('deletes document', async () => {
-      await provider.deleteMaintenanceRecord('rec1');
-      expect(mockDeleteDoc).toHaveBeenCalled();
+  test('deletes with a revisioned tombstone rather than physically deleting', async () => {
+    mocks.transactionGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ userId: 'user123', revision: 2, isDeleted: false }),
     });
+
+    await provider.deleteMaintenanceRecord('record-1');
+
+    expect(mocks.transactionUpdate).toHaveBeenCalledWith(
+      { id: 'record-id' },
+      expect.objectContaining({
+        isDeleted: true,
+        revision: 3,
+        lastMutationOperationId: 'stable-operation-id',
+        lastMutationRevision: 3,
+      }),
+    );
   });
 
-  describe('getLastMaintenanceRecord', () => {
-    test('returns null when no records found', async () => {
-      mockGetDocs.mockResolvedValue({ empty: true, docs: [] });
-
-      const result = await provider.getLastMaintenanceRecord('v1', 'oil-change');
-      expect(result).toBeNull();
-    });
-
-    test('returns mapped record when found', async () => {
-      mockGetDocs.mockResolvedValue({
-        empty: false,
+  test('hides tombstones from listeners and last-record lookup', async () => {
+    const unsubscribe = vi.fn();
+    mocks.onSnapshot.mockImplementation((_query: unknown, callback: (snapshot: unknown) => void) => {
+      callback({
         docs: [
-          {
-            id: 'rec1',
-            data: () => ({
-              vehicleId: 'v1',
-              userId: 'user123',
-              reminderTypeId: 'oil-change',
-              odometer: 50000,
-              date: { toDate: () => new Date('2024-01-01') },
-              createdAt: { toDate: () => new Date('2024-01-01') },
-              receiptPhotos: [],
-            }),
-          },
+          { id: 'deleted', data: () => ({ isDeleted: true }) },
+          { id: 'active', data: () => ({ isDeleted: false, date: { toDate: () => new Date() } }) },
         ],
       });
-
-      const result = await provider.getLastMaintenanceRecord('v1', 'oil-change');
-
-      expect(result).toEqual(
-        expect.objectContaining({
-          id: 'rec1',
-          vehicleId: 'v1',
-          reminderTypeId: 'oil-change',
-          odometer: 50000,
-        }),
-      );
+      return unsubscribe;
     });
+    const onUpdate = vi.fn();
+    expect(provider.getMaintenanceRecords(onUpdate)).toBe(unsubscribe);
+    expect(onUpdate).toHaveBeenCalledWith([expect.objectContaining({ id: 'active' })]);
+
+    mocks.getDocs.mockResolvedValue({
+      docs: [
+        { id: 'deleted', data: () => ({ isDeleted: true }) },
+        { id: 'active', data: () => ({ isDeleted: false, date: { toDate: () => new Date() } }) },
+      ],
+    });
+    await expect(provider.getLastMaintenanceRecord('vehicle-1', 'oil-change'))
+      .resolves.toEqual(expect.objectContaining({ id: 'active' }));
   });
 });

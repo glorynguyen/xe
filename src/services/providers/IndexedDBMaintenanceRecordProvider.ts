@@ -209,6 +209,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       warrantyUntilOdometer: data.warrantyUntilOdometer,
       notes: data.notes,
       receiptPhotos: data.receiptPhotos,
+      ...(this.userId !== 'local' ? { syncRevision: 1 } : {}),
       createdAt: now,
     };
 
@@ -308,6 +309,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           ...existing,
           ...rest,
           vehicleId: localVehicleId,
+          syncRevision: existing.syncRevision ?? 0,
         };
         const references = await this.getRemoteReferences(
           localVehicleId,
@@ -320,6 +322,42 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
           )
           .toArray();
+        const recordOperations = previousOperations.filter(
+          (operation) => operation.entityType === 'maintenanceRecord',
+        );
+        const pendingRecordOperations = recordOperations.filter(
+          (operation) => operation.status !== 'acknowledged',
+        );
+        if (pendingRecordOperations.some(
+          (operation) => operation.operationType === 'delete',
+        )) {
+          throw new Error('Cannot update a Maintenance Record pending deletion.');
+        }
+        if (pendingRecordOperations.some(
+          (operation) => operation.operationType === 'update' && operation.baseRevision === undefined,
+        )) {
+          throw new Error(
+            'A legacy pending Maintenance Record update has no base revision; reconcile it before creating another update.',
+          );
+        }
+        const latestPendingRecordOperation =
+          pendingRecordOperations[pendingRecordOperations.length - 1];
+        const acknowledgedRevision = recordOperations.reduce(
+          (revision, operation) => Math.max(revision, operation.acknowledgedRevision ?? 0),
+          0,
+        );
+        const operationBaseRevision =
+          latestPendingRecordOperation?.operationType === 'create'
+            ? 1
+            : latestPendingRecordOperation?.operationType === 'update'
+              ? (latestPendingRecordOperation.baseRevision ?? 0) + 1
+              : acknowledgedRevision;
+        const baseRevision = Math.max(existing.syncRevision ?? 0, operationBaseRevision);
+        if (!Number.isSafeInteger(baseRevision) || baseRevision < 0 || baseRevision === Number.MAX_SAFE_INTEGER) {
+          throw new Error('Maintenance record has an invalid or exhausted sync revision.');
+        }
+        const nextRevision = baseRevision + 1;
+        updatedRecord.syncRevision = nextRevision;
         const dependencies = Array.from(
           new Set([
             ...previousOperations
@@ -336,6 +374,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           localId: String(id),
           remoteId: identity.remoteId,
           operationType: 'update',
+          baseRevision,
           payload: this.buildRemotePayload(updatedRecord, references.remoteVehicleId, references.remoteReminderTypeId),
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
@@ -345,6 +384,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         await maintenanceRecordsTable.update(id, {
           ...rest,
           ...(updates.vehicleId !== undefined ? { vehicleId: localVehicleId } : {}),
+          syncRevision: nextRevision,
         });
       },
     );
@@ -389,6 +429,35 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
             [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
           )
           .toArray();
+        const recordOperations = previousOperations.filter(
+          (operation) => operation.entityType === 'maintenanceRecord',
+        );
+        const pendingRecordOperations = recordOperations.filter(
+          (operation) => operation.status !== 'acknowledged',
+        );
+        if (pendingRecordOperations.some(
+          (operation) => operation.operationType === 'update' && operation.baseRevision === undefined,
+        )) {
+          throw new Error(
+            'A legacy pending Maintenance Record update has no base revision; reconcile it before deleting this record.',
+          );
+        }
+        const latestPendingRecordOperation =
+          pendingRecordOperations[pendingRecordOperations.length - 1];
+        const acknowledgedRevision = recordOperations.reduce(
+          (revision, operation) => Math.max(revision, operation.acknowledgedRevision ?? 0),
+          0,
+        );
+        const operationBaseRevision =
+          latestPendingRecordOperation?.operationType === 'create'
+            ? 1
+            : latestPendingRecordOperation?.operationType === 'update'
+              ? (latestPendingRecordOperation.baseRevision ?? 0) + 1
+              : acknowledgedRevision;
+        const baseRevision = Math.max(existing.syncRevision ?? 0, operationBaseRevision);
+        if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
+          throw new Error('Maintenance record has an invalid sync revision.');
+        }
         const dependencies = Array.from(
           new Set([
             ...previousOperations
@@ -405,6 +474,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           localId: String(id),
           remoteId: identity.remoteId,
           operationType: 'delete',
+          baseRevision,
           payload: { vehicleId: references.remoteVehicleId },
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
@@ -451,6 +521,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       warrantyUntilOdometer: local.warrantyUntilOdometer,
       notes: local.notes,
       receiptPhotos: local.receiptPhotos,
+      revision: local.syncRevision,
       createdAt: local.createdAt,
     };
   }

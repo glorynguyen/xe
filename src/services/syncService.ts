@@ -555,6 +555,11 @@ export class SyncService {
               warrantyUntilOdometer: record.warrantyUntilOdometer,
               notes: record.notes,
               receiptPhotos: record.receiptPhotos || [],
+              revision: 1,
+              isDeleted: false,
+              createOperationId: `migration_${this.userId}_${record.id}`,
+              lastMutationOperationId: `migration_${this.userId}_${record.id}`,
+              lastMutationRevision: 1,
               createdAt: record.createdAt,
             }),
           );
@@ -578,6 +583,7 @@ export class SyncService {
               mapping.localId,
               mapping.remoteId,
             );
+            await maintenanceRecordsTable.update(Number(mapping.localId), { syncRevision: 1 });
           }
           batchIdentityMappings = [];
           batch = writeBatch(db);
@@ -595,6 +601,7 @@ export class SyncService {
             mapping.localId,
             mapping.remoteId,
           );
+          await maintenanceRecordsTable.update(Number(mapping.localId), { syncRevision: 1 });
         }
       }
 
@@ -856,6 +863,11 @@ export class SyncService {
           // Download maintenance records
           for (const docSnap of recordsSnapshot.docs) {
             const data = docSnap.data();
+            if (data.isDeleted === true) continue;
+            const remoteRevision = data.revision ?? 0;
+            if (!Number.isSafeInteger(remoteRevision) || remoteRevision < 0) {
+              throw new Error(`Maintenance record ${docSnap.id} has an invalid revision`);
+            }
             const localVehicleId = vehicleIdMap.get(data.vehicleId);
             if (!localVehicleId) {
               throw new Error(
@@ -878,6 +890,7 @@ export class SyncService {
               warrantyUntilOdometer: data.warrantyUntilOdometer,
               notes: data.notes,
               receiptPhotos: data.receiptPhotos || [],
+              syncRevision: remoteRevision,
               createdAt: data.createdAt?.toDate() || new Date(),
             });
             await syncIdentityMapTable.add({

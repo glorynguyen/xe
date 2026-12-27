@@ -74,7 +74,7 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     await provider.addMaintenanceRecord(record as any);
 
     expect(mocks.maintenanceRecordsTable.add).toHaveBeenCalledWith(expect.objectContaining({
-      userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      userId: 'account-1', vehicleId: 7, reminderTypeId: 'oil-change', syncRevision: 1,
     }));
     expect(mocks.syncIdentityMapTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'maintenanceRecord', localId: '21', remoteId: 'maintenance-record-remote-id',
@@ -93,13 +93,13 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     await provider.updateMaintenanceRecord('21', { odometer: 52000, notes: 'updated' });
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
-      entityType: 'maintenanceRecord', operationType: 'update',
+      entityType: 'maintenanceRecord', operationType: 'update', baseRevision: 0,
       remoteId: 'remote-record-21',
       payload: expect.objectContaining({ odometer: 52000, vehicleId: 'remote-vehicle-7' }),
       dependsOnOperationIds: ['vehicle-create'],
     }));
     expect(mocks.maintenanceRecordsTable.update).toHaveBeenCalledWith(
-      21, expect.objectContaining({ odometer: 52000, notes: 'updated' }),
+      21, expect.objectContaining({ odometer: 52000, notes: 'updated', syncRevision: 1 }),
     );
   });
 
@@ -107,7 +107,7 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     await provider.deleteMaintenanceRecord('21');
 
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
-      entityType: 'maintenanceRecord', operationType: 'delete',
+      entityType: 'maintenanceRecord', operationType: 'delete', baseRevision: 0,
       remoteId: 'remote-record-21',
       payload: { vehicleId: 'remote-vehicle-7' },
       dependsOnOperationIds: ['vehicle-create'],

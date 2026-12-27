@@ -20,6 +20,12 @@ service cloud.firestore {
       return (allowUserWide && !('vehicleId' in data))
         || hasActiveVehicleParent(data);
     }
+    function hasDeletingVehicleParent(data) {
+      return data.get('vehicleId', null) is string
+        && exists(/databases/$(database)/documents/vehicles/$(data.vehicleId))
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.userId == data.userId
+        && get(/databases/$(database)/documents/vehicles/$(data.vehicleId)).data.get('lifecycle', 'active') == 'deleting';
+    }
     function canCreateVehicleChild(allowUserWide) {
       return isOwnerNew() && hasValidChildParent(request.resource.data, allowUserWide);
     }
@@ -28,6 +34,51 @@ service cloud.firestore {
         && isUserIdUnchanged()
         && request.resource.data.get('vehicleId', null) == resource.data.get('vehicleId', null)
         && hasValidChildParent(request.resource.data, allowUserWide);
+    }
+    function maintenanceRecordCreateReceiptValid() {
+      return (
+        !('createOperationId' in request.resource.data)
+        && !('lastMutationOperationId' in request.resource.data)
+        && !('lastMutationRevision' in request.resource.data)
+      ) || (
+        request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.revision == 1
+      );
+    }
+    function maintenanceRecordCreateReceiptUnchanged() {
+      return (
+        !('createOperationId' in resource.data)
+        && !('createOperationId' in request.resource.data)
+      ) || (
+        'createOperationId' in resource.data
+        && request.resource.data.get('createOperationId', null)
+          == resource.data.get('createOperationId', null)
+      ) || (
+        !('createOperationId' in resource.data)
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && resource.data.get('revision', 0) == 0
+        && request.resource.data.revision == 1
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+      );
+    }
+    function maintenanceRecordMutationReceiptValid() {
+      return request.resource.data == resource.data || (
+        request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.get('revision', 0) + 1
+        && request.resource.data.lastMutationOperationId is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && request.resource.data.lastMutationRevision == request.resource.data.revision
+        && maintenanceRecordCreateReceiptUnchanged()
+        && resource.data.get('isDeleted', false) == false
+        && request.resource.data.get('isDeleted', false) in [false, true]
+      );
     }
     function inspectionCreateReceiptUnchanged() {
       return ('createOperationId' in request.resource.data)
@@ -182,9 +233,20 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
     match /maintenanceRecords/{recordId} {
-      allow create: if canCreateVehicleChild(false);
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
+      // Missing IDs reveal no record data; transaction gets can distinguish first create from retry.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow create: if canCreateVehicleChild(false)
+        && maintenanceRecordCreateReceiptValid()
+        && (!('revision' in request.resource.data) || request.resource.data.revision == 1);
+      allow read: if isOwnerExisting() || isAdmin();
+      // Maintenance records are retained as revisioned tombstones for idempotent delete replay.
+      // Vehicle cascade cleanup may physically remove children only after the parent
+      // has entered its owner-scoped deleting lifecycle. User deletes stay tombstoned.
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false)
+        && maintenanceRecordMutationReceiptValid();
       allow list: if isAdmin();
     }
     match /inspectionChecklistStates/{stateId} {

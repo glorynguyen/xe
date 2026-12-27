@@ -23,9 +23,9 @@ export type OilChangeData = Omit<OilChange, 'id' | 'userId' | 'createdAt'>;
 export type OilChangeUpdateData = Partial<Omit<OilChange, 'id' | 'userId' | 'createdAt'>>;
 
 export type ReminderTypeData = Omit<ReminderType, 'id'>;
-export type MaintenanceRecordData = Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>;
+export type MaintenanceRecordData = Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt' | 'revision'>;
 export type MaintenanceRecordUpdateData = Partial<
-  Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt'>
+  Omit<MaintenanceRecord, 'id' | 'userId' | 'createdAt' | 'revision'>
 >;
 export type InspectionLogData = Omit<InspectionLog, 'userId'>;
 
