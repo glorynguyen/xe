@@ -146,6 +146,31 @@ export async function deliverInspectionMutation(
     const snapshot = await transaction.get(reference);
     if (operation.operationType === 'delete') {
       if (operation.entityType === 'inspectionChecklistState') {
+        const assertVehicleStillActive = async (): Promise<boolean> => {
+          const vehicleSnapshot = await transaction.get(doc(firestore, 'vehicles', payload.vehicleId as string));
+          if (!vehicleSnapshot.exists()) {
+            throw new InspectionOutboxOperationError(
+              'Checklist delete cannot verify its remote Vehicle parent.',
+              'conflict',
+            );
+          }
+          const vehicle = vehicleSnapshot.data();
+          if (vehicle.userId !== operation.userId) {
+            throw new InspectionOutboxOperationError(
+              'Checklist delete Vehicle belongs to another account.',
+              'conflict',
+            );
+          }
+          const lifecycle = vehicle.lifecycle ?? 'active';
+          if (lifecycle === 'deleting') return false;
+          if (lifecycle !== 'active') {
+            throw new InspectionOutboxOperationError(
+              `Checklist delete Vehicle has unsupported lifecycle state: ${String(lifecycle)}.`,
+              'conflict',
+            );
+          }
+          return true;
+        };
         if (snapshot.exists()) {
           const existing = snapshot.data();
           assertOwnerAndParent(existing, operation, payload);
@@ -153,6 +178,11 @@ export async function deliverInspectionMutation(
             return { status: 'acknowledged', alreadyApplied: true };
           }
           if (isSuperseded(existing, operation, payload)) {
+            return { status: 'acknowledged', alreadyApplied: true };
+          }
+          // A Vehicle deletion reservation owns cleanup of all child records.
+          // Do not attempt a checklist update/create against a non-active parent.
+          if (!(await assertVehicleStillActive())) {
             return { status: 'acknowledged', alreadyApplied: true };
           }
           transaction.set(reference, cleanData({
@@ -164,6 +194,12 @@ export async function deliverInspectionMutation(
             lastMutationOperationId: operation.operationId,
           }), { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt', 'lastMutationOperationId'] });
           return { status: 'acknowledged', alreadyApplied: false };
+        }
+        // If another device already reserved Vehicle deletion, its child-drain
+        // phase is responsible for this missing checklist; creating a tombstone
+        // would fail the active-parent create rule and block the outbox.
+        if (!(await assertVehicleStillActive())) {
+          return { status: 'acknowledged', alreadyApplied: true };
         }
         // Retain a tombstone so a delayed create retry cannot resurrect this state.
         transaction.set(reference, cleanData({
