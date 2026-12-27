@@ -204,6 +204,7 @@ export async function deliverInspectionMutation(
       transaction.set(reference, cleanData({
         ...payload,
         ...(Object.prototype.hasOwnProperty.call(existing, 'createOperationId') ? { createOperationId: existing.createOperationId } : {}),
+        isDeleted: false,
         lastMutationOperationId: operation.operationId,
       }), { merge: true });
       return { status: 'acknowledged', alreadyApplied: false };
@@ -214,6 +215,7 @@ export async function deliverInspectionMutation(
     transaction.set(reference, cleanData({
       ...payload,
       createOperationId: operation.operationId,
+      isDeleted: false,
       lastMutationOperationId: operation.operationId,
     }));
     return { status: 'acknowledged', alreadyApplied: false };
