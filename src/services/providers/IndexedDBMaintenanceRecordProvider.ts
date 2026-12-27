@@ -209,6 +209,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
       warrantyUntilOdometer: data.warrantyUntilOdometer,
       notes: data.notes,
       receiptPhotos: data.receiptPhotos,
+      ...(this.userId !== 'local' ? { syncRevision: 1 } : {}),
       createdAt: now,
     };
 
@@ -304,10 +305,16 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         const localVehicleId =
           updates.vehicleId !== undefined ? parseLocalVehicleId(updates.vehicleId) : existing.vehicleId;
         const { vehicleId: _, ...rest } = updates;
+        const baseRevision = existing.syncRevision ?? 0;
+        if (!Number.isSafeInteger(baseRevision) || baseRevision < 0 || baseRevision === Number.MAX_SAFE_INTEGER) {
+          throw new Error('Maintenance record has an invalid or exhausted sync revision.');
+        }
+        const nextRevision = baseRevision + 1;
         const updatedRecord: LocalMaintenanceRecord = {
           ...existing,
           ...rest,
           vehicleId: localVehicleId,
+          syncRevision: nextRevision,
         };
         const references = await this.getRemoteReferences(
           localVehicleId,
@@ -336,6 +343,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           localId: String(id),
           remoteId: identity.remoteId,
           operationType: 'update',
+          baseRevision,
           payload: this.buildRemotePayload(updatedRecord, references.remoteVehicleId, references.remoteReminderTypeId),
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
@@ -345,6 +353,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         await maintenanceRecordsTable.update(id, {
           ...rest,
           ...(updates.vehicleId !== undefined ? { vehicleId: localVehicleId } : {}),
+          syncRevision: nextRevision,
         });
       },
     );
@@ -405,6 +414,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           localId: String(id),
           remoteId: identity.remoteId,
           operationType: 'delete',
+          baseRevision: existing.syncRevision ?? 0,
           payload: { vehicleId: references.remoteVehicleId },
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
