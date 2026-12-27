@@ -261,11 +261,13 @@ service cloud.firestore {
       }
       function receiptPhotoIntentUpdateIsClaim() {
         return resource.data.status == 'pending'
+          && (!('nextAttemptAt' in resource.data) || resource.data.nextAttemptAt <= request.time)
           && request.resource.data.status == 'inFlight'
           && request.resource.data.attemptCount == resource.data.attemptCount + 1
           && request.resource.data.claimToken is string
           && request.resource.data.claimToken.size() >= 16
           && request.resource.data.claimToken.size() <= 128
+          && request.resource.data.claimToken != resource.data.get('claimToken', '')
           && request.resource.data.leaseExpiresAt is timestamp
           && request.resource.data.leaseExpiresAt > request.time
           && request.resource.data.leaseExpiresAt <= request.time + duration.value(2, 'm')
@@ -284,6 +286,7 @@ service cloud.firestore {
           && request.resource.data.claimToken is string
           && request.resource.data.claimToken.size() >= 16
           && request.resource.data.claimToken.size() <= 128
+          && request.resource.data.claimToken != resource.data.get('claimToken', '')
           && request.resource.data.leaseExpiresAt is timestamp
           && request.resource.data.leaseExpiresAt > request.time
           && request.resource.data.leaseExpiresAt <= request.time + duration.value(2, 'm')
@@ -294,6 +297,8 @@ service cloud.firestore {
       function receiptPhotoIntentUpdateIsComplete() {
         return resource.data.status == 'inFlight'
           && resource.data.claimToken is string
+          && resource.data.leaseExpiresAt is timestamp
+          && resource.data.leaseExpiresAt > request.time
           && request.resource.data.status == 'completed'
           && request.resource.data.completedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -306,6 +311,8 @@ service cloud.firestore {
       function receiptPhotoIntentUpdateIsFailure() {
         return resource.data.status == 'inFlight'
           && resource.data.claimToken is string
+          && resource.data.leaseExpiresAt is timestamp
+          && resource.data.leaseExpiresAt > request.time
           && request.resource.data.claimToken == resource.data.claimToken
           && request.resource.data.status in ['pending', 'blocked']
           && request.resource.data.attemptCount == resource.data.attemptCount
@@ -314,7 +321,8 @@ service cloud.firestore {
           && (
             (request.resource.data.status == 'pending'
               && request.resource.data.nextAttemptAt is timestamp
-              && request.resource.data.nextAttemptAt > request.time)
+              && request.resource.data.nextAttemptAt > request.time
+              && request.resource.data.nextAttemptAt <= request.time + duration.value(1, 'd'))
             || (request.resource.data.status == 'blocked'
               && !('nextAttemptAt' in request.resource.data))
           )
