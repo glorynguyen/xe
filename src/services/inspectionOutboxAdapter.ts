@@ -144,10 +144,6 @@ export async function deliverInspectionMutation(
 
   return runTransaction(firestore, async (transaction) => {
     const snapshot = await transaction.get(reference);
-    if (operation.entityType === 'inspectionLog' && operation.operationType !== 'create' && operation.operationType !== 'delete') {
-      throw new InspectionOutboxOperationError('Inspection log supports create and delete only.');
-    }
-
     if (operation.operationType === 'delete') {
       if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
       const existing = snapshot.data();
