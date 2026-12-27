@@ -1,6 +1,6 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { adminService } from './adminService';
-import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
 
 vi.mock('./firebase', () => ({
   db: {},
