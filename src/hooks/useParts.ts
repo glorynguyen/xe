@@ -58,28 +58,32 @@ export function useParts(vehicleId?: string) {
         }));
       },
       updatePart: async (id: string, updates: PartUpdateData) => {
-        const existing = await partsTable.get(id);
-        if (existing?.userId !== userId) return;
-
-        await withIndexedDbMutationLock(() => partsTable.update(id, {
-          ...updates,
-          updatedAt: new Date(),
-        }));
+        await withIndexedDbMutationLock(async () => {
+          const existing = await partsTable.get(id);
+          if (existing?.userId !== userId) return;
+          await partsTable.update(id, {
+            ...updates,
+            updatedAt: new Date(),
+          });
+        });
       },
       adjustPartQuantity: async (id: string, delta: number) => {
-        const existing = await partsTable.get(id);
-        if (existing?.userId !== userId) return;
-
-        await withIndexedDbMutationLock(() => partsTable.update(id, {
-          quantity: Math.max(0, existing.quantity + delta),
-          updatedAt: new Date(),
-        }));
+        await withIndexedDbMutationLock(async () => {
+          const existing = await partsTable.get(id);
+          if (existing?.userId !== userId) return;
+          await partsTable.update(id, {
+            quantity: Math.max(0, existing.quantity + delta),
+            updatedAt: new Date(),
+          });
+        });
       },
       deletePart: async (id: string) => {
-        const existing = await partsTable.get(id);
-        if (existing?.userId === userId) {
-          await withIndexedDbMutationLock(() => partsTable.delete(id));
-        }
+        await withIndexedDbMutationLock(async () => {
+          const existing = await partsTable.get(id);
+          if (existing?.userId === userId) {
+            await partsTable.delete(id);
+          }
+        });
       },
     }),
     [userId],
