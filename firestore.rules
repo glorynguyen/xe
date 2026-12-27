@@ -259,9 +259,75 @@ service cloud.firestore {
           && record.data.lastMutationOperationId == request.resource.data.operationId
           && record.data.lastMutationRevision == request.resource.data.recordRevision;
       }
+      function receiptPhotoIntentUpdateIsClaim() {
+        return resource.data.status == 'pending'
+          && request.resource.data.status == 'inFlight'
+          && request.resource.data.attemptCount == resource.data.attemptCount + 1
+          && request.resource.data.claimToken is string
+          && request.resource.data.claimToken.size() >= 16
+          && request.resource.data.claimToken.size() <= 128
+          && request.resource.data.leaseExpiresAt is timestamp
+          && request.resource.data.leaseExpiresAt > request.time
+          && request.resource.data.leaseExpiresAt <= request.time + duration.value(2, 'm')
+          && !('completedAt' in request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'attemptCount', 'claimToken', 'leaseExpiresAt',
+            'nextAttemptAt', 'lastError'
+          ]);
+      }
+      function receiptPhotoIntentUpdateIsReclaim() {
+        return resource.data.status == 'inFlight'
+          && resource.data.leaseExpiresAt is timestamp
+          && resource.data.leaseExpiresAt <= request.time
+          && request.resource.data.status == 'inFlight'
+          && request.resource.data.attemptCount == resource.data.attemptCount + 1
+          && request.resource.data.claimToken is string
+          && request.resource.data.claimToken.size() >= 16
+          && request.resource.data.claimToken.size() <= 128
+          && request.resource.data.leaseExpiresAt is timestamp
+          && request.resource.data.leaseExpiresAt > request.time
+          && request.resource.data.leaseExpiresAt <= request.time + duration.value(2, 'm')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'attemptCount', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'
+          ]);
+      }
+      function receiptPhotoIntentUpdateIsComplete() {
+        return resource.data.status == 'inFlight'
+          && resource.data.claimToken is string
+          && request.resource.data.status == 'completed'
+          && request.resource.data.claimToken == resource.data.claimToken
+          && request.resource.data.completedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'completedAt', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'
+          ])
+          && !('leaseExpiresAt' in request.resource.data)
+          && !('nextAttemptAt' in request.resource.data)
+          && !('lastError' in request.resource.data);
+      }
+      function receiptPhotoIntentUpdateIsFailure() {
+        return resource.data.status == 'inFlight'
+          && resource.data.claimToken is string
+          && request.resource.data.claimToken == resource.data.claimToken
+          && request.resource.data.status in ['pending', 'blocked']
+          && request.resource.data.attemptCount == resource.data.attemptCount
+          && request.resource.data.lastError is string
+          && request.resource.data.lastError.size() <= 500
+          && (
+            (request.resource.data.status == 'pending'
+              && request.resource.data.nextAttemptAt is timestamp
+              && request.resource.data.nextAttemptAt > request.time)
+            || (request.resource.data.status == 'blocked'
+              && !('nextAttemptAt' in request.resource.data))
+          )
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'claimToken', 'leaseExpiresAt', 'nextAttemptAt', 'lastError'
+          ])
+          && !('claimToken' in request.resource.data)
+          && !('leaseExpiresAt' in request.resource.data);
+      }
       allow get, list: if isOwnerExisting();
       // Intents are created atomically with their owning Maintenance Record mutation.
-      // The client cannot rewrite or delete delivery state outside that transaction.
+      // Delivery metadata may change only through the fenced owner-scoped state machine.
       allow create: if isAuthenticated()
         && request.resource.data.keys().hasOnly([
           'jobId', 'userId', 'maintenanceRecordId', 'photoId', 'action',
