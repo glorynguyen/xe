@@ -43,6 +43,15 @@ export function useVehicles() {
   }, []);
 
   useEffect(() => {
+    if (!user) {
+      clearVehicleSyncReady();
+      setSyncReadyUser(null);
+      return;
+    }
+    if (readyUserId === user.uid) setSyncReadyUser(user);
+  }, [user]);
+
+  useEffect(() => {
     if (!user) return;
     const handleSyncReady = (event: Event) => {
       const detail = (event as VehicleSyncReadyEvent).detail;
