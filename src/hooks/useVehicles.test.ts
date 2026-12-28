@@ -182,6 +182,36 @@ describe('useVehicles', () => {
     }
   });
 
+  test('schedules receipt photo retries at their persisted nextAttemptAt', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    localDbMocks.photoJobs = [{
+      userId: 'photo-retry-user', jobId: 'photo-retry-job', status: 'pending',
+      nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
+    }];
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-retry-user' } });
+
+    try {
+      renderHook(() => useVehicles({ syncRuntime: true }));
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+          detail: { userId: 'photo-retry-user' },
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_100);
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      localDbMocks.photoJobs = [];
+    }
+  });
+
   test('should fetch vehicles on mount', async () => {
     const { result } = renderHook(() => useVehicles());
 
