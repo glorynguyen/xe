@@ -37,6 +37,7 @@ export default defineConfig([
       'cypress/**/*.{ts,tsx}',
       'cypress.config.ts',
       'tests/**/*.{ts,tsx}',
+      'src/test/**/*.{ts,tsx}',
       '**/*.test.{ts,tsx}',
       '**/*.spec.{ts,tsx}',
       'eslint.config.js',
