@@ -28,7 +28,7 @@ const state = vi.hoisted(() => {
   const db = {
     transaction: async (_mode: string, _tables: unknown[], callback: () => unknown) => callback(),
   };
-  return { table, photoTable, db, snapshotNext: undefined as ((snapshot: any) => void) | undefined };
+  return { table, photoTable, db, snapshotNext: undefined as ((snapshot: any) => void) | undefined, snapshotError: undefined as ((error: Error) => void) | undefined };
 });
 
 const mocks = vi.hoisted(() => ({
@@ -91,7 +91,8 @@ describe('receipt photo cloud/local reconciliation', () => {
     mocks.currentUser = { uid: 'u1' };
     mocks.docs = [];
     state.snapshotNext = undefined;
-    mocks.onSnapshot.mockImplementation((_query: unknown, next: (snapshot: any) => void) => { state.snapshotNext = next; return vi.fn(); });
+    state.snapshotError = undefined;
+    mocks.onSnapshot.mockImplementation((_query: unknown, next: (snapshot: any) => void, error: (error: Error) => void) => { state.snapshotNext = next; state.snapshotError = error; return vi.fn(); });
     mocks.collection.mockReturnValue('collection-ref');
     mocks.doc.mockReturnValue('document-ref');
     mocks.getDoc.mockResolvedValue({
@@ -238,6 +239,47 @@ describe('receipt photo cloud/local reconciliation', () => {
     expect(() => subscribeToReceiptPhotoIntentChanges('u1', vi.fn()))
       .toThrow('matching authenticated account');
     expect(mocks.onSnapshot).not.toHaveBeenCalled();
+  });
+
+
+  test('wakes on blocked transitions but not unchanged states or removals', () => {
+    const onChange = vi.fn();
+    const stop = subscribeToReceiptPhotoIntentChanges('u1', onChange);
+    const docSnapshot = (id: string, status: string) => ({ id, data: () => ({ status }) });
+    const snapshot = (changes: Array<{ type: string; doc: ReturnType<typeof docSnapshot> }>, docs: ReturnType<typeof docSnapshot>[] = []) => ({
+      docs, docChanges: () => changes,
+    });
+    state.snapshotNext?.(snapshot([], [docSnapshot('job-1', 'pending')]));
+    state.snapshotNext?.(snapshot([{ type: 'modified', doc: docSnapshot('job-1', 'pending') }]));
+    expect(onChange).not.toHaveBeenCalled();
+    state.snapshotNext?.(snapshot([{ type: 'modified', doc: docSnapshot('job-1', 'blocked') }]));
+    expect(onChange).toHaveBeenCalledOnce();
+    state.snapshotNext?.(snapshot([{ type: 'removed', doc: docSnapshot('job-1', 'blocked') }]));
+    expect(onChange).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  test('reports listener errors only while its account remains authenticated', () => {
+    const onError = vi.fn();
+    const onChange = vi.fn();
+    mocks.onSnapshot.mockImplementationOnce((_query: unknown, next: (snapshot: any) => void, error: (error: Error) => void) => {
+      state.snapshotNext = next;
+      state.snapshotError = error;
+      return vi.fn();
+    });
+    subscribeToReceiptPhotoIntentChanges('u1', onChange, onError);
+    const failure = new Error('Firestore listener unavailable');
+    state.snapshotError?.(failure);
+    expect(onError).toHaveBeenCalledWith(failure);
+
+    mocks.currentUser = { uid: 'u2' };
+    state.snapshotNext?.({
+      docs: [],
+      docChanges: () => [{ type: 'added', doc: { id: 'late', data: () => ({ status: 'pending' }) } }],
+    });
+    state.snapshotError?.(new Error('stale account listener'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
   });
 
 });
