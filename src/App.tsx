@@ -45,10 +45,6 @@ import { useVehicles, markVehicleSyncReady, clearVehicleSyncReady } from './hook
 import { useInspectionSyncRuntime } from './hooks/useInspectionSyncRuntime';
 import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
-import {
-  migrateOilChangesToMaintenanceRecords,
-  migrateFirestoreOilChangesToMaintenanceRecords,
-} from './utils/migration';
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './contexts/ThemeProvider';
 import { CurrencyProvider } from './contexts/CurrencyProvider';
@@ -88,8 +84,8 @@ function AppContent() {
   useEffect(() => {
     const checkLocalData = async () => {
       try {
-        // Run migration
-        await migrateOilChangesToMaintenanceRecords();
+        // Legacy oilChanges remain a distinct history entity. Conversion to
+        // Maintenance Records is an explicit migration, never an app-startup side effect.
 
         // If user is logged in, go straight to dashboard
         if (user) {
@@ -133,20 +129,11 @@ function AppContent() {
         const result = await performUserSignInSync(user);
         if (cancelled) return;
 
-        // Run Firebase migration for oilChanges -> maintenanceRecords
-        const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
-        if (cancelled) return;
-        if (migrationResult.migrated > 0) {
-          console.log(
-            `[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`,
-          );
-        }
-
         if (result.needsUserInput) {
           // Both local and cloud data exist - show modal for user choice
           setShowSyncModal(true);
         } else {
-          // Do not replay durable local intent until ownership/migration checks finish.
+          // Do not replay durable local intent until account ownership checks finish.
           markVehicleSyncReady(user);
           window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
           // Sync completed automatically
