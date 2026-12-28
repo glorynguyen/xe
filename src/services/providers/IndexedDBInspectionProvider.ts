@@ -116,9 +116,21 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
         const hadRemoteIdentity = Boolean(identity);
+        const previousOperations = await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [this.userId, 'inspectionChecklistState', vehicleId, 0],
+            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
+          )
+          .toArray();
+        const latestOperationAt = previousOperations.reduce(
+          (latest, operation) => Math.max(latest, operation.createdAt.getTime()),
+          0,
+        );
         const previousWatermark = Math.max(
           identity?.remoteRevision ?? 0,
           identity?.updatedAt.getTime() ?? 0,
+          latestOperationAt,
         );
         if (now.getTime() <= previousWatermark) {
           now = new Date(previousWatermark + 1);
@@ -143,13 +155,6 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           });
         }
 
-        const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionChecklistState', vehicleId, 0],
-            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
-          )
-          .toArray();
         const dependencies = Array.from(
           new Set([
             ...reference.dependencies,
