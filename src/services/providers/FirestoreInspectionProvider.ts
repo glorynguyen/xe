@@ -90,7 +90,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           console.error('Error observing inspection checklist state:', error);
           // A transient listener error is not a deletion signal. Keep the last
           // materialized Dexie state untouched and wait for the next snapshot.
-          onUpdate(null);
+          if (!cancelled) onUpdate(null);
         },
       );
       unsubscribeRemote = subscribe(this.stateDocId(identity.remoteId), true);
@@ -98,6 +98,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         unsubscribeLegacy = subscribe(this.stateDocId(identity.localId), false);
       }
     }).catch((error) => {
+      if (cancelled) return;
       console.error('Unable to resolve inspection Vehicle identity:', error);
       onUpdate(null);
     });
@@ -213,8 +214,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         materializationQueue = materializationQueue.then(() => {
           if (cancelled) return;
           return materializeInspectionLogsSnapshot(this.userId, documents);
-        },
-        ).catch((error) => {
+        }).catch((error) => {
           console.error('Unable to materialize Inspection log snapshots:', error);
         });
         void Promise.all(snapshot.docs.map(async (logDoc) => {
