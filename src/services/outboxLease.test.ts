@@ -255,6 +255,45 @@ describe('outbox lease transaction clock and fencing', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  test('releases an expired out-of-scope entity lease without dispatching it', async () => {
+    const expiredMaintenance = operation({
+      sequence: 1,
+      operationId: 'maintenance-op',
+      entityType: 'maintenanceRecord',
+      status: 'inFlight',
+      claimToken: 'old-maintenance-claim',
+      leaseExpiresAt: new Date('2026-12-27T09:59:00.000Z'),
+    });
+    const vehicle = operation({
+      sequence: 2,
+      operationId: 'vehicle-op',
+      entityType: 'vehicle',
+      status: 'pending',
+      localId: 'vehicle-1',
+    });
+    mocks.target = vehicle;
+    mocks.accountEntries = [expiredMaintenance, vehicle];
+    mocks.get.mockResolvedValue(vehicle);
+
+    await expect(claimOutboxOperation({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-claim',
+      leaseDurationMs: 60_000,
+    })).resolves.toMatchObject({ sequence: 2, operationId: 'vehicle-op' });
+
+    expect(mocks.update).toHaveBeenCalledWith(1, {
+      status: 'pending',
+      claimToken: undefined,
+      claimedAt: undefined,
+      leaseExpiresAt: undefined,
+    });
+    expect(mocks.update).toHaveBeenCalledWith(2, expect.objectContaining({
+      status: 'inFlight',
+      claimToken: 'vehicle-claim',
+    }));
+  });
+
   test('claims using transaction time after waiting, not the stale caller timestamp', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
