@@ -54,10 +54,10 @@ export class IndexedDBPartProvider {
       throw new Error('Part parent Vehicle has no persisted remote identity.');
     }
     const operations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', String(localVehicleId), 0],
-        [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+      .where('userId')
+      .equals(this.userId)
+      .filter((entry) =>
+        entry.entityType === 'vehicle' && entry.localId === String(localVehicleId),
       )
       .toArray();
     const pending = operations.filter((entry) => entry.status !== 'acknowledged');
@@ -72,11 +72,9 @@ export class IndexedDBPartProvider {
 
   private async getPreviousPartOperations(localId: string) {
     return syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'part', localId, 0],
-        [this.userId, 'part', localId, Number.MAX_SAFE_INTEGER],
-      )
+      .where('userId')
+      .equals(this.userId)
+      .filter((entry) => entry.entityType === 'part' && entry.localId === localId)
       .toArray();
   }
 
