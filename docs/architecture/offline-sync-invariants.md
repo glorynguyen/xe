@@ -2,7 +2,7 @@
 
 ## Scope and current rollout boundary
 
-This document describes the authenticated Vehicle, Maintenance Record, custom ReminderType, Inspection, and Vehicle Document offline-first rollout. Vehicle, Maintenance Record, custom ReminderType, and Inspection UI reads/mutations are local-first through Dexie. Vehicle Document writes made through its IndexedDB provider are journaled atomically and its outbox adapter is now enabled in account replay; the UI repository and cloud-to-Dexie snapshot path are still pending migration.
+This document describes the authenticated Vehicle, Maintenance Record, custom ReminderType, Inspection, and Vehicle Document offline-first rollout. Vehicle, Maintenance Record, custom ReminderType, and Inspection UI reads/mutations are local-first through Dexie. Vehicle Document reads and writes now use Dexie for authenticated and signed-out sessions; authenticated mutations are journaled atomically, the account worker replays them, and an owner-scoped server snapshot listener materializes cloud documents into Dexie.
 
 No Firestore Rules, indexes, Storage, Hosting, production data, or Firebase deployment
 changes are part of this architecture.
@@ -30,9 +30,11 @@ changes are part of this architecture.
    transactions or owner/parent-validated mutation receipts; Vehicle and Maintenance
    Record use revision checks and deletion tombstones. Inspection checklist/log adapters
    use owner/parent checks, stable operation receipts, and timestamp ordering for
-   checklist upserts/deletes. Inspection cloud snapshots
-   are materialized into Dexie only after account/parent validation and only when no pending
-   local operation would be overwritten. A retry of an operation
+   checklist upserts/deletes. Inspection and Vehicle Document cloud snapshots are materialized into Dexie only after
+   account/parent validation and only when no pending local operation would be overwritten.
+   Vehicle Document reconciliation uses updatedAt as its monotonic watermark, preserves
+   remote tombstones, and treats absence as deletion only from a complete server snapshot.
+   A retry of an operation
    whose remote outcome is unknown must be idempotent.
 6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie
    in a transaction. A snapshot may not overwrite a row with unresolved local intent or
@@ -73,6 +75,7 @@ changes are part of this architecture.
   claim.
 - **S6 — Adapter isolation:** the account worker dispatches only the enabled Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state/log, and Vehicle Document adapters. Fuel, Parts, and legacy oil-change work remain out of scope until their providers, adapters, snapshot reconciliation, and rules are complete; releasing an expired out-of-scope lease only returns it to pending.
 - **S12 — Inspection snapshot safety:** Inspection cloud snapshots are owner- and parent-validated, translated through the Vehicle identity map, and cannot overwrite non-acknowledged local intent. A checklist tombstone cannot be reversed by an older active snapshot; a malformed log document is never interpreted as remote absence.
+- **S13 — Vehicle Document snapshot safety:** only complete server-confirmed owner-scoped snapshots are authoritative. Every active document must resolve to an owner-matched local Vehicle; non-acknowledged local intent wins; timestamp watermarks and durable tombstones prevent stale resurrection; unrelated legacy local rows are never overwritten on a remote-ID collision.
 - **S7 — Ordering:** earlier unresolved operations for the same entity block later
   operations. Cross-entity ordering is represented by explicit operation dependencies,
   not by accidental global sequence order.
