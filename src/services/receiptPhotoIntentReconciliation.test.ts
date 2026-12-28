@@ -24,10 +24,11 @@ const state = vi.hoisted(() => {
     reset: () => { rows = []; nextId = 1; },
     rows: () => rows,
   };
+  const photoTable = { get: vi.fn(async () => null) };
   const db = {
     transaction: async (_mode: string, _tables: unknown[], callback: () => unknown) => callback(),
   };
-  return { table, db };
+  return { table, photoTable, db };
 });
 
 const mocks = vi.hoisted(() => ({
@@ -44,7 +45,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./firebase', () => ({ auth: { get currentUser() { return mocks.currentUser; } }, db: {} }));
-vi.mock('./localDb', () => ({ default: state.db, receiptPhotoJobsTable: state.table }));
+vi.mock('./localDb', () => ({ default: state.db, receiptPhotoJobsTable: state.table, receiptPhotosTable: state.photoTable }));
 vi.mock('./indexedDbCoordination', () => ({
   withIndexedDbMutationLock: (operation: () => Promise<unknown>) => operation(),
 }));
@@ -84,6 +85,7 @@ describe('receipt photo cloud/local reconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.table.reset();
+    state.photoTable.get.mockResolvedValue(null);
     mocks.currentUser = { uid: 'u1' };
     mocks.docs = [];
     mocks.collection.mockReturnValue('collection-ref');
@@ -95,15 +97,24 @@ describe('receipt photo cloud/local reconciliation', () => {
     mocks.getDocs.mockImplementation(async () => ({ docs: mocks.docs }));
   });
 
-  test('imports missing pending jobs as metadata-only local work', async () => {
-    mocks.docs = [cloudIntent('pending-1', 'pending')];
+  test('imports missing pending delete jobs as metadata-only local work', async () => {
+    mocks.docs = [cloudIntent('pending-1', 'pending', { action: 'delete' })];
     await expect(reconcileReceiptPhotoIntents('u1')).resolves.toMatchObject({
       imported: 1, markedCompleted: 0, markedBlocked: 0,
     });
     expect(state.table.rows()[0]).toMatchObject({
-      jobId: 'pending-1', userId: 'u1', status: 'pending', attemptCount: 0,
+      jobId: 'pending-1', userId: 'u1', action: 'delete', status: 'pending', attemptCount: 0,
     });
     expect(state.table.rows()[0]).not.toHaveProperty('blob');
+  });
+
+  test('does not import an upload intent when this device has no binary blob', async () => {
+    mocks.docs = [cloudIntent('remote-upload', 'pending')];
+    await expect(reconcileReceiptPhotoIntents('u1')).resolves.toMatchObject({
+      imported: 0, skippedMissingBlob: 1,
+    });
+    expect(state.table.add).not.toHaveBeenCalled();
+    expect(state.photoTable.get).toHaveBeenCalledWith('photo-1');
   });
 
   test('propagates cloud completed to a local pending job and clears stale lease fields', async () => {
