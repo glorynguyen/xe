@@ -143,6 +143,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
             localId: vehicleId,
             remoteId,
             remoteDeleted: false,
+            remoteSource: 'canonical',
             createdAt: now,
             updatedAt: now,
           });
@@ -151,6 +152,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           // Clear the local tombstone before enqueueing the ordered upsert.
           await syncIdentityMapTable.update(identity.id!, {
             remoteDeleted: false,
+            remoteSource: 'canonical',
             updatedAt: now,
           });
         }
@@ -228,12 +230,14 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
             localId: vehicleId,
             remoteId: expectedRemoteId,
             remoteDeleted: true,
+            remoteSource: 'canonical',
             createdAt: tombstoneAt,
             updatedAt: tombstoneAt,
           });
         } else {
           await syncIdentityMapTable.update(identity.id!, {
             remoteDeleted: true,
+            remoteSource: 'canonical',
             updatedAt: tombstoneAt,
           });
         }

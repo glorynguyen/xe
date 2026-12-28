@@ -29,7 +29,11 @@ async function pending(userId: string, entityType: 'inspectionChecklistState' | 
   return rows.some(row => row.status !== 'acknowledged');
 }
 
-export async function materializeInspectionChecklistSnapshot(userId: string, snapshot: InspectionRemoteSnapshot) {
+export async function materializeInspectionChecklistSnapshot(
+  userId: string,
+  snapshot: InspectionRemoteSnapshot,
+  source: 'canonical' | 'legacy' = 'canonical',
+) {
   if (!userId.trim()) throw new Error('Inspection checklist materialization requires an account ID.');
   const stats = result();
   const data = snapshot?.data;
@@ -60,15 +64,24 @@ export async function materializeInspectionChecklistSnapshot(userId: string, sna
     }
     if (await pending(userId, 'inspectionChecklistState', vehicleIdentity.localId)) { stats.skippedPending++; return; }
     const revision = updatedAt.getTime();
-    if (identity?.remoteRevision !== undefined && revision < identity.remoteRevision) { stats.skippedStale++; return; }
-    const tombstoneWatermark = identity?.remoteRevision ?? identity?.updatedAt.getTime();
-    if (identity?.remoteDeleted && revision <= (tombstoneWatermark ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
+    if (source === 'legacy' && identity && identity.remoteSource !== 'legacy') {
+      // Once a canonical remote-ID document has been observed, a fallback
+      // local-ID document can never replace it, even if its timestamp is newer.
+      stats.skippedStale++; return;
+    }
+    const replacingLegacy = source === 'canonical' && identity?.remoteSource === 'legacy';
+    if (!replacingLegacy) {
+      if (identity?.remoteRevision !== undefined && revision < identity.remoteRevision) { stats.skippedStale++; return; }
+      const tombstoneWatermark = identity?.remoteRevision ?? identity?.updatedAt.getTime();
+      if (identity?.remoteDeleted && revision <= (tombstoneWatermark ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
+    }
     const existing = await inspectionChecklistStatesTable.get(vehicleIdentity.localId);
     if (existing && (existing.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
-    if (existing && existing.updatedAt > updatedAt) { stats.skippedStale++; return; }
+    if (!replacingLegacy && existing && existing.updatedAt > updatedAt) { stats.skippedStale++; return; }
     const values = {
       userId, entityType: 'inspectionChecklistState' as const, localId: vehicleIdentity.localId,
       remoteId: snapshot.id, remoteRevision: revision, remoteDeleted: data.isDeleted === true,
+      remoteSource: source,
       createdAt: identity?.createdAt ?? new Date(), updatedAt,
     };
     if (identity?.id !== undefined) await syncIdentityMapTable.put({ ...identity, ...values, id: identity.id });
@@ -121,7 +134,7 @@ export async function reconcileInspectionChecklistSnapshots(
     }
   }
 
-  for (const { identity, snapshot } of selected.values()) {
+  for (const { identity, snapshot, canonical } of selected.values()) {
     const data = snapshot.data;
     const hasKnownVehicleReference = data?.vehicleId === identity.localId ||
       data?.vehicleId === identity.remoteId;
@@ -131,7 +144,7 @@ export async function reconcileInspectionChecklistSnapshots(
           data: { ...data, vehicleId: identity.remoteId },
         }
       : snapshot;
-    const item = await materializeInspectionChecklistSnapshot(userId, normalized);
+    const item = await materializeInspectionChecklistSnapshot(userId, normalized, canonical ? 'canonical' : 'legacy');
     stats.inserted += item.inserted;
     stats.updated += item.updated;
     stats.deleted += item.deleted;

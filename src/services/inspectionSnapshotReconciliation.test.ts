@@ -61,11 +61,21 @@ describe('Inspection snapshot reconciliation', () => {
       id: 'user-1_vehicle-cloud',
       data: {
         userId: 'user-1', vehicleId: 'vehicle-cloud', checkedItems: {},
-        isDeleted: true, updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+        isDeleted: true, updatedAt: new Date('2025-12-31T00:00:00.000Z'),
       },
     };
+    // Canonical remote-ID documents win even when a legacy local-ID document
+    // carries a later timestamp.
     const canonicalResult = await reconcileInspectionChecklistSnapshots('user-1', [legacy, canonicalTombstone]);
     expect(canonicalResult.deleted).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+
+    const lateLegacy = {
+      ...legacy,
+      data: { ...legacy.data, checkedItems: { brakes: true, lights: true }, updatedAt: new Date('2026-01-04T00:00:00.000Z') },
+    };
+    const ignoredLegacy = await reconcileInspectionChecklistSnapshots('user-1', [lateLegacy]);
+    expect(ignoredLegacy.skippedStale).toBe(1);
     expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
   });
 
