@@ -20,7 +20,7 @@ async function readCloudDocument(
   const response = await request.get(documentUrl(collection, id), {
     headers: { Authorization: `Bearer ${idToken}` },
   });
-  expect(response.ok(), `Firestore ${collection}/${id} should exist`).toBe(true);
+  if (!response.ok()) return null;
   return response.json() as Promise<{
     fields?: Record<string, {
       stringValue?: string;
@@ -161,10 +161,11 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
 
   await expect.poll(async () => {
     const job = await readCloudDocument(request, signedIn.idToken, 'receiptPhotoJobs', local.uploadJobId);
-    return job.fields?.status?.stringValue;
+    return job?.fields?.status?.stringValue;
   }).toBe('completed');
   const uploadJobRow = await readCloudDocument(request, signedIn.idToken, 'receiptPhotoJobs', local.uploadJobId);
-  expect(uploadJobRow.fields).not.toHaveProperty('blob');
+  expect(uploadJobRow).toBeTruthy();
+  expect(uploadJobRow?.fields).not.toHaveProperty('blob');
   await expect.poll(async () => {
     const jobs = await readIndexedDB(page, DB_NAME, 'receiptPhotoJobs') as Array<{ jobId: string; status: string }>;
     return jobs.find((job) => job.jobId === local.uploadJobId)?.status;
@@ -212,10 +213,11 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
 
   await expect.poll(async () => {
     const record = await readCloudDocument(request, signedIn.idToken, 'maintenanceRecords', remoteRecordId);
-    return record.fields?.revision?.integerValue;
+    return record?.fields?.revision?.integerValue;
   }).toBe('2');
   const updatedCloudRecord = await readCloudDocument(request, signedIn.idToken, 'maintenanceRecords', remoteRecordId);
-  expect(updatedCloudRecord.fields?.receiptPhotos?.arrayValue?.values ?? []).toHaveLength(0);
+  expect(updatedCloudRecord).toBeTruthy();
+  expect(updatedCloudRecord?.fields?.receiptPhotos?.arrayValue?.values ?? []).toHaveLength(0);
 
   const localBlobAfterDelete = await page.evaluate(async (photoId) => {
     const { getPhotoBlob } = await import(/* @vite-ignore */ '/src/services/photoService.ts');
@@ -236,5 +238,5 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
   expect(cloudPhotoAfterDelete).toBe(true);
 
   const cloudDeleteJob = await readCloudDocument(request, signedIn.idToken, 'receiptPhotoJobs', deleteJob);
-  expect(cloudDeleteJob.fields?.status?.stringValue).toBe('completed');
+  expect(cloudDeleteJob?.fields?.status?.stringValue).toBe('completed');
 });
