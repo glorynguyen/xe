@@ -2,6 +2,7 @@ import { vi, describe, test, expect, beforeEach } from 'vitest';
 
 const mockIdentityQuery = vi.hoisted(() => ({
   first: vi.fn().mockResolvedValue(undefined),
+  toArray: vi.fn().mockResolvedValue([]),
   delete: vi.fn().mockResolvedValue(0),
 }));
 const mockIdentityTable = vi.hoisted(() => ({
@@ -147,6 +148,7 @@ describe('SyncService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIdentityQuery.first.mockResolvedValue(undefined);
+    mockIdentityQuery.toArray.mockResolvedValue([]);
     mockIdentityQuery.delete.mockResolvedValue(0);
     mockOutboxQuery.count.mockResolvedValue(0);
     mockOutboxQuery.toArray.mockResolvedValue([]);
@@ -636,6 +638,7 @@ describe('SyncService', () => {
       (getDocs as any)
         .mockResolvedValueOnce(mockVehiclesSnapshot)
         .mockResolvedValueOnce(mockRecordsSnapshot)
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce(mockTypesSnapshot)
         .mockResolvedValueOnce({
           docs: [
@@ -696,7 +699,7 @@ describe('SyncService', () => {
         const download = syncService.downloadCloudDataToLocal();
         await Promise.resolve();
 
-        expect(getDocs).toHaveBeenCalledTimes(6);
+        expect(getDocs).toHaveBeenCalledTimes(7);
         expect(lockRequest).not.toHaveBeenCalled();
 
         resolveFetch({ docs: [] });
