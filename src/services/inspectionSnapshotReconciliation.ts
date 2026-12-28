@@ -121,7 +121,7 @@ export async function reconcileInspectionChecklistSnapshots(
     }
   }
 
-  for (const { identity, snapshot, canonical } of selected.values()) {
+  for (const { identity, snapshot } of selected.values()) {
     const data = snapshot.data;
     const hasKnownVehicleReference = data?.vehicleId === identity.localId ||
       data?.vehicleId === identity.remoteId;
@@ -130,9 +130,7 @@ export async function reconcileInspectionChecklistSnapshots(
           id: `${userId}_${identity.remoteId}`,
           data: { ...data, vehicleId: identity.remoteId },
         }
-      : canonical
-        ? snapshot
-        : snapshot;
+      : snapshot;
     const item = await materializeInspectionChecklistSnapshot(userId, normalized);
     stats.inserted += item.inserted;
     stats.updated += item.updated;
