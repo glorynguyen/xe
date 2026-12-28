@@ -133,6 +133,17 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(mocks.complete).toHaveBeenCalledWith('job-2', 'local-lease-token');
   });
 
+  test('does not acknowledge or clean local data after an account switch during cloud acknowledgement', async () => {
+    mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'delete' }]);
+    mocks.cloudComplete.mockImplementationOnce(async () => {
+      mocks.currentUser = { uid: 'u2' };
+      return true;
+    });
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.deleteLocal).not.toHaveBeenCalled();
+  });
+
   test('blocks an upload permanently when its local blob is missing in both queues', async () => {
     mocks.getBlob.mockResolvedValue(null);
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
