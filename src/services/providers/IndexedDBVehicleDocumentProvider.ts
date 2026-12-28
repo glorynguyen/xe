@@ -64,11 +64,9 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
     }
 
     const operations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', vehicleId, 0],
-        [this.userId, 'vehicle', vehicleId, Number.MAX_SAFE_INTEGER],
-      )
+      .where('userId')
+      .equals(this.userId)
+      .filter((operation) => operation.entityType === 'vehicle' && operation.localId === vehicleId)
       .toArray();
     const pending = operations.filter((operation) => operation.status !== 'acknowledged');
     if (pending.some((operation) => operation.operationType === 'delete')) {
@@ -183,11 +181,9 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         const { vehicleId: _vehicleId, ...rest } = updates;
         const updated: LocalVehicleDocument = { ...existing, ...rest, updatedAt: new Date() };
         const previous = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'vehicleDocument', id, 0],
-            [this.userId, 'vehicleDocument', id, Number.MAX_SAFE_INTEGER],
-          )
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) => operation.entityType === 'vehicleDocument' && operation.localId === id)
           .toArray();
         const dependencies = Array.from(new Set([
           ...previous.filter((op) => op.status !== 'acknowledged').map((op) => op.operationId),
