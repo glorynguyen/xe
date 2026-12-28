@@ -91,6 +91,28 @@ describe('account-scoped sync outbox worker', () => {
     mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
   });
 
+  test('respects the ten-operation batch limit when the queue is larger', async () => {
+    mocks.entries = Array.from({ length: 12 }, (_, index) =>
+      entry({ sequence: index + 1, operationId: `vehicle-${index + 1}`, localId: String(index + 1) }),
+    );
+    const claimedSequences: number[] = [];
+    mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => {
+      claimedSequences.push(sequence);
+      return {
+        sequence, operationId: `vehicle-${sequence}`, userId: 'u1', claimToken: 'lease-1',
+        claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120_000),
+      };
+    });
+    mocks.get.mockImplementation(async (sequence: number) =>
+      claimedEntry(entry({ sequence, operationId: `vehicle-${sequence}`, localId: String(sequence) })),
+    );
+
+    await expect(processVehicleSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 10, completed: 10,
+    });
+    expect(claimedSequences).toHaveLength(10);
+  });
+
   test('Vehicle-only replay never dispatches pending non-Vehicle operations', async () => {
     mocks.entries = [
       entry({ sequence: 1 }),
