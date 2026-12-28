@@ -124,7 +124,7 @@ describe('IndexedDBOilChangeProvider', () => {
       userId: 'account-1', vehicleId: 7, syncRevision: 1,
     }));
     expect(mocks.syncIdentityMapTable.add).toHaveBeenCalledWith(expect.objectContaining({
-      entityType: 'oilChange', localId: '9', remoteId: 'legacy_account-1_oilChange_9',
+      entityType: 'oilChange', localId: '9', remoteId: expect.stringMatching(/^legacy_account-1_oilChange_[0-9a-f-]{36}$/),
     }));
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'oilChange',
