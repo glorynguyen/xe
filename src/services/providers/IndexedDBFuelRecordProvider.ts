@@ -59,10 +59,10 @@ export class IndexedDBFuelRecordProvider {
             throw new Error('Fuel record parent Vehicle has no persisted remote identity.');
           }
           const vehicleOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [this.userId, 'vehicle', String(localVehicleId), 0],
-              [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+            .where('userId')
+            .equals(this.userId)
+            .filter((entry) =>
+              entry.entityType === 'vehicle' && entry.localId === String(localVehicleId),
             )
             .toArray();
           const pendingVehicleOperations = vehicleOperations.filter(
@@ -145,17 +145,17 @@ export class IndexedDBFuelRecordProvider {
           }
 
           const vehicleOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [this.userId, 'vehicle', String(localVehicleId), 0],
-              [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+            .where('userId')
+            .equals(this.userId)
+            .filter((entry) =>
+              entry.entityType === 'vehicle' && entry.localId === String(localVehicleId),
             )
             .toArray();
           const recordOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [this.userId, 'fuelRecord', id, 0],
-              [this.userId, 'fuelRecord', id, Number.MAX_SAFE_INTEGER],
+            .where('userId')
+            .equals(this.userId)
+            .filter((entry) =>
+              entry.entityType === 'fuelRecord' && entry.localId === id,
             )
             .toArray();
           const dependencies = Array.from(new Set([
