@@ -1,0 +1,74 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const mockOnSnapshot = vi.hoisted(() => vi.fn());
+const mockCollection = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ collection: args })));
+const mockQuery = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ query: args })));
+const mockWhere = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ where: args })));
+const mockOrderBy = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ orderBy: args })));
+const mockChecklist = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockLog = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockRemove = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+
+vi.mock('firebase/firestore', () => ({
+  collection: (...args: unknown[]) => mockCollection(...args),
+  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
+  orderBy: (...args: unknown[]) => mockOrderBy(...args),
+  query: (...args: unknown[]) => mockQuery(...args),
+  where: (...args: unknown[]) => mockWhere(...args),
+}));
+vi.mock('./firebase', () => ({ db: {} }));
+vi.mock('./inspectionSnapshotReconciliation', () => ({
+  materializeInspectionChecklistSnapshot: (...args: unknown[]) => mockChecklist(...args),
+  materializeInspectionLogSnapshot: (...args: unknown[]) => mockLog(...args),
+  removeInspectionLogSnapshot: (...args: unknown[]) => mockRemove(...args),
+}));
+
+import { subscribeInspectionSnapshots } from './inspectionSnapshotSync';
+
+describe('Inspection snapshot subscriptions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockOnSnapshot.mockImplementation(() => vi.fn());
+  });
+
+  test('subscribes to both owner-scoped collections and unsubscribes both', () => {
+    const stopChecklist = vi.fn();
+    const stopLogs = vi.fn();
+    mockOnSnapshot.mockReturnValueOnce(stopChecklist).mockReturnValueOnce(stopLogs);
+    const stop = subscribeInspectionSnapshots('user-1');
+    expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user-1');
+    expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
+    stop();
+    expect(stopChecklist).toHaveBeenCalledOnce();
+    expect(stopLogs).toHaveBeenCalledOnce();
+  });
+
+  test('ignores cache-only snapshots and materializes server documents', async () => {
+    const callbacks: Array<(snapshot: any) => void> = [];
+    mockOnSnapshot.mockImplementation((_query: unknown, _options: unknown, next: (snapshot: any) => void) => {
+      callbacks.push(next);
+      return vi.fn();
+    });
+    const stop = subscribeInspectionSnapshots('user-1');
+    const document = { id: 'user-1_vehicle-1', data: () => ({ userId: 'user-1' }) };
+    callbacks[0]({ metadata: { fromCache: true }, docChanges: () => [{ type: 'added', doc: document }] });
+    await Promise.resolve();
+    expect(mockChecklist).not.toHaveBeenCalled();
+
+    callbacks[0]({ metadata: { fromCache: false }, docChanges: () => [{ type: 'added', doc: document }] });
+    callbacks[1]({ metadata: { fromCache: false }, docChanges: () => [
+      { type: 'added', doc: { id: 'log-1', data: () => ({ userId: 'user-1' }) } },
+      { type: 'removed', doc: { id: 'log-2', data: () => ({}) } },
+    ] });
+    await vi.waitFor(() => {
+      expect(mockChecklist).toHaveBeenCalledWith('user-1', { id: 'user-1_vehicle-1', data: { userId: 'user-1' } });
+      expect(mockLog).toHaveBeenCalledWith('user-1', { id: 'log-1', data: { userId: 'user-1' } });
+      expect(mockRemove).toHaveBeenCalledWith('user-1', 'log-2');
+    });
+    stop();
+  });
+
+  test('rejects an empty account ID', () => {
+    expect(() => subscribeInspectionSnapshots('')).toThrow('Inspection snapshot subscription requires an account ID.');
+  });
+});

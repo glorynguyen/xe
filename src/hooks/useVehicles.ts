@@ -16,6 +16,7 @@ type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 // after App's migration event must still observe the same ready account.
 let readyUserSession: AuthUser | null = null;
 export function markVehicleSyncReady(user: AuthUser): void { readyUserSession = user; }
+export function isVehicleSyncReady(user: AuthUser): boolean { return readyUserSession === user; }
 export function clearVehicleSyncReady(user?: AuthUser): void {
   if (!user || readyUserSession === user) readyUserSession = null;
 }

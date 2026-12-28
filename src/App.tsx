@@ -64,9 +64,9 @@ function AppContent() {
     !loading &&
     (profileStatus === 'idle' || (profileStatus === 'ready' && profile?.role !== 'admin'));
   const { vehicles, loading: vehiclesLoading } = useVehicles({ syncRuntime: true });
-  useInspectionSyncRuntime();
   const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
+  useInspectionSyncRuntime(user);
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);
@@ -117,7 +117,6 @@ function AppContent() {
   useEffect(() => {
     if (!user) {
       clearVehicleSyncReady();
-      window.dispatchEvent(new CustomEvent('vehicle-sync-not-ready'));
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncing(false);
       return;

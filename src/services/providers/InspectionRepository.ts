@@ -4,12 +4,11 @@ import { IInspectionProvider, InspectionLogData } from './types';
 
 export function getInspectionProvider(
   user: AuthUser | null,
-  _isOffline = false,
+  _isOffline?: boolean,
 ): IInspectionProvider {
-  // Connectivity controls replication timing, never the UI's persistence source.
-  // All reads and writes go through Dexie; Firestore is observed by the App-owned mirror.
-  if (user) return new IndexedDBInspectionProvider(user.uid);
-  return new IndexedDBInspectionProvider('local');
+  // Authenticated Inspection UI always reads and mutates Dexie. Firestore is
+  // a one-way snapshot source owned by the App-level Inspection sync runtime.
+  return new IndexedDBInspectionProvider(user?.uid ?? 'local');
 }
 
 export class InspectionRepository {
