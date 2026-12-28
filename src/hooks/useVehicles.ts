@@ -45,6 +45,7 @@ export function useVehicles() {
   useEffect(() => {
     if (!user) {
       clearVehicleSyncReady();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncReadyUser(null);
       return;
     }
