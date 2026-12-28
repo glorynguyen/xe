@@ -213,7 +213,7 @@ export async function reconcileOilChangeSnapshots(
                 result.deleted++;
               }
             }
-            localId = localId || snapshot.id;
+            localId = localId || `remote:${snapshot.id}`;
           } else {
             if (parent.lifecycle === 'deleting') {
               result.skippedUnmapped++;
