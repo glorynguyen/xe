@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
-const { mockTable, mockUnsubscribe, liveQueryMock } = vi.hoisted(() => {
+const { mockTable, mockUnsubscribe, liveQueryMock, mockFuelProvider } = vi.hoisted(() => {
   const mockUnsubscribe = vi.fn();
   return {
     mockUnsubscribe,
@@ -12,6 +12,10 @@ const { mockTable, mockUnsubscribe, liveQueryMock } = vi.hoisted(() => {
       add: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
       get: vi.fn(),
+    },
+    mockFuelProvider: {
+      addFuelRecord: vi.fn().mockResolvedValue('new-fuel-id'),
+      deleteFuelRecord: vi.fn().mockResolvedValue(undefined),
     },
     liveQueryMock: vi.fn((fn: () => Promise<unknown>) => ({
       subscribe: (observer: { next: (v: unknown) => void; error: (e: unknown) => void }) => {
@@ -32,6 +36,11 @@ vi.mock('../services/localDb', () => ({
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
+}));
+vi.mock('../services/providers/IndexedDBFuelRecordProvider', () => ({
+  IndexedDBFuelRecordProvider: class {
+    constructor() { return mockFuelProvider; }
+  },
 }));
 
 import { useFuelRecords } from './useFuelRecords';
@@ -65,6 +74,8 @@ describe('useFuelRecords', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthUser(null);
+    mockFuelProvider.addFuelRecord.mockClear();
+    mockFuelProvider.deleteFuelRecord.mockClear();
     mockTable.toArray.mockResolvedValue([olderRecord, newerRecord]);
     mockTable.where.mockReturnValue(mockTable);
     mockTable.equals.mockImplementation((userId: string) => ({
@@ -122,7 +133,7 @@ describe('useFuelRecords', () => {
     expect(mockUnsubscribe).toHaveBeenCalled();
   });
 
-  test('adds a record with generated id, signed-in userId and createdAt', async () => {
+  test('delegates add to the account-scoped Dexie provider', async () => {
     mockAuthUser({ uid: 'user-9' });
     const { result } = renderHook(() => useFuelRecords());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -136,36 +147,13 @@ describe('useFuelRecords', () => {
 
     await result.current.addFuelRecord(data);
 
-    expect(mockTable.add).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ...data,
-        id: expect.any(String),
-        userId: 'user-9',
-        createdAt: expect.any(Date),
-      }),
-    );
+    expect(mockFuelProvider.addFuelRecord).toHaveBeenCalledWith(data);
   });
 
-  test('uses local userId when signed out', async () => {
+  test('delegates delete to the Dexie provider', async () => {
     const { result } = renderHook(() => useFuelRecords());
     await waitFor(() => expect(result.current.loading).toBe(false));
-
-    await result.current.addFuelRecord({
-      vehicleId: 'v1',
-      date: new Date(),
-      odometer: 1,
-      liters: 1,
-      fullTank: false,
-    });
-
-    expect(mockTable.add).toHaveBeenCalledWith(expect.objectContaining({ userId: 'local' }));
-  });
-
-  test('deletes a record by id', async () => {
-    const { result } = renderHook(() => useFuelRecords());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    mockTable.get.mockResolvedValue({ id: 'f1', userId: 'local' });
     await result.current.deleteFuelRecord('f1');
-    expect(mockTable.delete).toHaveBeenCalledWith('f1');
+    expect(mockFuelProvider.deleteFuelRecord).toHaveBeenCalledWith('f1');
   });
 });
