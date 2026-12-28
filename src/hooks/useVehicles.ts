@@ -4,9 +4,11 @@ import { AuthUser, Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
 import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
-import { syncOutboxTable } from '../services/localDb';
+import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
+import { receiptPhotoJobsTable, syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
+import { subscribeToReceiptPhotoIntentChanges } from '../services/receiptPhotoIntentReconciliation';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
@@ -111,6 +113,9 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       let batchCount = 0;
       let lastBatchClaimed: number;
       let shouldDrainNextBatch: boolean;
+      let lastPhotoBatchClaimed: number;
+      let lastPhotoHasMoreReconciliation: boolean;
+      let photoBatchCount = 0;
       let scheduleDelay: number | null = null;
       try {
         // Drain in bounded slices. A busy queue cannot monopolize the main
@@ -127,8 +132,21 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
             result.ambiguous === 0;
         } while (shouldDrainNextBatch);
 
-        const remaining = await syncOutboxTable.where('userId').equals(user.uid).toArray();
-        const wakeTimes = remaining.flatMap((entry) => {
+        // Receipt photos use their own cloud-fenced queue. Run only after the
+        // Maintenance Record outbox has had a chance to atomically publish its
+        // Firestore intents; each invocation remains a bounded five-job batch.
+        do {
+          const photoResult = await processReceiptPhotoJobs(user.uid, 5);
+          lastPhotoBatchClaimed = photoResult.claimed;
+          lastPhotoHasMoreReconciliation = photoResult.hasMoreReconciliation;
+          photoBatchCount += 1;
+        } while ((lastPhotoBatchClaimed >= 5 || lastPhotoHasMoreReconciliation) && photoBatchCount < 5);
+
+        const [remaining, photoJobs] = await Promise.all([
+          syncOutboxTable.where('userId').equals(user.uid).toArray(),
+          receiptPhotoJobsTable.where('userId').equals(user.uid).toArray(),
+        ]);
+        const outboxWakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
             ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType) &&
@@ -146,9 +164,22 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
           ) return [entry.leaseExpiresAt.getTime()];
           return [];
         });
+        const photoWakeTimes = photoJobs.flatMap((job) => {
+          if (job.status === 'pending' && job.nextAttemptAt instanceof Date &&
+              Number.isFinite(job.nextAttemptAt.getTime()) && job.nextAttemptAt.getTime() > Date.now()) {
+            return [job.nextAttemptAt.getTime()];
+          }
+          if (job.status === 'inFlight' && job.leaseExpiresAt instanceof Date &&
+              Number.isFinite(job.leaseExpiresAt.getTime()) && job.leaseExpiresAt.getTime() > Date.now()) {
+            return [job.leaseExpiresAt.getTime()];
+          }
+          return [];
+        });
+        const wakeTimes = [...outboxWakeTimes, ...photoWakeTimes];
         const nextWakeAt = wakeTimes.length > 0 ? Math.min(...wakeTimes) : null;
 
-        if (batchCount >= 5 && lastBatchClaimed >= 10) {
+        if ((batchCount >= 5 && lastBatchClaimed >= 10) ||
+            (photoBatchCount >= 5 && (lastPhotoBatchClaimed >= 5 || lastPhotoHasMoreReconciliation))) {
           scheduleDelay = 0;
         } else if (replayRequestedRef.current) {
           scheduleDelay = 0;
@@ -156,9 +187,10 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
           scheduleDelay = Math.max(0, nextWakeAt - Date.now() + 25);
         }
       } catch (error) {
-        // Local writes are already durable. The timer/reconnect/startup path
-        // retries delivery; never roll back local intent on a network failure.
-        console.error('Vehicle outbox replay failed:', error);
+        // Local writes are already durable. Retry transient runtime failures
+        // even when the browser does not emit another online transition.
+        scheduleDelay = 30_000;
+        console.error('Account sync replay failed:', error);
       } finally {
         if (replayGenerationRef.current === replayGeneration) {
           replayRunningRef.current = false;
@@ -218,7 +250,6 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         if (!initialized) {
           initialized = true;
           previousPendingIds = new Set(pendingEntries.map((entry) => entry.operationId));
-          if (pendingEntries.length > 0) replayWhenOnline();
           return;
         }
         const now = Date.now();
@@ -234,9 +265,69 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     return () => subscription.unsubscribe();
   }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
 
+  // Receipt-photo work is independently durable and may remain after its
+  // Maintenance Record outbox entry has already been acknowledged.
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    let initialized = false;
+    let previousPendingIds = new Set<string>();
+    const subscription = liveQuery(() =>
+      receiptPhotoJobsTable.where('userId').equals(user.uid).toArray()
+        .then((jobs) => jobs.filter((job) => job.status === 'pending')),
+    ).subscribe({
+      next: (pendingJobs) => {
+        if (!initialized) {
+          initialized = true;
+          previousPendingIds = new Set(pendingJobs.map((job) => job.jobId));
+          return;
+        }
+        const now = Date.now();
+        const hasNewDueJob = pendingJobs.some((job) =>
+          !previousPendingIds.has(job.jobId) &&
+          (!(job.nextAttemptAt instanceof Date) || job.nextAttemptAt.getTime() <= now),
+        );
+        previousPendingIds = new Set(pendingJobs.map((job) => job.jobId));
+        if (hasNewDueJob) replayWhenOnline();
+      },
+      error: (error) => console.error('Unable to observe receipt photo jobs:', error),
+    });
+    return () => subscription.unsubscribe();
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
+
+  // Wake an online tab when another device publishes or completes a cloud intent.
+  // The subscription filters out inFlight lease churn; this layer coalesces bursts.
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    let wakeTimer: number | null = null;
+    const unsubscribe = subscribeToReceiptPhotoIntentChanges(
+      user.uid,
+      () => {
+        if (!navigator.onLine || wakeTimer !== null) return;
+        wakeTimer = window.setTimeout(() => {
+          wakeTimer = null;
+          replayWhenOnline();
+        }, 250);
+      },
+      (error) => console.error('Unable to observe cloud receipt photo intents:', error),
+    );
+    return () => {
+      unsubscribe();
+      if (wakeTimer !== null) window.clearTimeout(wakeTimer);
+    };
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
   // before a durable delete (or any other queued operation) can be delivered.
+  // Reconcile cloud terminal photo intents on every ready account session,
+  // even when no local pending row remains to wake the observer (e.g. a tab
+  // closed after cloud delete acknowledgement but before blob cleanup).
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    replayWhenOnline();
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
   useEffect(() => {
     if (!syncRuntime || !user || syncReadyUser !== user) return;
     const handleOnline = () => replayWhenOnline();

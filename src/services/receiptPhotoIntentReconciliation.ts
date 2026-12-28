@@ -5,13 +5,14 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   startAfter,
   where,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { withIndexedDbMutationLock } from './indexedDbCoordination';
-import localDb, { receiptPhotoJobsTable, type LocalReceiptPhotoJob } from './localDb';
+import localDb, { receiptPhotoJobsTable, receiptPhotosTable, type LocalReceiptPhotoJob } from './localDb';
 
 const MAX_PAGE_SIZE = 100;
 
@@ -30,6 +31,50 @@ interface CloudReceiptPhotoIntent {
   lastError?: string;
 }
 
+
+/**
+ * Wakes the account sync runtime when another client publishes a receipt-photo
+ * intent or acknowledges a terminal state. The initial snapshot is ignored
+ * because startup reconciliation runs independently. inFlight lease churn is
+ * ignored to prevent cross-device wake loops.
+ */
+export function subscribeToReceiptPhotoIntentChanges(
+  userId: string,
+  onChange: () => void,
+  onError?: (error: Error) => void,
+): () => void {
+  assertCurrentAccount(userId);
+  const intentsQuery = query(collection(db, 'receiptPhotoJobs'), where('userId', '==', userId));
+  let initialized = false;
+  const knownStatuses = new Map<string, unknown>();
+
+  return onSnapshot(intentsQuery, (snapshot) => {
+    if (auth.currentUser?.uid !== userId) return;
+    if (!initialized) {
+      initialized = true;
+      for (const document of snapshot.docs) knownStatuses.set(document.id, document.data().status);
+      return;
+    }
+    let shouldWake = false;
+    for (const change of snapshot.docChanges()) {
+      if (change.type === 'removed') {
+        knownStatuses.delete(change.doc.id);
+        continue;
+      }
+      const status = change.doc.data().status;
+      const previousStatus = knownStatuses.get(change.doc.id);
+      knownStatuses.set(change.doc.id, status);
+      if (status !== previousStatus &&
+          (status === 'pending' || status === 'completed' || status === 'blocked')) {
+        shouldWake = true;
+      }
+    }
+    if (shouldWake) onChange();
+  }, (error) => {
+    if (auth.currentUser?.uid === userId) onError?.(error);
+  });
+}
+
 export interface ReceiptPhotoIntentReconciliationResult {
   imported: number;
   markedCompleted: number;
@@ -37,6 +82,7 @@ export interface ReceiptPhotoIntentReconciliationResult {
   alreadyCurrent: number;
   skippedInFlight: number;
   skippedInvalid: number;
+  skippedMissingBlob: number;
   hasMore: boolean;
   nextCursor?: string;
 }
@@ -138,11 +184,12 @@ export async function reconcileReceiptPhotoIntents(
     alreadyCurrent: 0,
     skippedInFlight: 0,
     skippedInvalid: 0,
+    skippedMissingBlob: 0,
     hasMore: cloudSnapshot.docs.length > pageSize,
   };
 
   await withIndexedDbMutationLock(() =>
-    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+    localDb.transaction('rw', [receiptPhotoJobsTable, receiptPhotosTable], async () => {
       assertCurrentAccount(userId);
       for (const cloudDocument of page) {
         assertCurrentAccount(userId);
@@ -166,6 +213,16 @@ export async function reconcileReceiptPhotoIntents(
           continue;
         }
 
+        if (!existing && intent.action === 'upload') {
+          const localPhoto = await receiptPhotosTable.get(intent.photoId);
+          if (!localPhoto?.blob) {
+            // Upload bytes belong to the device that captured the photo. A different
+            // device may reconcile the intent but must not claim an upload it cannot fulfill.
+            result.skippedMissingBlob += 1;
+            continue;
+          }
+        }
+
         if (!existing) {
           const localJob: Omit<LocalReceiptPhotoJob, 'id'> = {
             jobId: intent.jobId,
@@ -186,6 +243,12 @@ export async function reconcileReceiptPhotoIntents(
               : {}),
           };
           await receiptPhotoJobsTable.add(localJob);
+          if (intent.status === 'completed' && intent.action === 'delete') {
+            // A completed cloud delete is authoritative even if this device
+            // never ran the job; remove any locally retained bytes after importing
+            // the terminal acknowledgement.
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.imported += 1;
           continue;
         }
@@ -196,6 +259,9 @@ export async function reconcileReceiptPhotoIntents(
 
         // A locally completed operation must never be downgraded by a stale cloud read.
         if (existing.status === 'completed') {
+          if (intent.action === 'delete' && intent.status === 'completed') {
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.alreadyCurrent += 1;
           continue;
         }
@@ -210,6 +276,9 @@ export async function reconcileReceiptPhotoIntents(
             leaseExpiresAt: undefined,
             lastError: undefined,
           });
+          if (intent.action === 'delete') {
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.markedCompleted += 1;
           continue;
         }

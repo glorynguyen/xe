@@ -60,7 +60,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'VITE_FIREBASE_PROJECT_ID=demo-test-project VITE_FIREBASE_API_KEY=fake-api-key VITE_USE_EMULATOR=true npm run dev -- --host 127.0.0.1',
+        'VITE_FIREBASE_PROJECT_ID=demo-test-project VITE_FIREBASE_API_KEY=fake-api-key VITE_FIREBASE_STORAGE_BUCKET=demo-test-project.appspot.com VITE_USE_EMULATOR=true npm run dev -- --host 127.0.0.1',
       url: 'http://127.0.0.1:5173',
       reuseExistingServer: !process.env.CI,
     },

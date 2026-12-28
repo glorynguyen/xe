@@ -3,6 +3,7 @@ import { useVehicles, clearVehicleSyncReady, markVehicleSyncReady } from './useV
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
+import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
@@ -19,6 +20,16 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
+const cloudIntentMocks = vi.hoisted(() => ({ onChange: undefined as (() => void) | undefined, unsubscribe: vi.fn() }));
+vi.mock('../services/receiptPhotoIntentReconciliation', () => ({
+  subscribeToReceiptPhotoIntentChanges: vi.fn((_uid: string, onChange: () => void) => {
+    cloudIntentMocks.onChange = onChange;
+    return cloudIntentMocks.unsubscribe;
+  }),
+}));
+vi.mock('../services/receiptPhotoWorker', () => ({
+  processReceiptPhotoJobs: vi.fn().mockResolvedValue({ claimed: 0, cloudClaimed: 0, completed: 0, failed: 0, skipped: 0, stale: 0, hasMoreReconciliation: false }),
+}));
 vi.mock('../services/syncOutboxWorker', () => ({
   processAccountSyncOutbox: vi.fn().mockResolvedValue({
     considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
@@ -26,8 +37,12 @@ vi.mock('../services/syncOutboxWorker', () => ({
 }));
 const localDbMocks = vi.hoisted(() => ({
   entries: [] as Array<Record<string, unknown>>,
+  photoJobs: [] as Array<Record<string, unknown>>,
 }));
 vi.mock('../services/localDb', () => ({
+  receiptPhotoJobsTable: {
+    where: () => ({ equals: () => ({ toArray: vi.fn().mockImplementation(async () => localDbMocks.photoJobs) }) }),
+  },
   syncOutboxTable: {
     where: () => ({
       equals: () => ({
@@ -60,6 +75,9 @@ describe('useVehicles', () => {
     vi.clearAllMocks();
     clearVehicleSyncReady();
     localDbMocks.entries = [];
+    localDbMocks.photoJobs = [];
+    cloudIntentMocks.onChange = undefined;
+    cloudIntentMocks.unsubscribe.mockClear();
     (useAuth as any).mockReturnValue({ user: null });
     (getVehicleProvider as any).mockReturnValue(mockProvider);
   });
@@ -101,6 +119,65 @@ describe('useVehicles', () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
     await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+  });
+
+  test('runs startup reconciliation for a ready account even with no local pending rows', async () => {
+    const user = { uid: 'startup-reconcile-user' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+  });
+
+  test('wakes the App-owned runtime for pending receipt photo jobs after readiness', async () => {
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-user' } });
+    localDbMocks.photoJobs = [{ jobId: 'photo-op_photo-1_upload', status: 'pending' }];
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: 'photo-user' } }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5));
+  });
+
+
+  test('wakes receipt photo replay when another device changes a cloud intent', async () => {
+    const user = { uid: 'cross-device-photo-user' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+    vi.mocked(processReceiptPhotoJobs).mockClear();
+    act(() => cloudIntentMocks.onChange?.());
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+  });
+
+  test('retries the account runtime after a transient receipt photo worker failure', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-worker-retry-user' } });
+    vi.mocked(processReceiptPhotoJobs).mockRejectedValueOnce(new Error('temporary Storage outage'));
+
+    try {
+      renderHook(() => useVehicles({ syncRuntime: true }));
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+          detail: { userId: 'photo-worker-retry-user' },
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(
+        'Account sync replay failed:', expect.any(Error),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_100);
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(2);
+    } finally {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
@@ -162,6 +239,36 @@ describe('useVehicles', () => {
     } finally {
       vi.useRealTimers();
       localDbMocks.entries = [];
+    }
+  });
+
+  test('schedules receipt photo retries at their persisted nextAttemptAt', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    localDbMocks.photoJobs = [{
+      userId: 'photo-retry-user', jobId: 'photo-retry-job', status: 'pending',
+      nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
+    }];
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-retry-user' } });
+
+    try {
+      renderHook(() => useVehicles({ syncRuntime: true }));
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+          detail: { userId: 'photo-retry-user' },
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_100);
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      localDbMocks.photoJobs = [];
     }
   });
 

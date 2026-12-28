@@ -15,6 +15,10 @@ import {
 } from './firestoreReceiptPhotoIntentLifecycle';
 import { reconcileReceiptPhotoIntents } from './receiptPhotoIntentReconciliation';
 
+const MISSING_INTENT_RETRY_DELAY_MS = 30_000;
+const MAX_RECONCILIATION_PAGES_PER_PASS = 5;
+const reconciliationCursors = new Map<string, string>();
+
 export interface ReceiptPhotoWorkerResult {
   claimed: number;
   cloudClaimed: number;
@@ -22,6 +26,7 @@ export interface ReceiptPhotoWorkerResult {
   failed: number;
   skipped: number;
   stale: number;
+  hasMoreReconciliation: boolean;
 }
 
 export class MissingReceiptPhotoBlobError extends Error {
@@ -34,7 +39,7 @@ export class MissingReceiptPhotoBlobError extends Error {
 /**
  * Processes one bounded batch only when the matching Firestore intent lease is
  * acquired. Firestore is the cross-device authority; the local token is never
- * reused as a cloud token. This runner remains dormant (no startup/scheduler hook).
+ * reused as a cloud token. The App-owned sync runtime invokes this bounded runner.
  */
 export async function processReceiptPhotoJobs(
   userId: string,
@@ -42,7 +47,20 @@ export async function processReceiptPhotoJobs(
   now = new Date(),
 ): Promise<ReceiptPhotoWorkerResult> {
   assertCurrentOwner(userId);
-  await reconcileReceiptPhotoIntents(userId, 100);
+  let hasMoreReconciliation = false;
+  for (let page = 0; page < MAX_RECONCILIATION_PAGES_PER_PASS; page += 1) {
+    const cursor = reconciliationCursors.get(userId);
+    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, cursor);
+    assertCurrentOwner(userId);
+    if (reconciliation.hasMore && reconciliation.nextCursor) {
+      reconciliationCursors.set(userId, reconciliation.nextCursor);
+      hasMoreReconciliation = true;
+    } else {
+      reconciliationCursors.delete(userId);
+      hasMoreReconciliation = false;
+      break;
+    }
+  }
   assertCurrentOwner(userId);
 
   const jobs = await claimReceiptPhotoJobs(userId, limit, now);
@@ -53,6 +71,7 @@ export async function processReceiptPhotoJobs(
     failed: 0,
     skipped: 0,
     stale: 0,
+    hasMoreReconciliation,
   };
 
   for (const job of jobs) {
@@ -67,7 +86,10 @@ export async function processReceiptPhotoJobs(
     } catch {
       // A failed cloud claim (e.g. offline Firestore) must not abort the batch
       // or burn retries: refund this lease and keep processing remaining jobs.
-      const released = await releaseReceiptPhotoJob(job.jobId, job.claimToken, now);
+      const released = await releaseReceiptPhotoJob(
+        job.jobId, job.claimToken,
+        new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
+      );
       if (released) result.skipped += 1;
       else result.stale += 1;
       continue;
@@ -78,7 +100,8 @@ export async function processReceiptPhotoJobs(
     // deferring to the cloud retry/lease time so we do not re-poll in a hot loop.
     if (claimResult.outcome === 'skipped') {
       const released = await releaseReceiptPhotoJob(
-        job.jobId, job.claimToken, claimResult.notBefore ?? now,
+        job.jobId, job.claimToken,
+        claimResult.notBefore ?? new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
       );
       if (released) result.skipped += 1;
       else result.stale += 1;
@@ -104,13 +127,21 @@ export async function processReceiptPhotoJobs(
       // Rules reject acknowledgements once the cloud lease expires, so a side
       // effect slower than the lease is replayed idempotently by the next holder.
       const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim);
-      if (!cloudCompleted) {
+      if (!cloudCompleted || !isCurrentOwner(userId)) {
         result.stale += 1;
         continue;
       }
       const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken);
-      if (localCompleted) result.completed += 1;
-      else result.stale += 1;
+      if (localCompleted) {
+        result.completed += 1;
+        if (job.action === 'delete' && isCurrentOwner(userId)) {
+          try {
+            await deletePhotoLocal(job.photoId);
+          } catch (cleanupError) {
+            console.warn('Receipt photo cloud delete completed but local cleanup failed:', cleanupError);
+          }
+        }
+      } else result.stale += 1;
     } catch (error) {
       if (!isCurrentOwner(userId)) {
         result.stale += 1;
@@ -167,8 +198,6 @@ async function performJob(userId: string, job: ClaimedReceiptPhotoJob): Promise<
 
   if (job.action === 'delete') {
     await deletePhotoCloud(userId, job.photoId);
-    if (!isCurrentOwner(userId)) return;
-    await deletePhotoLocal(job.photoId);
     return;
   }
 

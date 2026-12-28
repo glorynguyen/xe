@@ -43,6 +43,7 @@ vi.mock('./indexedDbCoordination', () => ({
 
 import {
   claimReceiptPhotoJobs,
+  createReceiptPhotoJobId,
   completeReceiptPhotoJob,
   enqueueReceiptPhotoJob,
   enqueueReceiptPhotoJobInTransaction,
@@ -62,13 +63,19 @@ describe('durable receipt photo jobs', () => {
       .mockReturnValueOnce('lease-2') });
   });
 
+  test('derives stable cloud-compatible IDs from the owning record operation', () => {
+    expect(createReceiptPhotoJobId('operation-1', 'photo-1', 'upload')).toBe('operation-1_photo-1_upload');
+    expect(createReceiptPhotoJobId('operation-1', 'photo-1', 'delete')).toBe('operation-1_photo-1_delete');
+    expect(() => createReceiptPhotoJobId('bad/id', 'photo-1', 'upload')).toThrow('operation ID');
+  });
+
   test('supports adding a photo job inside an existing record transaction', async () => {
     const now = new Date('2026-12-27T00:00:00Z');
     await expect(
-      enqueueReceiptPhotoJobInTransaction('u1', 'photo-1', 'upload', now),
-    ).resolves.toBe('job-1');
+      enqueueReceiptPhotoJobInTransaction('u1', 'photo-1', 'upload', now, 'operation-1_photo-1_upload'),
+    ).resolves.toBe('operation-1_photo-1_upload');
     expect(state.table.add).toHaveBeenCalledWith(expect.objectContaining({
-      jobId: 'job-1', userId: 'u1', photoId: 'photo-1', action: 'upload',
+      jobId: 'operation-1_photo-1_upload', userId: 'u1', photoId: 'photo-1', action: 'upload',
       status: 'pending', createdAt: now, nextAttemptAt: now,
     }));
   });
