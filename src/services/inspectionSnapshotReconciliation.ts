@@ -3,6 +3,7 @@ import localDb, {
   inspectionLogsTable,
   syncIdentityMapTable,
   syncOutboxTable,
+  vehiclesTable,
   type LocalInspectionChecklistState,
   type LocalInspectionLog,
 } from './localDb';
@@ -79,7 +80,7 @@ export async function materializeInspectionChecklistSnapshot(
 
   await localDb.transaction(
     'rw',
-    [inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
+    [inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
     async () => {
       const pending = await syncOutboxTable
         .where('[userId+entityType+localId+sequence]')
@@ -97,7 +98,9 @@ export async function materializeInspectionChecklistSnapshot(
         .where('[userId+entityType+remoteId]')
         .equals([userId, 'vehicle', expectedRemoteVehicleId])
         .first();
-      if (!vehicleIdentity || vehicleIdentity.localId !== localVehicleId) {
+      const localVehicle = await vehiclesTable.get(Number(localVehicleId));
+      if (!vehicleIdentity || vehicleIdentity.localId !== localVehicleId ||
+          !localVehicle || (localVehicle.userId ?? 'local') !== userId) {
         result.skippedUnmapped += 1;
         return;
       }
@@ -203,7 +206,7 @@ export async function materializeInspectionLogsSnapshot(
 
   await localDb.transaction(
     'rw',
-    [inspectionLogsTable, syncIdentityMapTable, syncOutboxTable],
+    [inspectionLogsTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
     async () => {
       const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray()
         .then((rows) => rows.filter((item) => item.entityType === 'inspectionLog'));
@@ -213,7 +216,8 @@ export async function materializeInspectionLogsSnapshot(
 
       for (const [remoteId, remoteLog] of valid) {
         const localVehicleId = localVehicleByRemote.get(remoteLog.vehicleId);
-        if (!localVehicleId) {
+        const localVehicle = localVehicleId ? await vehiclesTable.get(Number(localVehicleId)) : undefined;
+        if (!localVehicleId || !localVehicle || (localVehicle.userId ?? 'local') !== userId) {
           result.skippedUnmapped += 1;
           continue;
         }
