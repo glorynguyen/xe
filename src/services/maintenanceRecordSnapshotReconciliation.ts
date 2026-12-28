@@ -213,12 +213,12 @@ export async function materializeMaintenanceRecordSnapshot(
           if (candidates.length === 1) {
             const candidate = candidates[0];
             const pendingCandidate = await syncOutboxTable
-              .where('[userId+entityType+localId+sequence]')
-              .between(
-                [userId, 'maintenanceRecord', String(candidate.id), 0],
-                [userId, 'maintenanceRecord', String(candidate.id), Number.MAX_SAFE_INTEGER],
+              .where('userId').equals(userId)
+              .filter((operation) =>
+                operation.entityType === 'maintenanceRecord' &&
+                operation.localId === String(candidate.id) &&
+                operation.status !== 'acknowledged',
               )
-              .filter((operation) => operation.status !== 'acknowledged')
               .count();
             if (pendingCandidate === 0) {
               const timestamp = new Date(now.getTime());
@@ -263,12 +263,12 @@ export async function materializeMaintenanceRecordSnapshot(
             continue;
           }
           const pending = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [userId, 'maintenanceRecord', identity.localId, 0],
-              [userId, 'maintenanceRecord', identity.localId, Number.MAX_SAFE_INTEGER],
+            .where('userId').equals(userId)
+            .filter((operation) =>
+              operation.entityType === 'maintenanceRecord' &&
+              operation.localId === identity.localId &&
+              operation.status !== 'acknowledged',
             )
-            .filter((operation) => operation.status !== 'acknowledged')
             .count();
           if (pending > 0) {
             result.skippedPending += 1;
@@ -300,12 +300,12 @@ export async function materializeMaintenanceRecordSnapshot(
 
         const localId = identity ? validLocalId(identity.localId) : undefined;
         const pending = localId === undefined ? 0 : await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [userId, 'maintenanceRecord', String(localId), 0],
-            [userId, 'maintenanceRecord', String(localId), Number.MAX_SAFE_INTEGER],
+          .where('userId').equals(userId)
+          .filter((operation) =>
+            operation.entityType === 'maintenanceRecord' &&
+            operation.localId === String(localId) &&
+            operation.status !== 'acknowledged',
           )
-          .filter((operation) => operation.status !== 'acknowledged')
           .count();
         if (pending > 0) {
           result.skippedPending += 1;
