@@ -90,7 +90,7 @@ describe('deliverVehicleDelete', () => {
         revision: 5,
       }),
     );
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(7);
     expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'account-1');
     expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 'remote-vehicle-1');
   });
@@ -170,7 +170,7 @@ describe('deliverVehicleDelete', () => {
     expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
     expect(mockBatchCommit).toHaveBeenCalledTimes(2);
     expect(mockBatchDelete).toHaveBeenCalledTimes(451);
-    expect(mockGetDocs).toHaveBeenCalledTimes(14);
+    expect(mockGetDocs).toHaveBeenCalledTimes(16);
   });
 
   test('rejects malformed delete intents before remote access', async () => {
