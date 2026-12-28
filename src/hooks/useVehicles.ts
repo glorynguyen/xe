@@ -139,14 +139,14 @@ export function useVehicles() {
   // This avoids depending on React observing an offline→online state transition
   // before a durable delete (or any other queued operation) can be delivered.
   useEffect(() => {
-    if (!user || syncReadyUserId !== user.uid) return;
+    if (!user || syncReadyUser !== user) return;
     const handleOnline = () => replayWhenOnline();
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
-  }, [user, syncReadyUserId, replayWhenOnline]);
+  }, [user, syncReadyUser, replayWhenOnline]);
 
   useEffect(() => {
-    if (!user || syncReadyUserId !== user.uid || isOffline) return;
+    if (!user || syncReadyUser !== user || isOffline) return;
 
     // Keep the local cache current from owner-scoped Firestore snapshots.
     // materializeVehicleSnapshot preserves all non-acknowledged local intent.
@@ -154,7 +154,7 @@ export function useVehicles() {
     const unsubscribe = cloudMirror.getVehicles(() => {});
     replayWhenOnline();
     return () => unsubscribe();
-  }, [user, syncReadyUserId, isOffline, replayWhenOnline]);
+  }, [user, syncReadyUser, isOffline, replayWhenOnline]);
 
   const addVehicle = async (vehicleData: VehicleData): Promise<string> => {
     const id = await vehicleProvider.addVehicle(vehicleData);
