@@ -73,7 +73,7 @@ describe('FirestoreInspectionProvider', () => {
   test('maps a checklist snapshot and returns its unsubscribe function', async () => {
     const updatedAt = new Date('2026-01-01T00:00:00Z');
     const unsubscribe = vi.fn();
-    mockOnSnapshot.mockImplementation((_ref, next) => {
+    mockOnSnapshot.mockImplementation((_ref, _options, next) => {
       next({
         id: 'user-1_vehicle-1',
         exists: () => true,
@@ -98,7 +98,7 @@ describe('FirestoreInspectionProvider', () => {
   });
 
   test('hides a remote checklist tombstone from subscribers', async () => {
-    mockOnSnapshot.mockImplementationOnce((_ref, next) => {
+    mockOnSnapshot.mockImplementationOnce((_ref, _options, next) => {
       next({
         exists: () => true,
         data: () => ({ isDeleted: true, vehicleId: 'vehicle-1' }),
@@ -119,7 +119,7 @@ describe('FirestoreInspectionProvider', () => {
     provider.getChecklistState('vehicle-1', onMissing);
     await vi.waitFor(() => expect(onMissing).toHaveBeenCalledWith(null));
 
-    mockOnSnapshot.mockImplementationOnce((_ref, _next, error) => {
+    mockOnSnapshot.mockImplementationOnce((_ref, _options, _next, error) => {
       error(new Error('offline'));
       return vi.fn();
     });
@@ -172,7 +172,7 @@ describe('FirestoreInspectionProvider', () => {
   test('maps inspection logs and handles listener errors', async () => {
     const date = new Date('2026-02-03T00:00:00Z');
     const unsubscribe = vi.fn();
-    mockOnSnapshot.mockImplementationOnce((_query, next) => {
+    mockOnSnapshot.mockImplementationOnce((_query, _options, next) => {
       next({
         docs: [{
           id: 'log-1',
@@ -195,7 +195,7 @@ describe('FirestoreInspectionProvider', () => {
     stop();
     expect(unsubscribe).toHaveBeenCalled();
 
-    mockOnSnapshot.mockImplementationOnce((_query, _next, error) => {
+    mockOnSnapshot.mockImplementationOnce((_query, _options, _next, error) => {
       error(new Error('offline'));
       return vi.fn();
     });
