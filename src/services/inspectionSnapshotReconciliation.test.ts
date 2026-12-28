@@ -68,7 +68,7 @@ describe('Inspection snapshot reconciliation', () => {
       'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
     );
     expect(result.inserted).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toMatchObject({
       userId: 'user-1',
       vehicleId: '7',
       checkedItems: { brakes: true },
