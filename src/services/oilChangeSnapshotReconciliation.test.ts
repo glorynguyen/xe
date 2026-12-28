@@ -86,6 +86,25 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(identity?.localId).toBe(String(localId));
   });
 
+  test('maps a cloud tombstone to one exact legacy row before deleting it', async () => {
+    const vehicleId = await seedVehicle();
+    const localId = await oilChangesTable.add({
+      userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
+    });
+    const result = await reconcileOilChangeSnapshots(userId, [
+      snapshot({ revision: 2, isDeleted: true }),
+    ]);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'oilChange', 'oil-remote-doc'])
+      .first();
+
+    expect(result.deleted).toBe(1);
+    expect(await oilChangesTable.get(localId)).toBeUndefined();
+    expect(identity?.localId).toBe(String(localId));
+    expect(identity?.remoteDeleted).toBe(true);
+  });
+
   test('does not overwrite pending local legacy edits', async () => {
     const vehicleId = await seedVehicle();
     const localId = await oilChangesTable.add({
