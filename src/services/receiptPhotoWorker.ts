@@ -36,7 +36,7 @@ export class MissingReceiptPhotoBlobError extends Error {
 /**
  * Processes one bounded batch only when the matching Firestore intent lease is
  * acquired. Firestore is the cross-device authority; the local token is never
- * reused as a cloud token. This runner remains dormant (no startup/scheduler hook).
+ * reused as a cloud token. The App-owned sync runtime invokes this bounded runner.
  */
 export async function processReceiptPhotoJobs(
   userId: string,
@@ -69,7 +69,10 @@ export async function processReceiptPhotoJobs(
     } catch {
       // A failed cloud claim (e.g. offline Firestore) must not abort the batch
       // or burn retries: refund this lease and keep processing remaining jobs.
-      const released = await releaseReceiptPhotoJob(job.jobId, job.claimToken, now);
+      const released = await releaseReceiptPhotoJob(
+        job.jobId, job.claimToken,
+        new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
+      );
       if (released) result.skipped += 1;
       else result.stale += 1;
       continue;
