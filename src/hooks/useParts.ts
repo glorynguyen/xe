@@ -7,10 +7,10 @@ import { Part } from '../types';
 
 export type { PartData, PartUpdateData };
 
-const toPart = (part: LocalPart): Part => ({
-  ...part,
-  userId: part.userId ?? 'local',
-});
+const toPart = (record: LocalPart): Part => {
+  const { syncRevision: _syncRevision, ...part } = record;
+  return { ...part, userId: record.userId ?? 'local' };
+};
 
 export function useParts(vehicleId?: string) {
   const { user } = useAuth();
