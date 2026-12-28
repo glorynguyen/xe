@@ -47,8 +47,9 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
       .between(['user-1', 'inspectionChecklistState', '7', 0], ['user-1', 'inspectionChecklistState', '7', Number.MAX_SAFE_INTEGER])
       .toArray();
-    const upsert = operations.filter((operation) => operation.operationType !== 'delete').at(-1);
-    expect(upsert).toBeDefined();
+    const upserts = operations.filter((operation) => operation.operationType !== 'delete');
+    const upsert = upserts[upserts.length - 1];
+    expect(upsert, JSON.stringify(operations)).toBeDefined();
     const nextIdentity = await syncIdentityMapTable
       .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
     expect(upsert!.createdAt.getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
