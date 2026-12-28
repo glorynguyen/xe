@@ -448,6 +448,36 @@ describe('IndexedDBVehicleProvider', () => {
       expect(mockTable.delete).not.toHaveBeenCalled();
     });
 
+    test('deletes an unclaimed account-scoped legacy Vehicle locally without cloud identity', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Legacy local car',
+      });
+      mockIdentityQuery.first.mockResolvedValue(undefined);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      await expect(provider.deleteVehicle('5')).resolves.toBeUndefined();
+
+      expect(mockOutboxTable.add).not.toHaveBeenCalled();
+      expect(mockTable.delete).toHaveBeenCalledWith(5);
+    });
+
+    test('refuses local-only deletion if durable Vehicle operations exist without identity', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({ id: 5, userId: 'account-a' });
+      mockIdentityQuery.first.mockResolvedValue(undefined);
+      mockOutboxQuery.toArray.mockResolvedValue([
+        { operationId: 'pending-op', status: 'pending', operationType: 'create' },
+      ]);
+
+      await expect(provider.deleteVehicle('5')).rejects.toThrow(
+        'pending sync operations but no remote identity',
+      );
+      expect(mockTable.delete).not.toHaveBeenCalledWith(5);
+    });
+
     test('cascades dependent records inside one transaction', async () => {
       mockTable.get.mockResolvedValue({ id: 5, userId: 'local' });
       await provider.deleteVehicle('5');
