@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
-import { vehiclesTable } from '../services/localDb';
+import { syncIdentityMapTable, vehiclesTable } from '../services/localDb';
 import { FirestoreInspectionProvider } from '../services/providers/FirestoreInspectionProvider';
 
 /**
@@ -40,6 +40,25 @@ export function useInspectionSyncRuntime(): void {
     const provider = new FirestoreInspectionProvider(user.uid);
     const unsubscribeLogs = provider.getInspectionLogs(() => {});
     const subscriptions = new Map<number, () => void>();
+    let previousVehicleIdentityKey: string | null = null;
+    const identitySubscription = liveQuery(() =>
+      syncIdentityMapTable.where('userId').equals(user.uid).toArray()
+        .then((entries) => entries.filter((entry) => entry.entityType === 'vehicle')),
+    ).subscribe({
+      next: (identities) => {
+        const nextKey = identities
+          .map((identity) => `${identity.localId}:${identity.remoteId}`)
+          .sort()
+          .join('|');
+        if (previousVehicleIdentityKey !== null && nextKey !== previousVehicleIdentityKey) {
+          void provider.refreshInspectionLogs().catch((error) =>
+            console.error('Unable to refresh Inspection logs after Vehicle identity changes:', error),
+          );
+        }
+        previousVehicleIdentityKey = nextKey;
+      },
+      error: (error) => console.error('Unable to observe Vehicle identities for Inspection sync:', error),
+    });
 
     const vehicleSubscription = liveQuery(() =>
       vehiclesTable.where('userId').equals(user.uid).toArray(),
@@ -69,6 +88,7 @@ export function useInspectionSyncRuntime(): void {
     return () => {
       cancelled = true;
       vehicleSubscription.unsubscribe();
+      identitySubscription.unsubscribe();
       unsubscribeLogs();
       for (const unsubscribe of subscriptions.values()) unsubscribe();
       subscriptions.clear();
