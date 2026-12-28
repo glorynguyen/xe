@@ -240,11 +240,10 @@ test('Vehicle-only claim requeues an expired foreign lease without bypassing dep
     operationId: 'vehicle-independent-progress',
     claimToken: 'vehicle-independent-claim',
   });
-  expect(result.maintenance).toMatchObject({
-    status: 'pending',
-    claimToken: undefined,
-    leaseExpiresAt: undefined,
-  });
+  expect(result.maintenance?.status).toBe('pending');
+  expect(result.maintenance).not.toHaveProperty('claimToken');
+  expect(result.maintenance).not.toHaveProperty('claimedAt');
+  expect(result.maintenance).not.toHaveProperty('leaseExpiresAt');
   expect(result.dependentVehicle?.status).toBe('pending');
   expect(result.independentVehicle?.status).toBe('inFlight');
 });
