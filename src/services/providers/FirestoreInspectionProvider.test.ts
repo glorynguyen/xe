@@ -34,6 +34,7 @@ vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
   deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
   doc: (...args: unknown[]) => mockDoc(...args),
+  getDocs: vi.fn().mockResolvedValue({ docs: [], metadata: { fromCache: false } }),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   orderBy: (...args: unknown[]) => mockOrderBy(...args),
   query: (...args: unknown[]) => mockQuery(...args),
