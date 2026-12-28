@@ -184,9 +184,10 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
           scheduleDelay = Math.max(0, nextWakeAt - Date.now() + 25);
         }
       } catch (error) {
-        // Local writes are already durable. The timer/reconnect/startup path
-        // retries delivery; never roll back local intent on a network failure.
-        console.error('Vehicle outbox replay failed:', error);
+        // Local writes are already durable. Retry transient runtime failures
+        // even when the browser does not emit another online transition.
+        scheduleDelay = 30_000;
+        console.error('Account sync replay failed:', error);
       } finally {
         if (replayGenerationRef.current === replayGeneration) {
           replayRunningRef.current = false;
