@@ -13,12 +13,14 @@ const mockIdentityTable = vi.hoisted(() => ({
 }));
 const mockOutboxQuery = vi.hoisted(() => ({
   filter: vi.fn().mockReturnThis(),
+  between: vi.fn().mockReturnThis(),
   toArray: vi.fn().mockResolvedValue([]),
   count: vi.fn().mockResolvedValue(0),
 }));
 const mockOutboxTable = vi.hoisted(() => ({
   where: vi.fn(() => ({
     equals: vi.fn(() => mockOutboxQuery),
+    between: vi.fn(() => mockOutboxQuery),
   })),
   add: vi.fn().mockResolvedValue(undefined),
 }));
@@ -150,8 +152,8 @@ describe('SyncService', () => {
     mockIdentityQuery.first.mockResolvedValue(undefined);
     mockIdentityQuery.toArray.mockResolvedValue([]);
     mockIdentityQuery.delete.mockResolvedValue(0);
-    mockOutboxQuery.toArray.mockResolvedValue([]);
     mockOutboxQuery.count.mockResolvedValue(0);
+    mockOutboxQuery.toArray.mockResolvedValue([]);
     mockOutboxTable.add.mockResolvedValue(undefined);
     mockIdentityTable.add.mockResolvedValue(1);
     mockVehicleTransaction.get.mockResolvedValue({ exists: () => false, data: () => ({}) });
@@ -176,11 +178,14 @@ describe('SyncService', () => {
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+    (oilChangesTable.toArray as any).mockResolvedValue([]);
+    (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+    (partsTable.toArray as any).mockResolvedValue([]);
     (setDoc as any).mockResolvedValue(undefined);
   });
 
   describe('legacy ownership recovery', () => {
-    test('does not treat device-local oil changes, fuel or parts as sync conflicts', async () => {
+    test('treats device-local oil changes, fuel and parts as unclaimed data requiring an explicit choice', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([]);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
@@ -191,7 +196,7 @@ describe('SyncService', () => {
       (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId: 'local' }]);
       (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId: 'local' }]);
 
-      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(false);
+      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(true);
     });
 
     test('recovers legacy sync data only for the sole account with a completed migration', async () => {
@@ -260,56 +265,162 @@ describe('SyncService', () => {
     });
   });
 
-  describe('performInitialMigration', () => {
-    test('queues Fuel Records, Parts and legacy Oil Changes as distinct outbox entities', async () => {
-      const now = new Date('2026-01-03T00:00:00.000Z');
-      (vehiclesTable.toArray as any).mockResolvedValue([{
-        id: 7, userId, nickname: 'Expanded migration car', createdAt: now, updatedAt: now,
-      }]);
+    test('counts account-owned legacy oil, Fuel and Parts rows as local data', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([]);
+      (oilChangesTable.toArray as any).mockResolvedValue([{ id: 4, userId, vehicleId: 1 }]);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
-      (fuelRecordsTable.toArray as any).mockResolvedValue([{
-        id: 'fuel-local-1', userId, vehicleId: '7', date: now, odometer: 12000,
-        liters: 35, fullTank: true, createdAt: now,
-      }]);
-      (partsTable.toArray as any).mockResolvedValue([{
-        id: 'part-local-1', userId, vehicleId: '7', name: 'Air filter', quantity: 2,
-        createdAt: now, updatedAt: now,
-      }]);
-      (oilChangesTable.toArray as any).mockResolvedValue([{
-        id: 42, userId, vehicleId: 7, date: now, odometer: 12000, notes: 'Legacy row', createdAt: now,
-      }]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId }]);
+      (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId }]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      (getDocs as any).mockResolvedValue({ empty: true });
+
+      const status = await syncService.checkSyncStatus();
+
+      expect(status.hasLocalData).toBe(true);
+      expect(status.hasUnclaimedLocalData).toBe(false);
+    });
+
+  describe('performInitialMigration', () => {
+    test('queues explicitly claimed Fuel records after their Vehicle remote identity exists', async () => {
+      const vehicle = {
+        id: 7,
+        userId,
+        nickname: 'Fuel migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const fuelRecord = {
+        id: 'fuel-local-7',
+        userId,
+        vehicleId: '7',
+        date: new Date('2026-01-02T00:00:00.000Z'),
+        odometer: 12000,
+        liters: 30,
+        totalCost: 50,
+        fullTank: true,
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([fuelRecord]);
+      (partsTable.toArray as any).mockResolvedValue([]);
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
       (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
       mockOutboxQuery.toArray.mockResolvedValue([]);
 
       const result = await syncService.performInitialMigration();
-      const operations = mockOutboxTable.add.mock.calls.map(([entry]) => entry);
-      const fuelOperation = operations.find((entry) => entry.entityType === 'fuelRecord');
-      const partOperation = operations.find((entry) => entry.entityType === 'part');
-      const oilOperation = operations.find((entry) => entry.entityType === 'oilChange');
 
       expect(result.success).toBe(true);
-      expect(fuelOperation).toEqual(expect.objectContaining({
-        operationId: 'migration_user123_fuelRecord_fuel-local-1',
-        entityType: 'fuelRecord', localId: 'fuel-local-1', operationType: 'create',
-        payload: expect.objectContaining({ vehicleId: 'mock-id', liters: 35 }),
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_fuelRecord_fuel-local-7`,
+        userId,
+        entityType: 'fuelRecord',
+        localId: 'fuel-local-7',
+        operationType: 'create',
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          odometer: 12000,
+          liters: 30,
+          fullTank: true,
+        }),
+        status: 'pending',
       }));
-      expect(partOperation).toEqual(expect.objectContaining({
-        operationId: 'migration_user123_part_part-local-1',
-        entityType: 'part', localId: 'part-local-1', operationType: 'create',
-        payload: expect.objectContaining({ vehicleId: 'mock-id', name: 'Air filter', quantity: 2 }),
-      }));
-      expect(oilOperation).toEqual(expect.objectContaining({
-        operationId: 'migration_user123_oilChange_42',
-        entityType: 'oilChange', localId: '42', operationType: 'create', baseRevision: 0,
-        remoteId: expect.stringMatching(/^legacy_user123_oilChange_[0-9a-f-]{36}$/),
-        payload: expect.objectContaining({ vehicleId: 'mock-id', odometer: 12000, notes: 'Legacy row' }),
-      }));
-      expect(partsTable.update).toHaveBeenCalledWith('part-local-1', { syncRevision: 1 });
-      expect(oilChangesTable.update).toHaveBeenCalledWith(42, { syncRevision: 1 });
     });
+
+    test('queues explicitly claimed Parts with an absolute quantity and base revision', async () => {
+      const vehicle = {
+        id: 7, userId, nickname: 'Parts migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const part = {
+        id: 'part-local-7', userId, vehicleId: '7', name: 'Air filter',
+        quantity: 4, minQuantity: 1, cost: 20,
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+      (partsTable.toArray as any).mockResolvedValue([part]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(partsTable.update).toHaveBeenCalledWith('part-local-7', { syncRevision: 1 });
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_part_part-local-7`,
+        userId,
+        entityType: 'part',
+        localId: 'part-local-7',
+        operationType: 'create',
+        baseRevision: 0,
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          name: 'Air filter',
+          quantity: 4,
+        }),
+        status: 'pending',
+      }));
+    });
+
+    test('queues explicitly claimed legacy Oil Changes without converting their entity type', async () => {
+      const vehicle = {
+        id: 7, userId, nickname: 'Legacy oil migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const oilChange = {
+        id: 42, userId, vehicleId: 7,
+        date: new Date('2026-01-02T00:00:00.000Z'),
+        odometer: 12000, notes: 'Legacy history',
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (oilChangesTable.toArray as any).mockResolvedValue([oilChange]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+      (partsTable.toArray as any).mockResolvedValue([]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(oilChangesTable.update).toHaveBeenCalledWith(42, { syncRevision: 1 });
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_oilChange_42`,
+        userId,
+        entityType: 'oilChange',
+        localId: '42',
+        remoteId: expect.stringMatching(/^legacy_user123_oilChange_[0-9a-f-]{36}$/),
+        operationType: 'create',
+        baseRevision: 0,
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          odometer: 12000,
+          notes: 'Legacy history',
+        }),
+        status: 'pending',
+      }));
+    });
+
     test('should migrate local data to cloud', async () => {
       const localVehicles = [{ id: 1, userId, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
@@ -619,7 +730,10 @@ describe('SyncService', () => {
 
       (getDocs as any)
         .mockResolvedValueOnce(mockVehiclesSnapshot)
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce(mockRecordsSnapshot)
+        .mockResolvedValueOnce({ docs: [] })
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce(mockTypesSnapshot)
         .mockResolvedValueOnce({
           docs: [
