@@ -40,6 +40,7 @@ vi.mock('../localDb', () => ({
   receiptPhotoJobsTable: mocks.receiptPhotoJobsTable,
 }));
 vi.mock('../receiptPhotoJobs', () => ({
+  createReceiptPhotoJobId: (operationId: string, photoId: string, action: string) => `${operationId}_${photoId}_${action}`,
   enqueueReceiptPhotoJobInTransaction: vi.fn(async () => 'photo-job-id'),
 }));
 
@@ -95,7 +96,7 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     }));
     const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
     expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
-      'account-1', 'photo-1', 'upload', expect.any(Date),
+      'account-1', 'photo-1', 'upload', expect.any(Date), 'create-operation_photo-1_upload',
     );
   });
 
