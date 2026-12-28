@@ -32,7 +32,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     onUpdate: (state: InspectionChecklistState | null) => void,
   ): () => void {
     const subscription = liveQuery(async () => {
-      const state = await inspectionChecklistStatesTable.get(vehicleId);
+      const state = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
       return state && (state.userId ?? 'local') === this.userId ? state : undefined;
     }).subscribe({
       next: (localState) => onUpdate(localState ? this.mapToChecklistState(localState) : null),
@@ -102,7 +102,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const reference = await this.getRemoteVehicleReference(vehicleId);
-        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
         if (existing && (existing.userId ?? 'local') !== this.userId) {
           throw new Error('Inspection checklist state belongs to another account.');
         }
@@ -194,7 +194,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     if (this.userId === 'local') {
       const existing = await inspectionChecklistStatesTable.get(vehicleId);
       if (existing && (existing.userId ?? 'local') === this.userId) {
-        await inspectionChecklistStatesTable.delete(vehicleId);
+        await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).delete();
       }
       return;
     }

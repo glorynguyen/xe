@@ -75,7 +75,7 @@ export async function materializeInspectionChecklistSnapshot(
       const tombstoneWatermark = identity?.remoteRevision ?? identity?.updatedAt.getTime();
       if (identity?.remoteDeleted && revision <= (tombstoneWatermark ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
     }
-    const existing = await inspectionChecklistStatesTable.get(vehicleIdentity.localId);
+    const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleIdentity.localId).first();
     if (existing && (existing.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
     if (!replacingLegacy && existing && existing.updatedAt > updatedAt) { stats.skippedStale++; return; }
     const values = {

@@ -41,7 +41,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(deleteOperation?.createdAt.getTime()).toBeGreaterThan(identity?.updatedAt.getTime() ?? 0);
     expect(deleteOperation?.createdAt.getTime()).toBeGreaterThan(new Date('2026-01-01T00:00:00.000Z').getTime());
     expect(identity?.remoteDeleted).toBe(true);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
 
     await provider.saveChecklistState('7', { brakes: false });
     const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
@@ -54,6 +54,6 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(payloadUpdatedAt).toBeInstanceOf(Date);
     expect((payloadUpdatedAt as Date).getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
     expect(nextIdentity?.remoteDeleted).toBe(false);
-    expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: false });
+    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: false });
   });
 });

@@ -36,7 +36,7 @@ describe('Inspection snapshot reconciliation', () => {
   test('materializes checklist using local Vehicle identity and stores a revision watermark', async () => {
     await seedVehicle();
     expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).inserted).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true }, userId: 'user-1' });
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toMatchObject({ checkedItems: { brakes: true }, userId: 'user-1' });
     expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
       .toMatchObject({ localId: '7', remoteDeleted: false, remoteRevision: new Date('2026-01-01T00:00:00.000Z').getTime() });
@@ -53,7 +53,7 @@ describe('Inspection snapshot reconciliation', () => {
     };
     const legacyResult = await reconcileInspectionChecklistSnapshots('user-1', [legacy]);
     expect(legacyResult.inserted).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true } });
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toMatchObject({ checkedItems: { brakes: true } });
     expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first()).toBeDefined();
 
@@ -68,7 +68,7 @@ describe('Inspection snapshot reconciliation', () => {
     // carries a later timestamp.
     const canonicalResult = await reconcileInspectionChecklistSnapshots('user-1', [legacy, canonicalTombstone]);
     expect(canonicalResult.deleted).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
 
     const lateLegacy = {
       ...legacy,
@@ -76,7 +76,7 @@ describe('Inspection snapshot reconciliation', () => {
     };
     const ignoredLegacy = await reconcileInspectionChecklistSnapshots('user-1', [lateLegacy]);
     expect(ignoredLegacy.skippedStale).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
   });
 
   test('pending local checklist mutation wins over remote snapshot', async () => {
@@ -89,7 +89,7 @@ describe('Inspection snapshot reconciliation', () => {
     });
     const stats = await materializeInspectionChecklistSnapshot('user-1', checklist({ updatedAt: new Date(Date.now() + 10000) }));
     expect(stats.skippedPending).toBe(1);
-    expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: false });
+    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: false });
   });
 
   test('checklist tombstone prevents older snapshot resurrection', async () => {
@@ -100,7 +100,7 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await materializeInspectionChecklistSnapshot('user-1', checklist({
       updatedAt: new Date('2026-01-02T00:00:00.000Z'),
     }))).skippedStale).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
   });
 
   test('a newer deliberate local upsert can pass a prior local checklist tombstone', async () => {
@@ -119,7 +119,7 @@ describe('Inspection snapshot reconciliation', () => {
       updatedAt: new Date('2026-01-03T00:00:00.000Z'),
     }));
     expect(newer.inserted).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true } });
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toMatchObject({ checkedItems: { brakes: true } });
     expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
       .toMatchObject({ remoteDeleted: false });
