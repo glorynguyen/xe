@@ -6,7 +6,6 @@ const mockQuery = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ query: args 
 const mockWhere = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ where: args })));
 const mockOrderBy = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ orderBy: args })));
 const mockChecklist = vi.hoisted(() => vi.fn().mockResolvedValue({}));
-const mockLog = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const mockReconcileLogs = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
 vi.mock('firebase/firestore', () => ({
@@ -19,7 +18,6 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('./firebase', () => ({ db: {} }));
 vi.mock('./inspectionSnapshotReconciliation', () => ({
   materializeInspectionChecklistSnapshot: (...args: unknown[]) => mockChecklist(...args),
-  materializeInspectionLogSnapshot: (...args: unknown[]) => mockLog(...args),
   reconcileInspectionLogsSnapshot: (...args: unknown[]) => mockReconcileLogs(...args),
 }));
 

@@ -397,4 +397,38 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
     logItemCount: 2,
     logTotalItems: 14,
   });
+
+  const checklistTombstone = await request.patch(
+    documentUrl('inspectionChecklistStates', prepared.checklistId),
+    {
+      headers: authHeaders,
+      data: {
+        fields: {
+          userId: { stringValue: user.localId },
+          vehicleId: { stringValue: prepared.remoteVehicleId },
+          checkedItems: { mapValue: { fields: {} } },
+          isDeleted: { booleanValue: true },
+          updatedAt: { timestampValue: '2026-12-28T10:00:01.000Z' },
+        },
+      },
+    },
+  );
+  expect(checklistTombstone.ok(), await checklistTombstone.text()).toBe(true);
+
+  const remoteLogDelete = await request.delete(documentUrl('inspectionLogs', prepared.logId), {
+    headers: authHeaders,
+  });
+  expect(remoteLogDelete.ok(), await remoteLogDelete.text()).toBe(true);
+
+  await expect.poll(async () => page.evaluate(async ({ localVehicleId, logId }) => {
+    const { inspectionChecklistStatesTable, inspectionLogsTable } =
+      await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    return {
+      checklist: await inspectionChecklistStatesTable.get(localVehicleId) ?? null,
+      log: await inspectionLogsTable.get(logId) ?? null,
+    };
+  }, { localVehicleId: prepared.localVehicleId, logId: prepared.logId }), { timeout: 15000 }).toEqual({
+    checklist: null,
+    log: null,
+  });
 });

@@ -4,7 +4,6 @@ import {
 import { db } from './firebase';
 import {
   materializeInspectionChecklistSnapshot,
-  materializeInspectionLogSnapshot,
   reconcileInspectionLogsSnapshot,
 } from './inspectionSnapshotReconciliation';
 
