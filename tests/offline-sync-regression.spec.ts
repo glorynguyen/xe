@@ -219,14 +219,12 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       doc.fields?.nickname?.stringValue === updatedName,
     );
     return document ? {
-      vehicleId: document.fields?.vehicleId?.stringValue,
-      expectedVehicleId: remoteVehicle?.name?.split('/').pop(),
+      vehicleIdMatches: document.fields?.vehicleId?.stringValue === remoteVehicle?.name?.split('/').pop(),
       revision: document.fields?.revision?.integerValue,
       isDeleted: document.fields?.isDeleted?.booleanValue,
     } : null;
   }).toEqual({
-    vehicleId: expect.any(String),
-    expectedVehicleId: expect.any(String),
+    vehicleIdMatches: true,
     revision: '1',
     isDeleted: false,
   });
