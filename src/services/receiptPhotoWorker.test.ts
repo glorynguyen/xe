@@ -144,6 +144,12 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1');
     expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
     expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.deleteLocal.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.cloudComplete.mock.invocationCallOrder[0],
+    );
+    expect(mocks.deleteLocal.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.complete.mock.invocationCallOrder[0],
+    );
   });
 
   test('does not acknowledge or clean local data after account switch during cloud delete', async () => {
