@@ -280,6 +280,7 @@ describe('outbox lease transaction clock and fencing', () => {
       sequence: 2,
       claimToken: 'vehicle-claim',
       leaseDurationMs: 60_000,
+      allowedEntityTypes: ['vehicle'],
     })).resolves.toMatchObject({ sequence: 2, operationId: 'vehicle-op' });
 
     expect(mocks.update).toHaveBeenCalledWith(1, {
