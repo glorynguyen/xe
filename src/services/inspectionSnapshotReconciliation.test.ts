@@ -197,6 +197,113 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await inspectionLogsTable.get('deleted-log')).toBeUndefined();
   });
 
+  test('rejects malformed, foreign, and unmapped checklist snapshots', async () => {
+    const empty = await materializeInspectionChecklistSnapshot(
+      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', null,
+    );
+    expect(empty).toMatchObject({ inserted: 0, skippedInvalid: 0 });
+
+    const foreign = await materializeInspectionChecklistSnapshot(
+      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
+      checklist({ userId: 'other' }),
+    );
+    expect(foreign.skippedInvalid).toBe(1);
+
+    for (const invalid of [
+      checklist({ updatedAt: 'not-a-date' }),
+      checklist({ checkedItems: [] }),
+      checklist({ checkedItems: { brakes: 'yes' } }),
+      checklist({ isDeleted: 'true' }),
+    ]) {
+      const result = await materializeInspectionChecklistSnapshot(
+        'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', invalid,
+      );
+      expect(result.skippedInvalid).toBe(1);
+    }
+
+    await seedVehicleIdentity();
+    const unmapped = await materializeInspectionChecklistSnapshot(
+      'user-1', '7', 'user-1_unknown-vehicle', 'unknown-vehicle',
+      checklist({ vehicleId: 'unknown-vehicle' }),
+    );
+    expect(unmapped.skippedUnmapped).toBe(1);
+  });
+
+  test('updates newer checklist snapshots and rejects conflicting identity or foreign local rows', async () => {
+    await seedVehicleIdentity();
+    await materializeInspectionChecklistSnapshot(
+      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
+    );
+    const updated = await materializeInspectionChecklistSnapshot(
+      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
+      checklist({ checkedItems: { brakes: false }, updatedAt: new Date('2026-02-01') }),
+    );
+    expect(updated.updated).toBe(1);
+    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems)
+      .toEqual({ brakes: false });
+
+    await syncIdentityMapTable.add({
+      userId: 'user-1',
+      entityType: 'inspectionChecklistState',
+      localId: '8',
+      remoteId: 'conflicting-state-id',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const conflict = await materializeInspectionChecklistSnapshot(
+      'user-1', '8', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
+    );
+    expect(conflict.skippedUnmapped).toBe(1);
+
+    await inspectionChecklistStatesTable.add({
+      vehicleId: '9',
+      userId: 'other',
+      checkedItems: { brakes: false },
+      updatedAt: new Date(),
+    });
+    const foreignRow = await materializeInspectionChecklistSnapshot(
+      'user-1', '9', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
+    );
+    expect(foreignRow.skippedUnmapped).toBe(1);
+  });
+
+  test('updates existing logs and rejects duplicate IDs, invalid dates, and conflicting mappings', async () => {
+    await seedVehicleIdentity();
+    const initial = log('log-update', {
+      date: { toDate: () => new Date('2026-01-01T00:00:00Z') },
+    });
+    expect((await materializeInspectionLogsSnapshot('user-1', [initial])).inserted).toBe(1);
+    const updated = await materializeInspectionLogsSnapshot('user-1', [
+      log('log-update', { vehicleName: 'Updated car', itemCount: 3, totalItems: 6 }),
+    ]);
+    expect(updated.updated).toBe(1);
+    expect((await inspectionLogsTable.get('log-update'))?.vehicleName).toBe('Updated car');
+
+    const duplicate = await materializeInspectionLogsSnapshot('user-1', [
+      log('duplicate-log'),
+      log('duplicate-log'),
+    ]);
+    expect(duplicate.skippedInvalid).toBe(1);
+
+    const invalidDate = await materializeInspectionLogsSnapshot('user-1', [
+      log('invalid-date-log', { date: 'not-a-date' }),
+    ]);
+    expect(invalidDate.skippedInvalid).toBe(1);
+
+    await syncIdentityMapTable.add({
+      userId: 'user-1',
+      entityType: 'inspectionLog',
+      localId: 'another-local-id',
+      remoteId: 'conflict-log',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const conflict = await materializeInspectionLogsSnapshot('user-1', [
+      log('conflict-log'),
+    ]);
+    expect(conflict.skippedInvalid).toBe(1);
+  });
+
   test('skips foreign and unmapped log snapshots without materializing them', async () => {
     await seedVehicleIdentity();
     const result = await materializeInspectionLogsSnapshot('user-1', [
