@@ -178,7 +178,7 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
   const totalItems = data.totalItems as number;
   await localDb.transaction('rw', [vehiclesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable], async () => {
     const vehicleIdentity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
-      .equals([userId, 'vehicle', data.vehicleId as string]).first();
+      .equals([userId, 'vehicle', vehicleId]).first();
     if (!vehicleIdentity) { stats.skippedUnmapped++; return; }
     const numericVehicleId = localVehicleId(vehicleIdentity.localId);
     if (numericVehicleId === null) { stats.skippedInvalid++; return; }
