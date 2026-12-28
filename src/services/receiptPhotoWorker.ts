@@ -44,7 +44,13 @@ export async function processReceiptPhotoJobs(
   now = new Date(),
 ): Promise<ReceiptPhotoWorkerResult> {
   assertCurrentOwner(userId);
-  await reconcileReceiptPhotoIntents(userId, 100);
+  let reconciliationCursor: string | undefined;
+  for (let page = 0; page < 5; page += 1) {
+    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, reconciliationCursor);
+    assertCurrentOwner(userId);
+    if (!reconciliation.hasMore || !reconciliation.nextCursor) break;
+    reconciliationCursor = reconciliation.nextCursor;
+  }
   assertCurrentOwner(userId);
 
   const jobs = await claimReceiptPhotoJobs(userId, limit, now);
