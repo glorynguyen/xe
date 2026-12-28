@@ -129,7 +129,7 @@ describe('useVehicles', () => {
     vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
     localDbMocks.entries = [{
       userId: 'retry-user',
-      entityType: 'vehicle',
+      entityType: 'maintenanceRecord',
       status: 'pending',
       operationId: 'retry-op',
       nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
