@@ -323,6 +323,75 @@ describe('IndexedDBVehicleProvider', () => {
       expect(mockTable.update).not.toHaveBeenCalled();
     });
 
+    test('updates odometer when a cloud-created custom type has no local mapping yet', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Existing',
+        reminderIntervals: { 'cloud-custom-brakes': { km: 12000 } },
+      });
+      mockReminderTypesTable.toArray.mockResolvedValue([]);
+      mockIdentityQuery.toArray.mockResolvedValue([]);
+      mockIdentityQuery.first.mockResolvedValue({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+      });
+
+      await provider.updateVehicle('5', { currentOdometer: 42000 });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            currentOdometer: 42000,
+            reminderIntervals: { 'cloud-custom-brakes': { km: 12000 } },
+          }),
+        }),
+      );
+      expect(mockTable.update).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ currentOdometer: 42000 }),
+      );
+    });
+
+    test('keeps a mapped custom type interval keyed by its canonical remote ID', async () => {
+      provider = new IndexedDBVehicleProvider('account-a');
+      mockTable.get.mockResolvedValue({
+        id: 5,
+        userId: 'account-a',
+        nickname: 'Existing',
+        reminderIntervals: { 'cloud-brakes-id': { km: 12000 } },
+      });
+      mockReminderTypesTable.toArray.mockResolvedValue([
+        { id: 'local-brakes-id', isCustom: true, userId: 'account-a' },
+      ]);
+      mockIdentityQuery.toArray.mockResolvedValue([
+        {
+          entityType: 'reminderType',
+          localId: 'local-brakes-id',
+          remoteId: 'cloud-brakes-id',
+        },
+      ]);
+      mockIdentityQuery.first.mockResolvedValue({
+        userId: 'account-a',
+        entityType: 'vehicle',
+        localId: '5',
+        remoteId: 'cloud-vehicle-5',
+      });
+
+      await provider.updateVehicle('5', { currentOdometer: 42000 });
+
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            reminderIntervals: { 'cloud-brakes-id': { km: 12000 } },
+          }),
+        }),
+      );
+    });
+
     test('translates mapped custom reminder interval IDs to remote IDs', async () => {
       provider = new IndexedDBVehicleProvider('account-a');
       mockTable.get.mockResolvedValue({
