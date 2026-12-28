@@ -4,7 +4,8 @@ import { AuthUser, Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
 import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
-import { syncOutboxTable } from '../services/localDb';
+import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
+import { receiptPhotoJobsTable, syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 
@@ -111,6 +112,8 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       let batchCount = 0;
       let lastBatchClaimed: number;
       let shouldDrainNextBatch: boolean;
+      let lastPhotoBatchClaimed = 0;
+      let photoBatchCount = 0;
       let scheduleDelay: number | null = null;
       try {
         // Drain in bounded slices. A busy queue cannot monopolize the main
@@ -127,8 +130,20 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
             result.ambiguous === 0;
         } while (shouldDrainNextBatch);
 
-        const remaining = await syncOutboxTable.where('userId').equals(user.uid).toArray();
-        const wakeTimes = remaining.flatMap((entry) => {
+        // Receipt photos use their own cloud-fenced queue. Run only after the
+        // Maintenance Record outbox has had a chance to atomically publish its
+        // Firestore intents; each invocation remains a bounded five-job batch.
+        do {
+          const photoResult = await processReceiptPhotoJobs(user.uid, 5);
+          lastPhotoBatchClaimed = photoResult.claimed;
+          photoBatchCount += 1;
+        } while (lastPhotoBatchClaimed >= 5 && photoBatchCount < 5);
+
+        const [remaining, photoJobs] = await Promise.all([
+          syncOutboxTable.where('userId').equals(user.uid).toArray(),
+          receiptPhotoJobsTable.where('userId').equals(user.uid).toArray(),
+        ]);
+        const outboxWakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
             ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType) &&
@@ -146,9 +161,22 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
           ) return [entry.leaseExpiresAt.getTime()];
           return [];
         });
+        const photoWakeTimes = photoJobs.flatMap((job) => {
+          if (job.status === 'pending' && job.nextAttemptAt instanceof Date &&
+              Number.isFinite(job.nextAttemptAt.getTime()) && job.nextAttemptAt.getTime() > Date.now()) {
+            return [job.nextAttemptAt.getTime()];
+          }
+          if (job.status === 'inFlight' && job.leaseExpiresAt instanceof Date &&
+              Number.isFinite(job.leaseExpiresAt.getTime()) && job.leaseExpiresAt.getTime() > Date.now()) {
+            return [job.leaseExpiresAt.getTime()];
+          }
+          return [];
+        });
+        const wakeTimes = [...outboxWakeTimes, ...photoWakeTimes];
         const nextWakeAt = wakeTimes.length > 0 ? Math.min(...wakeTimes) : null;
 
-        if (batchCount >= 5 && lastBatchClaimed >= 10) {
+        if ((batchCount >= 5 && lastBatchClaimed >= 10) ||
+            (photoBatchCount >= 5 && lastPhotoBatchClaimed >= 5)) {
           scheduleDelay = 0;
         } else if (replayRequestedRef.current) {
           scheduleDelay = 0;
@@ -230,6 +258,36 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         if (hasNewDueOperation) replayWhenOnline();
       },
       error: (error) => console.error('Unable to observe Vehicle outbox:', error),
+    });
+    return () => subscription.unsubscribe();
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
+  // Receipt-photo work is independently durable and may remain after its
+  // Maintenance Record outbox entry has already been acknowledged.
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    let initialized = false;
+    let previousPendingIds = new Set<string>();
+    const subscription = liveQuery(() =>
+      receiptPhotoJobsTable.where('userId').equals(user.uid).toArray()
+        .then((jobs) => jobs.filter((job) => job.status === 'pending')),
+    ).subscribe({
+      next: (pendingJobs) => {
+        if (!initialized) {
+          initialized = true;
+          previousPendingIds = new Set(pendingJobs.map((job) => job.jobId));
+          if (pendingJobs.length > 0) replayWhenOnline();
+          return;
+        }
+        const now = Date.now();
+        const hasNewDueJob = pendingJobs.some((job) =>
+          !previousPendingIds.has(job.jobId) &&
+          (!(job.nextAttemptAt instanceof Date) || job.nextAttemptAt.getTime() <= now),
+        );
+        previousPendingIds = new Set(pendingJobs.map((job) => job.jobId));
+        if (hasNewDueJob) replayWhenOnline();
+      },
+      error: (error) => console.error('Unable to observe receipt photo jobs:', error),
     });
     return () => subscription.unsubscribe();
   }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
