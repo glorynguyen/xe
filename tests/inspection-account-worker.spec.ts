@@ -491,7 +491,7 @@ test('Inspection pending detection uses generated IndexedDB sequence and seriali
 
     // Race a full snapshot that reports absence against the local delete.
     // IndexedDB read-write transactions must serialize these operations.
-    const [reconciled, deleted] = await Promise.all([
+    const [reconciled] = await Promise.all([
       reconcileInspectionLogsSnapshot(uid, []),
       inspectionProvider.deleteInspectionLog(logId),
     ]);

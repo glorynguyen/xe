@@ -4,8 +4,8 @@ import { syncOutboxTable, type SyncEntityType, type SyncOutboxEntry } from './lo
  * Read all outbox operations for one account-scoped entity.
  *
  * Query the indexed entityType first and apply owner/local identity filters
- * after reading. This deliberately avoids making correctness depend on the
- * optional auto-increment sequence component of the compound index.
+ * after reading. This keeps pending detection and mutation dependency
+ * collection on one query contract instead of separate compound-index ranges.
  */
 export async function getOutboxOperationsForEntity(
   userId: string,
