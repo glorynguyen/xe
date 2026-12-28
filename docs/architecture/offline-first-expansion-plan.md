@@ -98,12 +98,17 @@ The Rules source needs owner-only, parent-aware rules for `fuelRecords` and `par
 
 ## Implementation progress
 
-- [x] Enable account-worker dispatch for already-journaled Vehicle Document operations and include its retry/lease deadlines in the App-owned replay scheduler.
-- [x] Add worker regression coverage for enabled Fuel and Vehicle Document dispatch while keeping Parts disabled.
-- [x] Add outbox entity discriminants for Fuel, Parts and legacy Oil Change; only Fuel and Vehicle Documents are currently enabled in account replay.
-- [x] Stop automatic local and Firestore oil-change conversion from App startup/sign-in; preserve the explicit migration utility for a future opt-in flow.
-- [x] Move Vehicle Document UI reads/writes fully to Dexie-first and add owner-scoped cloud snapshot reconciliation.
-- [x] Add Fuel Record Dexie-first create/delete mutations, idempotent Firestore create/tombstone adapter, owner-scoped snapshot reconciliation, and Vehicle cascade dependency ordering.
-- [ ] Add Fuel Record offline/reconnect Emulator and IndexedDB E2E verification, including full runtime integration.
+- [x] Create expansion plan and record architecture findings.
+- [x] Vehicle Documents: Dexie-first repository, outbox replay, owner-scoped snapshot reconciliation, tombstone/watermark handling, local-ID collision protection, account runtime.
+- [x] Fuel Records: atomic Dexie create/delete, revisioned Firestore receipt/tombstone adapter, account snapshots, account runtime, explicit-claim migration, cache/download lifecycle, Vehicle cascade.
+- [x] Parts: atomic Dexie create/update/absolute quantity adjustment/delete, revision conflict handling, idempotent Firestore adapter, account-wide and Vehicle-scoped support, snapshots, account runtime, explicit-claim migration, cache/download lifecycle, Vehicle cascade.
+- [x] Legacy Oil Changes: preserve numeric local IDs and distinct `oilChanges` collection, Dexie-first CRUD/outbox, revisioned adapter, snapshot reconciliation, explicit-claim migration, cache/download lifecycle, Vehicle cascade; remove automatic startup/sign-in conversion.
+- [x] Extend Firestore Rules for Fuel, Parts and legacy Oil Changes; no production deployment.
+- [x] Enable account-worker dispatch, retry scheduling, account lifecycle and Vehicle cascade ordering for all four entities.
+- [x] Replace compound `[userId+entityType+localId+sequence]` dependency/pending queries with account-scoped filtered scans to avoid missing unresolved operations.
+- [x] Add unit tests and dedicated Emulator/real IndexedDB jobs for the new adapters, snapshots and atomic mutations.
+- [ ] Final CI run on the latest branch SHA: full unit suite, real IndexedDB tests, Firebase Emulator tests, typecheck, lint and build.
+- [ ] Review CI findings, fix root causes, rerun full CI and offline/reconnect E2E on the exact final SHA.
+- [ ] Complete final adversarial architecture review before requesting user review.
 
-Vehicle Documents and Fuel Records now have their first complete provider/adapter/snapshot path; final confidence still depends on the full CI, Emulator and offline/reconnect checks. Parts and legacy Oil Change remain disabled until their complete contracts exist.
+Implementation is in place for all four approved entity families. It is not ready for user review until the final CI and Emulator/E2E checks are green on the same head SHA.
