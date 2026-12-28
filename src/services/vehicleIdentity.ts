@@ -36,6 +36,13 @@ export async function toLocalVehicleId<T extends { vehicleId?: string | number }
   record: T,
 ): Promise<T> {
   if (record.vehicleId === undefined || record.vehicleId === null) return record;
-  const identity = await resolveVehicleIdentity(userId, record.vehicleId);
-  return { ...record, vehicleId: identity.localId } as T;
+  try {
+    const identity = await resolveVehicleIdentity(userId, record.vehicleId);
+    return { ...record, vehicleId: identity.localId } as T;
+  } catch (error) {
+    // Preserve orphaned/legacy cloud rows in unfiltered views. Explicit Vehicle
+    // filters and all writes still require a verified identity and fail closed.
+    console.warn('Keeping child record with an unmapped Vehicle reference:', error);
+    return record;
+  }
 }
