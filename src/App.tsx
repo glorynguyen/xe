@@ -124,6 +124,7 @@ function AppContent() {
     // readiness after logout or an account switch.
     let cancelled = false;
     const handleSignInSync = async () => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
