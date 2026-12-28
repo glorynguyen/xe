@@ -45,9 +45,10 @@ export async function materializeInspectionChecklistSnapshot(
   userId: string,
   localVehicleId: string,
   remoteDocumentId: string,
+  expectedRemoteVehicleId: string,
   data: Record<string, unknown> | null,
 ): Promise<InspectionMaterializationResult> {
-  if (!userId.trim() || !localVehicleId.trim() || !remoteDocumentId.trim()) {
+  if (!userId.trim() || !localVehicleId.trim() || !remoteDocumentId.trim() || !expectedRemoteVehicleId.trim()) {
     throw new Error('Inspection checklist materialization requires stable account and identity keys.');
   }
   const result: InspectionMaterializationResult = {
@@ -55,7 +56,7 @@ export async function materializeInspectionChecklistSnapshot(
     skippedStale: 0, skippedUnmapped: 0, skippedInvalid: 0,
   };
   if (data === null) return result;
-  if (data.userId !== userId || typeof data.vehicleId !== 'string' || !data.vehicleId.trim()) {
+  if (data.userId !== userId || data.vehicleId !== expectedRemoteVehicleId) {
     result.skippedInvalid += 1;
     return result;
   }
@@ -92,6 +93,14 @@ export async function materializeInspectionChecklistSnapshot(
         return;
       }
 
+      const vehicleIdentity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([userId, 'vehicle', expectedRemoteVehicleId])
+        .first();
+      if (!vehicleIdentity || vehicleIdentity.localId !== localVehicleId) {
+        result.skippedUnmapped += 1;
+        return;
+      }
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
         .equals([userId, 'inspectionChecklistState', localVehicleId])
@@ -158,6 +167,7 @@ export async function materializeInspectionLogsSnapshot(
     skippedStale: 0, skippedUnmapped: 0, skippedInvalid: 0,
   };
   const valid = new Map<string, LocalInspectionLog>();
+  const observedRemoteIds = new Set<string>();
   const ids = new Set<string>();
 
   for (const snapshot of snapshots) {
@@ -166,6 +176,7 @@ export async function materializeInspectionLogsSnapshot(
         throw new Error('Inspection log snapshot has a missing or duplicate ID.');
       }
       ids.add(snapshot.id);
+      observedRemoteIds.add(snapshot.id);
       const data = snapshot.data;
       if (data.userId !== userId || typeof data.vehicleId !== 'string' || !data.vehicleId.trim()) {
         throw new Error('Inspection log snapshot has invalid ownership or Vehicle identity.');
@@ -247,7 +258,9 @@ export async function materializeInspectionLogsSnapshot(
       }
 
       for (const identity of identities) {
-        if (valid.has(identity.remoteId)) continue;
+        // A malformed document is not proof of remote deletion. Only reconcile
+        // absence when its ID was absent from the complete snapshot entirely.
+        if (observedRemoteIds.has(identity.remoteId)) continue;
         const operations = await syncOutboxTable
           .where('[userId+entityType+localId+sequence]')
           .between(
