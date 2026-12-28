@@ -28,6 +28,23 @@ describe('useInspectionSyncRuntime', () => {
     mockSubscribeInspectionSnapshots.mockImplementation(() => vi.fn());
   });
 
+  test('executes the account-scoped Vehicle identity query before starting the mirror', async () => {
+    const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
+    mockIsVehicleSyncReady.mockReturnValue(true);
+    const identityUnsubscribe = vi.fn();
+    mockLiveQuery.mockImplementation((query: () => Promise<string>) => ({
+      subscribe: (observer: { next: (key: string) => void; error: (error: Error) => void }) => {
+        void query().then(observer.next);
+        return { unsubscribe: identityUnsubscribe };
+      },
+    }));
+    const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
+    await vi.waitFor(() => expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledWith('user-1'));
+    expect(mockIdentityTable.where).toHaveBeenCalledWith('userId');
+    unmount();
+    expect(identityUnsubscribe).toHaveBeenCalledOnce();
+  });
+
   test('logs failures from the Vehicle identity observer', () => {
     const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
     const observerError = new Error('identity query failed');

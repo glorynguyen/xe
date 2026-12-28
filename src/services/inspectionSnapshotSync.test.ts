@@ -114,6 +114,29 @@ describe('Inspection snapshot subscriptions', () => {
     consoleError.mockRestore();
   });
 
+  test('does not reconcile queued snapshots after the account listener is stopped', async () => {
+    type MockSnapshot = {
+      metadata: { fromCache: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+      docChanges: () => Array<{ type: string; doc: { id: string; data: () => Record<string, unknown> } }>;
+    };
+    let checklistNext: ((snapshot: MockSnapshot) => void) | undefined;
+    mockOnSnapshot.mockImplementation((_query: unknown, _options: unknown, next: (snapshot: MockSnapshot) => void) => {
+      if (!checklistNext) checklistNext = next;
+      return vi.fn();
+    });
+    const stop = subscribeInspectionSnapshots('user-1');
+    checklistNext?.({
+      metadata: { fromCache: false },
+      docs: [{ id: 'user-1_vehicle-1', data: () => ({ userId: 'user-1' }) }],
+      docChanges: () => [],
+    });
+    stop();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockChecklistReconcile).not.toHaveBeenCalled();
+  });
+
   test('rejects an empty account ID', () => {
     expect(() => subscribeInspectionSnapshots('')).toThrow('Inspection snapshot subscription requires an account ID.');
   });
