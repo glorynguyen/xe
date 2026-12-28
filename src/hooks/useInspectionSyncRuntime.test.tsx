@@ -31,7 +31,6 @@ describe('useInspectionSyncRuntime', () => {
     const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
     let identityObserver: { next: (key: string) => void } | undefined;
     const identityUnsubscribe = vi.fn();
-    mockIsVehicleSyncReady.mockReturnValue(true);
     mockLiveQuery.mockImplementation(() => ({
       subscribe: (observer: { next: (key: string) => void }) => {
         identityObserver = observer;
@@ -39,7 +38,12 @@ describe('useInspectionSyncRuntime', () => {
       },
     }));
 
+    const stopFirstMirror = vi.fn();
+    const stopSecondMirror = vi.fn();
+    mockSubscribeInspectionSnapshots.mockReturnValueOnce(stopFirstMirror).mockReturnValueOnce(stopSecondMirror);
     const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
+    expect(mockLiveQuery).not.toHaveBeenCalled();
+    mockIsVehicleSyncReady.mockReturnValue(true);
     act(() => {
       window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
     });
@@ -50,8 +54,10 @@ describe('useInspectionSyncRuntime', () => {
 
     act(() => identityObserver?.next('7:vehicle-cloud|8:vehicle-cloud-2'));
     expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(2);
+    expect(stopFirstMirror).toHaveBeenCalledOnce();
 
     unmount();
+    expect(stopSecondMirror).toHaveBeenCalledOnce();
     expect(identityUnsubscribe).toHaveBeenCalled();
   });
 });

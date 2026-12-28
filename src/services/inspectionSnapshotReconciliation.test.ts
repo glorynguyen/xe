@@ -161,6 +161,17 @@ describe('Inspection snapshot reconciliation', () => {
       .toMatchObject({ remoteDeleted: true });
   });
 
+  test('a malformed document still counts as observed and cannot cause absence deletion', async () => {
+    await seedVehicle();
+    await materializeInspectionLogSnapshot('user-1', log());
+    const stats = await reconcileInspectionLogsSnapshot('user-1', [
+      log({ date: 'not-a-date' }),
+    ]);
+    expect(stats.skippedInvalid).toBe(1);
+    expect(stats.deleted).toBe(0);
+    expect(await inspectionLogsTable.get('log-cloud')).toBeDefined();
+  });
+
   test('rejects cross-account logs and unmapped parent vehicles', async () => {
     await seedVehicle();
     expect((await materializeInspectionLogSnapshot('user-1', log({ userId: 'other' }))).skippedInvalid).toBe(1);
