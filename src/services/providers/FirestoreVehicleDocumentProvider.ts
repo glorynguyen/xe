@@ -94,11 +94,14 @@ export class FirestoreVehicleDocumentProvider implements IVehicleDocumentProvide
     id: string,
     updates: VehicleDocumentUpdateData,
   ): Promise<void> {
+    const remoteUpdates = updates.vehicleId !== undefined
+      ? { ...updates, vehicleId: (await resolveVehicleIdentity(this.userId, updates.vehicleId)).remoteId }
+      : updates;
     const docRef = doc(db, 'vehicleDocuments', id);
     await updateDoc(
       docRef,
       cleanData({
-        ...updates,
+        ...remoteUpdates,
         updatedAt: Timestamp.now(),
       }),
     );
