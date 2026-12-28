@@ -139,7 +139,7 @@ describe('account-scoped sync outbox worker', () => {
     ];
     mocks.get.mockImplementation(async (sequence: number) => {
       const source = mocks.entries.find((item) => item.sequence === sequence)!;
-      return claimedEntry(source);
+      return claimedEntry(source as ReturnType<typeof entry>);
     });
     mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => ({
       sequence, operationId: `op-${sequence}`, userId: 'u1', claimToken: 'lease-1',
