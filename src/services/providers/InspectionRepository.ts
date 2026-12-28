@@ -1,5 +1,4 @@
 import { InspectionChecklistState, InspectionLog, AuthUser } from '../../types';
-import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
 import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
 import { IInspectionProvider, InspectionLogData } from './types';
 
