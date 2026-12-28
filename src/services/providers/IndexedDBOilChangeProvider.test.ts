@@ -73,7 +73,9 @@ describe('IndexedDBOilChangeProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     let id = 0;
-    vi.stubGlobal('crypto', { randomUUID: vi.fn(() => `generated-${++id}`) });
+    vi.stubGlobal('crypto', {
+      randomUUID: vi.fn(() => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`),
+    });
     provider = new IndexedDBOilChangeProvider('account-1');
     mocks.vehiclesTable.get.mockResolvedValue({
       id: 7, userId: 'account-1', lifecycle: 'active',
