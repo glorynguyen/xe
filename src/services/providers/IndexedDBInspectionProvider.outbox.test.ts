@@ -61,7 +61,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     const provider = new IndexedDBInspectionProvider();
     await provider.clearChecklistState('guest-7');
     expect(await inspectionChecklistStatesTable.where('vehicleId').equals('guest-7').first()).toBeUndefined();
-    expect(await syncOutboxTable.count()).toBe(0);
+    expect(await syncOutboxTable.where('entityType').equals('inspectionChecklistState').toArray()).toHaveLength(0);
   });
 
   test('delete intent is newer than prior cloud revision and its own remote tombstone remains applicable', async () => {

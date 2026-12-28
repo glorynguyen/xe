@@ -32,13 +32,20 @@ describe('useInspectionSyncRuntime', () => {
     const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
     mockIsVehicleSyncReady.mockReturnValue(true);
     const identityUnsubscribe = vi.fn();
+    let runIdentityQuery: (() => Promise<string>) | undefined;
+    let identityObserver: { next: (key: string) => void; error: (error: Error) => void } | undefined;
     mockLiveQuery.mockImplementation((query: () => Promise<string>) => ({
       subscribe: (observer: { next: (key: string) => void; error: (error: Error) => void }) => {
-        void query().then(observer.next);
+        runIdentityQuery = query;
+        identityObserver = observer;
         return { unsubscribe: identityUnsubscribe };
       },
     }));
     const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
+    await act(async () => {
+      const key = await runIdentityQuery!();
+      identityObserver!.next(key);
+    });
     await vi.waitFor(() => expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledWith('user-1'));
     expect(mockIdentityTable.where).toHaveBeenCalledWith('userId');
     unmount();
