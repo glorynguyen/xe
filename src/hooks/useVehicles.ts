@@ -172,7 +172,8 @@ export function useVehicles() {
   useEffect(() => {
     if (!user || syncReadyUser !== user) return;
     const subscription = liveQuery(() =>
-      syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending']).count(),
+      syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
+        .filter((entry) => entry.entityType === 'vehicle').count(),
     ).subscribe({
       next: (pendingCount) => {
         if (pendingCount > 0) replayWhenOnline();
