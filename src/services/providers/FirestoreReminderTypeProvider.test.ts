@@ -33,12 +33,18 @@ vi.mock('../../utils/cleanData', () => ({
 }));
 
 import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
+import { syncIdentityMapTable } from '../localDb';
 
 describe('FirestoreReminderTypeProvider', () => {
   let provider: FirestoreReminderTypeProvider;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await syncIdentityMapTable.clear();
+    await syncIdentityMapTable.add({
+      userId: 'user123', entityType: 'vehicle', localId: 'v1', remoteId: 'v1',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
     provider = new FirestoreReminderTypeProvider('user123');
   });
 
@@ -49,18 +55,19 @@ describe('FirestoreReminderTypeProvider', () => {
   });
 
   describe('getReminderTypes', () => {
-    test('sets up onSnapshot listener and returns unsubscribe', () => {
+    test('sets up onSnapshot listener and returns unsubscribe', async () => {
       const mockUnsub = vi.fn();
       mockOnSnapshot.mockReturnValue(mockUnsub);
 
       const onUpdate = vi.fn();
       const unsub = provider.getReminderTypes(onUpdate);
 
-      expect(mockOnSnapshot).toHaveBeenCalled();
-      expect(unsub).toBe(mockUnsub);
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+      expect(typeof unsub).toBe('function');
+      unsub();
     });
 
-    test('maps snapshot docs to ReminderType objects', () => {
+    test('maps snapshot docs to ReminderType objects', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [
@@ -82,17 +89,17 @@ describe('FirestoreReminderTypeProvider', () => {
       const onUpdate = vi.fn();
       provider.getReminderTypes(onUpdate);
 
-      expect(onUpdate).toHaveBeenCalledWith([
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith([
         expect.objectContaining({
           id: 'custom-1',
           name: 'Custom Type',
           icon: '⚙️',
           isCustom: true,
         }),
-      ]);
+      ]));
     });
 
-    test('filters by vehicleId when provided', () => {
+    test('filters by vehicleId when provided', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [
@@ -107,6 +114,7 @@ describe('FirestoreReminderTypeProvider', () => {
       const onUpdate = vi.fn();
       provider.getReminderTypes(onUpdate, 'v1');
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       const received = onUpdate.mock.calls[0][0];
       expect(received).toHaveLength(2); // t1 (matches) + t3 (global, no vehicleId)
     });
