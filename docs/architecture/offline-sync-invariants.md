@@ -9,13 +9,14 @@ changes are part of this architecture.
 
 ## End-to-end architecture
 
-1. **Domain mutation** — `IndexedDBVehicleProvider` performs authenticated create,
-   update, and delete operations under the IndexedDB mutation lock. It verifies account
-   ownership and stable remote identity before changing an existing row.
-2. **Atomic local intent** — a Dexie read/write transaction writes the local Vehicle row,
-   identity-map association, and immutable outbox intent together. A failed transaction
-   must leave none of those partial effects committed. Update/delete operations record
-   same-entity ordering and explicit cross-entity dependencies.
+1. **Domain mutation** — authenticated Vehicle, Maintenance Record, and custom
+   ReminderType providers perform create, update, and delete operations under the
+   IndexedDB mutation lock. They verify account ownership and stable remote identity
+   before changing an existing row.
+2. **Atomic local intent** — a Dexie read/write transaction writes each local entity row,
+   identity-map association where needed, and immutable outbox intent together. A failed
+   transaction must leave none of those partial effects committed. Update/delete
+   operations record same-entity ordering and explicit cross-entity dependencies.
 3. **Coordination and lease** — `claimOutboxOperation` uses a Dexie transaction and an
    account-wide single-flight lease. The claim token fences stale workers; renewal and
    completion must verify owner, token, and expiry. The account lease serializes delivery,
@@ -24,9 +25,9 @@ changes are part of this architecture.
 4. **Worker** — `processVehicleSyncOutbox` selects Vehicle work only. It may requeue an
    expired out-of-scope lease, but it must never call another entity's adapter. Work is
    processed in bounded batches.
-5. **Remote reconciliation** — Vehicle adapters use Firestore transactions, stable
-   operation IDs, owner checks, revision checks, and deletion tombstones. A retry of an
-   operation whose remote outcome is unknown must be idempotent.
+5. **Remote reconciliation** — Vehicle and Maintenance Record adapters use Firestore
+   transactions, stable operation IDs, owner checks, revision checks, and deletion
+   tombstones. A retry of an operation whose remote outcome is unknown must be idempotent.
 6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie
    in a transaction. A snapshot may not overwrite a row with unresolved local intent or
    regress its revision. A deleting tombstone remains hidden and cannot be resurrected by
