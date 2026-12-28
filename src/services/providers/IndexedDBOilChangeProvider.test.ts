@@ -77,7 +77,7 @@ describe('IndexedDBOilChangeProvider', () => {
         : { remoteId: 'remote-oil-9', remoteRevision: 1 };
     });
     mocks.readQuery.toArray.mockResolvedValue([]);
-    mocks.readQuery.sortBy.mockResolvedValue([]);
+    mocks.readQuery.toArray.mockResolvedValue([]);
     mocks.outboxQuery.toArray.mockImplementation(async () => {
       const key = mocks.outboxQuery.between.mock.calls.at(-1)?.[0] as unknown[] | undefined;
       return key?.[1] === 'vehicle'
@@ -180,7 +180,7 @@ describe('IndexedDBOilChangeProvider', () => {
   });
 
   test('returns the latest account-scoped Oil Change', async () => {
-    mocks.readQuery.sortBy.mockResolvedValue([{
+    mocks.readQuery.toArray.mockResolvedValue([{
       id: 9, userId: 'account-1', vehicleId: 7,
       date: new Date('2026-03-01'), odometer: 1500, createdAt: new Date(),
     }]);
