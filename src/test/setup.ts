@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom';
 import { beforeEach, vi } from 'vitest';
 
+const dexieInstances = vi.hoisted(() => [] as Array<{ __reset: () => void }>);
+
+
 const createMemoryStorage = (): Storage => {
   let values: Record<string, string> = {};
 
@@ -38,6 +41,7 @@ if (typeof window !== 'undefined') {
 
 beforeEach(() => {
   testLocalStorage.clear();
+  dexieInstances.forEach((instance) => instance.__reset());
 });
 
 // Web Locks are available in supported browsers; provide a deterministic test shim.
@@ -94,23 +98,130 @@ vi.mock('firebase/messaging', () => ({
   isSupported: vi.fn(() => Promise.resolve(false)),
 }));
 
-// Mock Dexie
+// Mock Dexie with isolated in-memory tables. Keep table/query behavior realistic enough
+// for identity-boundary and provider unit tests; integration tests use real browser IndexedDB.
 vi.mock('dexie', () => {
-  return {
-    default: class MockDexie {
-      static minKey = -Infinity;
-      static maxKey = [[]];
-
-      version() {
-        const version = {
-          stores: () => version,
-          upgrade: () => version,
-        };
-        return version;
-      }
-      table() {
-        return {};
-      }
+  type Row = Record<string, any>;
+  class MemoryQuery {
+    private predicate: (row: Row) => boolean = () => true;
+    private sorter: ((a: Row, b: Row) => number) | null = null;
+    constructor(private readonly rows: () => Row[], private readonly index = '') {}
+    equals(value: unknown) {
+      const keys = this.index.replace(/^\[|\]$/g, '').split('+');
+      this.predicate = (row) => {
+        const actual = keys.map((key) => row[key]);
+        return Array.isArray(value)
+          ? actual.every((item, i) => item === value[i])
+          : actual[0] === value;
+      };
+      return this;
+    }
+    between(lower: unknown, upper: unknown) {
+      this.predicate = (row) => {
+        const keys = this.index.replace(/^\[|\]$/g, '').split('+');
+        const actual = keys.map((key) => row[key]);
+        const compare = (a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b));
+        return compare(actual, lower) >= 0 && compare(actual, upper) <= 0;
+      };
+      return this;
+    }
+    filter(predicate: (row: Row) => boolean) {
+      const previous = this.predicate;
+      this.predicate = (row) => previous(row) && predicate(row);
+      return this;
+    }
+    and(predicate: (row: Row) => boolean) { return this.filter(predicate); }
+    reverse() {
+      const previous = this.sorter;
+      this.sorter = (a, b) => previous ? previous(b, a) : -1;
+      return this;
+    }
+    private values() {
+      const values = this.rows().filter(this.predicate);
+      return this.sorter ? values.sort(this.sorter) : values;
+    }
+    async first() { return this.values()[0]; }
+    async toArray() { return this.values().slice(); }
+    async count() { return this.values().length; }
+    async delete() {
+      const selected = new Set(this.values());
+      const rows = this.rows();
+      for (let i = rows.length - 1; i >= 0; i--) if (selected.has(rows[i])) rows.splice(i, 1);
+    }
+    async modify(changes: ((row: Row) => void) | Row) {
+      this.values().forEach((row) => typeof changes === 'function' ? changes(row) : Object.assign(row, changes));
+    }
+    async sortBy(key: string) {
+      return this.values().sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+    }
+  }
+  class MemoryTable {
+    private rows: Row[] = [];
+    private nextId = 1;
+    constructor(_name: string) {}
+    __reset() { this.rows = []; this.nextId = 1; }
+    async add(value: Row, key?: string | number) {
+      const row = { ...value };
+      if (key !== undefined) row.id = key;
+      if (row.id === undefined) row.id = this.nextId++;
+      this.rows.push(row);
+      return row.id;
+    }
+    async put(value: Row, key?: string | number) {
+      const row = { ...value };
+      if (key !== undefined) row.id = key;
+      const index = this.rows.findIndex((item) => item.id === row.id);
+      if (index >= 0) this.rows[index] = row; else this.rows.push(row);
+      return row.id;
+    }
+    async get(key: string | number) { return this.rows.find((row) => row.id === key); }
+    async update(key: string | number, changes: Row) {
+      const row = this.rows.find((item) => item.id === key);
+      if (!row) return 0;
+      Object.assign(row, changes);
+      return 1;
+    }
+    async delete(key: string | number) {
+      this.rows = this.rows.filter((row) => row.id !== key);
+    }
+    async clear() { this.rows = []; this.nextId = 1; }
+    async toArray() { return this.rows.slice(); }
+    where(index: string) { return new MemoryQuery(() => this.rows, index); }
+    orderBy(index: string) {
+      const query = new MemoryQuery(() => this.rows, index);
+      (query as any).sorter = (a: Row, b: Row) => {
+        const left = a[index], right = b[index];
+        return left < right ? -1 : left > right ? 1 : 0;
+      };
+      return query;
+    }
+    toCollection() { return new MemoryQuery(() => this.rows); }
+  }
+  class MockDexie {
+    static minKey = -Infinity;
+    static maxKey = [[]];
+    private tables = new Map<string, MemoryTable>();
+    constructor(_name?: string) { dexieInstances.push(this as any); }
+    version() {
+      const version = { stores: () => version, upgrade: () => version };
+      return version;
+    }
+    table(name: string) {
+      if (!this.tables.has(name)) this.tables.set(name, new MemoryTable(name));
+      return this.tables.get(name)!;
+    }
+    transaction(...args: any[]) {
+      const callback = args[args.length - 1];
+      return callback();
+    }
+    __reset() { this.tables.forEach((table) => table.__reset()); }
+  }
+  const liveQuery = (producer: () => unknown) => ({
+    subscribe(observer: { next?: (value: unknown) => void; error?: (error: unknown) => void }) {
+      Promise.resolve().then(producer).then((value) => observer.next?.(value)).catch((error) => observer.error?.(error));
+      return { unsubscribe: vi.fn() };
     },
-  };
+  });
+  return { default: MockDexie, liveQuery };
 });
+

@@ -47,7 +47,7 @@ vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: moc
 vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
 vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
 
-import { processSyncOutbox } from './syncOutboxWorker';
+import { processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -70,7 +70,7 @@ function claimedEntry(source = entry()) {
   return { ...source, status: 'inFlight', claimToken: 'lease-1', leaseExpiresAt: new Date(Date.now() + 120000) };
 }
 
-describe('dormant account-scoped sync outbox worker', () => {
+describe('account-scoped sync outbox worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.currentUser = { uid: 'u1' };
@@ -89,6 +89,44 @@ describe('dormant account-scoped sync outbox worker', () => {
     mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
     mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
     mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+  });
+
+  test('respects the ten-operation batch limit when the queue is larger', async () => {
+    mocks.entries = Array.from({ length: 12 }, (_, index) =>
+      entry({ sequence: index + 1, operationId: `vehicle-${index + 1}`, localId: String(index + 1) }),
+    );
+    const claimedSequences: number[] = [];
+    mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => {
+      claimedSequences.push(sequence);
+      return {
+        sequence, operationId: `vehicle-${sequence}`, userId: 'u1', claimToken: 'lease-1',
+        claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120_000),
+      };
+    });
+    mocks.get.mockImplementation(async (sequence: number) =>
+      claimedEntry(entry({ sequence, operationId: `vehicle-${sequence}`, localId: String(sequence) })),
+    );
+
+    await expect(processVehicleSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 10, completed: 10,
+    });
+    expect(claimedSequences).toHaveLength(10);
+  });
+
+  test('Vehicle-only replay never dispatches pending non-Vehicle operations', async () => {
+    mocks.entries = [
+      entry({ sequence: 1 }),
+      entry({ sequence: 2, entityType: 'maintenanceRecord', localId: 'record-2' }),
+    ];
+
+    await expect(processVehicleSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1,
+      completed: 1,
+      blocked: 0,
+    });
+    expect(mocks.vehicle).toHaveBeenCalledTimes(1);
+    expect(mocks.maintenance).not.toHaveBeenCalled();
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
@@ -124,6 +162,33 @@ describe('dormant account-scoped sync outbox worker', () => {
 
     expect(mocks.claim).toHaveBeenCalledTimes(2);
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
+  });
+
+  test('recovers expired in-scope leases before claiming newer pending work', async () => {
+    const pending = entry({ sequence: 1, operationId: 'pending-first' });
+    const expired = entry({
+      sequence: 2,
+      operationId: 'expired-second',
+      status: 'inFlight',
+      claimToken: 'expired-claim',
+      leaseExpiresAt: new Date(Date.now() - 1_000),
+    });
+    mocks.entries = [pending, expired];
+    const claimOrder: number[] = [];
+    mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => {
+      claimOrder.push(sequence);
+      return {
+        sequence, operationId: sequence === 2 ? 'expired-second' : 'pending-first',
+        userId: 'u1', claimToken: 'lease-1', claimedAt: new Date(),
+        leaseExpiresAt: new Date(Date.now() + 120_000),
+      };
+    });
+    mocks.get.mockImplementation(async (sequence: number) =>
+      claimedEntry(sequence === 2 ? expired : pending),
+    );
+
+    await processVehicleSyncOutbox('u1', 1);
+    expect(claimOrder[0]).toBe(2);
   });
 
   test('claims and acknowledges a Vehicle create with its remote revision', async () => {

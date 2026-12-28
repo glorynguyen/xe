@@ -36,6 +36,11 @@ async function mapReminderIntervalsToRemote(
       .filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
+  const localIdByRemoteId = new Map(
+    identities
+      .filter((entry) => entry.entityType === 'reminderType')
+      .map((entry) => [entry.remoteId, entry.localId]),
+  );
   // Normalize built-in and account-owned rows before combining them: the
   // built-in definitions intentionally have no userId field.
   const localTypes = new Map<string, { isCustom: boolean; userId?: string }>();
@@ -51,29 +56,61 @@ async function mapReminderIntervalsToRemote(
 
   const dependencies = new Set<string>();
   const mappedEntries = await Promise.all(
-    Object.entries(intervals).map(async ([localId, value]) => {
-      const localType = localTypes.get(localId);
-      if (!localType) {
-        throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
+    Object.entries(intervals).map(async ([typeId, value]) => {
+      // Firestore snapshots and online UI already use the canonical remote ID.
+      // Keep it unchanged; the localId branch below handles offline-created types.
+      const mappedLocalId = localIdByRemoteId.get(typeId);
+      if (mappedLocalId) {
+        const localType = localTypes.get(mappedLocalId);
+        if (localType && (localType.userId ?? 'local') !== userId) {
+          throw new Error(`Vehicle reminder interval references a custom type outside account ${userId}`);
+        }
+        if (localType) {
+          const previousOperations = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [userId, 'reminderType', mappedLocalId, 0],
+              [userId, 'reminderType', mappedLocalId, Number.MAX_SAFE_INTEGER],
+            )
+            .toArray();
+          const pendingOperations = previousOperations.filter(
+            (operation) => operation.status !== 'acknowledged',
+          );
+          if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
+            throw new Error(`Vehicle reminder interval references custom reminder type ${typeId} pending deletion`);
+          }
+          pendingOperations.forEach((operation) => dependencies.add(operation.operationId));
+        }
+        return [typeId, value] as const;
       }
-      if (!localType.isCustom) return [localId, value] as const;
+
+      const localType = localTypes.get(typeId);
+      if (!localType) {
+        const mappedRemoteId = reminderTypeIds.get(typeId);
+        if (mappedRemoteId) return [mappedRemoteId, value] as const;
+        // A cloud-created custom type may not have a local identity-map row yet.
+        // Treat its opaque document ID as canonical rather than blocking unrelated
+        // Vehicle edits (e.g. odometer-only updates).
+        return [typeId, value] as const;
+      }
+      if (!localType.isCustom) return [typeId, value] as const;
       if ((localType.userId ?? 'local') !== userId) {
         throw new Error(
           `Vehicle reminder interval references a custom type outside account ${userId}`,
         );
       }
-      const remoteId = reminderTypeIds.get(localId);
+      const remoteId = reminderTypeIds.get(typeId);
       if (!remoteId) {
         throw new Error(
-          `Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`,
+          `Custom reminder type ${typeId} has no remote identity; refusing to enqueue Vehicle mutation`,
         );
       }
 
       const previousOperations = await syncOutboxTable
         .where('[userId+entityType+localId+sequence]')
         .between(
-          [userId, 'reminderType', localId, 0],
-          [userId, 'reminderType', localId, Number.MAX_SAFE_INTEGER],
+          [userId, 'reminderType', typeId, 0],
+          [userId, 'reminderType', typeId, Number.MAX_SAFE_INTEGER],
         )
         .toArray();
       const pendingOperations = previousOperations.filter(
@@ -81,7 +118,7 @@ async function mapReminderIntervalsToRemote(
       );
       if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
         throw new Error(
-          `Vehicle reminder interval references custom reminder type ${localId} pending deletion`,
+          `Vehicle reminder interval references custom reminder type ${typeId} pending deletion`,
         );
       }
       pendingOperations.forEach((operation) => dependencies.add(operation.operationId));
@@ -325,12 +362,6 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .where('[userId+entityType+localId]')
             .equals([this.userId, 'vehicle', String(id)])
             .first();
-          if (!identity?.remoteId) {
-            throw new Error(
-              `Vehicle ${vehicleId} has no remote identity; refusing to enqueue a delete that could target the wrong cloud document.`,
-            );
-          }
-          remoteId = identity.remoteId;
           const previousOperations = await syncOutboxTable
             .where('[userId+entityType+localId+sequence]')
             .between(
@@ -341,32 +372,44 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
           );
-          baseRevision =
-            Math.max(
-              baseRevision,
-              pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
-            ) +
-            pendingOperations.filter((operation) => operation.operationType === 'update').length;
-          const pendingChildOperations = (await syncOutboxTable
-            .where('userId')
-            .equals(this.userId)
-            .toArray())
-            .filter(
-              (operation) =>
-                (operation.entityType === 'reminderType' ||
-                  operation.entityType === 'maintenanceRecord' ||
-                  operation.entityType === 'inspectionChecklistState' ||
-                  operation.entityType === 'inspectionLog' ||
-                  operation.entityType === 'vehicleDocument') &&
-                operation.status !== 'acknowledged' &&
-                operation.payload?.vehicleId === remoteId,
+
+          if (!identity?.remoteId) {
+            if (pendingOperations.length > 0) {
+              throw new Error(
+                `Vehicle ${vehicleId} has pending sync operations but no remote identity; refusing an unsafe delete.`,
+              );
+            }
+            // This is an unclaimed legacy/local-only row. It has no cloud
+            // counterpart, so deleting it locally cannot target another document.
+          } else {
+            remoteId = identity.remoteId;
+            baseRevision =
+              Math.max(
+                baseRevision,
+                pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+              ) +
+              pendingOperations.filter((operation) => operation.operationType === 'update').length;
+            const pendingChildOperations = (await syncOutboxTable
+              .where('userId')
+              .equals(this.userId)
+              .toArray())
+              .filter(
+                (operation) =>
+                  (operation.entityType === 'reminderType' ||
+                    operation.entityType === 'maintenanceRecord' ||
+                    operation.entityType === 'inspectionChecklistState' ||
+                    operation.entityType === 'inspectionLog' ||
+                    operation.entityType === 'vehicleDocument') &&
+                  operation.status !== 'acknowledged' &&
+                  operation.payload?.vehicleId === remoteId,
+              );
+            dependsOnOperationIds = Array.from(
+              new Set([
+                ...pendingOperations.map((operation) => operation.operationId),
+                ...pendingChildOperations.map((operation) => operation.operationId),
+              ]),
             );
-          dependsOnOperationIds = Array.from(
-            new Set([
-              ...pendingOperations.map((operation) => operation.operationId),
-              ...pendingChildOperations.map((operation) => operation.operationId),
-            ]),
-          );
+          }
         }
 
         const belongsToThisAccount = (record: { userId?: string }) =>

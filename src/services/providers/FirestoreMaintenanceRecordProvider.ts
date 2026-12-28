@@ -20,6 +20,7 @@ import {
   MaintenanceRecordUpdateData,
 } from './types';
 import { cleanData } from '../../utils/cleanData';
+import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
 
 function createOperationId(): string {
   return crypto.randomUUID();
@@ -107,21 +108,44 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     vehicleId?: string,
     reminderTypeId?: string,
   ): () => void {
-    const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
-    if (vehicleId) constraints.push(where('vehicleId', '==', vehicleId));
-    if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
-    constraints.push(orderBy('date', 'desc'));
-
-    const q = query(collection(db, 'maintenanceRecords'), ...constraints);
-    return onSnapshot(q, (snapshot) => {
-      const records = snapshot.docs
-        .filter((item) => item.data().isDeleted !== true)
-        .map((item) => mapRecord(item.id, item.data()));
-      onUpdate(records);
-    });
+    let unsubscribe = () => {};
+    let cancelled = false;
+    void (async () => {
+      try {
+        const identity = vehicleId
+          ? await resolveVehicleIdentity(this.userId, vehicleId)
+          : null;
+        if (cancelled) return;
+        const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
+        if (identity) constraints.push(where('vehicleId', '==', identity.remoteId));
+        if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
+        constraints.push(orderBy('date', 'desc'));
+        const q = query(collection(db, 'maintenanceRecords'), ...constraints);
+        if (cancelled) return;
+        unsubscribe = onSnapshot(q, (snapshot) => {
+          void Promise.all(snapshot.docs
+            .filter((item) => item.data().isDeleted !== true)
+            .map(async (item) => toLocalVehicleId(
+              this.userId,
+              mapRecord(item.id, item.data()),
+            )))
+            .then(onUpdate)
+            .catch((error) => console.error('Unable to normalize maintenance Vehicle references:', error));
+        });
+      } catch (error) {
+        console.error('Unable to resolve maintenance Vehicle filter:', error);
+        onUpdate([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }
 
   public async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> {
+    const identity = await resolveVehicleIdentity(this.userId, data.vehicleId);
+    const remoteData = { ...data, vehicleId: identity.remoteId };
     const operationId = createOperationId();
     const recordRef = doc(collection(db, 'maintenanceRecords'));
     await runTransaction(db, async (transaction) => {
@@ -133,7 +157,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       }
       const createdAt = Timestamp.now();
       transaction.set(recordRef, cleanData({
-        ...data,
+        ...remoteData,
         userId: this.userId,
         createdAt,
         revision: 1,
@@ -159,6 +183,9 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     recordId: string,
     updates: MaintenanceRecordUpdateData,
   ): Promise<void> {
+    const remoteVehicleId = updates.vehicleId !== undefined
+      ? (await resolveVehicleIdentity(this.userId, updates.vehicleId)).remoteId
+      : undefined;
     const operationId = createOperationId();
     const recordRef = doc(db, 'maintenanceRecords', recordId);
     await runTransaction(db, async (transaction) => {
@@ -169,12 +196,13 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         throw new Error('You do not have permission to update this maintenance record.');
       }
       if (existing.isDeleted === true) throw new Error('Deleted maintenance records cannot be updated.');
-      if (updates.vehicleId !== undefined && updates.vehicleId !== existing.vehicleId) {
+      if (remoteVehicleId !== undefined && remoteVehicleId !== existing.vehicleId) {
         throw new Error('A maintenance record cannot be moved to a different Vehicle.');
       }
       if (existing.lastMutationOperationId === operationId) return;
       const revision = nextRevision(readRevision(existing.revision));
       const safeUpdates: Record<string, unknown> = { ...updates };
+      if (remoteVehicleId !== undefined) safeUpdates.vehicleId = remoteVehicleId;
       delete safeUpdates.userId;
       delete safeUpdates.createdAt;
       delete safeUpdates.revision;
@@ -252,15 +280,16 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     vehicleId: string,
     reminderTypeId: string,
   ): Promise<MaintenanceRecord | null> {
+    const identity = await resolveVehicleIdentity(this.userId, vehicleId);
     const q = query(
       collection(db, 'maintenanceRecords'),
       where('userId', '==', this.userId),
-      where('vehicleId', '==', vehicleId),
+      where('vehicleId', '==', identity.remoteId),
       where('reminderTypeId', '==', reminderTypeId),
       orderBy('date', 'desc'),
     );
     const snapshot = await getDocs(q);
     const active = snapshot.docs.find((item) => item.data().isDeleted !== true);
-    return active ? mapRecord(active.id, active.data()) : null;
+    return active ? toLocalVehicleId(this.userId, mapRecord(active.id, active.data())) : null;
   }
 }

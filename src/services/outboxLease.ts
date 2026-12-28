@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import db, { syncOutboxTable, type SyncOutboxEntry } from './localDb';
+import db, { syncOutboxTable, vehiclesTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
 export interface OutboxClaimOptions {
@@ -8,6 +8,8 @@ export interface OutboxClaimOptions {
   claimToken: string;
   now?: Date;
   leaseDurationMs: number;
+  /** Entity adapters this worker is permitted to execute. Omit for an unscoped worker. */
+  allowedEntityTypes?: readonly SyncEntityType[];
 }
 
 export interface OutboxClaim {
@@ -37,6 +39,7 @@ export async function claimOutboxOperation({
   claimToken,
   now,
   leaseDurationMs,
+  allowedEntityTypes,
 }: OutboxClaimOptions): Promise<OutboxClaim | null> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
@@ -79,7 +82,30 @@ export async function claimOutboxOperation({
           candidate.leaseExpiresAt.getTime() <= transactionNow.getTime(),
       )
       .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
-    if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
+    // A worker may be restricted to one entity adapter (for example Vehicle).
+    // It must not execute an expired lease owned by another entity, but that
+    // lease must not permanently monopolize the account's single-flight slot.
+    // Requeue out-of-scope expired work with its stable operationId intact;
+    // its owning worker can later retry it idempotently. Explicit dependencies
+    // still prevent dependent operations from passing it.
+    const expiredOutOfScope = allowedEntityTypes
+      ? expiredLeases.filter((candidate) => !allowedEntityTypes.includes(candidate.entityType))
+      : [];
+    for (const candidate of expiredOutOfScope) {
+      if (typeof candidate.sequence === 'number') {
+        await syncOutboxTable.update(candidate.sequence, {
+          status: 'pending',
+          claimToken: undefined,
+          claimedAt: undefined,
+          leaseExpiresAt: undefined,
+        });
+      }
+    }
+    const releasedSequences = new Set(expiredOutOfScope.map((candidate) => candidate.sequence));
+    const remainingExpired = expiredLeases.filter(
+      (candidate) => !releasedSequences.has(candidate.sequence),
+    );
+    if (remainingExpired.length > 0 && remainingExpired[0].sequence !== sequence) return null;
 
     const pendingAndDue = entry.status === 'pending' && isDue(entry, transactionNow);
     const expiredLease =
@@ -179,7 +205,7 @@ export async function finishOutboxClaim({
   if (!claimToken.trim()) throw new Error('A claim token is required');
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid finish timestamp is required');
 
-  return db.transaction('rw', syncOutboxTable, async () => {
+  return db.transaction('rw', [syncOutboxTable, vehiclesTable], async () => {
     const entry = await syncOutboxTable.get(sequence);
     // Check wall time after the transaction's row read, not before it waited.
     const transactionNow = new Date(now?.getTime() ?? Date.now());
@@ -202,6 +228,22 @@ export async function finishOutboxClaim({
       claimedAt: undefined,
       leaseExpiresAt: undefined,
     });
+
+    // The next local update must use the server-acknowledged revision, even if
+    // Firestore's snapshot arrived while this operation was still inFlight and
+    // was therefore correctly ignored by the materializer.
+    if (status === 'acknowledged' && entry.entityType === 'vehicle' &&
+      typeof updates.acknowledgedRevision === 'number') {
+      const localId = Number(entry.localId);
+      if (Number.isSafeInteger(localId) && localId > 0) {
+        const vehicle = await vehiclesTable.get(localId);
+        if (vehicle && (vehicle.userId ?? 'local') === userId) {
+          await vehiclesTable.update(localId, {
+            syncRevision: Math.max(vehicle.syncRevision ?? 0, updates.acknowledgedRevision),
+          });
+        }
+      }
+    }
     return true;
   });
 }

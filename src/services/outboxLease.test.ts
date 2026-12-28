@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   transaction: vi.fn(),
   where: vi.fn(),
+  vehicleGet: vi.fn(),
+  vehicleUpdate: vi.fn(),
 }));
 
 vi.mock('./localDb', () => ({
@@ -16,6 +18,10 @@ vi.mock('./localDb', () => ({
     get: mocks.get,
     update: mocks.update,
     where: mocks.where,
+  },
+  vehiclesTable: {
+    get: mocks.vehicleGet,
+    update: mocks.vehicleUpdate,
   },
 }));
 
@@ -46,6 +52,8 @@ describe('blockPendingOutboxOperation', () => {
     mocks.dependencies = new Map();
     mocks.get.mockImplementation(async () => mocks.target);
     mocks.update.mockResolvedValue(1);
+    mocks.vehicleGet.mockResolvedValue(undefined);
+    mocks.vehicleUpdate.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => callback());
     mocks.where.mockImplementation((index: string) => ({
       equals: (value: string | unknown[]) => ({
@@ -152,6 +160,60 @@ describe('blockPendingOutboxOperation', () => {
   });
 });
 
+describe('Vehicle acknowledgement revision reconciliation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    vi.clearAllMocks();
+    mocks.target = operation({
+      entityType: 'vehicle',
+      localId: '7',
+      status: 'inFlight',
+      claimToken: 'vehicle-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+    mocks.update.mockResolvedValue(1);
+    mocks.vehicleGet.mockResolvedValue({
+      id: 7, userId: 'account-a', nickname: 'newer local edit', syncRevision: 1,
+    });
+    mocks.vehicleUpdate.mockResolvedValue(1);
+    mocks.transaction.mockImplementation(async (_mode, _tables, callback) => callback());
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  test('advances only the local acknowledged revision in the same transaction', async () => {
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 2 },
+    })).resolves.toBe(true);
+
+    expect(mocks.update).toHaveBeenCalledWith(2, expect.objectContaining({
+      status: 'acknowledged',
+      acknowledgedRevision: 2,
+    }));
+    expect(mocks.vehicleUpdate).toHaveBeenCalledWith(7, { syncRevision: 2 });
+  });
+
+  test('never updates a local row owned by another account', async () => {
+    mocks.vehicleGet.mockResolvedValue({
+      id: 7, userId: 'account-b', nickname: 'foreign', syncRevision: 0,
+    });
+    await finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 2 },
+    });
+    expect(mocks.vehicleUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe('outbox lease transaction clock and fencing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -192,6 +254,46 @@ describe('outbox lease transaction clock and fencing', () => {
   });
 
   afterEach(() => vi.useRealTimers());
+
+  test('releases an expired out-of-scope entity lease without dispatching it', async () => {
+    const expiredMaintenance = operation({
+      sequence: 1,
+      operationId: 'maintenance-op',
+      entityType: 'maintenanceRecord',
+      status: 'inFlight',
+      claimToken: 'old-maintenance-claim',
+      leaseExpiresAt: new Date('2026-12-27T09:59:00.000Z'),
+    });
+    const vehicle = operation({
+      sequence: 2,
+      operationId: 'vehicle-op',
+      entityType: 'vehicle',
+      status: 'pending',
+      localId: 'vehicle-1',
+    });
+    mocks.target = vehicle;
+    mocks.accountEntries = [expiredMaintenance, vehicle];
+    mocks.get.mockResolvedValue(vehicle);
+
+    await expect(claimOutboxOperation({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-claim',
+      leaseDurationMs: 60_000,
+      allowedEntityTypes: ['vehicle'],
+    })).resolves.toMatchObject({ sequence: 2, operationId: 'vehicle-op' });
+
+    expect(mocks.update).toHaveBeenCalledWith(1, {
+      status: 'pending',
+      claimToken: undefined,
+      claimedAt: undefined,
+      leaseExpiresAt: undefined,
+    });
+    expect(mocks.update).toHaveBeenCalledWith(2, expect.objectContaining({
+      status: 'inFlight',
+      claimToken: 'vehicle-claim',
+    }));
+  });
 
   test('claims using transaction time after waiting, not the stale caller timestamp', async () => {
     let release!: () => void;

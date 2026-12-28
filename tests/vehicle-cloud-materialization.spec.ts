@@ -203,13 +203,14 @@ test('remote snapshots never overwrite an account Vehicle with pending local out
   expect(outbox).toEqual(expect.arrayContaining([
     expect.objectContaining({
       operationId: localVehicle.operationId,
-      status: 'pending',
       remoteId: localVehicle.remoteId,
     }),
   ]));
+  const preservedIntent = outbox.find((entry) => entry.operationId === localVehicle.operationId);
+  expect(preservedIntent?.status).not.toBe('acknowledged');
 });
 
-test('unmapped legacy account Vehicles block cloud inserts rather than creating duplicates', async ({ page, context }) => {
+test('unrelated unclaimed legacy Vehicles do not block cloud materialization; ambiguous exact matches fail closed', async ({ page, context }) => {
   const uniqueId = Date.now().toString();
   const email = `vehicle-unmapped-${uniqueId}@example.com`;
   const password = 'password123';
@@ -222,30 +223,80 @@ test('unmapped legacy account Vehicles block cloud inserts rather than creating 
       import(/* @vite-ignore */ '/src/services/localDb.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleSnapshotReconciliation.ts'),
     ]);
+    const createdAt = new Date('2026-12-01T10:00:00.000Z');
     await vehiclesTable.add({
       userId: uid,
-      nickname: 'Legacy unmapped Vehicle',
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      nickname: 'Unrelated legacy Vehicle',
+      createdAt,
+      updatedAt: createdAt,
     });
-    return materializeVehicleSnapshot(uid, [{
-      id: `unmapped-cloud-${uniqueId}`,
+
+    const unrelatedResult = await materializeVehicleSnapshot(uid, [{
+      id: `unrelated-cloud-${uniqueId}`,
       data: {
         userId: uid,
-        nickname: 'Cloud Vehicle must not duplicate legacy',
+        nickname: 'Independent cloud Vehicle',
+        model: 'Honda Civic',
+        year: 2024,
         revision: 1,
         lifecycle: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        createdAt: new Date('2026-12-02T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-02T10:00:00.000Z'),
       },
     }]);
+
+    const ambiguousCreatedAt = new Date('2026-12-03T10:00:00.000Z');
+    await vehiclesTable.bulkAdd([
+      {
+        userId: uid,
+        nickname: 'Ambiguous legacy Vehicle A',
+        model: 'Toyota Corolla',
+        year: 2022,
+        createdAt: ambiguousCreatedAt,
+        updatedAt: ambiguousCreatedAt,
+      },
+      {
+        userId: uid,
+        nickname: 'Ambiguous legacy Vehicle B',
+        model: 'Toyota Corolla',
+        year: 2022,
+        createdAt: ambiguousCreatedAt,
+        updatedAt: ambiguousCreatedAt,
+      },
+    ]);
+
+    const ambiguousResult = await materializeVehicleSnapshot(uid, [{
+      id: `ambiguous-cloud-${uniqueId}`,
+      data: {
+        userId: uid,
+        nickname: 'Cloud Toyota Corolla',
+        model: 'Toyota Corolla',
+        year: 2022,
+        revision: 1,
+        lifecycle: 'active',
+        createdAt: ambiguousCreatedAt,
+        updatedAt: ambiguousCreatedAt,
+      },
+    }]);
+    return { unrelatedResult, ambiguousResult };
   }, { uid: user.localId, uniqueId });
 
-  expect(result.skippedUnmapped).toBe(1);
-  const vehicles = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{ userId?: string; nickname: string }>;
-  expect(vehicles.filter((vehicle) => vehicle.userId === user.localId)).toEqual([
-    expect.objectContaining({ nickname: 'Legacy unmapped Vehicle' }),
-  ]);
+  expect(result.unrelatedResult.inserted).toBe(1);
+  expect(result.unrelatedResult.skippedUnmapped).toBe(0);
+  expect(result.ambiguousResult.inserted).toBe(0);
+  expect(result.ambiguousResult.skippedUnmapped).toBe(1);
+
+  const vehicles = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
+    id: number; userId?: string; nickname: string; model?: string;
+  }>;
+  const accountVehicles = vehicles.filter((vehicle) => vehicle.userId === user.localId);
+  expect(accountVehicles).toEqual(expect.arrayContaining([
+    expect.objectContaining({ nickname: 'Unrelated legacy Vehicle' }),
+    expect.objectContaining({ nickname: 'Independent cloud Vehicle', model: 'Honda Civic' }),
+    expect.objectContaining({ nickname: 'Ambiguous legacy Vehicle A', model: 'Toyota Corolla' }),
+    expect.objectContaining({ nickname: 'Ambiguous legacy Vehicle B', model: 'Toyota Corolla' }),
+  ]));
+  expect(accountVehicles.filter((vehicle) => vehicle.nickname === 'Cloud Toyota Corolla')).toHaveLength(0);
 });
 
 test('remote deletion tombstones hide mapped Vehicles from the offline cache without enqueuing a second delete', async ({ page, context }) => {

@@ -48,7 +48,7 @@ export default function DataSyncModal({ user, onComplete, onCancel }: DataSyncMo
       isOpen
       onClose={handleClose}
       title="🔄 Sync Your Data"
-      description="We found data on this device. Some older records may not be linked to an account. Choose how to handle them."
+      description="We found data on this device. Some older records may not be linked to an account. Choose how to handle them. You can defer this choice; account-owned data will still sync."
       size="lg"
       closeOnBackdrop={!syncing}
       closeOnEscape={!syncing}

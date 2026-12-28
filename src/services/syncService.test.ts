@@ -729,6 +729,7 @@ describe('performUserSignInSync', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    mockOutboxQuery.count.mockResolvedValue(0);
     (vehiclesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
@@ -748,6 +749,26 @@ describe('performUserSignInSync', () => {
     expect(getDocs).not.toHaveBeenCalled();
     // Check for unclaimed legacy rows before trusting the old completion flag.
     expect(vehiclesTable.toArray).toHaveBeenCalled();
+  });
+
+  test('does not let pending account outbox work block a completed returning-account migration', async () => {
+    localStorage.setItem(`migration_completed_${mockUser.uid}`, 'true');
+    (vehiclesTable.toArray as any).mockResolvedValue([{ id: 1, userId: mockUser.uid }]);
+    (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+    (reminderTypesTable.toArray as any).mockResolvedValue([]);
+    (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+    (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+    (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+    mockOutboxQuery.count.mockResolvedValue(1);
+
+    const result = await performUserSignInSync(mockUser);
+
+    expect(result.needsUserInput).toBe(false);
+    // No ownership claim is needed because all sync-supported rows are already
+    // account-owned; pending outbox intent must remain eligible for replay.
+    expect(mockOutboxQuery.count).not.toHaveBeenCalled();
+    expect(mockScopedCollection.modify).not.toHaveBeenCalled();
+    expect(getDocs).not.toHaveBeenCalled();
   });
 
   test('should download if no local data but has cloud data', async () => {

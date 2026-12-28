@@ -41,7 +41,7 @@ import { vehiclesTable } from './services/localDb';
 import { flushErrorReports } from './services/errorReporting';
 import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
 import { useReminderTypes } from './hooks/useReminderTypes';
-import { useVehicles } from './hooks/useVehicles';
+import { useVehicles, markVehicleSyncReady, clearVehicleSyncReady } from './hooks/useVehicles';
 import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
 import {
@@ -62,7 +62,7 @@ function AppContent() {
   const deniesAdmin =
     !loading &&
     (profileStatus === 'idle' || (profileStatus === 'ready' && profile?.role !== 'admin'));
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { vehicles, loading: vehiclesLoading } = useVehicles({ syncRuntime: true });
   const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
@@ -113,15 +113,27 @@ function AppContent() {
 
   // Handle sync when user signs in
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      clearVehicleSyncReady();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSyncing(false);
+      return;
+    }
 
+    // A sign-in migration belongs to the exact AuthContext user session that
+    // started it. Never let a late result from an earlier session announce
+    // readiness after logout or an account switch.
+    let cancelled = false;
     const handleSignInSync = async () => {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
+        if (cancelled) return;
 
         // Run Firebase migration for oilChanges -> maintenanceRecords
         const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
+        if (cancelled) return;
         if (migrationResult.migrated > 0) {
           console.log(
             `[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`,
@@ -132,6 +144,9 @@ function AppContent() {
           // Both local and cloud data exist - show modal for user choice
           setShowSyncModal(true);
         } else {
+          // Do not replay durable local intent until ownership/migration checks finish.
+          markVehicleSyncReady(user);
+          window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
           // Sync completed automatically
           console.log('Sync completed automatically:', result);
           if (result.migrationResult) {
@@ -144,15 +159,23 @@ function AppContent() {
           setCurrentPage('today');
         }
       } catch (error) {
-        console.error('Sync error:', error);
-        // Even if sync fails, let user proceed
-        setCurrentPage('today');
+        if (!cancelled) {
+          console.error('Sync error:', error);
+          // Even if sync fails, let user proceed
+          setCurrentPage('today');
+        }
       } finally {
-        setSyncing(false);
+        if (!cancelled) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setSyncing(false);
+        }
       }
     };
 
     handleSignInSync();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const handleNavigate = useCallback(
@@ -208,13 +231,20 @@ function AppContent() {
 
   const handleSyncComplete = () => {
     setShowSyncModal(false);
+    if (user) {
+      window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
+    }
     setCurrentPage('today');
   };
 
   const handleSyncCancel = () => {
     setShowSyncModal(false);
-    // If user cancels, we can either sign them out or let them proceed
-    // For better UX, let them proceed with their local data
+    // Cancel defers claiming legacy device data; it does not pause sync for
+    // already account-owned Vehicles and outbox operations.
+    if (user) {
+      markVehicleSyncReady(user);
+      window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
+    }
     setCurrentPage('today');
   };
 
