@@ -66,6 +66,7 @@ describe('useVehicles', () => {
 
   test('clears readiness when the same UID starts a new AuthContext session', async () => {
     const firstSession = { uid: 'same-user' };
+    localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'vehicle', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user: firstSession });
     const { rerender } = renderHook(() => useVehicles());
 
@@ -86,6 +87,7 @@ describe('useVehicles', () => {
 
   test('restores readiness when a page hook mounts after the App readiness event', async () => {
     const user = { uid: 'late-mounted-page' };
+    localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'vehicle', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user.uid);
 
@@ -96,6 +98,9 @@ describe('useVehicles', () => {
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
     (useAuth as any).mockReturnValue({ user: { uid: 'queue-user' } });
+    localDbMocks.entries = Array.from({ length: 11 }, (_, index) => ({
+      operationId: `queue-op-${index}`, entityType: 'vehicle', status: 'pending',
+    }));
     vi.mocked(processVehicleSyncOutbox)
       .mockResolvedValueOnce({
         considered: 10, claimed: 10, completed: 10, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
