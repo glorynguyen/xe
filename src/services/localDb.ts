@@ -508,7 +508,10 @@ export type SyncEntityType =
   | 'reminderType'
   | 'inspectionChecklistState'
   | 'inspectionLog'
-  | 'vehicleDocument';
+  | 'vehicleDocument'
+  | 'fuelRecord'
+  | 'part'
+  | 'oilChange';
 
 export type SyncOperationType = 'create' | 'update' | 'delete';
 export type SyncOperationStatus = 'pending' | 'inFlight' | 'blocked' | 'acknowledged';
