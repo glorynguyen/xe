@@ -92,8 +92,14 @@ describe('useVehicles', () => {
     markVehicleSyncReady(user.uid);
 
     renderHook(() => useVehicles({ syncRuntime: true }));
-    renderHook(() => useVehicles());
+    const page = renderHook(() => useVehicles());
 
+    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
+    vi.mocked(processVehicleSyncOutbox).mockClear();
+
+    await act(async () => {
+      await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
+    });
     await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
   });
 
