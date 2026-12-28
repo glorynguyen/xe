@@ -86,7 +86,7 @@ describe('useVehicles', () => {
   });
 
   test('restores readiness when a page hook mounts after the App readiness event', async () => {
-    const user = { uid: 'late-mounted-page' };
+    const user = { uid: 'late-mounted-page', email: null, displayName: null, photoURL: null };
     localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'vehicle', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user);
