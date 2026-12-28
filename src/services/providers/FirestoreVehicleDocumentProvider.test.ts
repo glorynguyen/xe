@@ -34,12 +34,18 @@ vi.mock('../../utils/cleanData', () => ({
 }));
 
 import { FirestoreVehicleDocumentProvider } from './FirestoreVehicleDocumentProvider';
+import { syncIdentityMapTable } from '../localDb';
 
 describe('FirestoreVehicleDocumentProvider', () => {
   let provider: FirestoreVehicleDocumentProvider;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await syncIdentityMapTable.clear();
+    await syncIdentityMapTable.add({
+      userId: 'user123', entityType: 'vehicle', localId: '1', remoteId: 'v1',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
     provider = new FirestoreVehicleDocumentProvider('user123');
   });
 
@@ -50,44 +56,48 @@ describe('FirestoreVehicleDocumentProvider', () => {
   });
 
   describe('getVehicleDocuments', () => {
-    test('sets up onSnapshot listener and returns unsubscribe', () => {
+    test('sets up onSnapshot listener and returns unsubscribe', async () => {
       const mockUnsub = vi.fn();
       mockOnSnapshot.mockReturnValue(mockUnsub);
 
       const unsub = provider.getVehicleDocuments(vi.fn());
 
-      expect(mockOnSnapshot).toHaveBeenCalled();
-      expect(unsub).toBe(mockUnsub);
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+      expect(typeof unsub).toBe('function');
+      unsub();
     });
 
-    test('applies userId filter always', () => {
+    test('applies userId filter always', async () => {
       mockOnSnapshot.mockReturnValue(vi.fn());
 
       provider.getVehicleDocuments(vi.fn());
 
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
       expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user123');
     });
 
-    test('applies vehicleId filter when provided', () => {
+    test('applies vehicleId filter when provided', async () => {
       mockOnSnapshot.mockReturnValue(vi.fn());
 
       provider.getVehicleDocuments(vi.fn(), 'v1');
 
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
       expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 'v1');
     });
 
-    test('does not apply vehicleId filter when not provided', () => {
+    test('does not apply vehicleId filter when not provided', async () => {
       mockOnSnapshot.mockReturnValue(vi.fn());
 
       provider.getVehicleDocuments(vi.fn());
 
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
       const vehicleIdCalls = (mockWhere as ReturnType<typeof vi.fn>).mock.calls.filter(
         (call) => call[0] === 'vehicleId',
       );
       expect(vehicleIdCalls).toHaveLength(0);
     });
 
-    test('maps snapshot docs to VehicleDocument objects with dates', () => {
+    test('maps snapshot docs to VehicleDocument objects with dates', async () => {
       const expiryDate = new Date('2027-01-01');
       const issueDate = new Date('2026-01-01');
       const createdAt = new Date('2026-01-01');
@@ -118,10 +128,11 @@ describe('FirestoreVehicleDocumentProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicleDocuments(onUpdate);
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       expect(onUpdate).toHaveBeenCalledWith([
         expect.objectContaining({
           id: 'doc1',
-          vehicleId: 'v1',
+          vehicleId: '1',
           type: 'insurance',
           title: 'My Insurance',
           expiryDate,
@@ -130,7 +141,7 @@ describe('FirestoreVehicleDocumentProvider', () => {
       ]);
     });
 
-    test('hides soft-deleted Vehicle Document tombstones from subscribers', () => {
+    test('hides soft-deleted Vehicle Document tombstones from subscribers', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [
@@ -167,12 +178,13 @@ describe('FirestoreVehicleDocumentProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicleDocuments(onUpdate);
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       expect(onUpdate).toHaveBeenCalledWith([
         expect.objectContaining({ id: 'visible-document', title: 'Visible policy' }),
       ]);
     });
 
-    test('uses fallback new Date() when expiryDate missing', () => {
+    test('uses fallback new Date() when expiryDate missing', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [
@@ -197,11 +209,12 @@ describe('FirestoreVehicleDocumentProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicleDocuments(onUpdate);
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       const docs = onUpdate.mock.calls[0][0];
       expect(docs[0].expiryDate).toBeInstanceOf(Date);
     });
 
-    test('sorts returned docs by expiryDate ascending', () => {
+    test('sorts returned docs by expiryDate ascending', async () => {
       const early = new Date('2026-06-01');
       const late = new Date('2027-06-01');
 
@@ -242,12 +255,13 @@ describe('FirestoreVehicleDocumentProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicleDocuments(onUpdate);
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       const docs = onUpdate.mock.calls[0][0];
       expect(docs[0].id).toBe('doc1');
       expect(docs[1].id).toBe('doc2');
     });
 
-    test('defaults receiptPhotos to empty array when null', () => {
+    test('defaults receiptPhotos to empty array when null', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [
@@ -272,6 +286,7 @@ describe('FirestoreVehicleDocumentProvider', () => {
       const onUpdate = vi.fn();
       provider.getVehicleDocuments(onUpdate);
 
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
       const docs = onUpdate.mock.calls[0][0];
       expect(docs[0].receiptPhotos).toEqual([]);
     });
