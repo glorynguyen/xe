@@ -99,10 +99,11 @@ The Rules source needs owner-only, parent-aware rules for `fuelRecords` and `par
 ## Implementation progress
 
 - [x] Enable account-worker dispatch for already-journaled Vehicle Document operations and include its retry/lease deadlines in the App-owned replay scheduler.
-- [x] Add worker regression coverage for account replay dispatching Vehicle Document work.
-- [x] Add Fuel/Parts/oilChange entity discriminants to the outbox type without enabling replay for those entities; regression sentinel now uses Fuel records to verify the allowlist.
+- [x] Add worker regression coverage for enabled Fuel and Vehicle Document dispatch while keeping Parts disabled.
+- [x] Add outbox entity discriminants for Fuel, Parts and legacy Oil Change; only Fuel and Vehicle Documents are currently enabled in account replay.
 - [x] Stop automatic local and Firestore oil-change conversion from App startup/sign-in; preserve the explicit migration utility for a future opt-in flow.
-- [ ] Move Vehicle Document UI reads/writes fully to Dexie-first and add owner-scoped cloud snapshot reconciliation before claiming the entity is fully converged.
-- [ ] Implement Fuel, Parts, and legacy oil-change providers, adapters, snapshots, account lifecycle, cascade/rules, and adversarial tests.
+- [x] Move Vehicle Document UI reads/writes fully to Dexie-first and add owner-scoped cloud snapshot reconciliation.
+- [x] Add Fuel Record Dexie-first create/delete mutations, idempotent Firestore create/tombstone adapter, owner-scoped snapshot reconciliation, and Vehicle cascade dependency ordering.
+- [ ] Add Fuel Record offline/reconnect Emulator and IndexedDB E2E verification, including full runtime integration.
 
-The initial Vehicle Document slice is intentionally partial: enabling replay does not itself make the UI Dexie-first or materialize cloud-only documents into Dexie.
+Vehicle Documents and Fuel Records now have their first complete provider/adapter/snapshot path; final confidence still depends on the full CI, Emulator and offline/reconnect checks. Parts and legacy Oil Change remain disabled until their complete contracts exist.
