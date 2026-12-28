@@ -96,12 +96,13 @@ function parseSnapshot(userId: string, snapshot: FuelRecordRemoteSnapshot) {
 
 async function hasPendingMutation(userId: string, localId: string): Promise<boolean> {
   return (await syncOutboxTable
-    .where('[userId+entityType+localId+sequence]')
-    .between(
-      [userId, 'fuelRecord', localId, 0],
-      [userId, 'fuelRecord', localId, Number.MAX_SAFE_INTEGER],
+    .where('userId')
+    .equals(userId)
+    .filter((entry) =>
+      entry.entityType === 'fuelRecord' &&
+      entry.localId === localId &&
+      entry.status !== 'acknowledged',
     )
-    .filter((entry) => entry.status !== 'acknowledged')
     .count()) > 0;
 }
 
