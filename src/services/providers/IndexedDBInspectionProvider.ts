@@ -64,11 +64,9 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     }
 
     const operations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', String(numericId), 0],
-        [this.userId, 'vehicle', String(numericId), Number.MAX_SAFE_INTEGER],
-      )
+      .where('entityType')
+      .equals('vehicle')
+      .filter((operation) => operation.userId === this.userId && operation.localId === String(numericId))
       .toArray();
     const pending = operations.filter((operation) => operation.status !== 'acknowledged');
     if (pending.some((operation) => operation.operationType === 'delete')) {
