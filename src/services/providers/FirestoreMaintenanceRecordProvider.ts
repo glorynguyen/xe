@@ -284,7 +284,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     const q = query(
       collection(db, 'maintenanceRecords'),
       where('userId', '==', this.userId),
-      where('vehicleId', '==', identity.remoteId),
+      where('vehicleId', 'in', [identity.remoteId, identity.localId]),
       where('reminderTypeId', '==', reminderTypeId),
       orderBy('date', 'desc'),
     );
