@@ -49,6 +49,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             this.userId,
             identity.localId,
             this.stateDocId(identity.remoteId),
+            identity.remoteId,
             selected,
           );
           const localState = await inspectionChecklistStatesTable.get(identity.localId);
