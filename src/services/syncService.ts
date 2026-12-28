@@ -31,6 +31,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
+import { reconcileFuelRecordSnapshots } from './fuelRecordSnapshotReconciliation';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 import { nextVehicleRevision, readVehicleRevision } from './vehicleRevision';
@@ -230,7 +231,10 @@ export class SyncService {
       'rw',
       [
         vehiclesTable,
+        oilChangesTable,
         maintenanceRecordsTable,
+        fuelRecordsTable,
+        partsTable,
         reminderTypesTable,
         inspectionChecklistStatesTable,
         inspectionLogsTable,
@@ -311,6 +315,7 @@ export class SyncService {
     const [
       cloudVehicles,
       cloudRecords,
+      cloudFuelRecords,
       cloudTypes,
       cloudInspectionStates,
       cloudInspectionLogs,
@@ -318,6 +323,7 @@ export class SyncService {
     ] = await Promise.all([
       hasCloudDocs('vehicles'),
       hasCloudDocs('maintenanceRecords'),
+      hasCloudDocs('fuelRecords'),
       hasCloudDocs('reminderTypes'),
       hasCloudDocs('inspectionChecklistStates'),
       hasCloudDocs('inspectionLogs'),
@@ -345,6 +351,7 @@ export class SyncService {
       hasCloudData:
         !cloudVehicles.empty ||
         !cloudRecords.empty ||
+        !cloudFuelRecords.empty ||
         !cloudTypes.empty ||
         !cloudInspectionStates.empty ||
         !cloudInspectionLogs.empty ||
@@ -894,7 +901,10 @@ export class SyncService {
   private async clearLocalDataWithinTransaction(): Promise<void> {
     const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
+    await oilChangesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
+    await fuelRecordsTable.toCollection().filter(belongsToThisAccount).delete();
+    await partsTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -951,6 +961,7 @@ export class SyncService {
       const [
         vehiclesSnapshot,
         recordsSnapshot,
+        fuelRecordsSnapshot,
         typesSnapshot,
         inspectionStatesSnapshot,
         inspectionLogsSnapshot,
@@ -958,6 +969,7 @@ export class SyncService {
       ] = await Promise.all([
         userDocs('vehicles'),
         userDocs('maintenanceRecords'),
+        userDocs('fuelRecords'),
         userDocs('reminderTypes'),
         userDocs('inspectionChecklistStates'),
         userDocs('inspectionLogs'),
@@ -974,7 +986,10 @@ export class SyncService {
         'rw',
         [
           vehiclesTable,
+          oilChangesTable,
           maintenanceRecordsTable,
+          fuelRecordsTable,
+          partsTable,
           reminderTypesTable,
           inspectionChecklistStatesTable,
           inspectionLogsTable,
@@ -1196,6 +1211,14 @@ export class SyncService {
         },
       );
       });
+
+      await reconcileFuelRecordSnapshots(
+        this.userId,
+        fuelRecordsSnapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          data: docSnap.data(),
+        })),
+      );
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       console.log('Cloud data downloaded to local cache');
