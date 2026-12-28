@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
+import { syncOutboxTable } from '../services/localDb';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
@@ -57,13 +58,89 @@ export function useVehicles() {
     return () => unsubscribe();
   }, [vehicleProvider]);
 
+  const replayTimerRef = useRef<number | null>(null);
+  const replayRunningRef = useRef(false);
+  const replayRequestedRef = useRef(false);
+
   const replayWhenOnline = useCallback(() => {
     if (!user || syncReadyUserId !== user.uid || !navigator.onLine) return;
-    void processVehicleSyncOutbox(user.uid).catch((error) => {
-      // Local writes are already durable. A later online event/startup retries delivery.
-      console.error('Vehicle outbox replay failed:', error);
-    });
+    if (replayRunningRef.current) {
+      replayRequestedRef.current = true;
+      return;
+    }
+    if (replayTimerRef.current !== null) {
+      window.clearTimeout(replayTimerRef.current);
+      replayTimerRef.current = null;
+    }
+
+    replayRunningRef.current = true;
+    void (async () => {
+      let batchCount = 0;
+      let lastResult: Awaited<ReturnType<typeof processVehicleSyncOutbox>> | null = null;
+      let scheduleDelay: number | null = null;
+      try {
+        // Drain in bounded slices. A busy queue cannot monopolize the main
+        // thread, but a queue larger than one batch still makes progress.
+        do {
+          replayRequestedRef.current = false;
+          lastResult = await processVehicleSyncOutbox(user.uid);
+          batchCount += 1;
+        } while (
+          lastResult.claimed >= 10 &&
+          batchCount < 5 &&
+          lastResult.stale === 0 &&
+          lastResult.ambiguous === 0
+        );
+
+        const remaining = await syncOutboxTable.where('userId').equals(user.uid).toArray();
+        const wakeTimes = remaining.flatMap((entry) => {
+          if (
+            entry.status === 'pending' &&
+            entry.entityType === 'vehicle' &&
+            entry.nextAttemptAt instanceof Date &&
+            Number.isFinite(entry.nextAttemptAt.getTime())
+          ) return [entry.nextAttemptAt.getTime()];
+          // Account-wide lease arbitration also needs a wake-up when an
+          // out-of-scope entity lease expires; Vehicle will only requeue it.
+          if (
+            entry.status === 'inFlight' &&
+            entry.leaseExpiresAt instanceof Date &&
+            Number.isFinite(entry.leaseExpiresAt.getTime())
+          ) return [entry.leaseExpiresAt.getTime()];
+          return [];
+        });
+        const nextWakeAt = wakeTimes.length > 0 ? Math.min(...wakeTimes) : null;
+
+        if (batchCount >= 5 && lastResult?.claimed >= 10) {
+          scheduleDelay = 0;
+        } else if (replayRequestedRef.current) {
+          scheduleDelay = 0;
+        } else if (nextWakeAt !== null) {
+          scheduleDelay = Math.max(0, nextWakeAt - Date.now() + 25);
+        }
+      } catch (error) {
+        // Local writes are already durable. The timer/reconnect/startup path
+        // retries delivery; never roll back local intent on a network failure.
+        console.error('Vehicle outbox replay failed:', error);
+      } finally {
+        replayRunningRef.current = false;
+        if (scheduleDelay !== null && user && navigator.onLine) {
+          replayTimerRef.current = window.setTimeout(() => {
+            replayTimerRef.current = null;
+            replayWhenOnline();
+          }, scheduleDelay);
+        }
+      }
+    })();
   }, [user, syncReadyUserId]);
+
+  useEffect(() => () => {
+    if (replayTimerRef.current !== null) {
+      window.clearTimeout(replayTimerRef.current);
+      replayTimerRef.current = null;
+    }
+    replayRequestedRef.current = false;
+  }, [user]);
 
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
