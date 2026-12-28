@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const oilChangesTable = {
     where: vi.fn(),
+    toArray: vi.fn().mockResolvedValue([]),
     get: vi.fn(),
     add: vi.fn().mockResolvedValue(9),
     update: vi.fn().mockResolvedValue(1),
@@ -84,6 +85,7 @@ describe('IndexedDBOilChangeProvider', () => {
         : { remoteId: 'remote-oil-9', remoteRevision: 1 };
     });
     mocks.readQuery.toArray.mockResolvedValue([]);
+    mocks.oilChangesTable.toArray.mockResolvedValue([]);
     mocks.oilChangesTable.get.mockResolvedValue({
       id: 9,
       userId: 'account-1',
@@ -97,7 +99,7 @@ describe('IndexedDBOilChangeProvider', () => {
   });
 
   test('observes Dexie Oil Changes and formats numeric IDs for the UI', async () => {
-    mocks.readQuery.toArray.mockResolvedValue([{
+    mocks.oilChangesTable.toArray.mockResolvedValue([{
       id: 9, userId: 'account-1', vehicleId: 7,
       date: new Date('2026-01-01'), odometer: 1000, createdAt: new Date('2026-01-01'),
     }]);
