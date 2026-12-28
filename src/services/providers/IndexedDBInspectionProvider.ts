@@ -1,4 +1,5 @@
 import { withIndexedDbMutationLock } from '../indexedDbCoordination';
+import { getOutboxOperationsForEntity } from '../outboxQueries';
 import { liveQuery } from 'dexie';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import localDb, {
@@ -63,11 +64,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       );
     }
 
-    const operations = await syncOutboxTable
-      .where('entityType')
-      .equals('vehicle')
-      .filter((operation) => operation.userId === this.userId && operation.localId === String(numericId))
-      .toArray();
+    const operations = await getOutboxOperationsForEntity(this.userId, 'vehicle', String(numericId));
     const pending = operations.filter((operation) => operation.status !== 'acknowledged');
     if (pending.some((operation) => operation.operationType === 'delete')) {
       throw new Error('Cannot write Inspection data for a Vehicle pending deletion.');
@@ -114,11 +111,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
         const hadRemoteIdentity = Boolean(identity);
-        const previousOperations = await syncOutboxTable
-          .where('entityType')
-          .equals('inspectionChecklistState')
-          .filter((operation) => operation.userId === this.userId && operation.localId === vehicleId)
-          .toArray();
+        const previousOperations = await getOutboxOperationsForEntity(this.userId, 'inspectionChecklistState', vehicleId);
         const latestOperationAt = previousOperations.reduce(
           (latest, operation) => Math.max(latest, operation.createdAt.getTime()),
           0,
@@ -371,11 +364,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         // The compound index includes the auto-increment sequence key; depending
         // on legacy Dexie rows, that key may be absent from index entries. A
         // filtered entity query still sees every prior operation for this log.
-        const previousOperations = await syncOutboxTable
-          .where('entityType')
-          .equals('inspectionLog')
-          .filter((operation) => operation.userId === this.userId && operation.localId === logId)
-          .toArray();
+        const previousOperations = await getOutboxOperationsForEntity(this.userId, 'inspectionLog', logId);
         const dependencies = Array.from(
           new Set([
             ...reference.dependencies,

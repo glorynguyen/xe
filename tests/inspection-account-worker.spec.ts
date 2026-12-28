@@ -432,3 +432,81 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
     log: null,
   });
 });
+
+
+test('Inspection pending detection uses generated IndexedDB sequence and serializes against concurrent deletion', async ({
+  page,
+}) => {
+  const uniqueId = Date.now().toString();
+  const email = `inspection-outbox-sequence-${uniqueId}@example.com`;
+  const password = 'password123';
+  await page.goto('/robots.txt');
+  const user = await createTestUser(email, password);
+  if (!user) throw new Error('Auth Emulator must create the IndexedDB sequence test account');
+  await signInTestUser(page, email, password);
+  await page.goto('/robots.txt');
+
+  const outcome = await page.evaluate(async ({ uid, uniqueId }) => {
+    const [
+      { IndexedDBVehicleProvider },
+      { IndexedDBInspectionProvider },
+      { reconcileInspectionLogsSnapshot },
+      { getOutboxOperationsForEntity },
+      { syncOutboxTable, inspectionLogsTable, syncIdentityMapTable },
+    ] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBInspectionProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/inspectionSnapshotReconciliation.ts'),
+      import(/* @vite-ignore */ '/src/services/outboxQueries.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+    const vehicleProvider = new IndexedDBVehicleProvider(uid);
+    const inspectionProvider = new IndexedDBInspectionProvider(uid);
+    const vehicleId = await vehicleProvider.addVehicle({ nickname: `Sequence parent ${uniqueId}` });
+    const logId = `sequence-log-${uniqueId}`;
+    await inspectionProvider.addInspectionLog({
+      id: logId, vehicleId, vehicleName: 'Sequence parent',
+      date: new Date(), itemCount: 1, totalItems: 2,
+    });
+
+    const created = await getOutboxOperationsForEntity(uid, 'inspectionLog', logId);
+    if (created.length !== 1 || !Number.isSafeInteger(created[0].sequence)) {
+      throw new Error('Dexie must assign a numeric auto-increment sequence to the Inspection create operation');
+    }
+    const createSequence = created[0].sequence;
+    const before = await reconcileInspectionLogsSnapshot(uid, []);
+    const localAfterFirstSnapshot = await inspectionLogsTable.get(logId);
+    if (before.skippedPending !== 1 || !localAfterFirstSnapshot) {
+      throw new Error('A full server snapshot must not remove a log with a pending create operation');
+    }
+
+    // Race a full snapshot that reports absence against the local delete.
+    // IndexedDB read-write transactions must serialize these operations.
+    const [reconciled, deleted] = await Promise.all([
+      reconcileInspectionLogsSnapshot(uid, []),
+      inspectionProvider.deleteInspectionLog(logId),
+    ]);
+    const operations = await getOutboxOperationsForEntity(uid, 'inspectionLog', logId);
+    const row = await inspectionLogsTable.get(logId);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]').equals([uid, 'inspectionLog', logId]).first();
+    return {
+      createSequence,
+      sequences: operations.map((operation) => operation.sequence),
+      operationTypes: operations.map((operation) => operation.operationType),
+      statuses: operations.map((operation) => operation.status),
+      localRowExists: Boolean(row),
+      remoteDeleted: identity?.remoteDeleted ?? false,
+      reconcileSkippedPending: reconciled.skippedPending,
+      deleteCompleted: deleted === undefined,
+    };
+  }, { uid: user.localId, uniqueId });
+
+  expect(outcome.createSequence).toEqual(expect.any(Number));
+  expect(outcome.sequences.every((sequence) => Number.isSafeInteger(sequence))).toBe(true);
+  expect(outcome.operationTypes).toContain('create');
+  expect(outcome.operationTypes).toContain('delete');
+  expect(outcome.statuses.every((status) => status === 'pending')).toBe(true);
+  expect(outcome.localRowExists).toBe(false);
+  expect(outcome.remoteDeleted).toBe(true);
+});

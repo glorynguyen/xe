@@ -1,3 +1,4 @@
+import { getPendingOutboxOperationsForEntity } from './outboxQueries';
 import localDb, {
   inspectionChecklistStatesTable, inspectionLogsTable, syncIdentityMapTable,
   syncOutboxTable, vehiclesTable, type LocalInspectionChecklistState, type LocalInspectionLog,
@@ -24,9 +25,7 @@ function localVehicleId(value: string): number | null {
   return Number.isSafeInteger(id) && id > 0 && String(id) === value ? id : null;
 }
 async function pending(userId: string, entityType: 'inspectionChecklistState' | 'inspectionLog', localId: string) {
-  const rows = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
-    .between([userId, entityType, localId, 0], [userId, entityType, localId, Number.MAX_SAFE_INTEGER]).toArray();
-  return rows.some(row => row.status !== 'acknowledged');
+  return (await getPendingOutboxOperationsForEntity(userId, entityType, localId)).length > 0;
 }
 
 export async function materializeInspectionChecklistSnapshot(
@@ -239,53 +238,60 @@ export async function reconcileInspectionLogsSnapshot(
 ): Promise<InspectionSnapshotResult> {
   if (!userId.trim()) throw new Error('Inspection log reconciliation requires an account ID.');
   const stats = result();
-  const remoteIds = new Set(snapshots.map((snapshot) => snapshot.id));
-  const vehicleRows = await syncIdentityMapTable.where('userId').equals(userId).toArray();
-  const vehicleByRemote = new Map(
-    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.remoteId, entry]),
-  );
-  const vehicleByLocal = new Map(
-    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.localId, entry]),
-  );
-  for (const snapshot of snapshots) {
-    const referencedVehicleId = snapshot.data?.vehicleId;
-    const vehicleIdentity = typeof referencedVehicleId === 'string'
-      ? vehicleByRemote.get(referencedVehicleId) ?? vehicleByLocal.get(referencedVehicleId)
-      : undefined;
-    const normalized = vehicleIdentity && vehicleIdentity.localId === referencedVehicleId
-      ? { ...snapshot, data: { ...snapshot.data, vehicleId: vehicleIdentity.remoteId } }
-      : snapshot;
-    const item = await materializeInspectionLogSnapshot(userId, normalized);
-    stats.inserted += item.inserted;
-    stats.updated += item.updated;
-    stats.deleted += item.deleted;
-    stats.skippedPending += item.skippedPending;
-    stats.skippedStale += item.skippedStale;
-    stats.skippedUnmapped += item.skippedUnmapped;
-    stats.skippedInvalid += item.skippedInvalid;
-  }
 
-  await localDb.transaction('rw', [inspectionLogsTable, syncIdentityMapTable, syncOutboxTable], async () => {
-    const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
-    for (const identity of identities) {
-      if (identity.entityType !== 'inspectionLog' || remoteIds.has(identity.remoteId) || identity.remoteDeleted) continue;
-      if (await pending(userId, 'inspectionLog', identity.localId)) {
-        stats.skippedPending++;
-        continue;
+  // Keep the full server snapshot, per-row materialization, pending checks and
+  // absence tombstones in one read-write transaction. Local delete/upsert
+  // transactions serialize against this transaction in every tab.
+  await localDb.transaction(
+    'rw',
+    [vehiclesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable],
+    async () => {
+      const remoteIds = new Set(snapshots.map((snapshot) => snapshot.id));
+      const vehicleRows = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+      const vehicleByRemote = new Map(
+        vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.remoteId, entry]),
+      );
+      const vehicleByLocal = new Map(
+        vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.localId, entry]),
+      );
+      for (const snapshot of snapshots) {
+        const referencedVehicleId = snapshot.data?.vehicleId;
+        const vehicleIdentity = typeof referencedVehicleId === 'string'
+          ? vehicleByRemote.get(referencedVehicleId) ?? vehicleByLocal.get(referencedVehicleId)
+          : undefined;
+        const normalized = vehicleIdentity && vehicleIdentity.localId === referencedVehicleId
+          ? { ...snapshot, data: { ...snapshot.data, vehicleId: vehicleIdentity.remoteId } }
+          : snapshot;
+        const item = await materializeInspectionLogSnapshot(userId, normalized);
+        stats.inserted += item.inserted;
+        stats.updated += item.updated;
+        stats.deleted += item.deleted;
+        stats.skippedPending += item.skippedPending;
+        stats.skippedStale += item.skippedStale;
+        stats.skippedUnmapped += item.skippedUnmapped;
+        stats.skippedInvalid += item.skippedInvalid;
       }
-      const existing = await inspectionLogsTable.get(identity.localId);
-      if (existing && (existing.userId ?? 'local') !== userId) {
-        stats.skippedInvalid++;
-        continue;
+
+      for (const identity of vehicleRows) {
+        if (identity.entityType !== 'inspectionLog' || remoteIds.has(identity.remoteId) || identity.remoteDeleted) continue;
+        if (await pending(userId, 'inspectionLog', identity.localId)) {
+          stats.skippedPending++;
+          continue;
+        }
+        const existing = await inspectionLogsTable.get(identity.localId);
+        if (existing && (existing.userId ?? 'local') !== userId) {
+          stats.skippedInvalid++;
+          continue;
+        }
+        if (existing) {
+          await inspectionLogsTable.delete(identity.localId);
+          stats.deleted++;
+        }
+        if (identity.id !== undefined) {
+          await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: new Date() });
+        }
       }
-      if (existing) {
-        await inspectionLogsTable.delete(identity.localId);
-        stats.deleted++;
-      }
-      if (identity.id !== undefined) {
-        await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: new Date() });
-      }
-    }
-  });
+    },
+  );
   return stats;
 }
