@@ -116,18 +116,28 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
     return withIndexedDbMutationLock(async () => {
       const id = localRecordId(oilChangeId);
-      const existing = await oilChangesTable.get(id);
-      if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-      if ('vehicleId' in updates && String(updates.vehicleId ?? '') !== String(existing.vehicleId)) {
-        throw new Error('Legacy Oil Change Vehicle reference is immutable during sync.');
+      if (this.userId === 'local') {
+        const existing = await oilChangesTable.get(id);
+        if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+        if ('vehicleId' in updates && String(updates.vehicleId ?? '') !== String(existing.vehicleId)) {
+          throw new Error('Legacy Oil Change Vehicle reference is immutable during sync.');
+        }
+        const { vehicleId: _vehicleId, ...safeUpdates } = updates;
+        void _vehicleId;
+        await oilChangesTable.update(id, safeUpdates);
+        return;
       }
-      const { vehicleId: _vehicleId, ...safeUpdates } = updates;
-      void _vehicleId;
-      if (this.userId === 'local') { await oilChangesTable.update(id, safeUpdates); return; }
 
       await localDb.transaction('rw',
         [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
         async () => {
+          const existing = await oilChangesTable.get(id);
+          if (!existing || existing.userId !== this.userId) return;
+          if ('vehicleId' in updates && String(updates.vehicleId ?? '') !== String(existing.vehicleId)) {
+            throw new Error('Legacy Oil Change Vehicle reference is immutable during sync.');
+          }
+          const { vehicleId: _vehicleId, ...safeUpdates } = updates;
+          void _vehicleId;
           const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
             .equals([this.userId, 'oilChange', String(id)]).first();
           if (!identity?.remoteId) throw new Error('Legacy Oil Change has no remote identity.');
