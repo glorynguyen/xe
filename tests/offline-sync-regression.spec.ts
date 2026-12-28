@@ -175,13 +175,13 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     ).map((entry) => entry.operationType);
   }).toEqual(['create', 'update']);
 
-  // Parts inventory remains out of scope until its revisioned provider and adapter are complete.
+  // Legacy oil changes remain out of scope until their own provider and adapter are complete.
   await page.evaluate(async (uid) => {
     const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
     await syncOutboxTable.add({
-      operationId: `parts-sentinel-${uid}`,
+      operationId: `oil-change-sentinel-${uid}`,
       userId: uid,
-      entityType: 'part',
+      entityType: 'oilChange',
       localId: 'sentinel',
       remoteId: 'sentinel',
       operationType: 'create',
@@ -347,7 +347,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     }>;
     const vehicleOperations = outbox.filter((entry) => entry.entityType === 'vehicle');
     const maintenanceOperations = outbox.filter((entry) => entry.entityType === 'maintenanceRecord');
-    const sentinel = outbox.find((entry) => entry.operationId === `parts-sentinel-${user.localId}`);
+    const sentinel = outbox.find((entry) => entry.operationId === `oil-change-sentinel-${user.localId}`);
     return {
       vehicleStatuses: vehicleOperations.map((entry) => entry.status).sort(),
       revisions: vehicleOperations.map((entry) => entry.acknowledgedRevision).sort(),
