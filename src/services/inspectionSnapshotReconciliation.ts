@@ -231,7 +231,9 @@ export async function materializeInspectionLogsSnapshot(
           continue;
         }
         const identity = identities.find((item) => item.localId === remoteId);
-        if (identity && identity.remoteId !== remoteId) {
+        const remoteIdentity = identities.find((item) => item.remoteId === remoteId);
+        if ((identity && identity.remoteId !== remoteId) ||
+            (remoteIdentity && remoteIdentity.localId !== remoteId)) {
           result.skippedInvalid += 1;
           continue;
         }
