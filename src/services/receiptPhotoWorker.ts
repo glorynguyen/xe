@@ -16,6 +16,8 @@ import {
 import { reconcileReceiptPhotoIntents } from './receiptPhotoIntentReconciliation';
 
 const MISSING_INTENT_RETRY_DELAY_MS = 30_000;
+const MAX_RECONCILIATION_PAGES_PER_PASS = 5;
+const reconciliationCursors = new Map<string, string>();
 
 export interface ReceiptPhotoWorkerResult {
   claimed: number;
@@ -24,6 +26,7 @@ export interface ReceiptPhotoWorkerResult {
   failed: number;
   skipped: number;
   stale: number;
+  hasMoreReconciliation: boolean;
 }
 
 export class MissingReceiptPhotoBlobError extends Error {
@@ -44,12 +47,19 @@ export async function processReceiptPhotoJobs(
   now = new Date(),
 ): Promise<ReceiptPhotoWorkerResult> {
   assertCurrentOwner(userId);
-  let reconciliationCursor: string | undefined;
-  for (let page = 0; page < 5; page += 1) {
-    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, reconciliationCursor);
+  let hasMoreReconciliation = false;
+  for (let page = 0; page < MAX_RECONCILIATION_PAGES_PER_PASS; page += 1) {
+    const cursor = reconciliationCursors.get(userId);
+    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, cursor);
     assertCurrentOwner(userId);
-    if (!reconciliation.hasMore || !reconciliation.nextCursor) break;
-    reconciliationCursor = reconciliation.nextCursor;
+    if (reconciliation.hasMore && reconciliation.nextCursor) {
+      reconciliationCursors.set(userId, reconciliation.nextCursor);
+      hasMoreReconciliation = true;
+    } else {
+      reconciliationCursors.delete(userId);
+      hasMoreReconciliation = false;
+      break;
+    }
   }
   assertCurrentOwner(userId);
 
@@ -61,6 +71,7 @@ export async function processReceiptPhotoJobs(
     failed: 0,
     skipped: 0,
     stale: 0,
+    hasMoreReconciliation,
   };
 
   for (const job of jobs) {
