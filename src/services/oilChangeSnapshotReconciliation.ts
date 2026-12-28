@@ -259,8 +259,8 @@ export async function reconcileOilChangeSnapshots(
           } else {
             await syncIdentityMapTable.add(values);
             const newIdentity = { ...values };
-            identityByRemote.set(snapshot.id, newIdentity as typeof identity);
-            identityByLocal.set(localId, newIdentity as typeof identity);
+            identityByRemote.set(snapshot.id, newIdentity as NonNullable<typeof identity>);
+            identityByLocal.set(localId, newIdentity as NonNullable<typeof identity>);
           }
         } catch (error) {
           result.skippedInvalid++;
