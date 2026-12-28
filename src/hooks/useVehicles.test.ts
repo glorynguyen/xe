@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { useVehicles } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
+import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -9,7 +10,16 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
-vi.mock('../services/syncOutboxWorker', () => ({ processVehicleSyncOutbox: vi.fn().mockResolvedValue({ completed: 0 }) }));
+vi.mock('../services/syncOutboxWorker', () => ({
+  processVehicleSyncOutbox: vi.fn().mockResolvedValue({
+    considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+  }),
+}));
+vi.mock('../services/localDb', () => ({
+  syncOutboxTable: {
+    where: () => ({ equals: () => ({ toArray: vi.fn().mockResolvedValue([]) }) }),
+  },
+}));
 
 vi.mock('../services/providers/VehicleRepository', () => ({
   getVehicleProvider: vi.fn(),
@@ -31,6 +41,44 @@ describe('useVehicles', () => {
     vi.clearAllMocks();
     (useAuth as any).mockReturnValue({ user: null });
     (getVehicleProvider as any).mockReturnValue(mockProvider);
+  });
+
+  test('clears readiness when the same UID starts a new AuthContext session', async () => {
+    const firstSession = { uid: 'same-user' };
+    (useAuth as any).mockReturnValue({ user: firstSession });
+    const { rerender } = renderHook(() => useVehicles());
+
+    window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+      detail: { userId: 'same-user' },
+    }));
+    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1));
+
+    vi.mocked(processVehicleSyncOutbox).mockClear();
+    (useAuth as any).mockReturnValue({ user: null });
+    rerender();
+    (useAuth as any).mockReturnValue({ user: { uid: 'same-user' } });
+    rerender();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(processVehicleSyncOutbox).not.toHaveBeenCalled();
+  });
+
+  test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
+    (useAuth as any).mockReturnValue({ user: { uid: 'queue-user' } });
+    vi.mocked(processVehicleSyncOutbox)
+      .mockResolvedValueOnce({
+        considered: 10, claimed: 10, completed: 10, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      })
+      .mockResolvedValueOnce({
+        considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      });
+
+    renderHook(() => useVehicles());
+    window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+      detail: { userId: 'queue-user' },
+    }));
+
+    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2));
   });
 
   test('should fetch vehicles on mount', async () => {
