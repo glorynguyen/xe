@@ -115,7 +115,8 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(rows.find((row) => row.id === localId)?.odometer).toBe(10000);
     expect(localIdentity?.remoteId).toBe('oil-from-this-device');
     expect(remoteIdentity?.localId).not.toBe(String(localId));
-    expect(typeof Number(remoteIdentity?.localId)).toBe('number');
+    expect(remoteIdentity?.localId).toMatch(/^\\d+$/);
+    expect(Number(remoteIdentity?.localId)).toBeGreaterThan(0);
   });
 
   test('maps a cloud tombstone to one exact legacy row before deleting it', async () => {
