@@ -28,6 +28,28 @@ describe('useInspectionSyncRuntime', () => {
     mockSubscribeInspectionSnapshots.mockImplementation(() => vi.fn());
   });
 
+  test('logs failures from the Vehicle identity observer', () => {
+    const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
+    const observerError = new Error('identity query failed');
+    const identityUnsubscribe = vi.fn();
+    mockIsVehicleSyncReady.mockReturnValue(true);
+    mockLiveQuery.mockImplementation(() => ({
+      subscribe: (observer: { next: (key: string) => void; error: (error: Error) => void }) => {
+        observer.error(observerError);
+        return { unsubscribe: identityUnsubscribe };
+      },
+    }));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
+    expect(consoleError).toHaveBeenCalledWith(
+      'Unable to observe Vehicle identities for Inspection sync:',
+      observerError,
+    );
+    unmount();
+    expect(identityUnsubscribe).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
   test('starts after session readiness and restarts when Vehicle identity mappings change', () => {
     const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
     let identityObserver: { next: (key: string) => void } | undefined;

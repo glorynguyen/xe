@@ -73,6 +73,47 @@ describe('Inspection snapshot subscriptions', () => {
     stop();
   });
 
+  test('logs listener errors and recovers from queued reconciliation failures', async () => {
+    type MockSnapshot = {
+      metadata: { fromCache: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+      docChanges: () => Array<{ type: string; doc: { id: string; data: () => Record<string, unknown> } }>;
+    };
+    const callbacks: Array<(snapshot: MockSnapshot) => void> = [];
+    const errors: Array<(error: Error) => void> = [];
+    mockOnSnapshot.mockImplementation((
+      _query: unknown,
+      _options: unknown,
+      next: (snapshot: MockSnapshot) => void,
+      error: (failure: Error) => void,
+    ) => {
+      callbacks.push(next);
+      errors.push(error);
+      return vi.fn();
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const listenerError = new Error('listener denied');
+    const reconcileError = new Error('materializer failed');
+    mockChecklistReconcile.mockRejectedValueOnce(reconcileError);
+    const stop = subscribeInspectionSnapshots('user-1');
+
+    errors[0](listenerError);
+    errors[1](listenerError);
+    expect(consoleError).toHaveBeenCalledWith('Inspection checklist snapshot listener failed:', listenerError);
+    expect(consoleError).toHaveBeenCalledWith('Inspection log snapshot listener failed:', listenerError);
+
+    callbacks[0]({
+      metadata: { fromCache: false },
+      docs: [{ id: 'user-1_vehicle-1', data: () => ({ userId: 'user-1' }) }],
+      docChanges: () => [],
+    });
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith('Inspection snapshot reconciliation failed:', reconcileError);
+    });
+    stop();
+    consoleError.mockRestore();
+  });
+
   test('rejects an empty account ID', () => {
     expect(() => subscribeInspectionSnapshots('')).toThrow('Inspection snapshot subscription requires an account ID.');
   });
