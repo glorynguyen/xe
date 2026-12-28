@@ -4,7 +4,7 @@ import {
   syncOutboxTable, vehiclesTable,
 } from './localDb';
 import {
-  materializeInspectionChecklistSnapshot, materializeInspectionLogSnapshot, removeInspectionLogSnapshot,
+  materializeInspectionChecklistSnapshot, materializeInspectionLogSnapshot, reconcileInspectionLogsSnapshot, removeInspectionLogSnapshot,
 } from './inspectionSnapshotReconciliation';
 
 describe('Inspection snapshot reconciliation', () => {
@@ -135,6 +135,30 @@ describe('Inspection snapshot reconciliation', () => {
     });
     expect((await removeInspectionLogSnapshot('user-1', 'pending-log')).skippedPending).toBe(1);
     expect(await inspectionLogsTable.get('pending-log')).toBeDefined();
+  });
+
+  test('removes cloud-mapped logs absent from a full server snapshot but preserves pending and local-only rows', async () => {
+    await seedVehicle();
+    await materializeInspectionLogSnapshot('user-1', log({}, 'deleted-remotely'));
+    await materializeInspectionLogSnapshot('user-1', log({}, 'pending-local'));
+    await inspectionLogsTable.put({
+      id: 'legacy-local-only', userId: 'user-1', vehicleId: '7', vehicleName: 'Legacy',
+      date: new Date(), itemCount: 1, totalItems: 2,
+    });
+    await syncOutboxTable.add({
+      sequence: 4, operationId: 'pending-cloud-delete', userId: 'user-1', entityType: 'inspectionLog',
+      localId: 'pending-local', remoteId: 'pending-local', operationType: 'delete', payload: {},
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+    const stats = await reconcileInspectionLogsSnapshot('user-1', []);
+    expect(stats.deleted).toBe(1);
+    expect(stats.skippedPending).toBe(1);
+    expect(await inspectionLogsTable.get('deleted-remotely')).toBeUndefined();
+    expect(await inspectionLogsTable.get('pending-local')).toBeDefined();
+    expect(await inspectionLogsTable.get('legacy-local-only')).toBeDefined();
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionLog', 'deleted-remotely']).first())
+      .toMatchObject({ remoteDeleted: true });
   });
 
   test('rejects cross-account logs and unmapped parent vehicles', async () => {

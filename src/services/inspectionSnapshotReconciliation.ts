@@ -147,3 +147,52 @@ export async function removeInspectionLogSnapshot(userId: string, remoteId: stri
   });
   return stats;
 }
+
+
+/**
+ * Reconciles a complete server-confirmed owner query. Only rows with a durable
+ * cloud identity are candidates for absence deletion; local-only legacy rows
+ * remain untouched. Pending local intent always wins.
+ */
+export async function reconcileInspectionLogsSnapshot(
+  userId: string,
+  snapshots: InspectionRemoteSnapshot[],
+): Promise<InspectionSnapshotResult> {
+  if (!userId.trim()) throw new Error('Inspection log reconciliation requires an account ID.');
+  const stats = result();
+  const remoteIds = new Set(snapshots.map((snapshot) => snapshot.id));
+  for (const snapshot of snapshots) {
+    const item = await materializeInspectionLogSnapshot(userId, snapshot);
+    stats.inserted += item.inserted;
+    stats.updated += item.updated;
+    stats.deleted += item.deleted;
+    stats.skippedPending += item.skippedPending;
+    stats.skippedStale += item.skippedStale;
+    stats.skippedUnmapped += item.skippedUnmapped;
+    stats.skippedInvalid += item.skippedInvalid;
+  }
+
+  await localDb.transaction('rw', [inspectionLogsTable, syncIdentityMapTable, syncOutboxTable], async () => {
+    const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+    for (const identity of identities) {
+      if (identity.entityType !== 'inspectionLog' || remoteIds.has(identity.remoteId) || identity.remoteDeleted) continue;
+      if (await pending(userId, 'inspectionLog', identity.localId)) {
+        stats.skippedPending++;
+        continue;
+      }
+      const existing = await inspectionLogsTable.get(identity.localId);
+      if (existing && (existing.userId ?? 'local') !== userId) {
+        stats.skippedInvalid++;
+        continue;
+      }
+      if (existing) {
+        await inspectionLogsTable.delete(identity.localId);
+        stats.deleted++;
+      }
+      if (identity.id !== undefined) {
+        await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: new Date() });
+      }
+    }
+  });
+  return stats;
+}

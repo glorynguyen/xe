@@ -7,7 +7,7 @@ const mockWhere = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ where: args 
 const mockOrderBy = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ orderBy: args })));
 const mockChecklist = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const mockLog = vi.hoisted(() => vi.fn().mockResolvedValue({}));
-const mockRemove = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockReconcileLogs = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
 vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
@@ -20,7 +20,7 @@ vi.mock('./firebase', () => ({ db: {} }));
 vi.mock('./inspectionSnapshotReconciliation', () => ({
   materializeInspectionChecklistSnapshot: (...args: unknown[]) => mockChecklist(...args),
   materializeInspectionLogSnapshot: (...args: unknown[]) => mockLog(...args),
-  removeInspectionLogSnapshot: (...args: unknown[]) => mockRemove(...args),
+  reconcileInspectionLogsSnapshot: (...args: unknown[]) => mockReconcileLogs(...args),
 }));
 
 import { subscribeInspectionSnapshots } from './inspectionSnapshotSync';
@@ -67,12 +67,12 @@ describe('Inspection snapshot subscriptions', () => {
     callbacks[1]({ metadata: { fromCache: false }, docs: [logDocument], docChanges: () => [] });
     await vi.waitFor(() => {
       expect(mockChecklist).toHaveBeenCalledWith('user-1', { id: 'user-1_vehicle-1', data: { userId: 'user-1' } });
-      expect(mockLog).toHaveBeenCalledWith('user-1', { id: 'log-1', data: { userId: 'user-1' } });
+      expect(mockReconcileLogs).toHaveBeenCalledWith('user-1', [{ id: 'log-1', data: { userId: 'user-1' } }]);
     });
-    callbacks[1]({ metadata: { fromCache: false }, docs: [logDocument], docChanges: () => [
-      { type: 'removed', doc: { id: 'log-2', data: () => ({}) } },
+    callbacks[1]({ metadata: { fromCache: false }, docs: [], docChanges: () => [
+      { type: 'removed', doc: logDocument },
     ] });
-    await vi.waitFor(() => expect(mockRemove).toHaveBeenCalledWith('user-1', 'log-2'));
+    await vi.waitFor(() => expect(mockReconcileLogs).toHaveBeenLastCalledWith('user-1', []));
     stop();
   });
 

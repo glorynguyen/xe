@@ -5,7 +5,7 @@ import { db } from './firebase';
 import {
   materializeInspectionChecklistSnapshot,
   materializeInspectionLogSnapshot,
-  removeInspectionLogSnapshot,
+  reconcileInspectionLogsSnapshot,
 } from './inspectionSnapshotReconciliation';
 
 /**
@@ -56,27 +56,16 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
     (error) => console.error('Inspection checklist snapshot listener failed:', error),
   );
 
-  let logsHaveServerSnapshot = false;
   const stopLogs = onSnapshot(
     logsQuery,
     { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.fromCache) return;
-      const changes = logsHaveServerSnapshot
-        ? snapshot.docChanges()
-        : snapshot.docs.map((doc) => ({ doc, type: 'added' as const }));
-      logsHaveServerSnapshot = true;
-      for (const change of changes) {
-        const document = change.doc;
-        if (change.type === 'removed') {
-          enqueue(() => removeInspectionLogSnapshot(userId, document.id));
-        } else {
-          enqueue(() => materializeInspectionLogSnapshot(userId, {
-            id: document.id,
-            data: document.data(),
-          }));
-        }
-      }
+      const documents = snapshot.docs.map((document) => ({
+        id: document.id,
+        data: document.data(),
+      }));
+      enqueue(() => reconcileInspectionLogsSnapshot(userId, documents));
     },
     (error) => console.error('Inspection log snapshot listener failed:', error),
   );
