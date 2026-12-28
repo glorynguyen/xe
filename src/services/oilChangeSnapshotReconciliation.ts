@@ -127,9 +127,12 @@ export async function reconcileOilChangeSnapshots(
     [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
     async () => {
       const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+      const oilChangeIdentities = identities.filter((entry) => entry.entityType === 'oilChange');
       const identityByRemote = new Map(
-        identities.filter((entry) => entry.entityType === 'oilChange')
-          .map((entry) => [entry.remoteId, entry]),
+        oilChangeIdentities.map((entry) => [entry.remoteId, entry]),
+      );
+      const identityByLocal = new Map(
+        oilChangeIdentities.map((entry) => [entry.localId, entry]),
       );
 
       for (const snapshot of snapshots) {
@@ -162,8 +165,25 @@ export async function reconcileOilChangeSnapshots(
               .filter((row) => matchesLegacyRow(row, parsed, localVehicleId));
             if (candidates.length > 1) { result.skippedInvalid++; continue; }
             if (candidates.length === 1) {
-              numericId = candidates[0].id ?? null;
-              localId = numericId === null ? '' : String(numericId);
+              const candidateId = candidates[0].id;
+              const candidateIdentity = candidateId === undefined
+                ? undefined
+                : identityByLocal.get(String(candidateId));
+              // A numeric Dexie ID is local to this installation. Never bind a
+              // second cloud document to a row already mapped to another remote ID.
+              if (candidateIdentity && candidateIdentity.remoteId !== snapshot.id) {
+                numericId = null;
+                localId = '';
+              } else {
+                numericId = candidateId ?? null;
+                localId = numericId === null ? '' : String(numericId);
+              }
+            }
+          } else {
+            const localIdentity = identityByLocal.get(identity.localId);
+            if (localIdentity && localIdentity.remoteId !== snapshot.id) {
+              result.skippedInvalid++;
+              continue;
             }
           }
 
@@ -235,8 +255,12 @@ export async function reconcileOilChangeSnapshots(
           };
           if (identity?.id !== undefined) {
             await syncIdentityMapTable.put({ ...identity, ...values, id: identity.id });
+            identityByLocal.set(localId, { ...identity, ...values });
           } else {
             await syncIdentityMapTable.add(values);
+            const newIdentity = { ...values };
+            identityByRemote.set(snapshot.id, newIdentity as typeof identity);
+            identityByLocal.set(localId, newIdentity as typeof identity);
           }
         } catch (error) {
           result.skippedInvalid++;
