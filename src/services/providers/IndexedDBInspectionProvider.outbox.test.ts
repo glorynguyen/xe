@@ -54,6 +54,39 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
       .toMatchObject({ remoteSource: 'canonical', remoteDeleted: false });
   });
 
+  test('orders checklist work after pending Vehicle creation', async () => {
+    await seed();
+    await syncOutboxTable.add({
+      userId: 'user-1', operationId: 'vehicle-create-7', entityType: 'vehicle',
+      localId: '7', remoteId: 'vehicle-cloud', operationType: 'create',
+      payload: { userId: 'user-1', id: 'vehicle-cloud' },
+      createdAt: new Date('2026-01-02T00:00:00.000Z'), status: 'pending', attemptCount: 0,
+    });
+    const provider = new IndexedDBInspectionProvider('user-1');
+    await provider.saveChecklistState('7', { brakes: false });
+    const checklistOperation = await syncOutboxTable.where('entityType')
+      .equals('inspectionChecklistState')
+      .filter((operation) => operation.userId === 'user-1' && operation.localId === '7')
+      .first();
+    expect(checklistOperation?.dependsOnOperationIds).toContain('vehicle-create-7');
+  });
+
+  test('does not enqueue checklist work while Vehicle deletion is pending', async () => {
+    await seed();
+    await syncOutboxTable.add({
+      userId: 'user-1', operationId: 'vehicle-delete-7', entityType: 'vehicle',
+      localId: '7', remoteId: 'vehicle-cloud', operationType: 'delete',
+      payload: { userId: 'user-1', id: 'vehicle-cloud' },
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+    const provider = new IndexedDBInspectionProvider('user-1');
+    await expect(provider.saveChecklistState('7', { brakes: false }))
+      .rejects.toThrow(/pending deletion/i);
+    expect(await syncOutboxTable.where('entityType')
+      .equals('inspectionChecklistState')
+      .toArray()).toHaveLength(0);
+  });
+
   test('clears guest checklist state without creating account outbox work', async () => {
     await inspectionChecklistStatesTable.put({
       vehicleId: 'guest-7', checkedItems: { brakes: true }, updatedAt: new Date(),
