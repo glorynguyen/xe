@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable,
+} from '../localDb';
+import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
+
+describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
+  afterEach(async () => Promise.all([
+    inspectionChecklistStatesTable.clear(), syncIdentityMapTable.clear(),
+    syncOutboxTable.clear(), vehiclesTable.clear(),
+  ]));
+
+  async function seed() {
+    const date = new Date('2026-01-01T00:00:00.000Z');
+    await vehiclesTable.add({
+      id: 7, userId: 'user-1', nickname: 'Car', createdAt: date, updatedAt: date,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud',
+      createdAt: date, updatedAt: date,
+    });
+    await inspectionChecklistStatesTable.put({
+      userId: 'user-1', vehicleId: '7', checkedItems: { brakes: true }, updatedAt: date,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: '7',
+      remoteId: 'user-1_vehicle-cloud', remoteRevision: date.getTime(),
+      remoteDeleted: false, createdAt: date, updatedAt: date,
+    });
+  }
+
+  test('delete intent is newer than prior cloud revision and its own remote tombstone remains applicable', async () => {
+    await seed();
+    const provider = new IndexedDBInspectionProvider('user-1');
+    await provider.clearChecklistState('7');
+
+    const deleteOperation = await syncOutboxTable.where('entityType').equals('inspectionChecklistState').first();
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
+    expect(deleteOperation?.operationType).toBe('delete');
+    expect(deleteOperation?.createdAt.getTime()).toBeGreaterThan(identity?.updatedAt.getTime() ?? 0);
+    expect(deleteOperation?.createdAt.getTime()).toBeGreaterThan(new Date('2026-01-01T00:00:00.000Z').getTime());
+    expect(identity?.remoteDeleted).toBe(true);
+    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+
+    await provider.saveChecklistState('7', { brakes: false });
+    const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
+      .between(['user-1', 'inspectionChecklistState', '7', 0], ['user-1', 'inspectionChecklistState', '7', Number.MAX_SAFE_INTEGER])
+      .toArray();
+    const create = operations.find((operation) => operation.operationType === 'create');
+    const nextIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
+    expect(create?.payload.updatedAt.getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
+    expect(nextIdentity?.remoteDeleted).toBe(false);
+    expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: false });
+  });
+});

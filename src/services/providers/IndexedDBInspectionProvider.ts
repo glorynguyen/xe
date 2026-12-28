@@ -207,6 +207,15 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         if (identity && identity.remoteId !== expectedRemoteId) {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
+        const previousWatermark = Math.max(
+          identity?.remoteRevision ?? 0,
+          identity?.updatedAt.getTime() ?? 0,
+        );
+        const tombstoneAt = new Date(Math.max(Date.now(), previousWatermark + 1));
+        // The remote delete uses operation.createdAt as its timestamp. Keep the
+        // local intent watermark strictly earlier so its own cloud tombstone can
+        // be materialized after acknowledgement.
+        const deleteOperationAt = new Date(tombstoneAt.getTime() + 1);
         if (!identity) {
           await syncIdentityMapTable.add({
             userId: this.userId,
@@ -214,13 +223,13 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
             localId: vehicleId,
             remoteId: expectedRemoteId,
             remoteDeleted: true,
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            createdAt: tombstoneAt,
+            updatedAt: tombstoneAt,
           });
         } else {
           await syncIdentityMapTable.update(identity.id!, {
             remoteDeleted: true,
-            updatedAt: new Date(),
+            updatedAt: tombstoneAt,
           });
         }
         const previousOperations = await syncOutboxTable
@@ -247,7 +256,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           operationType: 'delete',
           payload: { vehicleId: reference.remoteVehicleId },
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: deleteOperationAt,
           status: 'pending',
           attemptCount: 0,
         });
