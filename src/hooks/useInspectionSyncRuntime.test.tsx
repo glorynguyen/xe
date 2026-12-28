@@ -1,0 +1,57 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const mockLiveQuery = vi.hoisted(() => vi.fn());
+const mockSubscribeInspectionSnapshots = vi.hoisted(() => vi.fn(() => vi.fn()));
+const mockIsVehicleSyncReady = vi.hoisted(() => vi.fn(() => false));
+const mockIdentityTable = vi.hoisted(() => ({
+  where: vi.fn(() => ({ equals: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })) })),
+}));
+
+vi.mock('dexie', () => ({ liveQuery: (...args: unknown[]) => mockLiveQuery(...args) }));
+vi.mock('../services/localDb', () => ({ syncIdentityMapTable: mockIdentityTable }));
+vi.mock('../services/inspectionSnapshotSync', () => ({
+  subscribeInspectionSnapshots: (...args: unknown[]) => mockSubscribeInspectionSnapshots(...args),
+}));
+vi.mock('./useVehicles', () => ({ isVehicleSyncReady: (...args: unknown[]) => mockIsVehicleSyncReady(...args) }));
+
+import { useInspectionSyncRuntime } from './useInspectionSyncRuntime';
+
+describe('useInspectionSyncRuntime', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsVehicleSyncReady.mockReturnValue(false);
+    mockLiveQuery.mockImplementation(() => ({
+      subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),
+    }));
+    mockSubscribeInspectionSnapshots.mockImplementation(() => vi.fn());
+  });
+
+  test('starts after session readiness and restarts when Vehicle identity mappings change', () => {
+    const user = { uid: 'user-1', email: null, displayName: null, photoURL: null };
+    let identityObserver: { next: (key: string) => void } | undefined;
+    const identityUnsubscribe = vi.fn();
+    mockIsVehicleSyncReady.mockReturnValue(true);
+    mockLiveQuery.mockImplementation(() => ({
+      subscribe: (observer: { next: (key: string) => void }) => {
+        identityObserver = observer;
+        return { unsubscribe: identityUnsubscribe };
+      },
+    }));
+
+    const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
+    act(() => {
+      window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
+    });
+    expect(mockLiveQuery).toHaveBeenCalledOnce();
+    act(() => identityObserver?.next('7:vehicle-cloud'));
+    expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(1);
+    expect(mockSubscribeInspectionSnapshots).toHaveBeenLastCalledWith('user-1');
+
+    act(() => identityObserver?.next('7:vehicle-cloud|8:vehicle-cloud-2'));
+    expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(2);
+
+    unmount();
+    expect(identityUnsubscribe).toHaveBeenCalled();
+  });
+});

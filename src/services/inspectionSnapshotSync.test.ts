@@ -4,14 +4,12 @@ const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockCollection = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ collection: args })));
 const mockQuery = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ query: args })));
 const mockWhere = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ where: args })));
-const mockOrderBy = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ orderBy: args })));
 const mockChecklist = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const mockReconcileLogs = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
 vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
-  orderBy: (...args: unknown[]) => mockOrderBy(...args),
   query: (...args: unknown[]) => mockQuery(...args),
   where: (...args: unknown[]) => mockWhere(...args),
 }));
@@ -35,7 +33,6 @@ describe('Inspection snapshot subscriptions', () => {
     mockOnSnapshot.mockReturnValueOnce(stopChecklist).mockReturnValueOnce(stopLogs);
     const stop = subscribeInspectionSnapshots('user-1');
     expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user-1');
-    expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
     stop();
     expect(stopChecklist).toHaveBeenCalledOnce();
     expect(stopLogs).toHaveBeenCalledOnce();

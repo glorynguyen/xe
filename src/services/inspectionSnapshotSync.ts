@@ -1,5 +1,5 @@
 import {
-  collection, onSnapshot, orderBy, query, where,
+  collection, onSnapshot, query, where,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import {
@@ -31,7 +31,6 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
   const logsQuery = query(
     collection(db, 'inspectionLogs'),
     where('userId', '==', userId),
-    orderBy('date', 'desc'),
   );
 
   const stopChecklist = onSnapshot(
