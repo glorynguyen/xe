@@ -192,7 +192,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
 
   public async clearChecklistState(vehicleId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
-      const existing = await inspectionChecklistStatesTable.get(vehicleId);
+      const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
       if (existing && (existing.userId ?? 'local') === this.userId) {
         await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).delete();
       }
@@ -203,7 +203,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       'rw',
       [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
-        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
         const reference = await this.getRemoteVehicleReference(vehicleId);
         const expectedRemoteId = `${this.userId}_${reference.remoteVehicleId}`;
@@ -269,7 +269,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           status: 'pending',
           attemptCount: 0,
         });
-        await inspectionChecklistStatesTable.delete(vehicleId);
+        await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).delete();
       },
     );
   

@@ -87,7 +87,7 @@ export async function materializeInspectionChecklistSnapshot(
     if (identity?.id !== undefined) await syncIdentityMapTable.put({ ...identity, ...values, id: identity.id });
     else await syncIdentityMapTable.add(values);
     if (data.isDeleted === true) {
-      if (existing) { await inspectionChecklistStatesTable.delete(vehicleIdentity.localId); stats.deleted++; }
+      if (existing) { await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleIdentity.localId).delete(); stats.deleted++; }
       return;
     }
     const row: LocalInspectionChecklistState = {
