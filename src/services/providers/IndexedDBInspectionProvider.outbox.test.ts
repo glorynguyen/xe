@@ -202,7 +202,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
   test('keeps guest Inspection log mutations local without creating outbox entries', async () => {
     const provider = new IndexedDBInspectionProvider();
     const log = {
-      id: 'guest-log', userId: 'local', vehicleId: 'guest-vehicle', vehicleName: 'Guest car',
+      id: 'guest-log', vehicleId: 'guest-vehicle', vehicleName: 'Guest car',
       date: new Date(), itemCount: 1, totalItems: 2,
     };
     await provider.addInspectionLog(log);
@@ -220,7 +220,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     });
     const provider = new IndexedDBInspectionProvider('user-1');
     await expect(provider.addInspectionLog({
-      id: 'duplicate-log', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      id: 'duplicate-log', vehicleId: '7', vehicleName: 'Car',
       date: new Date(), itemCount: 1, totalItems: 2,
     })).rejects.toThrow(/already exists locally/i);
     await expect(provider.deleteInspectionLog('duplicate-log'))
