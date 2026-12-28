@@ -137,7 +137,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     });
     const provider = new IndexedDBInspectionProvider('user-1');
     const log = {
-      id: 'inspection-log-1', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      id: 'inspection-log-1', vehicleId: '7', vehicleName: 'Car',
       date: new Date('2026-01-03T00:00:00.000Z'), itemCount: 3, totalItems: 8,
     };
     await provider.addInspectionLog(log);
