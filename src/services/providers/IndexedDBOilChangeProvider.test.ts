@@ -16,12 +16,19 @@ const mocks = vi.hoisted(() => {
     equals: vi.fn().mockReturnThis(),
     first: vi.fn(),
   };
-  let outboxKey: unknown[] = [];
+
+  let outboxPredicate: ((entry: Record<string, unknown>) => boolean) | undefined;
   const outboxQuery = {
-    between: vi.fn((lower: unknown[]) => { outboxKey = lower; return outboxQuery; }),
-    toArray: vi.fn(async () => outboxKey[1] === 'vehicle'
-      ? [{ operationId: 'vehicle-create', operationType: 'create', status: 'pending' }]
-      : [{ operationId: 'oil-create', operationType: 'create', status: 'pending' }]),
+    between: vi.fn().mockReturnThis(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn((predicate: (entry: Record<string, unknown>) => boolean) => {
+      outboxPredicate = predicate;
+      return outboxQuery;
+    }),
+    toArray: vi.fn(async () => [
+      { operationId: 'vehicle-create', entityType: 'vehicle', localId: '7', operationType: 'create', status: 'pending' },
+      { operationId: 'oil-create', entityType: 'oilChange', localId: '9', operationType: 'create', status: 'pending' },
+    ].filter((entry) => !outboxPredicate || outboxPredicate(entry))),
   };
   const readQuery = {
     equals: vi.fn().mockReturnThis(),
