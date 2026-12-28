@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   reminderType: vi.fn(),
   inspection: vi.fn(),
   vehicleDocument: vi.fn(),
+  fuelRecord: vi.fn(),
 }));
 
 vi.mock('./firebase', () => ({
@@ -46,6 +47,7 @@ vi.mock('./maintenanceRecordOutboxAdapter', () => ({ deliverMaintenanceRecordMut
 vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: mocks.reminderType }));
 vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
 vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
+vi.mock('./fuelRecordOutboxAdapter', () => ({ deliverFuelRecordMutation: mocks.fuelRecord }));
 
 import { processAccountSyncOutbox, processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
 
@@ -89,6 +91,7 @@ describe('account-scoped sync outbox worker', () => {
     mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
     mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
     mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+    mocks.fuelRecord.mockResolvedValue({ revision: 1, alreadyApplied: false });
   });
 
   test('respects the ten-operation batch limit when the queue is larger', async () => {
@@ -138,6 +141,7 @@ describe('account-scoped sync outbox worker', () => {
       entry({ sequence: 5, entityType: 'inspectionLog', localId: 'inspection-log-5' }),
       entry({ sequence: 6, entityType: 'vehicleDocument', localId: 'document-6' }),
       entry({ sequence: 7, entityType: 'fuelRecord', localId: 'fuel-7' }),
+      entry({ sequence: 8, entityType: 'part', localId: 'part-8' }),
     ];
     mocks.get.mockImplementation(async (sequence: number) => {
       const source = mocks.entries.find((item) => item.sequence === sequence)!;
@@ -149,15 +153,16 @@ describe('account-scoped sync outbox worker', () => {
     }));
 
     await expect(processAccountSyncOutbox('u1', 10)).resolves.toMatchObject({
-      claimed: 6, completed: 6, blocked: 0,
+      claimed: 7, completed: 7, blocked: 0,
     });
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
     expect(mocks.reminderType).toHaveBeenCalledTimes(1);
     expect(mocks.maintenance).toHaveBeenCalledTimes(1);
     expect(mocks.inspection).toHaveBeenCalledTimes(2);
     expect(mocks.vehicleDocument).toHaveBeenCalledTimes(1);
-    expect(mocks.claim).toHaveBeenCalledTimes(6);
-    expect(mocks.entries.find((item) => item.entityType === 'fuelRecord')?.status).toBe('pending');
+    expect(mocks.fuelRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.claim).toHaveBeenCalledTimes(7);
+    expect(mocks.entries.find((item) => item.entityType === 'part')?.status).toBe('pending');
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
