@@ -210,6 +210,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       }, 5000);
       const unsubscribe = provider.getMaintenanceRecords((records) => {
         if (records.some((record) =>
+          record.notes === 'Vehicle identity round-trip regression' &&
           record.vehicleId === String(localVehicleId),
         ) && records.some((record) =>
           record.notes === 'Legacy local-ID maintenance reference' &&
