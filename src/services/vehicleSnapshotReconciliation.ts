@@ -22,6 +22,33 @@ export interface VehicleMaterializationResult {
   ignoredDeleting: number;
 }
 
+function timestampMillis(value: unknown): number | null {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === 'string') {
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+    const parsed = value.toDate();
+    return parsed instanceof Date && Number.isFinite(parsed.getTime()) ? parsed.getTime() : null;
+  }
+  return null;
+}
+
+function matchesLegacyVehicle(
+  local: LocalVehicle,
+  remote: Record<string, unknown>,
+): boolean {
+  const localCreatedAt = timestampMillis(local.createdAt);
+  const remoteCreatedAt = timestampMillis(remote.createdAt);
+  return local.nickname === remote.nickname &&
+    (local.model ?? '') === (remote.model ?? '') &&
+    (local.year ?? null) === (remote.year ?? null) &&
+    localCreatedAt !== null &&
+    remoteCreatedAt !== null &&
+    localCreatedAt === remoteCreatedAt;
+}
+
 const isValidLocalId = (value: string): number => {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) {
@@ -90,10 +117,6 @@ export async function materializeVehicleSnapshot(
           .map((identity) => identity.localId),
       );
       const accountVehicles = await vehiclesTable.where('userId').equals(userId).toArray();
-      const hasUnmappedAccountVehicle = accountVehicles.some(
-        (vehicle) => vehicle.id != null && !mappedLocalVehicleIds.has(String(vehicle.id)),
-      );
-
       for (const snapshot of normalized) {
         const identity = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
@@ -159,10 +182,51 @@ export async function materializeVehicleSnapshot(
             result.skippedPending += 1;
             continue;
           }
-          // Legacy account-owned rows without a verified remote identity cannot
-          // be matched by nickname/model. Avoid silently creating duplicate cars.
-          if (hasUnmappedAccountVehicle) {
+          // Reconcile only an exact, unique legacy fingerprint. An unrelated
+          // unclaimed local Vehicle must not block every other cloud Vehicle.
+          const candidates = accountVehicles.filter(
+            (vehicle) =>
+              vehicle.id != null &&
+              !mappedLocalVehicleIds.has(String(vehicle.id)) &&
+              matchesLegacyVehicle(vehicle, snapshot.data),
+          );
+          if (candidates.length > 1) {
             result.skippedUnmapped += 1;
+            continue;
+          }
+          if (candidates.length === 1) {
+            const candidate = candidates[0];
+            const localId = candidate.id!;
+            const pendingOperations = await syncOutboxTable
+              .where('[userId+entityType+localId+sequence]')
+              .between(
+                [userId, 'vehicle', String(localId), 0],
+                [userId, 'vehicle', String(localId), Number.MAX_SAFE_INTEGER],
+              )
+              .filter((operation) => operation.status !== 'acknowledged')
+              .count();
+            if (pendingOperations > 0) {
+              result.skippedPending += 1;
+              continue;
+            }
+            const timestamp = new Date(now.getTime());
+            await syncIdentityMapTable.add({
+              userId,
+              entityType: 'vehicle',
+              localId: String(localId),
+              remoteId: snapshot.id,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            });
+            mappedLocalVehicleIds.add(String(localId));
+            const localVehicle = mapFirestoreVehicleToLocal(
+              snapshot.data,
+              userId,
+              reminderTypeIdMap,
+              now,
+            );
+            await vehiclesTable.update(localId, localVehicle as Partial<LocalVehicle>);
+            result.updated += 1;
             continue;
           }
 
