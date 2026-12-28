@@ -44,13 +44,15 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
 
     await provider.saveChecklistState('7', { brakes: false });
-    const operations = await syncOutboxTable.where('entityType')
+    const allInspectionOperations = await syncOutboxTable.where('entityType')
       .equals('inspectionChecklistState')
-      .filter((operation) => operation.userId === 'user-1' && operation.localId === '7')
       .toArray();
+    const operations = allInspectionOperations.filter(
+      (operation) => operation.userId === 'user-1' && operation.localId === '7',
+    );
     const upserts = operations.filter((operation) => operation.operationType !== 'delete');
     const upsert = upserts[upserts.length - 1];
-    expect(upsert, JSON.stringify(operations)).toBeDefined();
+    expect(upsert, JSON.stringify(allInspectionOperations)).toBeDefined();
     const nextIdentity = await syncIdentityMapTable
       .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
     expect(upsert!.createdAt.getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
