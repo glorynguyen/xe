@@ -272,6 +272,73 @@ db.version(15).stores({
     '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
 });
 
+// Version 16: Normalize legacy child rows that still reference a Firestore Vehicle
+// document ID to the corresponding local Dexie key. This is a one-time, account-scoped
+// data repair; current writes continue to resolve both identities explicitly.
+db.version(16)
+  .stores({
+    vehicles:
+      '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+    oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+    maintenanceRecords:
+      '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+    reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+    receiptPhotos: 'id, size, createdAt',
+    inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+    inspectionLogs: 'id, userId, vehicleId, date',
+    fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+    parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+    vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+    syncIdentityMap:
+      '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+    syncOutbox:
+      '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status], [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+    receiptPhotoJobs:
+      '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
+  })
+  .upgrade(async (tx) => {
+    const vehicleIdentities = await tx
+      .table('syncIdentityMap')
+      .where('entityType')
+      .equals('vehicle')
+      .toArray();
+    const remoteToLocal = new Map<string, number>();
+    for (const identity of vehicleIdentities) {
+      const localId = Number(identity.localId);
+      if (Number.isSafeInteger(localId) && localId > 0 && identity.remoteId) {
+        remoteToLocal.set(String(identity.remoteId), localId);
+      }
+    }
+    if (remoteToLocal.size === 0) return;
+
+    const childTables = [
+      'oilChanges',
+      'maintenanceRecords',
+      'reminderTypes',
+      'inspectionLogs',
+      'fuelRecords',
+      'parts',
+      'vehicleDocuments',
+    ];
+    for (const tableName of childTables) {
+      await tx.table(tableName).toCollection().modify((record: { vehicleId?: string | number }) => {
+        if (record.vehicleId === undefined || record.vehicleId === null) return;
+        const localId = remoteToLocal.get(String(record.vehicleId));
+        if (localId !== undefined) record.vehicleId = localId;
+      });
+    }
+
+    // inspectionChecklistStates uses vehicleId as its primary key, so move
+    // matching rows explicitly instead of mutating a primary key in place.
+    const checklistStates = await tx.table('inspectionChecklistStates').toArray();
+    for (const state of checklistStates) {
+      const localId = remoteToLocal.get(String(state.vehicleId));
+      if (localId === undefined) continue;
+      await tx.table('inspectionChecklistStates').delete(state.vehicleId);
+      await tx.table('inspectionChecklistStates').put({ ...state, vehicleId: String(localId) });
+    }
+  });
+
 export interface LocalVehicle {
   userId?: string;
   id?: number;
