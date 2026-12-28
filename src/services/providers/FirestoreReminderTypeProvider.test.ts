@@ -33,7 +33,7 @@ vi.mock('../../utils/cleanData', () => ({
 }));
 
 import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
-import { syncIdentityMapTable } from '../localDb';
+import { syncIdentityMapTable, vehiclesTable } from '../localDb';
 
 describe('FirestoreReminderTypeProvider', () => {
   let provider: FirestoreReminderTypeProvider;
@@ -108,6 +108,13 @@ describe('FirestoreReminderTypeProvider', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
       });
+      await vehiclesTable.add({
+        userId: 'user123',
+        nickname: 'Test vehicle',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        reminderIntervals: { 'cloud-custom-brakes': { km: 12000 } },
+      });
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
           docs: [{
@@ -124,6 +131,8 @@ describe('FirestoreReminderTypeProvider', () => {
       expect(onUpdate.mock.calls[0][0]).toEqual([
         expect.objectContaining({ id: 'local-custom-brakes', name: 'Brake Pads' }),
       ]);
+      const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+      expect(vehicle.reminderIntervals).toEqual({ 'local-custom-brakes': { km: 12000 } });
     });
 
     test('filters by vehicleId when provided', async () => {
