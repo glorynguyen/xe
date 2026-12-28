@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   startAfter,
   where,
@@ -28,6 +29,50 @@ interface CloudReceiptPhotoIntent {
   nextAttemptAt?: Date;
   completedAt?: Date;
   lastError?: string;
+}
+
+
+/**
+ * Wakes the account sync runtime when another client publishes a receipt-photo
+ * intent or acknowledges a terminal state. The initial snapshot is ignored
+ * because startup reconciliation runs independently. inFlight lease churn is
+ * ignored to prevent cross-device wake loops.
+ */
+export function subscribeToReceiptPhotoIntentChanges(
+  userId: string,
+  onChange: () => void,
+  onError?: (error: Error) => void,
+): () => void {
+  assertCurrentAccount(userId);
+  const intentsQuery = query(collection(db, 'receiptPhotoJobs'), where('userId', '==', userId));
+  let initialized = false;
+  const knownStatuses = new Map<string, unknown>();
+
+  return onSnapshot(intentsQuery, (snapshot) => {
+    if (auth.currentUser?.uid !== userId) return;
+    if (!initialized) {
+      initialized = true;
+      for (const document of snapshot.docs) knownStatuses.set(document.id, document.data().status);
+      return;
+    }
+    let shouldWake = false;
+    for (const change of snapshot.docChanges()) {
+      if (change.type === 'removed') {
+        knownStatuses.delete(change.doc.id);
+        continue;
+      }
+      const status = change.doc.data().status;
+      const previousStatus = knownStatuses.get(change.doc.id);
+      knownStatuses.set(change.doc.id, status);
+      if (status !== previousStatus &&
+          (status === 'pending' || status === 'completed' || status === 'blocked')) {
+        shouldWake = true;
+      }
+    }
+    if (shouldWake) onChange();
+  }, (error) => {
+    if (auth.currentUser?.uid === userId) onError?.(error);
+  });
 }
 
 export interface ReceiptPhotoIntentReconciliationResult {
