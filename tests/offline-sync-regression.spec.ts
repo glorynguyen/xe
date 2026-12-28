@@ -9,7 +9,7 @@ const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
 
 interface EmulatorVehicleDocument {
   name?: string;
-  fields?: Record<string, { stringValue?: string; integerValue?: string }>;
+  fields?: Record<string, { stringValue?: string; integerValue?: string; booleanValue?: boolean }>;
 }
 
 async function queryVehicles(request: APIRequestContext, idToken: string, uid: string) {
@@ -208,17 +208,25 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   }).toEqual({ nickname: updatedName, revision: '2' });
 
   await expect.poll(async () => {
-    const cloud = await queryMaintenanceRecords(request, signedIn.idToken, user.localId);
+    const [cloud, vehicles] = await Promise.all([
+      queryMaintenanceRecords(request, signedIn.idToken, user.localId),
+      queryVehicles(request, signedIn.idToken, user.localId),
+    ]);
     const document = cloud.find((doc) =>
       doc.fields?.notes?.stringValue === 'Offline maintenance replay regression',
     );
+    const remoteVehicle = vehicles.find((doc) =>
+      doc.fields?.nickname?.stringValue === updatedName,
+    );
     return document ? {
       vehicleId: document.fields?.vehicleId?.stringValue,
+      expectedVehicleId: remoteVehicle?.name?.split('/').pop(),
       revision: document.fields?.revision?.integerValue,
       isDeleted: document.fields?.isDeleted?.booleanValue,
     } : null;
   }).toEqual({
     vehicleId: expect.any(String),
+    expectedVehicleId: expect.any(String),
     revision: '1',
     isDeleted: false,
   });
