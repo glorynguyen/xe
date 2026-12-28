@@ -6,6 +6,7 @@ import { subscribeInspectionSnapshots } from '../services/inspectionSnapshotSync
 import { subscribeVehicleDocumentSnapshots } from '../services/vehicleDocumentSnapshotSync';
 import { subscribeFuelRecordSnapshots } from '../services/fuelRecordSnapshotSync';
 import { subscribePartSnapshots } from '../services/partSnapshotSync';
+import { subscribeOilChangeSnapshots } from '../services/oilChangeSnapshotSync';
 import { isVehicleSyncReady } from './useVehicles';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
@@ -64,11 +65,13 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
     const stopVehicleDocuments = subscribeVehicleDocumentSnapshots(user.uid);
     const stopFuelRecords = subscribeFuelRecordSnapshots(user.uid);
     const stopParts = subscribePartSnapshots(user.uid);
+    const stopOilChanges = subscribeOilChangeSnapshots(user.uid);
     return () => {
       stopInspection();
       stopVehicleDocuments();
       stopFuelRecords();
       stopParts();
+      stopOilChanges();
     };
   }, [user, readyUser, vehicleIdentityKey, isOnline]);
 }
