@@ -132,7 +132,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
     const rows = await syncOutboxTable.where('userId').equals(uid).toArray();
     return operationIds.map((operationId) => {
       const row = rows.find((entry) => entry.operationId === operationId);
-      return { operationId, status: row?.status, acknowledgedAt: row?.acknowledgedAt };
+      return { operationId, status: row?.status, hasAcknowledgementTime: row?.acknowledgedAt instanceof Date && Number.isFinite(row.acknowledgedAt.getTime()) };
     });
   }, {
     uid: user.localId,
@@ -244,7 +244,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
       operationId: prepared.checklistOperationId,
       entityType: 'inspectionChecklistState',
       status: 'acknowledged',
-      acknowledgedAt: expect.any(Date),
+      hasAcknowledgementTime: true,
       claimToken: undefined,
       leaseExpiresAt: undefined,
     }),
