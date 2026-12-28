@@ -288,24 +288,31 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
   await ensureOnDashboard(page);
 
   const prepared = await page.evaluate(async ({ uid, uniqueId }) => {
-    const [{ vehiclesTable, syncIdentityMapTable }] = await Promise.all([
+    const [{ default: localDb, vehiclesTable, syncIdentityMapTable }] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/localDb.ts'),
     ]);
-    const localVehicleId = await vehiclesTable.add({
-      userId: uid,
-      nickname: `Inspection snapshot parent ${uniqueId}`,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
     const remoteVehicleId = `inspection-snapshot-vehicle-${uniqueId}`;
-    await syncIdentityMapTable.add({
-      userId: uid,
-      entityType: 'vehicle',
-      localId: String(localVehicleId),
-      remoteId: remoteVehicleId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    const localVehicleId = await localDb.transaction(
+      'rw',
+      [vehiclesTable, syncIdentityMapTable],
+      async () => {
+        const id = await vehiclesTable.add({
+          userId: uid,
+          nickname: `Inspection snapshot parent ${uniqueId}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        await syncIdentityMapTable.add({
+          userId: uid,
+          entityType: 'vehicle',
+          localId: String(id),
+          remoteId: remoteVehicleId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        return id;
+      },
+    );
     return {
       localVehicleId: String(localVehicleId),
       remoteVehicleId,
@@ -361,6 +368,11 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
     },
   });
   expect(logSeed.ok(), await logSeed.text()).toBe(true);
+
+  // Re-emit the same readiness contract used by App after the account seed is complete.
+  await page.evaluate((uid) => {
+    window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: uid } }));
+  }, user.localId);
 
   await expect.poll(async () => page.evaluate(async ({ uid, localVehicleId, logId }) => {
     const [{ inspectionChecklistStatesTable, inspectionLogsTable }] = await Promise.all([
