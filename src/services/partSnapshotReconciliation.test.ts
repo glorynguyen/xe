@@ -85,12 +85,13 @@ describe('Parts snapshot reconciliation', () => {
     delete (data.data as Record<string, unknown>).vehicleId;
     const result = await reconcilePartSnapshots(userId, [data]);
     expect(result.inserted).toBe(1);
-    expect(await partsTable.get('part-account-wide')).toMatchObject({
+    const accountWidePart = await partsTable.get('part-account-wide');
+    expect(accountWidePart).toMatchObject({
       userId,
       name: 'Air filter',
       quantity: 4,
-      vehicleId: undefined,
     });
+    expect(accountWidePart?.vehicleId).toBeUndefined();
   });
 
   test('does not overwrite pending local quantity changes', async () => {
