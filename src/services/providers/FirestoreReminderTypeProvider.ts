@@ -50,13 +50,21 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
             updatedAt: now,
           });
         }
+        let localVehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : undefined;
+        if (localVehicleId) {
+          const vehicleIdentity = await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([this.userId, 'vehicle', localVehicleId])
+            .first();
+          if (vehicleIdentity) localVehicleId = vehicleIdentity.localId;
+        }
         await reminderTypesTable.put({
           id: localId,
           userId: this.userId,
           name: String(data.name ?? ''),
           icon: typeof data.icon === 'string' ? data.icon : undefined,
           isCustom: true,
-          vehicleId: typeof data.vehicleId === 'string' ? data.vehicleId : undefined,
+          vehicleId: localVehicleId,
           defaultIntervalKm: typeof data.defaultIntervalKm === 'number' ? data.defaultIntervalKm : undefined,
           defaultIntervalDays: typeof data.defaultIntervalDays === 'number' ? data.defaultIntervalDays : undefined,
         });
