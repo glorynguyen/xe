@@ -54,7 +54,7 @@ describe('Inspection snapshot subscriptions', () => {
     });
     const stop = subscribeInspectionSnapshots('user-1');
     const document = { id: 'user-1_vehicle-1', data: () => ({ userId: 'user-1' }) };
-    callbacks[0]({ metadata: { fromCache: true }, docChanges: () => [{ type: 'added', doc: document }] });
+    callbacks[0]({ metadata: { fromCache: true }, docs: [document], docChanges: () => [{ type: 'added', doc: document }] });
     await Promise.resolve();
     expect(mockChecklist).not.toHaveBeenCalled();
 
