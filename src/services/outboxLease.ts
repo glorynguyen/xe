@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import db, { syncOutboxTable, vehiclesTable, type SyncOutboxEntry } from './localDb';
+import db, { syncOutboxTable, vehiclesTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
 export interface OutboxClaimOptions {
@@ -8,6 +8,8 @@ export interface OutboxClaimOptions {
   claimToken: string;
   now?: Date;
   leaseDurationMs: number;
+  /** Entity adapters this worker is permitted to execute. Omit for an unscoped worker. */
+  allowedEntityTypes?: readonly SyncEntityType[];
 }
 
 export interface OutboxClaim {
@@ -37,6 +39,7 @@ export async function claimOutboxOperation({
   claimToken,
   now,
   leaseDurationMs,
+  allowedEntityTypes,
 }: OutboxClaimOptions): Promise<OutboxClaim | null> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
@@ -85,9 +88,9 @@ export async function claimOutboxOperation({
     // Requeue out-of-scope expired work with its stable operationId intact;
     // its owning worker can later retry it idempotently. Explicit dependencies
     // still prevent dependent operations from passing it.
-    const expiredOutOfScope = expiredLeases.filter(
-      (candidate) => candidate.entityType !== entry.entityType,
-    );
+    const expiredOutOfScope = allowedEntityTypes
+      ? expiredLeases.filter((candidate) => !allowedEntityTypes.includes(candidate.entityType))
+      : [];
     for (const candidate of expiredOutOfScope) {
       if (typeof candidate.sequence === 'number') {
         await syncOutboxTable.update(candidate.sequence, {
@@ -98,8 +101,9 @@ export async function claimOutboxOperation({
         });
       }
     }
+    const releasedSequences = new Set(expiredOutOfScope.map((candidate) => candidate.sequence));
     const remainingExpired = expiredLeases.filter(
-      (candidate) => candidate.entityType === entry.entityType,
+      (candidate) => !releasedSequences.has(candidate.sequence),
     );
     if (remainingExpired.length > 0 && remainingExpired[0].sequence !== sequence) return null;
 
