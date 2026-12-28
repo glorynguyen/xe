@@ -114,9 +114,16 @@ describe('Inspection snapshot reconciliation', () => {
     const stats = await reconcileInspectionLogsSnapshot('user-1', []);
     expect(stats.skippedPending).toBe(1);
     expect(await inspectionLogsTable.get('auto-sequence-log')).toBeDefined();
-    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
-      .equals(['user-1', 'inspectionLog', 'auto-sequence-log']).first())
-      .toMatchObject({ remoteDeleted: false });
+    const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals(['user-1', 'inspectionLog', 'auto-sequence-log']).first();
+    expect(identity).toMatchObject({
+      userId: 'user-1',
+      entityType: 'inspectionLog',
+      localId: 'auto-sequence-log',
+      remoteId: 'auto-sequence-log',
+    });
+    // remoteDeleted is optional; an absent value is an active mapping too.
+    expect(identity?.remoteDeleted).not.toBe(true);
   });
 
   test('checklist tombstone prevents older snapshot resurrection', async () => {
