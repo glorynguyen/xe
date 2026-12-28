@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie';
 import { syncIdentityMapTable } from '../services/localDb';
 import { AuthUser } from '../types';
 import { subscribeInspectionSnapshots } from '../services/inspectionSnapshotSync';
+import { subscribeVehicleDocumentSnapshots } from '../services/vehicleDocumentSnapshotSync';
 import { isVehicleSyncReady } from './useVehicles';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
@@ -57,6 +58,11 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
     // Recreate the server listeners when the account's Vehicle identity map
     // changes. The new server snapshots retry any Inspection docs previously
     // skipped because their parent Vehicle had not materialized yet.
-    return subscribeInspectionSnapshots(user.uid);
+    const stopInspection = subscribeInspectionSnapshots(user.uid);
+    const stopVehicleDocuments = subscribeVehicleDocumentSnapshots(user.uid);
+    return () => {
+      stopInspection();
+      stopVehicleDocuments();
+    };
   }, [user, readyUser, vehicleIdentityKey, isOnline]);
 }
