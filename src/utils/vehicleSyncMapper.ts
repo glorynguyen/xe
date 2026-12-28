@@ -25,9 +25,11 @@ function normalizeRequiredDate(value: unknown, fallback: Date): Date {
 export function mapFirestoreVehicleToLocal(
   data: Record<string, unknown>,
   userId: string,
-  reminderTypeIdMap: ReadonlyMap<string, string>,
+  _reminderTypeIdMap?: ReadonlyMap<string, string>,
   now = new Date(),
 ): Omit<LocalVehicle, 'id'> {
+  // ReminderType IDs are canonical Firestore document IDs across online/offline
+  // Vehicle snapshots. Local Dexie IDs are resolved only at provider write boundaries.
   const sourceIntervals = data.reminderIntervals;
   const reminderIntervals: NonNullable<LocalVehicle['reminderIntervals']> = {};
 
@@ -42,7 +44,7 @@ export function mapFirestoreVehicleToLocal(
           ? interval.days
           : undefined;
       if (km !== undefined || days !== undefined) {
-        reminderIntervals[reminderTypeIdMap.get(typeId) || typeId] = {
+        reminderIntervals[typeId] = {
           ...(km !== undefined ? { km } : {}),
           ...(days !== undefined ? { days } : {}),
         };
