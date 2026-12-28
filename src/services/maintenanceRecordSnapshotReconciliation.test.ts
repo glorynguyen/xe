@@ -73,6 +73,11 @@ describe('Maintenance Record snapshot reconciliation', () => {
     const row = await maintenanceRecordsTable.toCollection().first();
     const stale = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ revision: 2 })]);
     expect(stale.skippedStale).toBe(1);
+    const staleTombstone = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ isDeleted: true, revision: 2 }),
+    ]);
+    expect(staleTombstone.skippedStale).toBe(1);
+    expect(await maintenanceRecordsTable.get(row!.id!)).toBeDefined();
     await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ isDeleted: true, revision: 4 })]);
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
     const lateStaleSnapshot = await materializeMaintenanceRecordSnapshot('user-1', [
