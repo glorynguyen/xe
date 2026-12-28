@@ -252,7 +252,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
       operationId: prepared.logOperationId,
       entityType: 'inspectionLog',
       status: 'acknowledged',
-      acknowledgedAt: expect.any(Date),
+      hasAcknowledgementTime: true,
       claimToken: undefined,
       leaseExpiresAt: undefined,
     }),
