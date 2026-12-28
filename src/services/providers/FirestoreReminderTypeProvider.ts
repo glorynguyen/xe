@@ -13,7 +13,7 @@ import { db } from '../firebase';
 import { ReminderType } from '../../types';
 import { IReminderTypeProvider, ReminderTypeData } from './types';
 import { cleanData } from '../../utils/cleanData';
-import localDb, { reminderTypesTable, syncIdentityMapTable } from '../localDb';
+import localDb, { reminderTypesTable, syncIdentityMapTable, vehiclesTable } from '../localDb';
 import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
 
 export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
@@ -32,7 +32,7 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
   ): Promise<string> {
     return localDb.transaction(
       'rw',
-      [reminderTypesTable, syncIdentityMapTable],
+      [reminderTypesTable, syncIdentityMapTable, vehiclesTable],
       async () => {
         const existing = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
@@ -68,6 +68,26 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
           defaultIntervalKm: typeof data.defaultIntervalKm === 'number' ? data.defaultIntervalKm : undefined,
           defaultIntervalDays: typeof data.defaultIntervalDays === 'number' ? data.defaultIntervalDays : undefined,
         });
+        // If the Vehicle snapshot arrived before this ReminderType identity,
+        // normalize its interval key now so the live UI never waits for another
+        // Firestore Vehicle snapshot to make the custom type visible.
+        if (localId !== remoteId) {
+          const vehicles = await vehiclesTable.where('userId').equals(this.userId).toArray();
+          for (const vehicle of vehicles) {
+            const intervals = vehicle.reminderIntervals;
+            if (!vehicle.id || !intervals || !(remoteId in intervals)) continue;
+            await vehiclesTable.update(vehicle.id, {
+              reminderIntervals: {
+                ...intervals,
+                [localId]: intervals[remoteId],
+                [remoteId]: undefined,
+              },
+            });
+            const normalized = { ...intervals, [localId]: intervals[remoteId] };
+            delete normalized[remoteId];
+            await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
+          }
+        }
         return localId;
       },
     );
