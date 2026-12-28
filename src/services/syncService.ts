@@ -901,10 +901,10 @@ export class SyncService {
   private async clearLocalDataWithinTransaction(): Promise<void> {
     const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
-    await oilChangesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
     await fuelRecordsTable.toCollection().filter(belongsToThisAccount).delete();
-    await partsTable.toCollection().filter(belongsToThisAccount).delete();
+    // Legacy oilChanges and Parts remain outside cache replacement until their
+    // own cloud snapshot contracts are enabled; preserve their rows meanwhile.
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -927,6 +927,7 @@ export class SyncService {
       [
         vehiclesTable,
         maintenanceRecordsTable,
+        fuelRecordsTable,
         reminderTypesTable,
         inspectionChecklistStatesTable,
         inspectionLogsTable,
