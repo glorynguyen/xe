@@ -413,9 +413,12 @@ export class SyncService {
       const localFuelRecords = (await fuelRecordsTable.toArray()).filter((record) =>
         this.isOwnedLocalRecord(record),
       );
+      const localParts = (await partsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
 
       console.log(
-        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localFuelRecords.length} Fuel records`,
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localFuelRecords.length} Fuel records, ${localParts.length} Parts`,
       );
 
       // Create maps before writing so Vehicle reminderIntervals can reference
@@ -863,6 +866,100 @@ export class SyncService {
         } catch (error) {
           console.error('Error queuing Fuel record migration:', fuelRecord, error);
           errors.push(`Failed to migrate Fuel record: ${fuelRecord.id}`);
+        }
+      }
+
+      // Queue explicitly claimed Parts only after parent Vehicle IDs are known.
+      // Quantity is migrated as an absolute initial value; subsequent changes use
+      // revision-checked absolute targets rather than replayed increments.
+      for (const part of localParts) {
+        try {
+          if (!part.id || typeof part.name !== 'string' || !part.name.trim() ||
+              !Number.isFinite(part.quantity) || part.quantity < 0) {
+            errors.push(`Failed to migrate Part ${part.id}: invalid domain data`);
+            continue;
+          }
+          let remoteVehicleId: string | undefined;
+          if (part.vehicleId) {
+            const localVehicleId = Number(part.vehicleId);
+            remoteVehicleId =
+              vehicleIdMap.get(part.vehicleId) ||
+              vehicleIdMap.get(localVehicleId) ||
+              (await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'vehicle', String(localVehicleId)])
+                .first())?.remoteId;
+            if (!remoteVehicleId) {
+              errors.push(`Failed to migrate Part ${part.id}: Vehicle identity not found`);
+              continue;
+            }
+          }
+
+          const remoteId = migrationDocumentId(this.userId, 'part', part.id);
+          await localDb.transaction(
+            'rw',
+            [partsTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'part', part.id])
+                .first();
+              if (identity && identity.remoteId !== remoteId) {
+                throw new Error(`Part ${part.id} has a conflicting remote identity`);
+              }
+              const existingOperations = await syncOutboxTable
+                .where('[userId+entityType+localId+sequence]')
+                .between(
+                  [this.userId, 'part', part.id, 0],
+                  [this.userId, 'part', part.id, Number.MAX_SAFE_INTEGER],
+                )
+                .toArray();
+              if (existingOperations.length > 0) return;
+              if (identity?.remoteRevision !== undefined) return;
+              if (!identity) {
+                const timestamp = new Date();
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'part',
+                  localId: part.id,
+                  remoteId,
+                  remoteRevision: 1,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+              await partsTable.update(part.id, { syncRevision: 1 });
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_part_${part.id}`,
+                userId: this.userId,
+                entityType: 'part',
+                localId: part.id,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  ...(remoteVehicleId ? { vehicleId: remoteVehicleId } : {}),
+                  name: part.name,
+                  ...(part.partNumber !== undefined ? { partNumber: part.partNumber } : {}),
+                  quantity: part.quantity,
+                  ...(part.minQuantity !== undefined ? { minQuantity: part.minQuantity } : {}),
+                  ...(part.purchaseDate !== undefined ? { purchaseDate: part.purchaseDate } : {}),
+                  ...(part.cost !== undefined ? { cost: part.cost } : {}),
+                  ...(part.notes !== undefined ? { notes: part.notes } : {}),
+                  createdAt: part.createdAt,
+                  updatedAt: part.updatedAt,
+                },
+                baseRevision: 0,
+                dependsOnOperationIds: [],
+                createdAt: part.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing Part migration:', part, error);
+          errors.push(`Failed to migrate Part: ${part.id}`);
         }
       }
 
