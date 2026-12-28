@@ -220,6 +220,21 @@ export async function reconcileVehicleDocumentSnapshots(
             result.skippedInvalid++;
             continue;
           }
+          if (!identity && existing) {
+            // Adopt a legacy local row only when its full stable fingerprint
+            // matches this cloud document. Never overwrite an unrelated row
+            // merely because a remote document ID collides with a local key.
+            const matchesLegacyRow =
+              existing.vehicleId === parentIdentity.localId &&
+              existing.type === parsed.row.type &&
+              existing.title === parsed.row.title &&
+              existing.expiryDate.getTime() === parsed.row.expiryDate.getTime() &&
+              existing.createdAt.getTime() === parsed.row.createdAt.getTime();
+            if (!matchesLegacyRow) {
+              result.skippedInvalid++;
+              continue;
+            }
+          }
           if (existing && existing.updatedAt > parsed.row.updatedAt) {
             result.skippedStale++;
             continue;
