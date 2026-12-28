@@ -49,19 +49,21 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           ? { ...selected.visible, vehicleId: identity.localId }
           : null);
         if (!selected) return;
-        materializationQueue = materializationQueue.then(() =>
-          materializeInspectionChecklistSnapshot(
+        materializationQueue = materializationQueue.then(() => {
+          if (cancelled) return;
+          return materializeInspectionChecklistSnapshot(
             this.userId,
             identity.localId,
             this.stateDocId(identity.remoteId),
             identity.remoteId,
             selected.raw,
-          ),
-        ).catch((error) => console.error('Unable to materialize Inspection checklist snapshot:', error));
+          );
+        }).catch((error) => console.error('Unable to materialize Inspection checklist snapshot:', error));
       };
       const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
         doc(db, 'inspectionChecklistStates', documentId),
         (snapshot) => {
+          if (cancelled) return;
           if (!snapshot.exists()) {
             if (isCanonical) remoteSnapshot = undefined;
             else legacySnapshot = null;
@@ -199,16 +201,19 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       orderBy('date', 'desc'),
     );
     let materializationQueue = Promise.resolve();
-
-    return onSnapshot(
+    let cancelled = false;
+    const unsubscribe = onSnapshot(
       logsQuery,
       (snapshot) => {
+        if (cancelled) return;
         const documents = snapshot.docs.map((logDoc) => ({
           id: logDoc.id,
           data: logDoc.data() as Record<string, unknown>,
         }));
-        materializationQueue = materializationQueue.then(() =>
-          materializeInspectionLogsSnapshot(this.userId, documents),
+        materializationQueue = materializationQueue.then(() => {
+          if (cancelled) return;
+          return materializeInspectionLogsSnapshot(this.userId, documents);
+        },
         ).catch((error) => {
           console.error('Unable to materialize Inspection log snapshots:', error);
         });
@@ -219,25 +224,31 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             id: logDoc.id,
             date: data.date?.toDate() || new Date(),
           } as InspectionLog);
-        })).then(onUpdate).catch((error) => {
+        })).then((logs) => { if (!cancelled) onUpdate(logs); }).catch((error) => {
           console.error('Unable to normalize Inspection log Vehicle references:', error);
         });
       },
       (error) => {
+        if (cancelled) return;
         // A listener error is not evidence that remote documents were deleted.
         console.error('Error observing inspection logs:', error);
       },
     );
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }
 
   /** Re-fetches the complete owner-scoped log set after Vehicle identities materialize. */
-  public async refreshInspectionLogs(): Promise<void> {
+  public async refreshInspectionLogs(isActive: () => boolean = () => true): Promise<void> {
     const logsQuery = query(
       collection(db, 'inspectionLogs'),
       where('userId', '==', this.userId),
       orderBy('date', 'desc'),
     );
     const snapshot = await getDocs(logsQuery);
+    if (!isActive()) return;
     await materializeInspectionLogsSnapshot(this.userId, snapshot.docs.map((logDoc) => ({
       id: logDoc.id,
       data: logDoc.data() as Record<string, unknown>,
