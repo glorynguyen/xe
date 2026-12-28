@@ -37,5 +37,5 @@ export async function toLocalVehicleId<T extends { vehicleId?: string | number }
 ): Promise<T> {
   if (record.vehicleId === undefined || record.vehicleId === null) return record;
   const identity = await resolveVehicleIdentity(userId, record.vehicleId);
-  return { ...record, vehicleId: identity.localId };
+  return { ...record, vehicleId: identity.localId } as T;
 }
