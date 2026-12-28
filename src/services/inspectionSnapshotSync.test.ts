@@ -44,8 +44,12 @@ describe('Inspection snapshot subscriptions', () => {
   });
 
   test('ignores cache-only snapshots and materializes server documents', async () => {
-    const callbacks: Array<(snapshot: any) => void> = [];
-    mockOnSnapshot.mockImplementation((_query: unknown, _options: unknown, next: (snapshot: any) => void) => {
+    type MockSnapshot = {
+      metadata: { fromCache: boolean };
+      docChanges: () => Array<{ type: string; doc: { id: string; data: () => Record<string, unknown> } }>;
+    };
+    const callbacks: Array<(snapshot: MockSnapshot) => void> = [];
+    mockOnSnapshot.mockImplementation((_query: unknown, _options: unknown, next: (snapshot: MockSnapshot) => void) => {
       callbacks.push(next);
       return vi.fn();
     });
