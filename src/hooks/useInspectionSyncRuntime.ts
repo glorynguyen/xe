@@ -85,7 +85,6 @@ export function useInspectionSyncRuntime(): void {
     }).subscribe({
       next: (mappedVehicles) => {
         if (cancelled) return;
-        const currentIds = new Set(mappedVehicles.map((vehicle) => vehicle.localId));
         for (const [id, subscription] of subscriptions) {
           const current = mappedVehicles.find((vehicle) => vehicle.localId === id);
           if (!current || current.remoteId !== subscription.remoteId) {
