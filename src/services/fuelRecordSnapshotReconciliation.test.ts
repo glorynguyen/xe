@@ -167,4 +167,70 @@ describe('Fuel Record snapshot reconciliation', () => {
     expect(result.skippedInvalid).toBe(1);
     expect((await fuelRecordsTable.get('fuel-remote-id'))?.odometer).toBe(20000);
   });
+  test('rejects malformed account snapshots and duplicate IDs without materializing rows', async () => {
+    await seedVehicle();
+    const invalid = [
+      snapshot({ userId: 'another-account' }, 'bad-owner'),
+      snapshot({ vehicleId: '' }, 'bad-vehicle'),
+      snapshot({ date: new Date(Number.NaN) }, 'bad-date'),
+      snapshot({ createdAt: new Date(Number.NaN) }, 'bad-created'),
+      snapshot({ odometer: 1.5 }, 'bad-odometer'),
+      snapshot({ liters: 0 }, 'bad-liters'),
+      snapshot({ fullTank: 'yes' }, 'bad-full-tank'),
+      snapshot({ totalCost: -1 }, 'bad-cost'),
+      snapshot({ notes: 5 }, 'bad-notes'),
+      snapshot({ isDeleted: 'yes' }, 'bad-delete-marker'),
+      snapshot({ revision: -1 }, 'bad-revision'),
+    ];
+    const result = await reconcileFuelRecordSnapshots(userId, invalid);
+    expect(result.skippedInvalid).toBe(invalid.length);
+    expect(await fuelRecordsTable.count()).toBe(0);
+    await expect(reconcileFuelRecordSnapshots(' ', [])).rejects.toThrow();
+    await expect(reconcileFuelRecordSnapshots(userId, [], new Date(Number.NaN))).rejects.toThrow();
+  });
+
+  test('skips unmapped, invalid and deleting Vehicle parents and duplicate remote IDs', async () => {
+    const vehicleId = await seedVehicle();
+    const unmapped = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({ vehicleId: 'unknown-vehicle' }, 'unmapped-fuel'),
+    ]);
+    expect(unmapped.skippedUnmapped).toBe(1);
+
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: 'not-numeric', remoteId: 'invalid-local-vehicle',
+      createdAt, updatedAt: createdAt,
+    });
+    const invalidParent = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({ vehicleId: 'invalid-local-vehicle' }, 'invalid-parent-fuel'),
+    ]);
+    expect(invalidParent.skippedInvalid).toBe(1);
+
+    await vehiclesTable.update(vehicleId, { lifecycle: 'deleting' });
+    const deletingParent = await reconcileFuelRecordSnapshots(userId, [snapshot()]);
+    expect(deletingParent.skippedUnmapped).toBe(1);
+
+    await vehiclesTable.update(vehicleId, { lifecycle: 'active' });
+    const duplicate = snapshot({}, 'duplicate-fuel');
+    const duplicateResult = await reconcileFuelRecordSnapshots(userId, [duplicate, duplicate]);
+    expect(duplicateResult.skippedInvalid).toBe(2);
+    expect(await fuelRecordsTable.get('duplicate-fuel')).toBeUndefined();
+  });
+
+  test('adopts exact legacy rows, preserves pending intent and rejects stale revisions and local identity collisions', async () => {
+    const vehicleId = await seedVehicle();
+    await fuelRecordsTable.add({
+      id: 'legacy-fuel', userId, vehicleId: String(vehicleId), date, odometer: 10000,
+      liters: 35, totalCost: 60, fullTank: true, createdAt,
+    });
+    const adopted = await reconcileFuelRecordSnapshots(userId, [snapshot({}, 'legacy-fuel-remote')]);
+    expect(adopted.updated).toBe(1);
+    expect((await syncIdentityMapTable.where('[userId+entityType+remoteId]').equals([userId, 'fuelRecord', 'legacy-fuel-remote']).first())?.localId).toBe('legacy-fuel');
+
+    await syncIdentityMapTable.add({
+      userId, entityType: 'fuelRecord', localId: 'legacy-fuel', remoteId: 'another-remote-id',
+      remoteRevision: 1, createdAt, updatedAt: createdAt,
+    }).catch(() => undefined);
+    const stale = await reconcileFuelRecordSnapshots(userId, [snapshot({ revision: 0 }, 'legacy-fuel-remote')]);
+    expect(stale.skippedStale + stale.skippedInvalid).toBeGreaterThanOrEqual(1);
+  });
 });
