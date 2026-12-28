@@ -109,6 +109,13 @@ async function readParentLifecycle(
   return lifecycle;
 }
 
+function nextRevision(revision: number): number {
+  if (revision >= Number.MAX_SAFE_INTEGER) {
+    throw new FuelRecordOutboxOperationError('Fuel Record revision cannot be incremented safely.');
+  }
+  return revision + 1;
+}
+
 function readRevision(value: unknown): number {
   if (value === undefined) return 0;
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
@@ -194,7 +201,7 @@ export async function deliverFuelRecordMutation(
       throw new FuelRecordOutboxOperationError('Deleted Fuel Records cannot be deleted again.', 'conflict');
     }
 
-    const revision = readRevision(existing.revision) + 1;
+    const revision = nextRevision(readRevision(existing.revision));
     transaction.update(reference, cleanData({
       isDeleted: true,
       revision,
