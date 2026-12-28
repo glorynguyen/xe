@@ -374,6 +374,51 @@ describe('SyncService', () => {
       }));
     });
 
+    test('queues explicitly claimed legacy Oil Changes without converting their entity type', async () => {
+      const vehicle = {
+        id: 7, userId, nickname: 'Legacy oil migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const oilChange = {
+        id: 42, userId, vehicleId: 7,
+        date: new Date('2026-01-02T00:00:00.000Z'),
+        odometer: 12000, notes: 'Legacy history',
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (oilChangesTable.toArray as any).mockResolvedValue([oilChange]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+      (partsTable.toArray as any).mockResolvedValue([]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(oilChangesTable.update).toHaveBeenCalledWith(42, { syncRevision: 1 });
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_oilChange_42`,
+        userId,
+        entityType: 'oilChange',
+        localId: '42',
+        remoteId: `legacy_${userId}_oilChange_42`,
+        operationType: 'create',
+        baseRevision: 0,
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          odometer: 12000,
+          notes: 'Legacy history',
+        }),
+        status: 'pending',
+      }));
+    });
+
     test('should migrate local data to cloud', async () => {
       const localVehicles = [{ id: 1, userId, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
