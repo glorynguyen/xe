@@ -147,6 +147,7 @@ export async function processSyncOutbox(
       sequence: candidate.sequence,
       claimToken,
       leaseDurationMs: LEASE_DURATION_MS,
+      allowedEntityTypes,
     });
     if (!claim) {
       result.skipped += 1;
