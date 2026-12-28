@@ -17,7 +17,7 @@ Keep existing Vehicle, Maintenance Record, custom ReminderType, Inspection, and 
 
 ## Source-level findings
 
-1. `vehicleDocumentOutboxAdapter.ts` and local Vehicle Document outbox writes already exist, but `processAccountSyncOutbox` intentionally excludes `vehicleDocument`. The adapter is dormant by invariant S6.
+1. `vehicleDocumentOutboxAdapter.ts` and local Vehicle Document outbox writes already exist. The account worker now replays those persisted operations and the App runtime observes their retry deadlines and new pending intents. The repository still selects direct Firestore while online, and cloud snapshots are not materialized into Dexie; this is a partial enablement, not full convergence.
 2. Fuel records are local-only in `useFuelRecords.ts`; their current write boundary writes directly to `fuelRecordsTable` under the IndexedDB mutation lock. There is no account outbox adapter or Firestore rules match for `fuelRecords`.
 3. Parts inventory is local-only in `useParts.ts`; its create/update/quantity-adjust/delete actions write directly to `partsTable`. There is no account outbox adapter or Firestore rules match for `parts`.
 4. Legacy oil changes have both IndexedDB and Firestore providers. Their current Firestore mutations use direct `addDoc/updateDoc/deleteDoc`, not the durable outbox. Local oil-change primary keys are auto-increment numbers; Firestore document IDs are strings.
@@ -38,7 +38,7 @@ Keep existing Vehicle, Maintenance Record, custom ReminderType, Inspection, and 
 
 ### A. Enable Vehicle Documents safely
 - Verify local create/update/delete are atomic with identity mapping and outbox intent.
-- Add the adapter to the account worker only after validating payload, parent, tombstone, retry, and snapshot behavior.
+- Keep the adapter enabled only for already-journaled operations; complete repository migration and snapshot validation before marking the entity fully converged.
 - Add owner-scoped cloud snapshot materialization and pending-intent protection if missing.
 - Replace dormant invariant S6 with explicit enabled-adapter coverage.
 
