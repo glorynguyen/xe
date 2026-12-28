@@ -17,11 +17,11 @@ const mocks = vi.hoisted(() => {
     first: vi.fn(),
   };
 
-  let outboxPredicate: ((entry: Record<string, unknown>) => boolean) | undefined;
+  let outboxPredicate: ((entry: any) => boolean) | undefined;
   const outboxQuery = {
     between: vi.fn().mockReturnThis(),
     equals: vi.fn().mockReturnThis(),
-    filter: vi.fn((predicate: (entry: Record<string, unknown>) => boolean) => {
+    filter: vi.fn((predicate: (entry: any) => boolean) => {
       outboxPredicate = predicate;
       return outboxQuery;
     }),
