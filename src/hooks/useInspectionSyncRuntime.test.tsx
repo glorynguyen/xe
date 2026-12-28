@@ -5,6 +5,7 @@ const mockLiveQuery = vi.hoisted(() => vi.fn());
 const mockSubscribeInspectionSnapshots = vi.hoisted(() => vi.fn(() => vi.fn()));
 const mockSubscribeVehicleDocumentSnapshots = vi.hoisted(() => vi.fn(() => vi.fn()));
 const mockSubscribeFuelRecordSnapshots = vi.hoisted(() => vi.fn(() => vi.fn()));
+const mockSubscribePartSnapshots = vi.hoisted(() => vi.fn(() => vi.fn()));
 const mockIsVehicleSyncReady = vi.hoisted(() => vi.fn(() => false));
 const mockIdentityTable = vi.hoisted(() => ({
   where: vi.fn(() => ({ equals: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })) })),
@@ -21,6 +22,9 @@ vi.mock('../services/vehicleDocumentSnapshotSync', () => ({
 vi.mock('../services/fuelRecordSnapshotSync', () => ({
   subscribeFuelRecordSnapshots: mockSubscribeFuelRecordSnapshots,
 }));
+vi.mock('../services/partSnapshotSync', () => ({
+  subscribePartSnapshots: mockSubscribePartSnapshots,
+}));
 vi.mock('./useVehicles', () => ({ isVehicleSyncReady: mockIsVehicleSyncReady }));
 
 import { useInspectionSyncRuntime } from './useInspectionSyncRuntime';
@@ -36,6 +40,7 @@ describe('useInspectionSyncRuntime', () => {
     mockSubscribeInspectionSnapshots.mockImplementation(() => vi.fn());
     mockSubscribeVehicleDocumentSnapshots.mockImplementation(() => vi.fn());
     mockSubscribeFuelRecordSnapshots.mockImplementation(() => vi.fn());
+    mockSubscribePartSnapshots.mockImplementation(() => vi.fn());
   });
 
   test('executes the account-scoped Vehicle identity query before starting the mirror', async () => {
@@ -59,6 +64,7 @@ describe('useInspectionSyncRuntime', () => {
     await vi.waitFor(() => expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledWith('user-1'));
     expect(mockSubscribeVehicleDocumentSnapshots).toHaveBeenCalledWith('user-1');
     expect(mockSubscribeFuelRecordSnapshots).toHaveBeenCalledWith('user-1');
+    expect(mockSubscribePartSnapshots).toHaveBeenCalledWith('user-1');
     expect(mockIdentityTable.where).toHaveBeenCalledWith('userId');
     unmount();
     expect(identityUnsubscribe).toHaveBeenCalledOnce();
@@ -102,12 +108,15 @@ describe('useInspectionSyncRuntime', () => {
     const stopThirdMirror = vi.fn();
     const stopVehicleDocuments = [vi.fn(), vi.fn(), vi.fn()];
     const stopFuelRecords = [vi.fn(), vi.fn(), vi.fn()];
+    const stopParts = [vi.fn(), vi.fn(), vi.fn()];
     mockSubscribeInspectionSnapshots.mockReturnValueOnce(stopFirstMirror)
       .mockReturnValueOnce(stopSecondMirror).mockReturnValueOnce(stopThirdMirror);
     mockSubscribeVehicleDocumentSnapshots.mockReturnValueOnce(stopVehicleDocuments[0])
       .mockReturnValueOnce(stopVehicleDocuments[1]).mockReturnValueOnce(stopVehicleDocuments[2]);
     mockSubscribeFuelRecordSnapshots.mockReturnValueOnce(stopFuelRecords[0])
       .mockReturnValueOnce(stopFuelRecords[1]).mockReturnValueOnce(stopFuelRecords[2]);
+    mockSubscribePartSnapshots.mockReturnValueOnce(stopParts[0])
+      .mockReturnValueOnce(stopParts[1]).mockReturnValueOnce(stopParts[2]);
     const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
     expect(mockLiveQuery).not.toHaveBeenCalled();
     mockIsVehicleSyncReady.mockReturnValue(true);
@@ -124,11 +133,13 @@ describe('useInspectionSyncRuntime', () => {
     expect(stopFirstMirror).toHaveBeenCalledOnce();
     expect(stopVehicleDocuments[0]).toHaveBeenCalledOnce();
     expect(stopFuelRecords[0]).toHaveBeenCalledOnce();
+    expect(stopParts[0]).toHaveBeenCalledOnce();
 
     act(() => window.dispatchEvent(new Event('offline')));
     expect(stopSecondMirror).toHaveBeenCalledOnce();
     expect(stopVehicleDocuments[1]).toHaveBeenCalledOnce();
     expect(stopFuelRecords[1]).toHaveBeenCalledOnce();
+    expect(stopParts[1]).toHaveBeenCalledOnce();
     act(() => window.dispatchEvent(new Event('online')));
     expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(3);
 
@@ -136,6 +147,7 @@ describe('useInspectionSyncRuntime', () => {
     expect(stopThirdMirror).toHaveBeenCalledOnce();
     expect(stopVehicleDocuments[2]).toHaveBeenCalledOnce();
     expect(stopFuelRecords[2]).toHaveBeenCalledOnce();
+    expect(stopParts[2]).toHaveBeenCalledOnce();
     expect(identityUnsubscribe).toHaveBeenCalled();
   });
 });
