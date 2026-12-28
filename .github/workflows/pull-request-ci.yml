@@ -72,6 +72,9 @@ jobs:
       - name: Run real IndexedDB Vehicle document outbox atomicity tests
         run: yarn test:pw tests/vehicle-document-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB Parts outbox atomicity tests
+        run: yarn test:pw tests/part-outbox-atomicity.spec.ts --project=chromium
+
       - name: Run real IndexedDB Fuel Record outbox atomicity tests
         run: yarn test:pw tests/fuel-record-outbox-atomicity.spec.ts --project=chromium
       - name: Verify Inspection outbox adapter against Firebase Emulator
@@ -129,6 +132,20 @@ jobs:
           --project demo-test-project
           --only auth,firestore
           "yarn playwright test tests/fuel-record-snapshot-materialization.spec.ts --project=chromium"
+
+      - name: Verify Parts outbox adapter and Firestore Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/part-outbox-adapter.spec.ts --project=chromium"
+
+      - name: Verify Parts cloud snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/part-snapshot-materialization.spec.ts --project=chromium"
 
       - name: Run offline sync regression against Firebase Emulator
         run: >-
