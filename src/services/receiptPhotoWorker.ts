@@ -15,6 +15,8 @@ import {
 } from './firestoreReceiptPhotoIntentLifecycle';
 import { reconcileReceiptPhotoIntents } from './receiptPhotoIntentReconciliation';
 
+const MISSING_INTENT_RETRY_DELAY_MS = 30_000;
+
 export interface ReceiptPhotoWorkerResult {
   claimed: number;
   cloudClaimed: number;
@@ -78,7 +80,8 @@ export async function processReceiptPhotoJobs(
     // deferring to the cloud retry/lease time so we do not re-poll in a hot loop.
     if (claimResult.outcome === 'skipped') {
       const released = await releaseReceiptPhotoJob(
-        job.jobId, job.claimToken, claimResult.notBefore ?? now,
+        job.jobId, job.claimToken,
+        claimResult.notBefore ?? new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
       );
       if (released) result.skipped += 1;
       else result.stale += 1;
@@ -109,8 +112,16 @@ export async function processReceiptPhotoJobs(
         continue;
       }
       const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken);
-      if (localCompleted) result.completed += 1;
-      else result.stale += 1;
+      if (localCompleted) {
+        result.completed += 1;
+        if (job.action === 'delete') {
+          try {
+            await deletePhotoLocal(job.photoId);
+          } catch (cleanupError) {
+            console.warn('Receipt photo cloud delete completed but local cleanup failed:', cleanupError);
+          }
+        }
+      } else result.stale += 1;
     } catch (error) {
       if (!isCurrentOwner(userId)) {
         result.stale += 1;
@@ -167,8 +178,6 @@ async function performJob(userId: string, job: ClaimedReceiptPhotoJob): Promise<
 
   if (job.action === 'delete') {
     await deletePhotoCloud(userId, job.photoId);
-    if (!isCurrentOwner(userId)) return;
-    await deletePhotoLocal(job.photoId);
     return;
   }
 
