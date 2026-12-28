@@ -184,12 +184,19 @@ export function useVehicles() {
   // and go, so every local write wakes the same replay path.
   useEffect(() => {
     if (!user || syncReadyUser !== user) return;
+    let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
-        .filter((entry) => entry.entityType === 'vehicle').count(),
+        .filter((entry) => entry.entityType === 'vehicle').toArray(),
     ).subscribe({
-      next: (pendingCount) => {
-        if (pendingCount > 0) replayWhenOnline();
+      next: (pendingEntries) => {
+        const now = Date.now();
+        const hasNewDueOperation = pendingEntries.some((entry) =>
+          !previousPendingIds.has(entry.operationId) &&
+          (!(entry.nextAttemptAt instanceof Date) || entry.nextAttemptAt.getTime() <= now),
+        );
+        previousPendingIds = new Set(pendingEntries.map((entry) => entry.operationId));
+        if (hasNewDueOperation) replayWhenOnline();
       },
       error: (error) => console.error('Unable to observe Vehicle outbox:', error),
     });
@@ -213,7 +220,6 @@ export function useVehicles() {
     // materializeVehicleSnapshot preserves all non-acknowledged local intent.
     const cloudMirror = new FirestoreVehicleProvider(user.uid);
     const unsubscribe = cloudMirror.getVehicles(() => {});
-    replayWhenOnline();
     return () => unsubscribe();
   }, [user, syncReadyUser, isOffline, replayWhenOnline]);
 
