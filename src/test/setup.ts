@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom';
 import { beforeEach, vi } from 'vitest';
 
+const dexieInstances = vi.hoisted(() => [] as Array<{ __reset: () => void }>());
+
+
 const createMemoryStorage = (): Storage => {
   let values: Record<string, string> = {};
 
@@ -97,8 +100,6 @@ vi.mock('firebase/messaging', () => ({
 
 // Mock Dexie with isolated in-memory tables. Keep table/query behavior realistic enough
 // for identity-boundary and provider unit tests; integration tests use real browser IndexedDB.
-const dexieInstances = vi.hoisted(() => [] as Array<{ __reset: () => void }>());
-
 vi.mock('dexie', () => {
   type Row = Record<string, any>;
   class MemoryQuery {
