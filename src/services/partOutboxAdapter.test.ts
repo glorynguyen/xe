@@ -125,7 +125,7 @@ describe('deliverPartMutation', () => {
   });
 
   test('blocks stale base revisions instead of overwriting concurrent quantity changes', async () => {
-    mocks.get.mockResolvedValueOnce(existing({ revision: 3 }));
+    mocks.get.mockResolvedValueOnce(existing({ revision: 3 })).mockResolvedValueOnce(parent());
     const operation = {
       ...create,
       operationId: 'stale-part-update',
