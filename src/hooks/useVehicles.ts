@@ -112,8 +112,8 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       let batchCount = 0;
       let lastBatchClaimed: number;
       let shouldDrainNextBatch: boolean;
-      let lastPhotoBatchClaimed = 0;
-      let lastPhotoHasMoreReconciliation = false;
+      let lastPhotoBatchClaimed: number;
+      let lastPhotoHasMoreReconciliation: boolean;
       let photoBatchCount = 0;
       let scheduleDelay: number | null = null;
       try {
