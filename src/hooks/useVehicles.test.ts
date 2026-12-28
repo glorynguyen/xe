@@ -68,7 +68,7 @@ describe('useVehicles', () => {
     const firstSession = { uid: 'same-user' };
     localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'vehicle', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user: firstSession });
-    const { rerender } = renderHook(() => useVehicles());
+    const { rerender } = renderHook(() => useVehicles({ syncRuntime: true }));
 
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
       detail: { userId: 'same-user' },
@@ -91,6 +91,7 @@ describe('useVehicles', () => {
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user.uid);
 
+    renderHook(() => useVehicles({ syncRuntime: true }));
     renderHook(() => useVehicles());
 
     await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
@@ -109,7 +110,7 @@ describe('useVehicles', () => {
         considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
       });
 
-    renderHook(() => useVehicles());
+    renderHook(() => useVehicles({ syncRuntime: true }));
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
       detail: { userId: 'queue-user' },
     }));
@@ -137,7 +138,7 @@ describe('useVehicles', () => {
     (useAuth as any).mockReturnValue({ user: { uid: 'retry-user' } });
 
     try {
-      renderHook(() => useVehicles());
+      renderHook(() => useVehicles({ syncRuntime: true }));
       await act(async () => {
         window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
           detail: { userId: 'retry-user' },
