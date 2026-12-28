@@ -12,12 +12,16 @@ const mockIdentityTable = vi.hoisted(() => ({
 }));
 const mockOutboxQuery = vi.hoisted(() => ({
   filter: vi.fn().mockReturnThis(),
+  between: vi.fn().mockReturnThis(),
+  toArray: vi.fn().mockResolvedValue([]),
   count: vi.fn().mockResolvedValue(0),
 }));
 const mockOutboxTable = vi.hoisted(() => ({
   where: vi.fn(() => ({
     equals: vi.fn(() => mockOutboxQuery),
+    between: vi.fn(() => mockOutboxQuery),
   })),
+  add: vi.fn().mockResolvedValue(undefined),
 }));
 const mockScopedCollection = vi.hoisted(() => ({
   filter: vi.fn().mockReturnThis(),
@@ -145,6 +149,8 @@ describe('SyncService', () => {
     mockIdentityQuery.first.mockResolvedValue(undefined);
     mockIdentityQuery.delete.mockResolvedValue(0);
     mockOutboxQuery.count.mockResolvedValue(0);
+    mockOutboxQuery.toArray.mockResolvedValue([]);
+    mockOutboxTable.add.mockResolvedValue(undefined);
     mockIdentityTable.add.mockResolvedValue(1);
     mockVehicleTransaction.get.mockResolvedValue({ exists: () => false, data: () => ({}) });
     mockVehicleTransaction.set.mockClear();
@@ -274,6 +280,55 @@ describe('SyncService', () => {
     });
 
   describe('performInitialMigration', () => {
+    test('queues explicitly claimed Fuel records after their Vehicle remote identity exists', async () => {
+      const vehicle = {
+        id: 7,
+        userId,
+        nickname: 'Fuel migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const fuelRecord = {
+        id: 'fuel-local-7',
+        userId,
+        vehicleId: '7',
+        date: new Date('2026-01-02T00:00:00.000Z'),
+        odometer: 12000,
+        liters: 30,
+        totalCost: 50,
+        fullTank: true,
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([fuelRecord]);
+      (partsTable.toArray as any).mockResolvedValue([]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_fuelRecord_fuel-local-7`,
+        userId,
+        entityType: 'fuelRecord',
+        localId: 'fuel-local-7',
+        operationType: 'create',
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          odometer: 12000,
+          liters: 30,
+          fullTank: true,
+        }),
+        status: 'pending',
+      }));
+    });
+
     test('should migrate local data to cloud', async () => {
       const localVehicles = [{ id: 1, userId, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
