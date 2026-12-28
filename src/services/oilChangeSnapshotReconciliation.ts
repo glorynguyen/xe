@@ -187,7 +187,7 @@ export async function reconcileOilChangeSnapshots(
             }
           }
 
-          if (identity && await hasPendingMutation(userId, localId)) {
+          if (localId && await hasPendingMutation(userId, localId)) {
             result.skippedPending++;
             continue;
           }
