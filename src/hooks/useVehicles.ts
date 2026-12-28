@@ -298,6 +298,14 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
   // before a durable delete (or any other queued operation) can be delivered.
+  // Reconcile cloud terminal photo intents on every ready account session,
+  // even when no local pending row remains to wake the observer (e.g. a tab
+  // closed after cloud delete acknowledgement but before blob cleanup).
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    replayWhenOnline();
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
   useEffect(() => {
     if (!syncRuntime || !user || syncReadyUser !== user) return;
     const handleOnline = () => replayWhenOnline();
