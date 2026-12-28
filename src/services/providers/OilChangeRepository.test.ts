@@ -1,6 +1,6 @@
 import { describe, test, expect, vi } from 'vitest';
 
-const { mockLocalProvider, mockFirestoreProvider } = vi.hoisted(() => ({
+const { mockLocalProvider } = vi.hoisted(() => ({
   mockLocalProvider: {
     getOilChanges: vi.fn(),
     addOilChange: vi.fn(),
@@ -16,6 +16,7 @@ const { mockLocalProvider, mockFirestoreProvider } = vi.hoisted(() => ({
     getLastOilChange: vi.fn(),
   },
 }));
+}));
 
 vi.mock('./IndexedDBOilChangeProvider', () => ({
   IndexedDBOilChangeProvider: class {
@@ -25,13 +26,7 @@ vi.mock('./IndexedDBOilChangeProvider', () => ({
   },
 }));
 
-vi.mock('./FirestoreOilChangeProvider', () => ({
-  FirestoreOilChangeProvider: class {
-    constructor() {
-      return mockFirestoreProvider;
-    }
-  },
-}));
+
 
 import { getOilChangeProvider } from './OilChangeRepository';
 import { User } from '../../types';
@@ -44,23 +39,23 @@ describe('OilChangeRepository - getOilChangeProvider', () => {
   } as User;
 
   test('returns IndexedDB provider when user is null', () => {
-    const provider = getOilChangeProvider(null, false);
+    const provider = getOilChangeProvider(null);
     expect(provider).toBeDefined();
   });
 
   test('returns IndexedDB provider when offline', () => {
-    const provider = getOilChangeProvider(mockUser, true);
+    const provider = getOilChangeProvider(mockUser);
     expect(provider).toBeDefined();
   });
 
-  test('returns Firestore provider when user is logged in and online', () => {
-    const provider = getOilChangeProvider(mockUser, false);
-    expect(provider).toBe(mockFirestoreProvider);
+  test('returns the account-scoped IndexedDB provider when online', () => {
+    const provider = getOilChangeProvider(mockUser);
+    expect(provider).toBe(mockLocalProvider);
   });
 
   test('returns same local provider instance for multiple calls', () => {
     const provider1 = getOilChangeProvider(null, false);
-    const provider2 = getOilChangeProvider(null, true);
+    const provider2 = getOilChangeProvider(null);
     expect(provider1).toBe(provider2);
   });
 });
