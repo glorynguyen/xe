@@ -138,8 +138,7 @@ function validateOperation(operation: MaintenanceRecordOutboxOperation): Payload
   }
   if (
     typeof operation.operationId !== 'string' ||
-    !operation.operationId.trim() ||
-    operation.operationId.length > 128
+    !/^[A-Za-z0-9_-]{1,128}$/.test(operation.operationId)
   ) {
     throw new MaintenanceRecordOutboxOperationError(
       'Maintenance Record operation ID must contain 1–128 characters.',
