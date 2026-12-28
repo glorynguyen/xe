@@ -399,7 +399,8 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
                     operation.entityType === 'maintenanceRecord' ||
                     operation.entityType === 'inspectionChecklistState' ||
                     operation.entityType === 'inspectionLog' ||
-                    operation.entityType === 'vehicleDocument') &&
+                    operation.entityType === 'vehicleDocument' ||
+                    operation.entityType === 'fuelRecord') &&
                   operation.status !== 'acknowledged' &&
                   operation.payload?.vehicleId === remoteId,
               );
