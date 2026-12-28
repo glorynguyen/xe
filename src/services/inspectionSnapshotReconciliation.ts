@@ -73,7 +73,13 @@ export async function materializeInspectionChecklistSnapshot(
     const replacingLegacy = source === 'canonical' && identity?.remoteSource === 'legacy';
     if (!replacingLegacy) {
       if (identity?.remoteRevision !== undefined && revision < identity.remoteRevision) { stats.skippedStale++; return; }
-      const tombstoneWatermark = identity?.remoteRevision ?? identity?.updatedAt.getTime();
+      // A local tombstone may be newer than the last server revision. Use the
+      // strongest persisted watermark so an intermediate stale snapshot cannot
+      // resurrect the deleted checklist before the delete reaches Firestore.
+      const tombstoneWatermark = Math.max(
+        identity?.remoteRevision ?? 0,
+        identity?.updatedAt.getTime() ?? 0,
+      );
       if (identity?.remoteDeleted && revision <= (tombstoneWatermark ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
     }
     const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleIdentity.localId).first();
