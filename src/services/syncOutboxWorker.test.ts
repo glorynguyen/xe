@@ -284,6 +284,26 @@ describe('account-scoped sync outbox worker', () => {
     }));
   });
 
+  test('blocks a Maintenance Record revision conflict without retrying it blindly', async () => {
+    const source = entry({ entityType: 'maintenanceRecord', localId: 'record-1' });
+    mocks.entries = [source];
+    mocks.get.mockResolvedValue(claimedEntry(source));
+    mocks.maintenance.mockRejectedValue(Object.assign(
+      new Error('Maintenance Record revision conflict: expected 2, found 3.'),
+      { kind: 'conflict' },
+    ));
+
+    await expect(processAccountSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1, blocked: 1, retried: 0, completed: 0,
+    });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'blocked',
+      updates: expect.objectContaining({
+        blockedReason: expect.stringContaining('revision conflict'),
+      }),
+    }));
+  });
+
   test('retries transient delivery failures with a bounded retry timestamp', async () => {
     mocks.vehicle.mockRejectedValue(Object.assign(new Error('transient transaction aborted'), { kind: 'retryable' }));
     await expect(processSyncOutbox('u1')).resolves.toMatchObject({ retried: 1, blocked: 0 });
