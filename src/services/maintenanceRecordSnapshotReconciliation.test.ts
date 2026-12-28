@@ -20,9 +20,9 @@ describe('Maintenance Record snapshot reconciliation', () => {
       id: 7, userId: 'user-1', nickname: 'Car',
       createdAt: new Date('2025-01-01'), updatedAt: new Date('2025-01-01'),
     });
-    await syncIdentityMapTable.bulkAdd([
-      { userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud', createdAt: new Date(), updatedAt: new Date() },
-      { userId: 'user-1', entityType: 'reminderType', localId: 'oil-change', remoteId: 'oil-change', createdAt: new Date(), updatedAt: new Date() },
+    await Promise.all([
+      syncIdentityMapTable.add({ userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud', createdAt: new Date(), updatedAt: new Date() }),
+      syncIdentityMapTable.add({ userId: 'user-1', entityType: 'reminderType', localId: 'oil-change', remoteId: 'oil-change', createdAt: new Date(), updatedAt: new Date() }),
     ]);
   }
 
