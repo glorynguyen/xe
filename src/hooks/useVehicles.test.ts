@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useVehicles, clearVehicleSyncReady } from './useVehicles';
+import { useVehicles, clearVehicleSyncReady, markVehicleSyncReady } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
@@ -80,6 +80,16 @@ describe('useVehicles', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(processVehicleSyncOutbox).not.toHaveBeenCalled();
+  });
+
+  test('restores readiness when a page hook mounts after the App readiness event', async () => {
+    const user = { uid: 'late-mounted-page' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user.uid);
+
+    renderHook(() => useVehicles());
+
+    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
   });
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
