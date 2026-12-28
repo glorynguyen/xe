@@ -202,7 +202,12 @@ export async function reconcilePartSnapshots(
             const exactLegacyMatch =
               String(existing.vehicleId ?? '') === String(localParentId ?? '') &&
               existing.name === parsed.row.name &&
+              (existing.partNumber ?? '') === (parsed.row.partNumber ?? '') &&
               existing.quantity === parsed.row.quantity &&
+              (existing.minQuantity ?? null) === (parsed.row.minQuantity ?? null) &&
+              (existing.cost ?? null) === (parsed.row.cost ?? null) &&
+              (existing.notes ?? '') === (parsed.row.notes ?? '') &&
+              (existing.purchaseDate?.getTime() ?? null) === (parsed.row.purchaseDate?.getTime() ?? null) &&
               existing.createdAt.getTime() === parsed.row.createdAt.getTime();
             if (!exactLegacyMatch) { result.skippedInvalid++; continue; }
           }
