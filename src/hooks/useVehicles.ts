@@ -109,8 +109,8 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     const replayGeneration = replayGenerationRef.current;
     void (async () => {
       let batchCount = 0;
-      let lastBatchClaimed = 0;
-      let shouldDrainNextBatch = false;
+      let lastBatchClaimed: number;
+      let shouldDrainNextBatch: boolean;
       let scheduleDelay: number | null = null;
       try {
         // Drain in bounded slices. A busy queue cannot monopolize the main
