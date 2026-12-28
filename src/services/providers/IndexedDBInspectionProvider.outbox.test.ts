@@ -50,7 +50,9 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     const create = operations.find((operation) => operation.operationType === 'create');
     const nextIdentity = await syncIdentityMapTable
       .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
-    expect(create?.payload.updatedAt.getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
+    const payloadUpdatedAt = create?.payload.updatedAt;
+    expect(payloadUpdatedAt).toBeInstanceOf(Date);
+    expect((payloadUpdatedAt as Date).getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
     expect(nextIdentity?.remoteDeleted).toBe(false);
     expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: false });
   });
