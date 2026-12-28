@@ -3,6 +3,7 @@ import { useVehicles, clearVehicleSyncReady, markVehicleSyncReady } from './useV
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
+import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
@@ -19,6 +20,9 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
+vi.mock('../services/receiptPhotoWorker', () => ({
+  processReceiptPhotoJobs: vi.fn().mockResolvedValue({ claimed: 0, cloudClaimed: 0, completed: 0, failed: 0, skipped: 0, stale: 0 }),
+}));
 vi.mock('../services/syncOutboxWorker', () => ({
   processAccountSyncOutbox: vi.fn().mockResolvedValue({
     considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
@@ -26,8 +30,12 @@ vi.mock('../services/syncOutboxWorker', () => ({
 }));
 const localDbMocks = vi.hoisted(() => ({
   entries: [] as Array<Record<string, unknown>>,
+  photoJobs: [] as Array<Record<string, unknown>>,
 }));
 vi.mock('../services/localDb', () => ({
+  receiptPhotoJobsTable: {
+    where: () => ({ equals: () => ({ toArray: vi.fn().mockImplementation(async () => localDbMocks.photoJobs) }) }),
+  },
   syncOutboxTable: {
     where: () => ({
       equals: () => ({
@@ -60,6 +68,7 @@ describe('useVehicles', () => {
     vi.clearAllMocks();
     clearVehicleSyncReady();
     localDbMocks.entries = [];
+    localDbMocks.photoJobs = [];
     (useAuth as any).mockReturnValue({ user: null });
     (getVehicleProvider as any).mockReturnValue(mockProvider);
   });
@@ -101,6 +110,14 @@ describe('useVehicles', () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
     await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+  });
+
+  test('wakes the App-owned runtime for pending receipt photo jobs after readiness', async () => {
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-user' } });
+    localDbMocks.photoJobs = [{ jobId: 'photo-op_photo-1_upload', status: 'pending' }];
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: 'photo-user' } }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5));
   });
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
