@@ -67,10 +67,9 @@ async function mapReminderIntervalsToRemote(
         }
         if (localType) {
           const previousOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [userId, 'reminderType', mappedLocalId, 0],
-              [userId, 'reminderType', mappedLocalId, Number.MAX_SAFE_INTEGER],
+            .where('userId').equals(userId)
+            .filter((operation) =>
+              operation.entityType === 'reminderType' && operation.localId === mappedLocalId,
             )
             .toArray();
           const pendingOperations = previousOperations.filter(
@@ -107,11 +106,8 @@ async function mapReminderIntervalsToRemote(
       }
 
       const previousOperations = await syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(
-          [userId, 'reminderType', typeId, 0],
-          [userId, 'reminderType', typeId, Number.MAX_SAFE_INTEGER],
-        )
+        .where('userId').equals(userId)
+        .filter((operation) => operation.entityType === 'reminderType' && operation.localId === typeId)
         .toArray();
       const pendingOperations = previousOperations.filter(
         (operation) => operation.status !== 'acknowledged',
@@ -272,11 +268,8 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             reminderTypesTable.toArray(),
           ]);
           const previousOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [this.userId, 'vehicle', String(id), 0],
-              [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
-            )
+            .where('userId').equals(this.userId)
+            .filter((operation) => operation.entityType === 'vehicle' && operation.localId === String(id))
             .toArray();
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
@@ -363,11 +356,8 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .equals([this.userId, 'vehicle', String(id)])
             .first();
           const previousOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [this.userId, 'vehicle', String(id), 0],
-              [this.userId, 'vehicle', String(id), Number.MAX_SAFE_INTEGER],
-            )
+            .where('userId').equals(this.userId)
+            .filter((operation) => operation.entityType === 'vehicle' && operation.localId === String(id))
             .toArray();
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
