@@ -146,7 +146,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
     expect.objectContaining({
       operationId: prepared.vehicleOperationId,
       status: 'acknowledged',
-      acknowledgedAt: expect.any(Date),
+      hasAcknowledgementTime: true,
     }),
     expect.objectContaining({
       operationId: prepared.checklistOperationId,
@@ -216,7 +216,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
         operationId,
         entityType: row?.entityType,
         status: row?.status,
-        acknowledgedAt: row?.acknowledgedAt,
+        hasAcknowledgementTime: row?.acknowledgedAt instanceof Date && Number.isFinite(row.acknowledgedAt.getTime()),
         attemptCount: row?.attemptCount,
         claimToken: row?.claimToken,
         leaseExpiresAt: row?.leaseExpiresAt,
@@ -236,7 +236,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
       operationId: prepared.vehicleOperationId,
       entityType: 'vehicle',
       status: 'acknowledged',
-      acknowledgedAt: expect.any(Date),
+      hasAcknowledgementTime: true,
       claimToken: undefined,
       leaseExpiresAt: undefined,
     }),
