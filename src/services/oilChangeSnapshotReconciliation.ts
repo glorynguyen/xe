@@ -68,15 +68,15 @@ function parseSnapshot(userId: string, snapshot: OilChangeRemoteSnapshot) {
     throw new Error('Legacy Oil Change revision is invalid.');
   }
   return {
+    remoteVehicleId: data.vehicleId,
     row: {
       userId,
-      vehicleId: data.vehicleId,
       date,
       odometer: data.odometer,
       ...(typeof data.notes === 'string' ? { notes: data.notes } : {}),
       createdAt,
       syncRevision: revision,
-    } as Omit<LocalOilChange, 'id'>,
+    } as Omit<LocalOilChange, 'id' | 'vehicleId'>,
     revision,
     remoteDeleted: data.isDeleted === true,
   };
@@ -138,7 +138,7 @@ export async function reconcileOilChangeSnapshots(
           const parsed = parseSnapshot(userId, snapshot);
           const parentIdentity = await syncIdentityMapTable
             .where('[userId+entityType+remoteId]')
-            .equals([userId, 'vehicle', parsed.row.vehicleId])
+            .equals([userId, 'vehicle', parsed.remoteVehicleId])
             .first();
           if (!parentIdentity) { result.skippedUnmapped++; continue; }
           const localVehicleId = numericLocalId(parentIdentity.localId);
@@ -200,7 +200,10 @@ export async function reconcileOilChangeSnapshots(
               continue;
             }
             if (numericId === null) {
-              numericId = await oilChangesTable.add(parsed.row);
+              numericId = await oilChangesTable.add({
+                ...parsed.row,
+                vehicleId: localVehicleId,
+              });
               localId = String(numericId);
               result.inserted++;
             } else {
@@ -209,7 +212,11 @@ export async function reconcileOilChangeSnapshots(
                 result.skippedInvalid++;
                 continue;
               }
-              await oilChangesTable.put({ ...parsed.row, id: numericId });
+              await oilChangesTable.put({
+                ...parsed.row,
+                id: numericId,
+                vehicleId: localVehicleId,
+              });
               if (existing) result.updated++;
               else result.inserted++;
             }
