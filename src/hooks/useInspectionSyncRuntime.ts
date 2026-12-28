@@ -4,6 +4,7 @@ import { syncIdentityMapTable } from '../services/localDb';
 import { AuthUser } from '../types';
 import { subscribeInspectionSnapshots } from '../services/inspectionSnapshotSync';
 import { subscribeVehicleDocumentSnapshots } from '../services/vehicleDocumentSnapshotSync';
+import { subscribeFuelRecordSnapshots } from '../services/fuelRecordSnapshotSync';
 import { isVehicleSyncReady } from './useVehicles';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
@@ -60,9 +61,11 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
     // skipped because their parent Vehicle had not materialized yet.
     const stopInspection = subscribeInspectionSnapshots(user.uid);
     const stopVehicleDocuments = subscribeVehicleDocumentSnapshots(user.uid);
+    const stopFuelRecords = subscribeFuelRecordSnapshots(user.uid);
     return () => {
       stopInspection();
       stopVehicleDocuments();
+      stopFuelRecords();
     };
   }, [user, readyUser, vehicleIdentityKey, isOnline]);
 }
