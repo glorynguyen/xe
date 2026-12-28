@@ -24,7 +24,7 @@ const state = vi.hoisted(() => {
     reset: () => { rows = []; nextId = 1; },
     rows: () => rows,
   };
-  const photoTable = { get: vi.fn(async () => null) };
+  const photoTable = { get: vi.fn(async () => null), delete: vi.fn(async () => undefined) };
   const db = {
     transaction: async (_mode: string, _tables: unknown[], callback: () => unknown) => callback(),
   };
@@ -131,6 +131,18 @@ describe('receipt photo cloud/local reconciliation', () => {
       status: 'completed', attemptCount: 3, completedAt: new Date('2026-12-27T01:00:00Z'),
       claimToken: undefined, leaseExpiresAt: undefined, nextAttemptAt: undefined, lastError: undefined,
     });
+  });
+
+  test('cleans a local blob when reconciliation recovers a completed delete acknowledgement', async () => {
+    state.table.rows().push({
+      id: 1, jobId: 'delete-done', userId: 'u1', photoId: 'photo-1', action: 'delete',
+      status: 'inFlight', attemptCount: 1, createdAt: new Date(), claimToken: 'old-token',
+    });
+    mocks.docs = [cloudIntent('delete-done', 'completed', { action: 'delete' })];
+
+    await expect(reconcileReceiptPhotoIntents('u1')).resolves.toMatchObject({ markedCompleted: 1 });
+    expect(state.photoTable.delete).toHaveBeenCalledWith('photo-1');
+    expect(state.table.rows()[0].status).toBe('completed');
   });
 
   test('propagates cloud blocked to local state', async () => {
