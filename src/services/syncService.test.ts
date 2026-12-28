@@ -621,8 +621,11 @@ describe('SyncService', () => {
     expect(inspectionLogsTable.toCollection).toHaveBeenCalled();
     expect(vehicleDocumentsTable.toCollection).toHaveBeenCalled();
     expect(reminderTypesTable.toCollection).toHaveBeenCalled();
+    expect(oilChangesTable.toCollection).toHaveBeenCalled();
+    expect(fuelRecordsTable.toCollection).toHaveBeenCalled();
+    expect(partsTable.toCollection).toHaveBeenCalled();
     expect(mockScopedCollection.filter).toHaveBeenCalled();
-    expect(mockScopedCollection.delete).toHaveBeenCalledTimes(6);
+    expect(mockScopedCollection.delete).toHaveBeenCalledTimes(9);
     expect(mockOutboxQuery.count).toHaveBeenCalled();
   });
 
