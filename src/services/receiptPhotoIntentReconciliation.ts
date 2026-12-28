@@ -198,6 +198,12 @@ export async function reconcileReceiptPhotoIntents(
               : {}),
           };
           await receiptPhotoJobsTable.add(localJob);
+          if (intent.status === 'completed' && intent.action === 'delete') {
+            // A completed cloud delete is authoritative even if this device
+            // never ran the job; remove any locally retained bytes after importing
+            // the terminal acknowledgement.
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.imported += 1;
           continue;
         }
@@ -208,6 +214,9 @@ export async function reconcileReceiptPhotoIntents(
 
         // A locally completed operation must never be downgraded by a stale cloud read.
         if (existing.status === 'completed') {
+          if (intent.action === 'delete' && intent.status === 'completed') {
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.alreadyCurrent += 1;
           continue;
         }
@@ -222,6 +231,9 @@ export async function reconcileReceiptPhotoIntents(
             leaseExpiresAt: undefined,
             lastError: undefined,
           });
+          if (intent.action === 'delete') {
+            await receiptPhotosTable.delete(intent.photoId);
+          }
           result.markedCompleted += 1;
           continue;
         }
