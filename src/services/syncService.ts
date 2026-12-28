@@ -891,7 +891,11 @@ export class SyncService {
       for (const part of localParts) {
         try {
           if (!part.id || typeof part.name !== 'string' || !part.name.trim() ||
-              !Number.isFinite(part.quantity) || part.quantity < 0) {
+              !Number.isFinite(part.quantity) || part.quantity < 0 ||
+              (part.minQuantity !== undefined && (!Number.isFinite(part.minQuantity) || part.minQuantity < 0)) ||
+              (part.cost !== undefined && (!Number.isFinite(part.cost) || part.cost < 0)) ||
+              !(part.createdAt instanceof Date) || !Number.isFinite(part.createdAt.getTime()) ||
+              !(part.updatedAt instanceof Date) || !Number.isFinite(part.updatedAt.getTime())) {
             errors.push(`Failed to migrate Part ${part.id}: invalid domain data`);
             continue;
           }
@@ -988,7 +992,9 @@ export class SyncService {
         try {
           if (!oilChange.id || !Number.isSafeInteger(oilChange.id) ||
               !(oilChange.date instanceof Date) || !Number.isFinite(oilChange.date.getTime()) ||
-              !Number.isSafeInteger(oilChange.odometer) || oilChange.odometer < 0) {
+              !(oilChange.createdAt instanceof Date) || !Number.isFinite(oilChange.createdAt.getTime()) ||
+              !Number.isSafeInteger(oilChange.odometer) || oilChange.odometer < 0 ||
+              (oilChange.notes !== undefined && typeof oilChange.notes !== 'string')) {
             errors.push(`Failed to migrate legacy Oil Change ${oilChange.id}: invalid domain data`);
             continue;
           }
