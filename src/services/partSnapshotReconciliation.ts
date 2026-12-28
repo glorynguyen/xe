@@ -106,12 +106,13 @@ function parseSnapshot(userId: string, snapshot: PartRemoteSnapshot) {
 
 async function hasPendingMutation(userId: string, localId: string): Promise<boolean> {
   return (await syncOutboxTable
-    .where('[userId+entityType+localId+sequence]')
-    .between(
-      [userId, 'part', localId, 0],
-      [userId, 'part', localId, Number.MAX_SAFE_INTEGER],
+    .where('userId')
+    .equals(userId)
+    .filter((entry) =>
+      entry.entityType === 'part' &&
+      entry.localId === localId &&
+      entry.status !== 'acknowledged',
     )
-    .filter((entry) => entry.status !== 'acknowledged')
     .count()) > 0;
 }
 
