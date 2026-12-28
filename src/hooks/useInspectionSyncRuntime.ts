@@ -55,7 +55,7 @@ export function useInspectionSyncRuntime(): void {
           .map((identity) => `${identity.localId}:${identity.remoteId}`)
           .sort()
           .join('|');
-        if (previousVehicleIdentityKey !== null && nextKey !== previousVehicleIdentityKey) {
+        if (previousVehicleIdentityKey === null || nextKey !== previousVehicleIdentityKey) {
           void provider.refreshInspectionLogs(() => !cancelled).catch((error) =>
             console.error('Unable to refresh Inspection logs after Vehicle identity changes:', error),
           );
