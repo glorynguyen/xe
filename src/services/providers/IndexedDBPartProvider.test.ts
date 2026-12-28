@@ -19,11 +19,11 @@ const mocks = vi.hoisted(() => {
       ? { remoteId: 'remote-vehicle-7' }
       : { remoteId: 'remote-part-1', remoteRevision: 1 }),
   };
-  let outboxPredicate: ((entry: Record<string, unknown>) => boolean) | undefined;
+  let outboxPredicate: ((entry: any) => boolean) | undefined;
   const outboxQuery = {
     between: vi.fn().mockReturnThis(),
     equals: vi.fn().mockReturnThis(),
-    filter: vi.fn((predicate: (entry: Record<string, unknown>) => boolean) => {
+    filter: vi.fn((predicate: (entry: any) => boolean) => {
       outboxPredicate = predicate;
       return outboxQuery;
     }),
