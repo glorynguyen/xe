@@ -157,7 +157,7 @@ export async function reconcileOilChangeSnapshots(
             continue;
           }
 
-          if (!identity && !parsed.remoteDeleted) {
+          if (!identity) {
             const candidates = (await oilChangesTable.where('userId').equals(userId).toArray())
               .filter((row) => matchesLegacyRow(row, parsed, localVehicleId));
             if (candidates.length > 1) { result.skippedInvalid++; continue; }
