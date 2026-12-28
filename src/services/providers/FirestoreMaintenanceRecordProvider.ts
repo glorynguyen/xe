@@ -21,6 +21,7 @@ import {
 } from './types';
 import { cleanData } from '../../utils/cleanData';
 import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
+import { materializeMaintenanceRecordSnapshot } from '../maintenanceRecordSnapshotReconciliation';
 
 function createOperationId(): string {
   return crypto.randomUUID();
@@ -123,11 +124,16 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
         unsubscribe = onSnapshot(q, (snapshot) => {
-          void Promise.all(snapshot.docs
-            .filter((item) => item.data().isDeleted !== true)
+          const documents = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
+          void materializeMaintenanceRecordSnapshot(this.userId, documents)
+            .catch((error) => {
+              console.error('Unable to materialize Maintenance Record snapshots:', error);
+            });
+          void Promise.all(documents
+            .filter((item) => item.data.isDeleted !== true)
             .map(async (item) => toLocalVehicleId(
               this.userId,
-              mapRecord(item.id, item.data()),
+              mapRecord(item.id, item.data),
             )))
             .then(onUpdate)
             .catch((error) => console.error('Unable to normalize maintenance Vehicle references:', error));

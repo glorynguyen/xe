@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  maintenanceRecordsTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
+} from './localDb';
+import { materializeMaintenanceRecordSnapshot } from './maintenanceRecordSnapshotReconciliation';
+
+describe('Maintenance Record snapshot reconciliation', () => {
+  afterEach(async () => {
+    await Promise.all([
+      maintenanceRecordsTable.clear(), syncIdentityMapTable.clear(),
+      syncOutboxTable.clear(), vehiclesTable.clear(),
+    ]);
+  });
+
+  async function seedIdentities() {
+    await vehiclesTable.add({
+      id: 7, userId: 'user-1', nickname: 'Car',
+      createdAt: new Date('2025-01-01'), updatedAt: new Date('2025-01-01'),
+    });
+    await syncIdentityMapTable.bulkAdd([
+      { userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud', createdAt: new Date(), updatedAt: new Date() },
+      { userId: 'user-1', entityType: 'reminderType', localId: 'oil-change', remoteId: 'oil-change', createdAt: new Date(), updatedAt: new Date() },
+    ]);
+  }
+
+  const snapshot = (overrides: Record<string, unknown> = {}) => ({
+    id: 'record-cloud',
+    data: {
+      userId: 'user-1', vehicleId: 'vehicle-cloud', reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), createdAt: new Date('2026-01-01'),
+      odometer: 50000, revision: 1, isDeleted: false, receiptPhotos: [],
+      ...overrides,
+    },
+  });
+
+  test('materializes a cloud record with local Vehicle identity and durable remote identity', async () => {
+    await seedIdentities();
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
+    const rows = await maintenanceRecordsTable.toArray();
+    expect(result.inserted).toBe(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: 'user-1', vehicleId: 7, reminderTypeId: 'oil-change', syncRevision: 1 });
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]').equals(['user-1', 'maintenanceRecord', 'record-cloud']).first();
+    expect(identity?.localId).toBe(String(rows[0].id));
+  });
+
+  test('does not overwrite a local record with pending outbox work', async () => {
+    await seedIdentities();
+    const [result] = await Promise.all([
+      materializeMaintenanceRecordSnapshot('user-1', [snapshot({ odometer: 51000, revision: 2 })]),
+    ]);
+    const row = await maintenanceRecordsTable.toCollection().first();
+    await syncOutboxTable.add({
+      operationId: 'pending-update', userId: 'user-1', entityType: 'maintenanceRecord',
+      localId: String(row!.id), remoteId: 'record-cloud', operationType: 'update',
+      payload: { odometer: 52000 }, createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+    const next = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ odometer: 53000, revision: 3 })]);
+    expect(next.skippedPending).toBe(1);
+    expect((await maintenanceRecordsTable.get(row!.id!))?.odometer).toBe(51000);
+    expect(result.inserted).toBe(1);
+  });
+
+  test('ignores stale snapshots and hides cloud tombstones locally', async () => {
+    await seedIdentities();
+    await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ revision: 3 })]);
+    const row = await maintenanceRecordsTable.toCollection().first();
+    const stale = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ revision: 2 })]);
+    expect(stale.skippedStale).toBe(1);
+    await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ isDeleted: true, revision: 4 })]);
+    expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
+  });
+
+  test('fails closed for cross-account or unmapped parent snapshots', async () => {
+    await seedIdentities();
+    await expect(materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]))
+      .rejects.toThrow('not owned');
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ vehicleId: 'unknown' })]);
+    expect(result.skippedUnmapped).toBe(1);
+  });
+});

@@ -1,0 +1,214 @@
+import localDb, {
+  maintenanceRecordsTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
+  type LocalMaintenanceRecord,
+} from './localDb';
+
+export interface FirestoreMaintenanceRecordSnapshot {
+  id: string;
+  data: Record<string, unknown>;
+}
+
+export interface MaintenanceRecordMaterializationResult {
+  inserted: number;
+  updated: number;
+  skippedPending: number;
+  skippedStale: number;
+  skippedUnmapped: number;
+  ignoredDeleted: number;
+}
+
+function asDate(value: unknown, fallback: Date): Date {
+  if (value instanceof Date && Number.isFinite(value.getTime())) return value;
+  if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+    const date = value.toDate();
+    if (date instanceof Date && Number.isFinite(date.getTime())) return date;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const date = new Date(value);
+    if (Number.isFinite(date.getTime())) return date;
+  }
+  return fallback;
+}
+
+function readRevision(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error('Maintenance Record snapshot revision must be a non-negative safe integer.');
+  }
+  return value;
+}
+
+function validLocalId(value: string): number {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) {
+    throw new Error(`Maintenance Record identity contains an invalid local ID: ${value}`);
+  }
+  return id;
+}
+
+/**
+ * Mirrors owner-scoped Firestore records into Dexie without acknowledging work.
+ * Any non-acknowledged local outbox operation wins over a cloud snapshot.
+ */
+export async function materializeMaintenanceRecordSnapshot(
+  userId: string,
+  snapshots: FirestoreMaintenanceRecordSnapshot[],
+  now = new Date(),
+): Promise<MaintenanceRecordMaterializationResult> {
+  if (!userId.trim()) throw new Error('Maintenance Record materialization requires an account ID.');
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new Error('Maintenance Record materialization requires a valid timestamp.');
+  }
+
+  const seen = new Set<string>();
+  for (const snapshot of snapshots) {
+    if (!snapshot.id.trim() || seen.has(snapshot.id)) {
+      throw new Error('Maintenance Record snapshot contains an empty or duplicate remote ID.');
+    }
+    seen.add(snapshot.id);
+    if (snapshot.data.userId !== userId) {
+      throw new Error(`Remote Maintenance Record ${snapshot.id} is not owned by account ${userId}.`);
+    }
+    readRevision(snapshot.data.revision);
+  }
+
+  const result: MaintenanceRecordMaterializationResult = {
+    inserted: 0, updated: 0, skippedPending: 0, skippedStale: 0,
+    skippedUnmapped: 0, ignoredDeleted: 0,
+  };
+
+  await localDb.transaction(
+    'rw',
+    [maintenanceRecordsTable, syncIdentityMapTable, syncOutboxTable],
+    async () => {
+      const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+      const vehicleLocalByRemote = new Map(
+        identities.filter((item) => item.entityType === 'vehicle')
+          .map((item) => [item.remoteId, item.localId]),
+      );
+      const reminderLocalByRemote = new Map(
+        identities.filter((item) => item.entityType === 'reminderType')
+          .map((item) => [item.remoteId, item.localId]),
+      );
+
+      for (const snapshot of snapshots) {
+        const vehicleLocalId = vehicleLocalByRemote.get(String(snapshot.data.vehicleId));
+        if (!vehicleLocalId) {
+          result.skippedUnmapped += 1;
+          continue;
+        }
+        const vehicleId = validLocalId(vehicleLocalId);
+        const reminderTypeId = reminderLocalByRemote.get(String(snapshot.data.reminderTypeId))
+          ?? String(snapshot.data.reminderTypeId ?? '');
+        if (!reminderTypeId) {
+          result.skippedUnmapped += 1;
+          continue;
+        }
+
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([userId, 'maintenanceRecord', snapshot.id])
+          .first();
+
+        if (snapshot.data.isDeleted === true) {
+          if (!identity) {
+            result.ignoredDeleted += 1;
+            continue;
+          }
+          const localId = validLocalId(identity.localId);
+          const pending = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [userId, 'maintenanceRecord', identity.localId, 0],
+              [userId, 'maintenanceRecord', identity.localId, Number.MAX_SAFE_INTEGER],
+            )
+            .filter((operation) => operation.status !== 'acknowledged')
+            .count();
+          if (pending > 0) {
+            result.skippedPending += 1;
+            continue;
+          }
+          await maintenanceRecordsTable.delete(localId);
+          result.ignoredDeleted += 1;
+          continue;
+        }
+
+        if (!identity) {
+          const orphanedIntent = await syncOutboxTable.where('userId').equals(userId)
+            .filter((operation) => operation.entityType === 'maintenanceRecord' &&
+              operation.remoteId === snapshot.id && operation.status !== 'acknowledged')
+            .first();
+          if (orphanedIntent) {
+            result.skippedPending += 1;
+            continue;
+          }
+        }
+
+        const localId = identity ? validLocalId(identity.localId) : undefined;
+        const pending = localId === undefined ? 0 : await syncOutboxTable
+          .where('[userId+entityType+localId+sequence]')
+          .between(
+            [userId, 'maintenanceRecord', String(localId), 0],
+            [userId, 'maintenanceRecord', String(localId), Number.MAX_SAFE_INTEGER],
+          )
+          .filter((operation) => operation.status !== 'acknowledged')
+          .count();
+        if (pending > 0) {
+          result.skippedPending += 1;
+          continue;
+        }
+
+        const revision = readRevision(snapshot.data.revision);
+        const existing = localId === undefined ? undefined : await maintenanceRecordsTable.get(localId);
+        if (existing && (existing.userId ?? 'local') !== userId) {
+          throw new Error(`Maintenance Record identity ${snapshot.id} points to a row owned by another account.`);
+        }
+        if (existing && revision < (existing.syncRevision ?? 0)) {
+          result.skippedStale += 1;
+          continue;
+        }
+
+        const record: Omit<LocalMaintenanceRecord, 'id'> = {
+          userId,
+          vehicleId,
+          reminderTypeId,
+          date: asDate(snapshot.data.date, now),
+          odometer: Number(snapshot.data.odometer ?? 0),
+          ...(typeof snapshot.data.cost === 'number' ? { cost: snapshot.data.cost } : {}),
+          ...(typeof snapshot.data.currency === 'string' ? { currency: snapshot.data.currency } : {}),
+          ...(typeof snapshot.data.serviceProviderName === 'string' ? { serviceProviderName: snapshot.data.serviceProviderName } : {}),
+          ...(typeof snapshot.data.serviceProviderPhone === 'string' ? { serviceProviderPhone: snapshot.data.serviceProviderPhone } : {}),
+          ...(typeof snapshot.data.serviceProviderAddress === 'string' ? { serviceProviderAddress: snapshot.data.serviceProviderAddress } : {}),
+          ...(snapshot.data.warrantyUntilDate !== undefined
+            ? { warrantyUntilDate: asDate(snapshot.data.warrantyUntilDate, now) } : {}),
+          ...(typeof snapshot.data.warrantyUntilOdometer === 'number'
+            ? { warrantyUntilOdometer: snapshot.data.warrantyUntilOdometer } : {}),
+          ...(typeof snapshot.data.notes === 'string' ? { notes: snapshot.data.notes } : {}),
+          receiptPhotos: Array.isArray(snapshot.data.receiptPhotos) ? snapshot.data.receiptPhotos as LocalMaintenanceRecord['receiptPhotos'] : [],
+          syncRevision: revision,
+          createdAt: asDate(snapshot.data.createdAt, now),
+        };
+
+        if (localId === undefined) {
+          const createdId = await maintenanceRecordsTable.add(record);
+          const timestamp = new Date(now.getTime());
+          await syncIdentityMapTable.add({
+            userId, entityType: 'maintenanceRecord', localId: String(createdId),
+            remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp,
+          });
+          result.inserted += 1;
+        } else if (existing) {
+          await maintenanceRecordsTable.update(localId, record);
+          result.updated += 1;
+        } else {
+          await maintenanceRecordsTable.add(record, localId);
+          result.inserted += 1;
+        }
+      }
+    },
+  );
+
+  return result;
+}

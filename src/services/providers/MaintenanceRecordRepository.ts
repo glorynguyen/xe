@@ -5,16 +5,13 @@ import {
   MaintenanceRecordUpdateData,
 } from './types';
 import { IndexedDBMaintenanceRecordProvider } from './IndexedDBMaintenanceRecordProvider';
-import { FirestoreMaintenanceRecordProvider } from './FirestoreMaintenanceRecordProvider';
 
 
 export function getMaintenanceRecordProvider(
   user: AuthUser | null,
-  isOffline: boolean,
+  _isOffline: boolean,
 ): IMaintenanceRecordProvider {
-  if (user && !isOffline) {
-    return new FirestoreMaintenanceRecordProvider(user.uid);
-  }
+  // Authenticated CRUD is always local-first. Firestore is a one-way snapshot source.
   return new IndexedDBMaintenanceRecordProvider(user?.uid ?? 'local');
 }
 
