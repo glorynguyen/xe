@@ -53,12 +53,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function hasPendingMutation(userId: string, localId: string): Promise<boolean> {
   return (await syncOutboxTable
-    .where('[userId+entityType+localId+sequence]')
-    .between(
-      [userId, 'vehicleDocument', localId, 0],
-      [userId, 'vehicleDocument', localId, Number.MAX_SAFE_INTEGER],
+    .where('userId')
+    .equals(userId)
+    .filter((entry) =>
+      entry.entityType === 'vehicleDocument' &&
+      entry.localId === localId &&
+      entry.status !== 'acknowledged',
     )
-    .filter((entry) => entry.status !== 'acknowledged')
     .count()) > 0;
 }
 
