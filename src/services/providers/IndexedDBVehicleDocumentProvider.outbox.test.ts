@@ -20,7 +20,12 @@ const mocks = vi.hoisted(() => {
       ? { remoteId: 'remote-vehicle-7' }
       : { remoteId: 'remote-document-1' }),
   };
-  const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
+  const outboxQuery = {
+    between: vi.fn(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn().mockReturnThis(),
+    toArray: vi.fn(),
+  };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
   syncOutboxTable.where.mockReturnValue(outboxQuery);
   outboxQuery.between.mockReturnValue(outboxQuery);
