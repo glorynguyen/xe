@@ -480,6 +480,7 @@ export interface LocalPart {
   purchaseDate?: Date;
   cost?: number;
   notes?: string;
+  syncRevision?: number;
   createdAt: Date;
   updatedAt: Date;
 }
