@@ -34,7 +34,7 @@ export function useMaintenanceRecords(vehicleId?: string, reminderTypeId?: strin
     // Mirror every Reminder Type for this Vehicle. A record that changes its
     // Reminder Type must still reach Dexie so the old filtered local query drops it.
     return cloudMirror.getMaintenanceRecords(() => {}, vehicleId, undefined, true);
-  }, [user, vehicleId, reminderTypeId]);
+  }, [user, vehicleId]);
 
   useEffect(() => {
     const unsubscribe = repository.subscribe(
