@@ -10,7 +10,7 @@ import {
   syncOutboxTable,
   receiptPhotoJobsTable,
 } from '../localDb';
-import { enqueueReceiptPhotoJobInTransaction } from '../receiptPhotoJobs';
+import { createReceiptPhotoJobId, enqueueReceiptPhotoJobInTransaction } from '../receiptPhotoJobs';
 import localDb from '../localDb';
 import { MaintenanceRecord } from '../../types';
 import {
@@ -201,6 +201,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
   async addMaintenanceRecord(data: MaintenanceRecordData): Promise<void> { return withIndexedDbMutationLock(async () => {
     const localVehicleId = parseLocalVehicleId(data.vehicleId);
     const now = new Date();
+    const operationId = this.userId === 'local' ? undefined : createStableId();
     const localRecord: Omit<LocalMaintenanceRecord, 'id'> = {
       vehicleId: localVehicleId,
       userId: this.userId,
@@ -245,7 +246,7 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         });
         const persistedRecord: LocalMaintenanceRecord = { ...localRecord, id: localId };
         await syncOutboxTable.add({
-          operationId: createStableId(),
+          operationId: operationId!,
           userId: this.userId,
           entityType: 'maintenanceRecord',
           localId: String(localId),
@@ -262,7 +263,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           attemptCount: 0,
         });
         for (const photoId of getReceiptPhotoIds(localRecord.receiptPhotos)) {
-          await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'upload', now);
+          await enqueueReceiptPhotoJobInTransaction(
+            this.userId, photoId, 'upload', now,
+            createReceiptPhotoJobId(operationId!, photoId, 'upload'),
+          );
         }
       },
     );
@@ -378,8 +382,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           ]),
         );
 
+        const operationId = createStableId();
+        const operationCreatedAt = new Date();
         await syncOutboxTable.add({
-          operationId: createStableId(),
+          operationId,
           userId: this.userId,
           entityType: 'maintenanceRecord',
           localId: String(id),
@@ -388,22 +394,28 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           baseRevision,
           payload: this.buildRemotePayload(updatedRecord, references.remoteVehicleId, references.remoteReminderTypeId),
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: operationCreatedAt,
           status: 'pending',
           attemptCount: 0,
         });
 
         const previousPhotoIds = new Set(getReceiptPhotoIds(existing.receiptPhotos));
         const nextPhotoIds = new Set(getReceiptPhotoIds(updatedRecord.receiptPhotos));
-        const photoMutationAt = new Date();
+        const photoMutationAt = operationCreatedAt;
         for (const photoId of nextPhotoIds) {
           if (!previousPhotoIds.has(photoId)) {
-            await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'upload', photoMutationAt);
+            await enqueueReceiptPhotoJobInTransaction(
+              this.userId, photoId, 'upload', photoMutationAt,
+              createReceiptPhotoJobId(operationId, photoId, 'upload'),
+            );
           }
         }
         for (const photoId of previousPhotoIds) {
           if (!nextPhotoIds.has(photoId)) {
-            await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'delete', photoMutationAt);
+            await enqueueReceiptPhotoJobInTransaction(
+              this.userId, photoId, 'delete', photoMutationAt,
+              createReceiptPhotoJobId(operationId, photoId, 'delete'),
+            );
           }
         }
 
@@ -494,8 +506,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           ]),
         );
 
+        const operationId = createStableId();
+        const operationCreatedAt = new Date();
         await syncOutboxTable.add({
-          operationId: createStableId(),
+          operationId,
           userId: this.userId,
           entityType: 'maintenanceRecord',
           localId: String(id),
@@ -504,13 +518,16 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           baseRevision,
           payload: { vehicleId: references.remoteVehicleId },
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: operationCreatedAt,
           status: 'pending',
           attemptCount: 0,
         });
-        const photoMutationAt = new Date();
+        const photoMutationAt = operationCreatedAt;
         for (const photoId of getReceiptPhotoIds(existing.receiptPhotos)) {
-          await enqueueReceiptPhotoJobInTransaction(this.userId, photoId, 'delete', photoMutationAt);
+          await enqueueReceiptPhotoJobInTransaction(
+            this.userId, photoId, 'delete', photoMutationAt,
+            createReceiptPhotoJobId(operationId, photoId, 'delete'),
+          );
         }
         await maintenanceRecordsTable.delete(id);
       },
