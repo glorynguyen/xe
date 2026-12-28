@@ -118,7 +118,7 @@ export async function materializeInspectionChecklistSnapshot(
         result.skippedInvalid += 1;
         return;
       }
-      const existing = await inspectionChecklistStatesTable.get(localVehicleId);
+      const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(localVehicleId).first();
       if (existing && (existing.userId ?? 'local') !== userId) {
         result.skippedInvalid += 1;
         return;
@@ -146,7 +146,7 @@ export async function materializeInspectionChecklistSnapshot(
 
       if (data.isDeleted === true) {
         if (existing) {
-          await inspectionChecklistStatesTable.delete(localVehicleId);
+          await inspectionChecklistStatesTable.where('vehicleId').equals(localVehicleId).delete();
           result.deleted += 1;
         }
         return;
