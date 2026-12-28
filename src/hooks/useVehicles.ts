@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Vehicle } from '../types';
+import { AuthUser, Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
@@ -13,19 +13,12 @@ export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
-  const [syncReadyUserId, setSyncReadyUserId] = useState<string | null>(null);
+  const [syncReadyUser, setSyncReadyUser] = useState<AuthUser | null>(null);
   const { user } = useAuth();
 
   // Authenticated Vehicle reads and writes always use Dexie. Firestore is a
   // one-way snapshot source and the outbox delivery target, never the UI CRUD path.
   const vehicleProvider = useMemo(() => getVehicleProvider(user, false), [user]);
-
-  // Readiness belongs to the current AuthContext session, not merely its UID.
-  // Reset before AppContent starts the next session's migration effect.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSyncReadyUserId(null);
-  }, [user]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -42,7 +35,7 @@ export function useVehicles() {
     if (!user) return;
     const handleSyncReady = (event: Event) => {
       const detail = (event as VehicleSyncReadyEvent).detail;
-      if (detail?.userId === user.uid) setSyncReadyUserId(user.uid);
+      if (detail?.userId === user.uid) setSyncReadyUser(user);
     };
     window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => window.removeEventListener('vehicle-sync-ready', handleSyncReady);
@@ -63,7 +56,7 @@ export function useVehicles() {
   const replayRequestedRef = useRef(false);
 
   const replayWhenOnline = useCallback(() => {
-    if (!user || syncReadyUserId !== user.uid || !navigator.onLine) return;
+    if (!user || syncReadyUser !== user || !navigator.onLine) return;
     if (replayRunningRef.current) {
       replayRequestedRef.current = true;
       return;
@@ -132,7 +125,7 @@ export function useVehicles() {
         }
       }
     })();
-  }, [user, syncReadyUserId]);
+  }, [user, syncReadyUser]);
 
   useEffect(() => () => {
     if (replayTimerRef.current !== null) {
