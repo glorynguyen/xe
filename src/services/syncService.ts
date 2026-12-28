@@ -419,6 +419,9 @@ export class SyncService {
       const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) =>
         this.isOwnedLocalRecord(record),
       );
+      const localOilChanges = (await oilChangesTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
       const localFuelRecords = (await fuelRecordsTable.toArray()).filter((record) =>
         this.isOwnedLocalRecord(record),
       );
@@ -427,7 +430,7 @@ export class SyncService {
       );
 
       console.log(
-        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localFuelRecords.length} Fuel records, ${localParts.length} Parts`,
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localOilChanges.length} legacy Oil Changes, ${localFuelRecords.length} Fuel records, ${localParts.length} Parts`,
       );
 
       // Create maps before writing so Vehicle reminderIntervals can reference
@@ -976,6 +979,95 @@ export class SyncService {
         } catch (error) {
           console.error('Error queuing Part migration:', part, error);
           errors.push(`Failed to migrate Part: ${part.id}`);
+        }
+      }
+
+      // Explicitly claimed legacy oil changes retain their original collection and
+      // numeric Dexie IDs. They are queued, never converted into Maintenance Records.
+      for (const oilChange of localOilChanges) {
+        try {
+          if (!oilChange.id || !Number.isSafeInteger(oilChange.id) ||
+              !(oilChange.date instanceof Date) || !Number.isFinite(oilChange.date.getTime()) ||
+              !Number.isSafeInteger(oilChange.odometer) || oilChange.odometer < 0) {
+            errors.push(`Failed to migrate legacy Oil Change ${oilChange.id}: invalid domain data`);
+            continue;
+          }
+          const localVehicleId = oilChange.vehicleId;
+          const remoteVehicleId =
+            vehicleIdMap.get(String(localVehicleId)) ||
+            vehicleIdMap.get(localVehicleId) ||
+            (await syncIdentityMapTable
+              .where('[userId+entityType+localId]')
+              .equals([this.userId, 'vehicle', String(localVehicleId)])
+              .first())?.remoteId;
+          if (!remoteVehicleId) {
+            errors.push(`Failed to migrate legacy Oil Change ${oilChange.id}: Vehicle identity not found`);
+            continue;
+          }
+
+          const localId = String(oilChange.id);
+          const remoteId = `legacy_${this.userId}_oilChange_${oilChange.id}`;
+          await localDb.transaction(
+            'rw',
+            [oilChangesTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'oilChange', localId])
+                .first();
+              if (identity && identity.remoteId !== remoteId) {
+                throw new Error(`Legacy Oil Change ${localId} has a conflicting remote identity`);
+              }
+              const existingOperations = await syncOutboxTable
+                .where('[userId+entityType+localId+sequence]')
+                .between(
+                  [this.userId, 'oilChange', localId, 0],
+                  [this.userId, 'oilChange', localId, Number.MAX_SAFE_INTEGER],
+                )
+                .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Legacy Oil Change ${localId} has a blocked migration outbox operation`);
+              }
+              if (existingOperations.length > 0 || identity?.remoteRevision !== undefined) return;
+              if (!identity) {
+                const timestamp = new Date();
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'oilChange',
+                  localId,
+                  remoteId,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+              await oilChangesTable.update(oilChange.id!, { syncRevision: 1 });
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_oilChange_${localId}`,
+                userId: this.userId,
+                entityType: 'oilChange',
+                localId,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  vehicleId: remoteVehicleId,
+                  date: oilChange.date,
+                  odometer: oilChange.odometer,
+                  ...(oilChange.notes !== undefined ? { notes: oilChange.notes } : {}),
+                  createdAt: oilChange.createdAt,
+                },
+                baseRevision: 0,
+                dependsOnOperationIds: [],
+                createdAt: oilChange.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing legacy Oil Change migration:', oilChange, error);
+          errors.push(`Failed to migrate legacy Oil Change: ${oilChange.id}`);
         }
       }
 
