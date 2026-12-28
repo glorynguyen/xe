@@ -175,9 +175,14 @@ export async function materializeMaintenanceRecordSnapshot(
               const timestamp = new Date(now.getTime());
               await syncIdentityMapTable.add({
                 userId, entityType: 'maintenanceRecord', localId: String(candidate.id),
-                remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp,
+                remoteId: snapshot.id, remoteRevision: readRevision(snapshot.data.revision),
+                remoteDeleted: false, createdAt: timestamp, updatedAt: timestamp,
               });
-              identity = { userId, entityType: 'maintenanceRecord', localId: String(candidate.id), remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp };
+              identity = {
+                userId, entityType: 'maintenanceRecord', localId: String(candidate.id),
+                remoteId: snapshot.id, remoteRevision: readRevision(snapshot.data.revision),
+                remoteDeleted: false, createdAt: timestamp, updatedAt: timestamp,
+              };
             } else {
               result.skippedPending += 1;
               continue;
@@ -193,6 +198,11 @@ export async function materializeMaintenanceRecordSnapshot(
             result.ignoredDeleted += 1;
             continue;
           }
+          const tombstoneRevision = readRevision(snapshot.data.revision);
+          if (tombstoneRevision < (identity.remoteRevision ?? 0)) {
+            result.skippedStale += 1;
+            continue;
+          }
           const localId = validLocalId(identity.localId);
           const pending = await syncOutboxTable
             .where('[userId+entityType+localId+sequence]')
@@ -206,6 +216,14 @@ export async function materializeMaintenanceRecordSnapshot(
             result.skippedPending += 1;
             continue;
           }
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'maintenanceRecord', snapshot.id])
+            .modify({
+              remoteRevision: tombstoneRevision,
+              remoteDeleted: true,
+              updatedAt: new Date(now.getTime()),
+            });
           await maintenanceRecordsTable.delete(localId);
           result.ignoredDeleted += 1;
           continue;
@@ -237,6 +255,10 @@ export async function materializeMaintenanceRecordSnapshot(
         }
 
         const revision = readRevision(snapshot.data.revision);
+        if (identity?.remoteDeleted === true && revision <= (identity.remoteRevision ?? 0)) {
+          result.skippedStale += 1;
+          continue;
+        }
         const existing = localId === undefined ? undefined : await maintenanceRecordsTable.get(localId);
         if (existing && (existing.userId ?? 'local') !== userId) {
           throw new Error(`Maintenance Record identity ${snapshot.id} points to a row owned by another account.`);
@@ -272,7 +294,8 @@ export async function materializeMaintenanceRecordSnapshot(
           const timestamp = new Date(now.getTime());
           await syncIdentityMapTable.add({
             userId, entityType: 'maintenanceRecord', localId: String(createdId),
-            remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp,
+            remoteId: snapshot.id, remoteRevision: revision, remoteDeleted: false,
+            createdAt: timestamp, updatedAt: timestamp,
           });
           result.inserted += 1;
         } else if (existing) {
@@ -281,6 +304,16 @@ export async function materializeMaintenanceRecordSnapshot(
         } else {
           await maintenanceRecordsTable.add(record, localId);
           result.inserted += 1;
+        }
+        if (identity) {
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'maintenanceRecord', snapshot.id])
+            .modify({
+              remoteRevision: revision,
+              remoteDeleted: false,
+              updatedAt: new Date(now.getTime()),
+            });
         }
       }
     },
