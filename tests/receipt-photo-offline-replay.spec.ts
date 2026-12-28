@@ -125,30 +125,35 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine === true);
 
-  const cloudRecordsResponse = await request.post(
-    `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
-    {
-      headers: { Authorization: `Bearer ${signedIn.idToken}` },
-      data: {
-        structuredQuery: {
-          from: [{ collectionId: 'maintenanceRecords' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'userId' },
-              op: 'EQUAL',
-              value: { stringValue: user.localId },
+  let cloudRecord: { name: string; fields: Record<string, any> } | null = null;
+  await expect.poll(async () => {
+    const response = await request.post(
+      `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
+      {
+        headers: { Authorization: `Bearer ${signedIn.idToken}` },
+        data: {
+          structuredQuery: {
+            from: [{ collectionId: 'maintenanceRecords' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'userId' },
+                op: 'EQUAL',
+                value: { stringValue: user.localId },
+              },
             },
           },
         },
       },
-    },
-  );
-  const cloudRecords = await cloudRecordsResponse.json();
-  const cloudRecord = cloudRecords.flatMap((item: { document?: { name?: string; fields?: Record<string, any> } }) =>
-    item.document?.fields?.notes?.stringValue === 'Offline receipt photo replay' && item.document.name
-      ? [item.document]
-      : [],
-  )[0];
+    );
+    if (!response.ok()) return false;
+    const documents = await response.json();
+    cloudRecord = documents.flatMap((item: { document?: { name?: string; fields?: Record<string, any> } }) =>
+      item.document?.fields?.notes?.stringValue === 'Offline receipt photo replay' && item.document.name
+        ? [item.document]
+        : [],
+    )[0] ?? null;
+    return Boolean(cloudRecord);
+  }).toBe(true);
   expect(cloudRecord).toBeTruthy();
   const remoteRecordId = cloudRecord.name.split('/').pop()!;
   expect(cloudRecord.fields.receiptPhotos.arrayValue.values[0].mapValue.fields.id.stringValue).toBe(local.photoId);
