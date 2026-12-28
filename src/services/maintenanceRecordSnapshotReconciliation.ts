@@ -4,6 +4,7 @@ import localDb, {
   syncOutboxTable,
   type LocalMaintenanceRecord,
 } from './localDb';
+import { DEFAULT_REMINDER_TYPES } from './defaults';
 
 export interface FirestoreMaintenanceRecordSnapshot {
   id: string;
@@ -129,12 +130,18 @@ export async function materializeMaintenanceRecordSnapshot(
           continue;
         }
         const vehicleId = validLocalId(vehicleLocalId);
-        const reminderTypeId = reminderLocalByRemote.get(String(snapshot.data.reminderTypeId))
-          ?? String(snapshot.data.reminderTypeId ?? '');
-        if (!reminderTypeId) {
+        const remoteReminderTypeId = String(snapshot.data.reminderTypeId);
+        const mappedReminderTypeId = reminderLocalByRemote.get(remoteReminderTypeId);
+        const isBuiltInReminderType = DEFAULT_REMINDER_TYPES.some(
+          (type) => String(type.id) === remoteReminderTypeId,
+        );
+        // Custom reminder types must have a durable local identity. Persisting an
+        // opaque remote ID as a local ID would break local filtering and mutations.
+        if (!mappedReminderTypeId && !isBuiltInReminderType) {
           result.skippedUnmapped += 1;
           continue;
         }
+        const reminderTypeId = mappedReminderTypeId ?? remoteReminderTypeId;
 
         let identity = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
