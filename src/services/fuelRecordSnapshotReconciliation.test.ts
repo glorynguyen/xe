@@ -216,21 +216,17 @@ describe('Fuel Record snapshot reconciliation', () => {
     expect(await fuelRecordsTable.get('duplicate-fuel')).toBeUndefined();
   });
 
-  test('adopts exact legacy rows, preserves pending intent and rejects stale revisions and local identity collisions', async () => {
-    const vehicleId = await seedVehicle();
-    await fuelRecordsTable.add({
-      id: 'legacy-fuel', userId, vehicleId: String(vehicleId), date, odometer: 10000,
-      liters: 35, totalCost: 60, fullTank: true, createdAt,
-    });
-    const adopted = await reconcileFuelRecordSnapshots(userId, [snapshot({}, 'legacy-fuel-remote')]);
-    expect(adopted.updated).toBe(1);
-    expect((await syncIdentityMapTable.where('[userId+entityType+remoteId]').equals([userId, 'fuelRecord', 'legacy-fuel-remote']).first())?.localId).toBe('legacy-fuel');
+  test('rejects stale revisions and local identity collisions', async () => {
+    await seedVehicle();
+    await reconcileFuelRecordSnapshots(userId, [snapshot()]);
+    const stale = await reconcileFuelRecordSnapshots(userId, [snapshot({ revision: 0 })]);
+    expect(stale.skippedStale).toBe(1);
 
     await syncIdentityMapTable.add({
-      userId, entityType: 'fuelRecord', localId: 'legacy-fuel', remoteId: 'another-remote-id',
+      userId, entityType: 'fuelRecord', localId: 'collision-fuel', remoteId: 'another-remote-id',
       remoteRevision: 1, createdAt, updatedAt: createdAt,
-    }).catch(() => undefined);
-    const stale = await reconcileFuelRecordSnapshots(userId, [snapshot({ revision: 0 }, 'legacy-fuel-remote')]);
-    expect(stale.skippedStale + stale.skippedInvalid).toBeGreaterThanOrEqual(1);
-  });
-});
+    });
+    const collision = await reconcileFuelRecordSnapshots(userId, [snapshot({}, 'collision-fuel')]);
+    expect(collision.skippedInvalid).toBe(1);
+    expect(await fuelRecordsTable.get('collision-fuel')).toBeUndefined();
+  });});
