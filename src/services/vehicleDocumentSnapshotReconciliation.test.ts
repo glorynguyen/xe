@@ -191,6 +191,6 @@ describe('Vehicle Document snapshot reconciliation', () => {
 
     expect(result.skippedInvalid).toBe(1);
     expect(result.skippedUnmapped).toBe(1);
-    expect(await vehicleDocumentsTable.count()).toBe(0);
+    expect(await vehicleDocumentsTable.toArray()).toHaveLength(0);
   });
 });
