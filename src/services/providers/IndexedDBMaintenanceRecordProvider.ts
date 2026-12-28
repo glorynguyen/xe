@@ -86,10 +86,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
     }
 
     const vehicleOperations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', String(localVehicleId), 0],
-        [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+      .where('userId')
+      .equals(this.userId)
+      .filter((operation) =>
+        operation.entityType === 'vehicle' && operation.localId === String(localVehicleId),
       )
       .toArray();
     const pendingVehicleOperations = vehicleOperations.filter(
@@ -141,10 +141,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
         );
       }
       const reminderOperations = await syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(
-          [this.userId, 'reminderType', reminderTypeId, 0],
-          [this.userId, 'reminderType', reminderTypeId, Number.MAX_SAFE_INTEGER],
+        .where('userId')
+        .equals(this.userId)
+        .filter((operation) =>
+          operation.entityType === 'reminderType' && operation.localId === reminderTypeId,
         )
         .toArray();
       const pendingReminderOperations = reminderOperations.filter(
@@ -331,10 +331,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
           updatedRecord.reminderTypeId,
         );
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'maintenanceRecord', String(id), 0],
-            [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) =>
+            operation.entityType === 'maintenanceRecord' && operation.localId === String(id),
           )
           .toArray();
         const recordOperations = previousOperations.filter(
@@ -462,10 +462,10 @@ export class IndexedDBMaintenanceRecordProvider implements IMaintenanceRecordPro
 
         const references = await this.getRemoteVehicleReference(existing.vehicleId);
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'maintenanceRecord', String(id), 0],
-            [this.userId, 'maintenanceRecord', String(id), Number.MAX_SAFE_INTEGER],
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) =>
+            operation.entityType === 'maintenanceRecord' && operation.localId === String(id),
           )
           .toArray();
         const recordOperations = previousOperations.filter(
