@@ -25,6 +25,22 @@ function revision(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Legacy Oil Change revision is invalid.');
   return value;
 }
+function nextRevision(value: number): number {
+  if (value >= Number.MAX_SAFE_INTEGER) throw new Error('Legacy Oil Change revision cannot be incremented safely.');
+  return value + 1;
+}
+function validateOilChangeFields(data: { date?: Date; odometer?: number; notes?: string }): void {
+  if (data.date !== undefined && (!(data.date instanceof Date) || !Number.isFinite(data.date.getTime()))) {
+    throw new Error('Legacy Oil Change date must be valid.');
+  }
+  if (data.odometer !== undefined &&
+      (!Number.isSafeInteger(data.odometer) || data.odometer < 0 || data.odometer > 10_000_000)) {
+    throw new Error('Legacy Oil Change odometer must be a non-negative safe integer.');
+  }
+  if (data.notes !== undefined && typeof data.notes !== 'string') {
+    throw new Error('Legacy Oil Change notes must be a string.');
+  }
+}
 
 export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   constructor(private readonly userId = 'local') {}
@@ -84,6 +100,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   async addOilChange(data: OilChangeData): Promise<void> {
     return withIndexedDbMutationLock(async () => {
       const vehicleId = localVehicleId(data.vehicleId);
+      validateOilChangeFields(data);
       const now = new Date();
       const record: Omit<LocalOilChange, 'id'> = {
         ...data, vehicleId, userId: this.userId,
@@ -136,6 +153,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
           if ('vehicleId' in updates && String(updates.vehicleId ?? '') !== String(existing.vehicleId)) {
             throw new Error('Legacy Oil Change Vehicle reference is immutable during sync.');
           }
+          validateOilChangeFields(updates);
           const { vehicleId: _vehicleId, ...safeUpdates } = updates;
           void _vehicleId;
           const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
@@ -146,7 +164,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
             .filter((entry) => entry.status !== 'acknowledged');
           const baseRevision = revision(existing.syncRevision ?? identity.remoteRevision ?? 0);
           const updated: LocalOilChange = {
-            ...existing, ...safeUpdates, syncRevision: baseRevision + 1,
+            ...existing, ...safeUpdates, syncRevision: nextRevision(baseRevision),
           };
           await syncOutboxTable.add({
             operationId: stableId(), userId: this.userId, entityType: 'oilChange',
