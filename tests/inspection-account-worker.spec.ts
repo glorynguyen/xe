@@ -44,9 +44,7 @@ test('account worker replays real Inspection mutations after their Vehicle depen
     const vehicleId = await vehicleProvider.addVehicle({
       nickname: `Inspection worker parent ${uniqueId}`,
     });
-    const checklistItems = { brakes: true, lights: false };
-    const checklistId = `${uid}_`;
-    await inspectionProvider.saveChecklistState(vehicleId, checklistItems);
+    await inspectionProvider.saveChecklistState(vehicleId, { brakes: true, lights: false });
 
     const logId = `inspection-worker-log-${uniqueId}`;
     const logDate = new Date('2026-12-28T10:00:00.000Z');
@@ -89,14 +87,12 @@ test('account worker replays real Inspection mutations after their Vehicle depen
     });
 
     return {
-      vehicleId,
       vehicleRemoteId: vehicleCreate.remoteId,
       vehicleOperationId: vehicleCreate.operationId,
       checklistOperationId: checklistCreate.operationId,
       checklistRemoteId: checklistCreate.remoteId,
       logOperationId: logCreate.operationId,
       logRemoteId: logCreate.remoteId,
-      checklistItems,
     };
   }, { uid: user.localId, uniqueId });
 
