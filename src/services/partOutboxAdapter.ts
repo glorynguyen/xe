@@ -40,14 +40,14 @@ function validatePayload(payload: unknown, operation: PartOutboxOperation): Payl
     throw new PartOutboxOperationError('Part operation requires an object payload.');
   }
   const data = payload as Payload;
-  if (data.userId !== operation.userId) {
-    throw new PartOutboxOperationError('Part payload owner does not match the account.');
-  }
   if (data.vehicleId !== undefined &&
       (typeof data.vehicleId !== 'string' || !data.vehicleId.trim())) {
     throw new PartOutboxOperationError('Part Vehicle reference must be a non-empty remote ID.');
   }
   if (operation.operationType === 'delete') return data;
+  if (data.userId !== operation.userId) {
+    throw new PartOutboxOperationError('Part payload owner does not match the account.');
+  }
 
   if (typeof data.name !== 'string' || !data.name.trim() || data.name.length > 256) {
     throw new PartOutboxOperationError('Part name must contain 1–256 characters.');
