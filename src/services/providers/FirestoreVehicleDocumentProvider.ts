@@ -39,7 +39,7 @@ export class FirestoreVehicleDocumentProvider implements IVehicleDocumentProvide
           : null;
         if (cancelled) return;
         const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
-        if (identity) constraints.push(where('vehicleId', 'in', [identity.remoteId, identity.localId]));
+        if (identity) constraints.push(where('vehicleId', '==', identity.remoteId));
         const q = query(collection(db, 'vehicleDocuments'), ...constraints);
         if (cancelled) return;
         unsubscribe = onSnapshot(q, (snapshot) => {
