@@ -218,7 +218,7 @@ describe('deliverOilChangeMutation', () => {
     mocks.get.mockResolvedValueOnce(existing({ vehicleId: 'another-vehicle' }));
     await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
 
-    mocks.get.mockResolvedValueOnce(existing({ revision: -1 })).mockResolvedValueOnce(parent());
+    mocks.get.mockResolvedValueOnce(existing({ revision: -1 }));
     await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
 
     mocks.get.mockResolvedValueOnce(existing({ revision: Number.MAX_SAFE_INTEGER })).mockResolvedValueOnce(parent());
