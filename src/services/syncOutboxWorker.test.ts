@@ -142,6 +142,33 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
   });
 
+  test('recovers expired in-scope leases before claiming newer pending work', async () => {
+    const pending = entry({ sequence: 1, operationId: 'pending-first' });
+    const expired = entry({
+      sequence: 2,
+      operationId: 'expired-second',
+      status: 'inFlight',
+      claimToken: 'expired-claim',
+      leaseExpiresAt: new Date(Date.now() - 1_000),
+    });
+    mocks.entries = [pending, expired];
+    const claimOrder: number[] = [];
+    mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => {
+      claimOrder.push(sequence);
+      return {
+        sequence, operationId: sequence === 2 ? 'expired-second' : 'pending-first',
+        userId: 'u1', claimToken: 'lease-1', claimedAt: new Date(),
+        leaseExpiresAt: new Date(Date.now() + 120_000),
+      };
+    });
+    mocks.get.mockImplementation(async (sequence: number) =>
+      claimedEntry(sequence === 2 ? expired : pending),
+    );
+
+    await processVehicleSyncOutbox('u1', 1);
+    expect(claimOrder[0]).toBe(2);
+  });
+
   test('claims and acknowledges a Vehicle create with its remote revision', async () => {
     await expect(processSyncOutbox('u1')).resolves.toMatchObject({
       considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0,
