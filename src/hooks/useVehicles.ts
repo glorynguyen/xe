@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { AuthUser, Vehicle } from '../types';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
-import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
+import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
 import { syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
@@ -117,7 +117,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         // thread, but a queue larger than one batch still makes progress.
         do {
           replayRequestedRef.current = false;
-          const result = await processVehicleSyncOutbox(user.uid);
+          const result = await processAccountSyncOutbox(user.uid);
           lastBatchClaimed = result.claimed;
           batchCount += 1;
           shouldDrainNextBatch =
@@ -131,13 +131,13 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         const wakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
-            entry.entityType === 'vehicle' &&
+            ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType) &&
             entry.nextAttemptAt instanceof Date &&
             Number.isFinite(entry.nextAttemptAt.getTime()) &&
             entry.nextAttemptAt.getTime() > Date.now()
           ) return [entry.nextAttemptAt.getTime()];
           // Account-wide lease arbitration also needs a wake-up when an
-          // out-of-scope entity lease expires; Vehicle will only requeue it.
+          // out-of-scope entity lease expires; the next account pass will requeue it.
           if (
             entry.status === 'inFlight' &&
             entry.leaseExpiresAt instanceof Date &&
@@ -212,7 +212,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
-        .filter((entry) => entry.entityType === 'vehicle').toArray(),
+        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType)).toArray(),
     ).subscribe({
       next: (pendingEntries) => {
         if (!initialized) {

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useVehicles, clearVehicleSyncReady, markVehicleSyncReady } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
-import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
+import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
@@ -20,7 +20,7 @@ vi.mock('../contexts/AuthContext', () => ({
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
 vi.mock('../services/syncOutboxWorker', () => ({
-  processVehicleSyncOutbox: vi.fn().mockResolvedValue({
+  processAccountSyncOutbox: vi.fn().mockResolvedValue({
     considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
   }),
 }));
@@ -66,41 +66,41 @@ describe('useVehicles', () => {
 
   test('clears readiness when the same UID starts a new AuthContext session', async () => {
     const firstSession = { uid: 'same-user' };
-    localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'vehicle', status: 'pending' }];
+    localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'maintenanceRecord', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user: firstSession });
     const { rerender } = renderHook(() => useVehicles({ syncRuntime: true }));
 
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
       detail: { userId: 'same-user' },
     }));
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(1));
 
-    vi.mocked(processVehicleSyncOutbox).mockClear();
+    vi.mocked(processAccountSyncOutbox).mockClear();
     (useAuth as any).mockReturnValue({ user: null });
     rerender();
     (useAuth as any).mockReturnValue({ user: { uid: 'same-user' } });
     rerender();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(processVehicleSyncOutbox).not.toHaveBeenCalled();
+    expect(processAccountSyncOutbox).not.toHaveBeenCalled();
   });
 
   test('restores readiness when a page hook mounts after the App readiness event', async () => {
     const user = { uid: 'late-mounted-page', email: null, displayName: null, photoURL: null };
-    localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'vehicle', status: 'pending' }];
+    localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'maintenanceRecord', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user);
 
     renderHook(() => useVehicles({ syncRuntime: true }));
     const page = renderHook(() => useVehicles());
 
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
-    vi.mocked(processVehicleSyncOutbox).mockClear();
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+    vi.mocked(processAccountSyncOutbox).mockClear();
 
     await act(async () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
   });
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
@@ -108,7 +108,7 @@ describe('useVehicles', () => {
     localDbMocks.entries = Array.from({ length: 11 }, (_, index) => ({
       operationId: `queue-op-${index}`, entityType: 'vehicle', status: 'pending',
     }));
-    vi.mocked(processVehicleSyncOutbox)
+    vi.mocked(processAccountSyncOutbox)
       .mockResolvedValueOnce({
         considered: 10, claimed: 10, completed: 10, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
       })
@@ -121,7 +121,7 @@ describe('useVehicles', () => {
       detail: { userId: 'queue-user' },
     }));
 
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(2));
   });
 
   test('schedules a retry at the persisted nextAttemptAt without another user event', async () => {
@@ -129,12 +129,12 @@ describe('useVehicles', () => {
     vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
     localDbMocks.entries = [{
       userId: 'retry-user',
-      entityType: 'vehicle',
+      entityType: 'maintenanceRecord',
       status: 'pending',
       operationId: 'retry-op',
       nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
     }];
-    vi.mocked(processVehicleSyncOutbox)
+    vi.mocked(processAccountSyncOutbox)
       .mockResolvedValueOnce({
         considered: 1, claimed: 1, completed: 0, retried: 1, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
       })
@@ -153,12 +153,12 @@ describe('useVehicles', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1);
+      expect(processAccountSyncOutbox).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_100);
       });
-      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2);
+      expect(processAccountSyncOutbox).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
       localDbMocks.entries = [];

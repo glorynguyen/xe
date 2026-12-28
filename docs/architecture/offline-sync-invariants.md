@@ -2,41 +2,41 @@
 
 ## Scope and current rollout boundary
 
-This document describes the authenticated Vehicle offline-first path. Vehicle reads and
-mutations are local-first; the automatic replay entry point dispatches Vehicle operations
-only. Other entity adapters exist, but this rollout does not activate them.
+This document describes the authenticated Vehicle, Maintenance Record, and custom ReminderType offline-first path. Their reads and mutations are local-first; the App-owned account replay runtime dispatches these three entity types. Inspection and Vehicle Document adapters remain dormant.
 
 No Firestore Rules, indexes, Storage, Hosting, production data, or Firebase deployment
 changes are part of this architecture.
 
 ## End-to-end architecture
 
-1. **Domain mutation** — `IndexedDBVehicleProvider` performs authenticated create,
-   update, and delete operations under the IndexedDB mutation lock. It verifies account
-   ownership and stable remote identity before changing an existing row.
-2. **Atomic local intent** — a Dexie read/write transaction writes the local Vehicle row,
-   identity-map association, and immutable outbox intent together. A failed transaction
-   must leave none of those partial effects committed. Update/delete operations record
-   same-entity ordering and explicit cross-entity dependencies.
+1. **Domain mutation** — authenticated Vehicle, Maintenance Record, and custom
+   ReminderType providers perform create, update, and delete operations under the
+   IndexedDB mutation lock. They verify account ownership and stable remote identity
+   before changing an existing row.
+2. **Atomic local intent** — a Dexie read/write transaction writes each local entity row,
+   identity-map association where needed, and immutable outbox intent together. A failed
+   transaction must leave none of those partial effects committed. Update/delete
+   operations record same-entity ordering and explicit cross-entity dependencies.
 3. **Coordination and lease** — `claimOutboxOperation` uses a Dexie transaction and an
    account-wide single-flight lease. The claim token fences stale workers; renewal and
    completion must verify owner, token, and expiry. The account lease serializes delivery,
    but does not imply ordering between unrelated entities; explicit dependencies express
    cross-entity ordering.
-4. **Worker** — `processVehicleSyncOutbox` selects Vehicle work only. It may requeue an
-   expired out-of-scope lease, but it must never call another entity's adapter. Work is
-   processed in bounded batches.
-5. **Remote reconciliation** — Vehicle adapters use Firestore transactions, stable
-   operation IDs, owner checks, revision checks, and deletion tombstones. A retry of an
-   operation whose remote outcome is unknown must be idempotent.
+4. **Worker** — `processAccountSyncOutbox` selects Vehicle, custom ReminderType, and
+   Maintenance Record work. It may requeue an expired out-of-scope lease, but it must
+   never call Inspection or Vehicle Document adapters. Work is processed in bounded batches.
+5. **Remote reconciliation** — Vehicle and Maintenance Record adapters use Firestore
+   transactions, stable operation IDs, owner checks, revision checks, and deletion
+   tombstones. A retry of an operation whose remote outcome is unknown must be idempotent.
 6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie
    in a transaction. A snapshot may not overwrite a row with unresolved local intent or
    regress its revision. A deleting tombstone remains hidden and cannot be resurrected by
    an older active snapshot.
-7. **Lifecycle scheduler** — one App-owned Vehicle sync runtime is responsible for
-   snapshot mirroring, outbox observation, reconnect, bounded batch continuation, retry
-   deadlines, and lease expiry. Page-level `useVehicles()` hooks delegate replay requests
-   to that runtime; they must not create independent mirror subscriptions or schedulers.
+7. **Lifecycle scheduler** — one App-owned account sync runtime is responsible for
+   Vehicle snapshot mirroring, outbox observation, reconnect, bounded batch continuation,
+   retry deadlines, and lease expiry for the enabled Vehicle/ReminderType/Maintenance
+   Record slice. Page-level `useVehicles()` hooks delegate replay requests to that runtime;
+   they must not create independent mirror subscriptions or schedulers.
    The runtime stops when ownership changes or the network is unavailable and resumes
    from durable IndexedDB state.
 8. **Identifier boundaries** — UI Vehicle and ReminderType references use stable local
@@ -65,9 +65,9 @@ changes are part of this architecture.
 - **S5 — Single-flight fencing:** at most one live account lease may own delivery.
   A stale token, expired lease, or changed owner cannot acknowledge or release a newer
   claim.
-- **S6 — Adapter isolation:** a Vehicle-only worker never dispatches a non-Vehicle
-  adapter. Releasing an expired out-of-scope lease only returns that operation to
-  pending; it does not execute it.
+- **S6 — Adapter isolation:** the account worker dispatches only Vehicle, custom
+  ReminderType, and Maintenance Record adapters. Inspection and Vehicle Document work
+  remain dormant; releasing an expired out-of-scope lease only returns it to pending.
 - **S7 — Ordering:** earlier unresolved operations for the same entity block later
   operations. Cross-entity ordering is represented by explicit operation dependencies,
   not by accidental global sequence order.
@@ -123,9 +123,10 @@ and no unresolved fail-closed legacy lease remaining.
 
 ## Known limitations
 
-- Non-Vehicle adapters remain dormant in this rollout. A Vehicle operation with an
-  unacknowledged dependency on another entity correctly waits; this phase does not
-  activate that entity's adapter.
+- Inspection and Vehicle Document adapters remain dormant in this rollout. Vehicle and
+  Maintenance Record operations may depend on custom ReminderType operations, so that
+  adapter is enabled with them. Receipt-photo blobs remain outside account sync: this
+  replay only sends record metadata/references and does not upload binary photo content.
 - A legacy `inFlight` operation with no valid lease expiry remains fail-closed because
   the remote outcome cannot be inferred safely. This is a manual-reconciliation state,
   not an automatically recoverable retry.

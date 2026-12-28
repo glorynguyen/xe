@@ -47,7 +47,7 @@ vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: moc
 vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
 vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
 
-import { processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
+import { processAccountSyncOutbox, processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -127,6 +127,34 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
     expect(mocks.maintenance).not.toHaveBeenCalled();
     expect(mocks.claim).toHaveBeenCalledTimes(1);
+  });
+
+  test('account replay dispatches Vehicle, ReminderType, and Maintenance Record work only', async () => {
+    mocks.entries = [
+      entry({ sequence: 1, entityType: 'vehicle' }),
+      entry({ sequence: 2, entityType: 'reminderType', localId: 'custom-type' }),
+      entry({ sequence: 3, entityType: 'maintenanceRecord', localId: 'record-3' }),
+      entry({ sequence: 4, entityType: 'inspectionLog', localId: 'inspection-4' }),
+      entry({ sequence: 5, entityType: 'vehicleDocument', localId: 'document-5' }),
+    ];
+    mocks.get.mockImplementation(async (sequence: number) => {
+      const source = mocks.entries.find((item) => item.sequence === sequence)!;
+      return claimedEntry(source as ReturnType<typeof entry>);
+    });
+    mocks.claim.mockImplementation(async ({ sequence }: { sequence: number }) => ({
+      sequence, operationId: `op-${sequence}`, userId: 'u1', claimToken: 'lease-1',
+      claimedAt: new Date(), leaseExpiresAt: new Date(Date.now() + 120000),
+    }));
+
+    await expect(processAccountSyncOutbox('u1', 10)).resolves.toMatchObject({
+      claimed: 3, completed: 3, blocked: 0,
+    });
+    expect(mocks.vehicle).toHaveBeenCalledTimes(1);
+    expect(mocks.reminderType).toHaveBeenCalledTimes(1);
+    expect(mocks.maintenance).toHaveBeenCalledTimes(1);
+    expect(mocks.inspection).not.toHaveBeenCalled();
+    expect(mocks.vehicleDocument).not.toHaveBeenCalled();
+    expect(mocks.claim).toHaveBeenCalledTimes(3);
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
@@ -252,6 +280,26 @@ describe('account-scoped sync outbox worker', () => {
       updates: expect.objectContaining({
         lastError: 'invalid payload',
         blockedReason: 'invalid payload',
+      }),
+    }));
+  });
+
+  test('blocks a Maintenance Record revision conflict without retrying it blindly', async () => {
+    const source = entry({ entityType: 'maintenanceRecord', localId: 'record-1' });
+    mocks.entries = [source];
+    mocks.get.mockResolvedValue(claimedEntry(source));
+    mocks.maintenance.mockRejectedValue(Object.assign(
+      new Error('Maintenance Record revision conflict: expected 2, found 3.'),
+      { kind: 'conflict' },
+    ));
+
+    await expect(processAccountSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1, blocked: 1, retried: 0, completed: 0,
+    });
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'blocked',
+      updates: expect.objectContaining({
+        blockedReason: expect.stringContaining('revision conflict'),
       }),
     }));
   });
