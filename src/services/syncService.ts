@@ -923,7 +923,6 @@ export class SyncService {
                   entityType: 'part',
                   localId: part.id,
                   remoteId,
-                  remoteRevision: 1,
                   createdAt: timestamp,
                   updatedAt: timestamp,
                 });
