@@ -308,14 +308,13 @@ test('atomically records a Vehicle delete after earlier Vehicle operations', asy
       createdAt: now,
       updatedAt: now,
     });
-    let missingIdentityError = '';
+    let localOnlyDeleteError = '';
     try {
       await provider.deleteVehicle(String(unmappedVehicleId));
     } catch (error) {
-      missingIdentityError = error instanceof Error ? error.message : String(error);
+      localOnlyDeleteError = error instanceof Error ? error.message : String(error);
     }
-    const unmappedVehiclePreserved = Boolean(await localDb.vehiclesTable.get(unmappedVehicleId));
-    await localDb.vehiclesTable.delete(unmappedVehicleId);
+    const localOnlyVehicleRemoved = !(await localDb.vehiclesTable.get(unmappedVehicleId));
 
     await provider.deleteVehicle(String(vehicleId));
     const finalState = {
@@ -329,8 +328,8 @@ test('atomically records a Vehicle delete after earlier Vehicle operations', asy
     database.close();
     return {
       failure,
-      missingIdentityError,
-      unmappedVehiclePreserved,
+      localOnlyDeleteError,
+      localOnlyVehicleRemoved,
       vehicleId,
       remoteId,
       afterFailure,
@@ -339,8 +338,8 @@ test('atomically records a Vehicle delete after earlier Vehicle operations', asy
   });
 
   expect(result.failure).toContain('injected delete outbox failure');
-  expect(result.missingIdentityError).toContain('has no remote identity');
-  expect(result.unmappedVehiclePreserved).toBe(true);
+  expect(result.localOnlyDeleteError).toBe('');
+  expect(result.localOnlyVehicleRemoved).toBe(true);
   expect(result.afterFailure.vehicle).toEqual(
     expect.objectContaining({
       id: result.vehicleId,
