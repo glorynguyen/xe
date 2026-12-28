@@ -52,8 +52,8 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('crypto', { randomUUID: vi.fn()
-      .mockReturnValueOnce('maintenance-record-remote-id')
       .mockReturnValueOnce('create-operation')
+      .mockReturnValueOnce('maintenance-record-remote-id')
       .mockReturnValueOnce('update-operation')
       .mockReturnValueOnce('delete-operation') });
     provider = new IndexedDBMaintenanceRecordProvider('account-1');
@@ -137,10 +137,10 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     });
     const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
     expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
-      'account-1', 'added-photo', 'upload', expect.any(Date),
+      'account-1', 'added-photo', 'upload', expect.any(Date), 'update-operation_added-photo_upload',
     );
     expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
-      'account-1', 'removed-photo', 'delete', expect.any(Date),
+      'account-1', 'removed-photo', 'delete', expect.any(Date), 'update-operation_removed-photo_delete',
     );
     expect(enqueueReceiptPhotoJobInTransaction).not.toHaveBeenCalledWith(
       'account-1', 'keep-photo', expect.anything(), expect.anything(),
@@ -156,7 +156,7 @@ describe('IndexedDBMaintenanceRecordProvider authenticated outbox writes', () =>
     await provider.deleteMaintenanceRecord('21');
     const { enqueueReceiptPhotoJobInTransaction } = await import('../receiptPhotoJobs');
     expect(enqueueReceiptPhotoJobInTransaction).toHaveBeenCalledWith(
-      'account-1', 'photo-to-delete', 'delete', expect.any(Date),
+      'account-1', 'photo-to-delete', 'delete', expect.any(Date), 'delete-operation_photo-to-delete_delete',
     );
   });
 
