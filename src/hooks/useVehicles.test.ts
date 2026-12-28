@@ -21,7 +21,7 @@ vi.mock('../contexts/AuthContext', () => ({
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
 vi.mock('../services/receiptPhotoWorker', () => ({
-  processReceiptPhotoJobs: vi.fn().mockResolvedValue({ claimed: 0, cloudClaimed: 0, completed: 0, failed: 0, skipped: 0, stale: 0 }),
+  processReceiptPhotoJobs: vi.fn().mockResolvedValue({ claimed: 0, cloudClaimed: 0, completed: 0, failed: 0, skipped: 0, stale: 0, hasMoreReconciliation: false }),
 }));
 vi.mock('../services/syncOutboxWorker', () => ({
   processAccountSyncOutbox: vi.fn().mockResolvedValue({
