@@ -35,12 +35,16 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
     orderBy('date', 'desc'),
   );
 
+  let checklistHasServerSnapshot = false;
   const stopChecklist = onSnapshot(
     checklistQuery,
     { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.fromCache) return;
-      const changed = snapshot.docChanges().filter((change) => change.type !== 'removed');
+      const changed = checklistHasServerSnapshot
+        ? snapshot.docChanges().filter((change) => change.type !== 'removed')
+        : snapshot.docs.map((doc) => ({ doc, type: 'added' as const }));
+      checklistHasServerSnapshot = true;
       for (const change of changed) {
         const document = change.doc;
         enqueue(() => materializeInspectionChecklistSnapshot(userId, {
@@ -52,12 +56,17 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
     (error) => console.error('Inspection checklist snapshot listener failed:', error),
   );
 
+  let logsHaveServerSnapshot = false;
   const stopLogs = onSnapshot(
     logsQuery,
     { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.fromCache) return;
-      for (const change of snapshot.docChanges()) {
+      const changes = logsHaveServerSnapshot
+        ? snapshot.docChanges()
+        : snapshot.docs.map((doc) => ({ doc, type: 'added' as const }));
+      logsHaveServerSnapshot = true;
+      for (const change of changes) {
         const document = change.doc;
         if (change.type === 'removed') {
           enqueue(() => removeInspectionLogSnapshot(userId, document.id));

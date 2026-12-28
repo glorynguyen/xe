@@ -46,6 +46,7 @@ describe('Inspection snapshot subscriptions', () => {
   test('ignores cache-only snapshots and materializes server documents', async () => {
     type MockSnapshot = {
       metadata: { fromCache: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
       docChanges: () => Array<{ type: string; doc: { id: string; data: () => Record<string, unknown> } }>;
     };
     const callbacks: Array<(snapshot: MockSnapshot) => void> = [];
@@ -59,16 +60,19 @@ describe('Inspection snapshot subscriptions', () => {
     await Promise.resolve();
     expect(mockChecklist).not.toHaveBeenCalled();
 
-    callbacks[0]({ metadata: { fromCache: false }, docChanges: () => [{ type: 'added', doc: document }] });
-    callbacks[1]({ metadata: { fromCache: false }, docChanges: () => [
-      { type: 'added', doc: { id: 'log-1', data: () => ({ userId: 'user-1' }) } },
-      { type: 'removed', doc: { id: 'log-2', data: () => ({}) } },
-    ] });
+    const logDocument = { id: 'log-1', data: () => ({ userId: 'user-1' }) };
+    // Server metadata can arrive after a cache snapshot with no docChanges;
+    // the first authoritative snapshot must still materialize its full docs.
+    callbacks[0]({ metadata: { fromCache: false }, docs: [document], docChanges: () => [] });
+    callbacks[1]({ metadata: { fromCache: false }, docs: [logDocument], docChanges: () => [] });
     await vi.waitFor(() => {
       expect(mockChecklist).toHaveBeenCalledWith('user-1', { id: 'user-1_vehicle-1', data: { userId: 'user-1' } });
       expect(mockLog).toHaveBeenCalledWith('user-1', { id: 'log-1', data: { userId: 'user-1' } });
-      expect(mockRemove).toHaveBeenCalledWith('user-1', 'log-2');
     });
+    callbacks[1]({ metadata: { fromCache: false }, docs: [logDocument], docChanges: () => [
+      { type: 'removed', doc: { id: 'log-2', data: () => ({}) } },
+    ] });
+    await vi.waitFor(() => expect(mockRemove).toHaveBeenCalledWith('user-1', 'log-2'));
     stop();
   });
 
