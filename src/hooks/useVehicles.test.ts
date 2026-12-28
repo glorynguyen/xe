@@ -73,16 +73,16 @@ describe('useVehicles', () => {
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
       detail: { userId: 'same-user' },
     }));
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(1));
 
-    vi.mocked(processVehicleSyncOutbox).mockClear();
+    vi.mocked(processAccountSyncOutbox).mockClear();
     (useAuth as any).mockReturnValue({ user: null });
     rerender();
     (useAuth as any).mockReturnValue({ user: { uid: 'same-user' } });
     rerender();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(processVehicleSyncOutbox).not.toHaveBeenCalled();
+    expect(processAccountSyncOutbox).not.toHaveBeenCalled();
   });
 
   test('restores readiness when a page hook mounts after the App readiness event', async () => {
@@ -94,13 +94,13 @@ describe('useVehicles', () => {
     renderHook(() => useVehicles({ syncRuntime: true }));
     const page = renderHook(() => useVehicles());
 
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
-    vi.mocked(processVehicleSyncOutbox).mockClear();
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+    vi.mocked(processAccountSyncOutbox).mockClear();
 
     await act(async () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledWith(user.uid));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
   });
 
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
@@ -108,7 +108,7 @@ describe('useVehicles', () => {
     localDbMocks.entries = Array.from({ length: 11 }, (_, index) => ({
       operationId: `queue-op-${index}`, entityType: 'vehicle', status: 'pending',
     }));
-    vi.mocked(processVehicleSyncOutbox)
+    vi.mocked(processAccountSyncOutbox)
       .mockResolvedValueOnce({
         considered: 10, claimed: 10, completed: 10, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
       })
@@ -121,7 +121,7 @@ describe('useVehicles', () => {
       detail: { userId: 'queue-user' },
     }));
 
-    await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(2));
   });
 
   test('schedules a retry at the persisted nextAttemptAt without another user event', async () => {
@@ -134,7 +134,7 @@ describe('useVehicles', () => {
       operationId: 'retry-op',
       nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
     }];
-    vi.mocked(processVehicleSyncOutbox)
+    vi.mocked(processAccountSyncOutbox)
       .mockResolvedValueOnce({
         considered: 1, claimed: 1, completed: 0, retried: 1, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
       })
@@ -153,12 +153,12 @@ describe('useVehicles', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1);
+      expect(processAccountSyncOutbox).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_100);
       });
-      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2);
+      expect(processAccountSyncOutbox).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
       localDbMocks.entries = [];
