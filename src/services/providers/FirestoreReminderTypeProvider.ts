@@ -132,8 +132,11 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
   }
 
   public async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> {
+    const remoteUpdates = updates.vehicleId !== undefined
+      ? { ...updates, vehicleId: (await resolveVehicleIdentity(this.userId, updates.vehicleId)).remoteId }
+      : updates;
     const docRef = doc(db, 'reminderTypes', id);
-    await updateDoc(docRef, cleanData(updates));
+    await updateDoc(docRef, cleanData(remoteUpdates));
   }
 
   public async delete(id: string): Promise<void> {
