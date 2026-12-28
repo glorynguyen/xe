@@ -1,4 +1,5 @@
 import { withIndexedDbMutationLock } from '../indexedDbCoordination';
+import { getOutboxOperationsForEntity } from '../outboxQueries';
 import { liveQuery } from 'dexie';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import localDb, {
@@ -32,7 +33,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     onUpdate: (state: InspectionChecklistState | null) => void,
   ): () => void {
     const subscription = liveQuery(async () => {
-      const state = await inspectionChecklistStatesTable.get(vehicleId);
+      const state = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
       return state && (state.userId ?? 'local') === this.userId ? state : undefined;
     }).subscribe({
       next: (localState) => onUpdate(localState ? this.mapToChecklistState(localState) : null),
@@ -63,13 +64,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       );
     }
 
-    const operations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', String(numericId), 0],
-        [this.userId, 'vehicle', String(numericId), Number.MAX_SAFE_INTEGER],
-      )
-      .toArray();
+    const operations = await getOutboxOperationsForEntity(this.userId, 'vehicle', String(numericId));
     const pending = operations.filter((operation) => operation.status !== 'acknowledged');
     if (pending.some((operation) => operation.operationType === 'delete')) {
       throw new Error('Cannot write Inspection data for a Vehicle pending deletion.');
@@ -84,7 +79,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     vehicleId: string,
     checkedItems: Record<string, boolean>,
   ): Promise<void> { return withIndexedDbMutationLock(async () => {
-    const now = new Date();
+    let now = new Date();
     const localState: LocalInspectionChecklistState = {
       vehicleId,
       userId: this.userId,
@@ -102,7 +97,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
         const reference = await this.getRemoteVehicleReference(vehicleId);
-        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
         if (existing && (existing.userId ?? 'local') !== this.userId) {
           throw new Error('Inspection checklist state belongs to another account.');
         }
@@ -116,24 +111,41 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
         const hadRemoteIdentity = Boolean(identity);
+        const previousOperations = await getOutboxOperationsForEntity(this.userId, 'inspectionChecklistState', vehicleId);
+        const latestOperationAt = previousOperations.reduce(
+          (latest, operation) => Math.max(latest, operation.createdAt.getTime()),
+          0,
+        );
+        const previousWatermark = Math.max(
+          identity?.remoteRevision ?? 0,
+          identity?.updatedAt.getTime() ?? 0,
+          latestOperationAt,
+        );
+        if (now.getTime() <= previousWatermark) {
+          now = new Date(previousWatermark + 1);
+          localState.updatedAt = now;
+        }
         if (!identity) {
           await syncIdentityMapTable.add({
             userId: this.userId,
             entityType: 'inspectionChecklistState',
             localId: vehicleId,
             remoteId,
+            remoteDeleted: false,
+            remoteSource: 'canonical',
             createdAt: now,
+            updatedAt: now,
+          });
+        } else {
+          // A new local save after a prior delete is a deliberate resurrection.
+          // Clear the local tombstone before enqueueing the ordered upsert.
+          await syncIdentityMapTable.update(identity.id!, {
+            remoteDeleted: false,
+            remoteSource: 'canonical',
             updatedAt: now,
           });
         }
 
-        const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionChecklistState', vehicleId, 0],
-            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
-          )
-          .toArray();
         const dependencies = Array.from(
           new Set([
             ...reference.dependencies,
@@ -169,9 +181,9 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
 
   public async clearChecklistState(vehicleId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
     if (this.userId === 'local') {
-      const existing = await inspectionChecklistStatesTable.get(vehicleId);
+      const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
       if (existing && (existing.userId ?? 'local') === this.userId) {
-        await inspectionChecklistStatesTable.delete(vehicleId);
+        await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).delete();
       }
       return;
     }
@@ -180,7 +192,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
       'rw',
       [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
-        const existing = await inspectionChecklistStatesTable.get(vehicleId);
+        const existing = await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).first();
         if (!existing || (existing.userId ?? 'local') !== this.userId) return;
         const reference = await this.getRemoteVehicleReference(vehicleId);
         const expectedRemoteId = `${this.userId}_${reference.remoteVehicleId}`;
@@ -191,22 +203,37 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         if (identity && identity.remoteId !== expectedRemoteId) {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
+        const previousWatermark = Math.max(
+          identity?.remoteRevision ?? 0,
+          identity?.updatedAt.getTime() ?? 0,
+        );
+        const tombstoneAt = new Date(Math.max(Date.now(), previousWatermark + 1));
+        // The remote delete uses operation.createdAt as its timestamp. Keep the
+        // local intent watermark strictly earlier so its own cloud tombstone can
+        // be materialized after acknowledgement.
+        const deleteOperationAt = new Date(tombstoneAt.getTime() + 1);
         if (!identity) {
           await syncIdentityMapTable.add({
             userId: this.userId,
             entityType: 'inspectionChecklistState',
             localId: vehicleId,
             remoteId: expectedRemoteId,
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            remoteDeleted: true,
+            remoteSource: 'canonical',
+            createdAt: tombstoneAt,
+            updatedAt: tombstoneAt,
+          });
+        } else {
+          await syncIdentityMapTable.update(identity.id!, {
+            remoteDeleted: true,
+            remoteSource: 'canonical',
+            updatedAt: tombstoneAt,
           });
         }
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionChecklistState', vehicleId, 0],
-            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
-          )
+          .where('entityType')
+          .equals('inspectionChecklistState')
+          .filter((operation) => operation.userId === this.userId && operation.localId === vehicleId)
           .toArray();
         const dependencies = Array.from(
           new Set([
@@ -225,11 +252,11 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           operationType: 'delete',
           payload: { vehicleId: reference.remoteVehicleId },
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: deleteOperationAt,
           status: 'pending',
           attemptCount: 0,
         });
-        await inspectionChecklistStatesTable.delete(vehicleId);
+        await inspectionChecklistStatesTable.where('vehicleId').equals(vehicleId).delete();
       },
     );
   
@@ -333,13 +360,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error(`Inspection log ${logId} has no remote identity; refusing an unsafe delete.`);
         }
         const reference = await this.getRemoteVehicleReference(existing.vehicleId);
-        const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionLog', logId, 0],
-            [this.userId, 'inspectionLog', logId, Number.MAX_SAFE_INTEGER],
-          )
-          .toArray();
+        const previousOperations = await getOutboxOperationsForEntity(this.userId, 'inspectionLog', logId);
         const dependencies = Array.from(
           new Set([
             ...reference.dependencies,
@@ -348,6 +369,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
               .map((operation) => operation.operationId),
           ]),
         );
+        const deletedAt = new Date();
         await syncOutboxTable.add({
           operationId: createStableId(),
           userId: this.userId,
@@ -357,9 +379,13 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           operationType: 'delete',
           payload: { vehicleId: reference.remoteVehicleId },
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: deletedAt,
           status: 'pending',
           attemptCount: 0,
+        });
+        await syncIdentityMapTable.update(identity.id!, {
+          remoteDeleted: true,
+          updatedAt: deletedAt,
         });
         await inspectionLogsTable.delete(logId);
       },

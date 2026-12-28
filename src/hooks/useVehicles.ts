@@ -16,6 +16,7 @@ type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 // after App's migration event must still observe the same ready account.
 let readyUserSession: AuthUser | null = null;
 export function markVehicleSyncReady(user: AuthUser): void { readyUserSession = user; }
+export function isVehicleSyncReady(user: AuthUser): boolean { return readyUserSession === user; }
 export function clearVehicleSyncReady(user?: AuthUser): void {
   if (!user || readyUserSession === user) readyUserSession = null;
 }
@@ -149,7 +150,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         const outboxWakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
-            ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType) &&
+            ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType) &&
             entry.nextAttemptAt instanceof Date &&
             Number.isFinite(entry.nextAttemptAt.getTime()) &&
             entry.nextAttemptAt.getTime() > Date.now()
@@ -244,7 +245,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
-        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord'].includes(entry.entityType)).toArray(),
+        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType)).toArray(),
     ).subscribe({
       next: (pendingEntries) => {
         if (!initialized) {

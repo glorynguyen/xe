@@ -42,6 +42,7 @@ import { flushErrorReports } from './services/errorReporting';
 import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
 import { useReminderTypes } from './hooks/useReminderTypes';
 import { useVehicles, markVehicleSyncReady, clearVehicleSyncReady } from './hooks/useVehicles';
+import { useInspectionSyncRuntime } from './hooks/useInspectionSyncRuntime';
 import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
 import {
@@ -65,6 +66,7 @@ function AppContent() {
   const { vehicles, loading: vehiclesLoading } = useVehicles({ syncRuntime: true });
   const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
+  useInspectionSyncRuntime(user);
   const [currentPage, setCurrentPage] = useState<Page>('landing');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [selectedOilChangeId, setSelectedOilChangeId] = useState<string | null>(null);

@@ -1,16 +1,13 @@
 import { InspectionChecklistState, InspectionLog, AuthUser } from '../../types';
-import { FirestoreInspectionProvider } from './FirestoreInspectionProvider';
 import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
 import { IInspectionProvider, InspectionLogData } from './types';
 
 export function getInspectionProvider(
   user: AuthUser | null,
-  isOffline: boolean,
+  _isOffline?: boolean,
 ): IInspectionProvider {
-  if (user && !isOffline) {
-    return new FirestoreInspectionProvider(user.uid);
-  }
-
+  // Authenticated Inspection UI always reads and mutates Dexie. Firestore is
+  // a one-way snapshot source owned by the App-level Inspection sync runtime.
   return new IndexedDBInspectionProvider(user?.uid ?? 'local');
 }
 
