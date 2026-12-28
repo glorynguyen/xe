@@ -93,3 +93,13 @@ The Rules source needs owner-only, parent-aware rules for `fuelRecords` and `par
 - No weakening or deleting existing tests to make CI green.
 - No automatic ownership assignment of unclaimed device-local history.
 - No production deployment from this branch.
+
+
+## Implementation progress
+
+- [x] Enable account-worker dispatch for already-journaled Vehicle Document operations and include its retry/lease deadlines in the App-owned replay scheduler.
+- [x] Add worker regression coverage for account replay dispatching Vehicle Document work.
+- [ ] Move Vehicle Document UI reads/writes fully to Dexie-first and add owner-scoped cloud snapshot reconciliation before claiming the entity is fully converged.
+- [ ] Implement Fuel, Parts, and legacy oil-change providers, adapters, snapshots, account lifecycle, cascade/rules, and adversarial tests.
+
+The initial Vehicle Document slice is intentionally partial: enabling replay does not itself make the UI Dexie-first or materialize cloud-only documents into Dexie.
