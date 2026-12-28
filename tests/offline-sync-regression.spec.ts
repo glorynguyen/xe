@@ -146,12 +146,23 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     const { IndexedDBMaintenanceRecordProvider } = await import(
       /* @vite-ignore */ '/src/services/providers/IndexedDBMaintenanceRecordProvider.ts'
     );
-    await new IndexedDBMaintenanceRecordProvider(uid).addMaintenanceRecord({
+    const provider = new IndexedDBMaintenanceRecordProvider(uid);
+    await provider.addMaintenanceRecord({
       vehicleId: String(localVehicleId),
       reminderTypeId: 'oil-change',
       date: new Date('2026-12-27T00:00:00.000Z'),
       odometer: 52000,
       notes: 'Offline maintenance replay regression',
+    });
+    const records = await (await import(/* @vite-ignore */ '/src/services/localDb.ts'))
+      .maintenanceRecordsTable.toArray();
+    const created = records.find((record: { userId?: string; notes?: string }) =>
+      record.userId === uid && record.notes === 'Offline maintenance replay regression',
+    );
+    if (!created?.id) throw new Error('Offline Maintenance Record was not persisted locally');
+    await provider.updateMaintenanceRecord(String(created.id), {
+      odometer: 53000,
+      notes: 'Updated offline maintenance replay regression',
     });
   }, { uid: user.localId, localVehicleId: localCreate.id });
 
@@ -162,7 +173,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     return outbox.filter((entry) =>
       entry.entityType === 'maintenanceRecord' && entry.status === 'pending',
     ).map((entry) => entry.operationType);
-  }).toEqual(['create']);
+  }).toEqual(['create', 'update']);
 
   // Inspection remains out of scope and must not be dispatched by this rollout.
   await page.evaluate(async (uid) => {
@@ -213,7 +224,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       queryVehicles(request, signedIn.idToken, user.localId),
     ]);
     const document = cloud.find((doc) =>
-      doc.fields?.notes?.stringValue === 'Offline maintenance replay regression',
+      doc.fields?.notes?.stringValue === 'Updated offline maintenance replay regression',
     );
     const remoteVehicle = vehicles.find((doc) =>
       doc.fields?.nickname?.stringValue === updatedName,
@@ -221,11 +232,13 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     return document ? {
       vehicleIdMatches: document.fields?.vehicleId?.stringValue === remoteVehicle?.name?.split('/').pop(),
       revision: document.fields?.revision?.integerValue,
+      odometer: document.fields?.odometer?.integerValue,
       isDeleted: document.fields?.isDeleted?.booleanValue,
     } : null;
   }).toEqual({
     vehicleIdMatches: true,
-    revision: '1',
+    revision: '2',
+    odometer: '53000',
     isDeleted: false,
   });
 
@@ -333,20 +346,20 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       operationId: string; entityType: string; status: string; acknowledgedRevision?: number;
     }>;
     const vehicleOperations = outbox.filter((entry) => entry.entityType === 'vehicle');
-    const maintenance = outbox.find((entry) => entry.entityType === 'maintenanceRecord');
+    const maintenanceOperations = outbox.filter((entry) => entry.entityType === 'maintenanceRecord');
     const sentinel = outbox.find((entry) => entry.operationId === `inspection-sentinel-${user.localId}`);
     return {
       vehicleStatuses: vehicleOperations.map((entry) => entry.status).sort(),
       revisions: vehicleOperations.map((entry) => entry.acknowledgedRevision).sort(),
-      maintenanceStatus: maintenance?.status,
-      maintenanceRevision: maintenance?.acknowledgedRevision,
+      maintenanceStatuses: maintenanceOperations.map((entry) => entry.status).sort(),
+      maintenanceRevisions: maintenanceOperations.map((entry) => entry.acknowledgedRevision).sort(),
       sentinelStatus: sentinel?.status,
     };
   }).toEqual({
     vehicleStatuses: ['acknowledged', 'acknowledged'],
     revisions: [1, 2],
-    maintenanceStatus: 'acknowledged',
-    maintenanceRevision: 1,
+    maintenanceStatuses: ['acknowledged', 'acknowledged'],
+    maintenanceRevisions: [1, 2],
     sentinelStatus: 'pending',
   });
   await expect.poll(async () => {
