@@ -1,0 +1,95 @@
+# Offline-First expansion plan: all remaining vehicle data
+
+**Status:** Approved scope; implementation plan and source-level findings only.  
+**Branch:** `feat/offline-first-completion-batch`  
+**Base:** `main` at `28b00cb47a27a0929f0c3c3f37f61fbd1b33d1c1`
+
+## Approved expansion
+
+Extend the Dexie-first, durable-outbox architecture to:
+
+- Vehicle Documents
+- Fuel records
+- Parts inventory
+- Legacy oil-change rows
+
+Keep existing Vehicle, Maintenance Record, custom ReminderType, Inspection, and receipt-photo behavior intact. Do not add Firebase Functions. Do not broaden to unrelated data.
+
+## Source-level findings
+
+1. `vehicleDocumentOutboxAdapter.ts` and local Vehicle Document outbox writes already exist, but `processAccountSyncOutbox` intentionally excludes `vehicleDocument`. The adapter is dormant by invariant S6.
+2. Fuel records are local-only in `useFuelRecords.ts`; their current write boundary writes directly to `fuelRecordsTable` under the IndexedDB mutation lock. There is no account outbox adapter or Firestore rules match for `fuelRecords`.
+3. Parts inventory is local-only in `useParts.ts`; its create/update/quantity-adjust/delete actions write directly to `partsTable`. There is no account outbox adapter or Firestore rules match for `parts`.
+4. Legacy oil changes have both IndexedDB and Firestore providers. Their current Firestore mutations use direct `addDoc/updateDoc/deleteDoc`, not the durable outbox. Local oil-change primary keys are auto-increment numbers; Firestore document IDs are strings.
+5. The current account migration/ownership recovery deliberately excludes legacy oil changes, Fuel, and Parts from returning-account legacy claims. The account status/download/cache-replacement paths also need review before these entities can safely participate.
+6. The current Vehicle delete cascade must be audited for all four collections. A child collection cannot be considered synchronized merely because its local row is deleted.
+7. Firestore Rules currently define `oilChanges` and `vehicleDocuments`, but do not define `fuelRecords` or `parts`; unmatched paths are denied by default. Existing oil-change rules do not yet express the same revisioned receipt/tombstone contract as Maintenance Records.
+
+## Entity and identity policy
+
+- Keep `oilChanges` as a distinct legacy entity/collection in this rollout. Do not silently convert these rows into Maintenance Records: that would change the domain representation and can duplicate historical service events. Any later consolidation needs an explicit migration with deduplication evidence.
+- Keep local primary keys unchanged. Use the existing account/entity/local-ID ↔ remote-ID identity map; never infer that a local key is a Firestore key.
+- For Fuel and Parts, persist stable remote identity and operation identity before first delivery. Retries must reuse them.
+- For Parts quantity changes, define and test the conflict contract before enabling replay. Do not blindly replay stale absolute quantities or convert an adjustment into an unsafe increment.
+- For all vehicle children, require an active, owner-matched remote Vehicle parent on create/update. Deletes must remain replayable during the parent's deleting lifecycle.
+- Preserve user-wide vs vehicle-scoped semantics exactly as the current domain types define them.
+
+## Required implementation slices
+
+### A. Enable Vehicle Documents safely
+- Verify local create/update/delete are atomic with identity mapping and outbox intent.
+- Add the adapter to the account worker only after validating payload, parent, tombstone, retry, and snapshot behavior.
+- Add owner-scoped cloud snapshot materialization and pending-intent protection if missing.
+- Replace dormant invariant S6 with explicit enabled-adapter coverage.
+
+### B. Fuel records
+- Move hook mutations behind a repository/provider boundary.
+- Add atomic Dexie entity + identity + outbox transactions.
+- Add an idempotent Firestore adapter with strict payload/owner/parent validation and durable delete semantics.
+- Add account-scoped snapshot reconciliation and restart/reconnect scheduling.
+
+### C. Parts inventory
+- Move hook mutations behind a repository/provider boundary.
+- Treat add, update, quantity adjustment, and delete as explicit domain operations.
+- Define revision/conflict semantics for concurrent quantity changes; never use blind non-idempotent increments on replay.
+- Add atomic local intent, Firestore adapter, snapshot reconciliation, and account runtime integration.
+
+### D. Legacy oil changes
+- Retire connectivity-selected direct Firestore writes in favor of Dexie-first mutations and outbox replay.
+- Preserve numeric local IDs and persist Firestore ID mappings.
+- Support existing cloud `oilChanges` documents and older local rows without generating duplicate historical events.
+- Decide/implement explicit migration behavior for rows currently owned by `local`; never silently attribute device-local history to the first account that signs in.
+- Keep oil-change history distinct from Maintenance Records during this rollout.
+
+### E. Cross-cutting lifecycle and integrity
+- Extend account ownership claim/recovery, sync status, cache clear, cloud download, and transaction table scopes for the new entities.
+- A cloud download must not clear or overwrite pending local operations.
+- Vehicle deletion must preserve local atomic cascade and remote tombstone/dependency ordering across every synchronized child collection.
+- Ensure logout/account switch stops old-session replay and prevents cross-account materialization.
+- Preserve bounded batch size, single-flight lease fencing, same-entity ordering, explicit cross-entity dependencies, and ambiguous-outcome idempotency.
+
+## Firestore Rules and deployment boundary
+
+The Rules source needs owner-only, parent-aware rules for `fuelRecords` and `parts`, plus appropriate tombstone/revision constraints for the expanded replay contract. Existing `oilChanges` and `vehicleDocuments` rules must be reviewed against their adapters. Rules changes may be included in this PR for review and Emulator testing, but must not be deployed to production by this work. No Firebase Functions, production Rules/Indexes/Storage/Hosting deployment, or other infrastructure mutation is authorized by this plan.
+
+## Required verification before declaring complete
+
+- Dexie real IndexedDB transaction rollback for each mutation and each identity/outbox insert.
+- Schema migration from every supported prior DB version, proving no implicit owner claim and no outbox rows created by schema upgrades.
+- Per-entity create/update/delete and stable retry identity.
+- Account A/B isolation, logout/login same UID, account switch during remote request, and multi-tab single-flight.
+- Vehicle parent create dependency, child create/update/delete ordering, Vehicle tombstone cascade, and no orphan child delivery.
+- Parts concurrent quantity changes and conflict recovery.
+- Cloud snapshot vs pending local write/delete/tombstone races.
+- Queue > batch limit, retry deadline, expired lease, ambiguous remote outcome, network interruption, and app restart.
+- Firebase Emulator integration for every new adapter and Rules path.
+- Browser offline → local mutation → reconnect → cloud verification for each UI workflow.
+- Full typecheck, lint, build, unit suite, Emulator suite, and E2E on the final PR head SHA.
+
+## Explicit non-goals
+
+- No Firebase Functions.
+- No silent conversion of oil changes into Maintenance Records.
+- No weakening or deleting existing tests to make CI green.
+- No automatic ownership assignment of unclaimed device-local history.
+- No production deployment from this branch.
