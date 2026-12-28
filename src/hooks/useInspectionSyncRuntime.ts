@@ -44,7 +44,7 @@ export function useInspectionSyncRuntime(): void {
     let cancelled = false;
     const provider = new FirestoreInspectionProvider(user.uid);
     let unsubscribeLogs = () => {};
-    const subscriptions = new Map<number, () => void>();
+    const subscriptions = new Map<number, { remoteId: string; unsubscribe: () => void }>();
     let previousVehicleIdentityKey: string | null = null;
     const identitySubscription = liveQuery(() =>
       syncIdentityMapTable.where('userId').equals(user.uid).toArray()
@@ -67,29 +67,41 @@ export function useInspectionSyncRuntime(): void {
       error: (error) => console.error('Unable to observe Vehicle identities for Inspection sync:', error),
     });
 
-    const vehicleSubscription = liveQuery(() =>
-      vehiclesTable.where('userId').equals(user.uid).toArray(),
-    ).subscribe({
-      next: (vehicles) => {
+    const vehicleSubscription = liveQuery(async () => {
+      const [vehicles, identities] = await Promise.all([
+        vehiclesTable.where('userId').equals(user.uid).toArray(),
+        syncIdentityMapTable.where('userId').equals(user.uid).toArray(),
+      ]);
+      const vehicleIdentities = new Map(
+        identities
+          .filter((identity) => identity.entityType === 'vehicle')
+          .map((identity) => [identity.localId, identity.remoteId]),
+      );
+      return vehicles.flatMap((vehicle) => {
+        if (typeof vehicle.id !== 'number') return [];
+        const remoteId = vehicleIdentities.get(String(vehicle.id));
+        return remoteId ? [{ localId: vehicle.id, remoteId }] : [];
+      });
+    }).subscribe({
+      next: (mappedVehicles) => {
         if (cancelled) return;
-        const currentIds = new Set(vehicles
-          .map((vehicle) => vehicle.id)
-          .filter((id): id is number => typeof id === 'number'));
-        for (const [id, unsubscribe] of subscriptions) {
-          if (!currentIds.has(id)) {
-            unsubscribe();
+        const currentIds = new Set(mappedVehicles.map((vehicle) => vehicle.localId));
+        for (const [id, subscription] of subscriptions) {
+          const current = mappedVehicles.find((vehicle) => vehicle.localId === id);
+          if (!current || current.remoteId !== subscription.remoteId) {
+            subscription.unsubscribe();
             subscriptions.delete(id);
           }
         }
-        for (const vehicle of vehicles) {
-          if (typeof vehicle.id !== 'number' || subscriptions.has(vehicle.id)) continue;
-          subscriptions.set(
-            vehicle.id,
-            provider.getChecklistState(String(vehicle.id), () => {}),
-          );
+        for (const vehicle of mappedVehicles) {
+          if (subscriptions.has(vehicle.localId)) continue;
+          subscriptions.set(vehicle.localId, {
+            remoteId: vehicle.remoteId,
+            unsubscribe: provider.getChecklistState(String(vehicle.localId), () => {}),
+          });
         }
       },
-      error: (error) => console.error('Unable to observe local Vehicles for Inspection sync:', error),
+      error: (error) => console.error('Unable to observe local Vehicle identities for Inspection sync:', error),
     });
 
     return () => {
@@ -97,7 +109,7 @@ export function useInspectionSyncRuntime(): void {
       vehicleSubscription.unsubscribe();
       identitySubscription.unsubscribe();
       unsubscribeLogs();
-      for (const unsubscribe of subscriptions.values()) unsubscribe();
+      for (const subscription of subscriptions.values()) subscription.unsubscribe();
       subscriptions.clear();
     };
   }, [user, readySession, isOnline]);
