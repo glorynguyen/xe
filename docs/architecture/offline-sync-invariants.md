@@ -22,9 +22,9 @@ changes are part of this architecture.
    completion must verify owner, token, and expiry. The account lease serializes delivery,
    but does not imply ordering between unrelated entities; explicit dependencies express
    cross-entity ordering.
-4. **Worker** — `processVehicleSyncOutbox` selects Vehicle work only. It may requeue an
-   expired out-of-scope lease, but it must never call another entity's adapter. Work is
-   processed in bounded batches.
+4. **Worker** — `processAccountSyncOutbox` selects Vehicle, custom ReminderType, and
+   Maintenance Record work. It may requeue an expired out-of-scope lease, but it must
+   never call Inspection or Vehicle Document adapters. Work is processed in bounded batches.
 5. **Remote reconciliation** — Vehicle and Maintenance Record adapters use Firestore
    transactions, stable operation IDs, owner checks, revision checks, and deletion
    tombstones. A retry of an operation whose remote outcome is unknown must be idempotent.
