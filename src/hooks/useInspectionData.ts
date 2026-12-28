@@ -14,25 +14,12 @@ export function useInspectionData(vehicleId?: string) {
   }>({ checkedItems: {} });
   const [historyLogs, setHistoryLogs] = useState<InspectionLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(true);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const { user } = useAuth();
 
-  const provider = useMemo(() => getInspectionProvider(user, isOffline), [user, isOffline]);
+  const provider = useMemo(() => getInspectionProvider(user), [user]);
   const repository = useMemo(() => new InspectionRepository(provider), [provider]);
   const checkedItems = checklistState.vehicleId === vehicleId ? checklistState.checkedItems : {};
   const checklistLoading = !!vehicleId && checklistState.vehicleId !== vehicleId;
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
 
   useEffect(() => {
     if (!vehicleId) {
