@@ -8,6 +8,7 @@ import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
 import { receiptPhotoJobsTable, syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
+import { subscribeToReceiptPhotoIntentChanges } from '../services/receiptPhotoIntentReconciliation';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
@@ -291,6 +292,29 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       error: (error) => console.error('Unable to observe receipt photo jobs:', error),
     });
     return () => subscription.unsubscribe();
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
+
+
+  // Wake an online tab when another device publishes or completes a cloud intent.
+  // The subscription filters out inFlight lease churn; this layer coalesces bursts.
+  useEffect(() => {
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
+    let wakeTimer: number | null = null;
+    const unsubscribe = subscribeToReceiptPhotoIntentChanges(
+      user.uid,
+      () => {
+        if (!navigator.onLine || wakeTimer !== null) return;
+        wakeTimer = window.setTimeout(() => {
+          wakeTimer = null;
+          replayWhenOnline();
+        }, 250);
+      },
+      (error) => console.error('Unable to observe cloud receipt photo intents:', error),
+    );
+    return () => {
+      unsubscribe();
+      if (wakeTimer !== null) window.clearTimeout(wakeTimer);
+    };
   }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
 
   // Replay directly from the browser event as well as the online-state effect.
