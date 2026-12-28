@@ -87,7 +87,7 @@ describe('Maintenance Record snapshot reconciliation', () => {
     const result = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
     expect(result.inserted).toBe(0);
     expect(result.updated).toBe(1);
-    expect(await maintenanceRecordsTable.count()).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(1);
     const identity = await syncIdentityMapTable
       .where('[userId+entityType+remoteId]').equals(['user-1', 'maintenanceRecord', 'record-cloud']).first();
     expect(identity?.localId).toBe(String(localId));
@@ -101,7 +101,7 @@ describe('Maintenance Record snapshot reconciliation', () => {
     await expect(materializeMaintenanceRecordSnapshot('user-1', [
       snapshot({ odometer: Number.NaN }),
     ])).rejects.toThrow('invalid odometer');
-    expect(await maintenanceRecordsTable.count()).toBe(0);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
 
   test('fails closed for cross-account or unmapped parent snapshots', async () => {
