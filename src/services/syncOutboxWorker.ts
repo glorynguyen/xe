@@ -273,6 +273,19 @@ export async function processSyncOutbox(
   return result;
 }
 
+/**
+ * Replays the currently enabled account data slice. ReminderType is included
+ * because Maintenance Record operations may depend on a pending custom type;
+ * inspection and document adapters remain dormant.
+ */
+export function processAccountSyncOutbox(
+  userId: string,
+  limit = DEFAULT_BATCH_SIZE,
+  now = new Date(),
+): Promise<SyncOutboxWorkerResult> {
+  return processSyncOutbox(userId, limit, now, ['vehicle', 'reminderType', 'maintenanceRecord']);
+}
+
 /** Replays only Vehicle operations; non-Vehicle work is never dispatched. */
 export function processVehicleSyncOutbox(
   userId: string,
