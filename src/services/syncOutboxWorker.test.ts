@@ -129,7 +129,7 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
-  test('account replay dispatches Vehicle, ReminderType, Maintenance Record, and Inspection work only', async () => {
+  test('account replay dispatches enabled Vehicle, ReminderType, Maintenance Record, Inspection, and Vehicle Document work', async () => {
     mocks.entries = [
       entry({ sequence: 1, entityType: 'vehicle' }),
       entry({ sequence: 2, entityType: 'reminderType', localId: 'custom-type' }),
@@ -148,14 +148,14 @@ describe('account-scoped sync outbox worker', () => {
     }));
 
     await expect(processAccountSyncOutbox('u1', 10)).resolves.toMatchObject({
-      claimed: 5, completed: 5, blocked: 0,
+      claimed: 6, completed: 6, blocked: 0,
     });
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
     expect(mocks.reminderType).toHaveBeenCalledTimes(1);
     expect(mocks.maintenance).toHaveBeenCalledTimes(1);
     expect(mocks.inspection).toHaveBeenCalledTimes(2);
-    expect(mocks.vehicleDocument).not.toHaveBeenCalled();
-    expect(mocks.claim).toHaveBeenCalledTimes(5);
+    expect(mocks.vehicleDocument).toHaveBeenCalledTimes(1);
+    expect(mocks.claim).toHaveBeenCalledTimes(6);
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
