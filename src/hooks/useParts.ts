@@ -22,7 +22,8 @@ export function useParts(vehicleId?: string) {
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = await partsTable.where('userId').equals(userId).toArray();
+      const records = (await partsTable.toArray())
+        .filter((part) => (part.userId ?? 'local') === userId);
       const scopedRecords = vehicleId
         ? records.filter((part) => part.vehicleId === vehicleId)
         : records;
