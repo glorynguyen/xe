@@ -255,6 +255,24 @@ describe('SyncService', () => {
     });
   });
 
+    test('counts account-owned legacy oil, Fuel and Parts rows as local data', async () => {
+      (vehiclesTable.toArray as any).mockResolvedValue([]);
+      (oilChangesTable.toArray as any).mockResolvedValue([{ id: 4, userId, vehicleId: 1 }]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId }]);
+      (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId }]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      (getDocs as any).mockResolvedValue({ empty: true });
+
+      const status = await syncService.checkSyncStatus();
+
+      expect(status.hasLocalData).toBe(true);
+      expect(status.hasUnclaimedLocalData).toBe(false);
+    });
+
   describe('performInitialMigration', () => {
     test('should migrate local data to cloud', async () => {
       const localVehicles = [{ id: 1, userId, nickname: 'Car 1', createdAt: new Date() }];
