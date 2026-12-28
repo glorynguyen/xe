@@ -194,6 +194,7 @@ export function useVehicles() {
         if (!initialized) {
           initialized = true;
           previousPendingIds = new Set(pendingEntries.map((entry) => entry.operationId));
+          if (pendingEntries.length > 0) replayWhenOnline();
           return;
         }
         const now = Date.now();
@@ -208,13 +209,6 @@ export function useVehicles() {
     });
     return () => subscription.unsubscribe();
   }, [user, syncReadyUser, replayWhenOnline]);
-
-  // Startup/reconnect must inspect durable state once after readiness, including
-  // operations whose persisted retry deadline is still in the future.
-  useEffect(() => {
-    if (!user || syncReadyUser !== user || isOffline) return;
-    replayWhenOnline();
-  }, [user, syncReadyUser, isOffline, replayWhenOnline]);
 
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
