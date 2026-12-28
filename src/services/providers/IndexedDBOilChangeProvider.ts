@@ -1,190 +1,201 @@
+import { liveQuery } from 'dexie';
 import { withIndexedDbMutationLock } from '../indexedDbCoordination';
-import { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
-import { oilChangesTable, LocalOilChange } from '../localDb';
-import { OilChange } from '../../types';
+import type { IOilChangeProvider, OilChangeData, OilChangeUpdateData } from './types';
+import localDb, {
+  oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable,
+  type LocalOilChange,
+} from '../localDb';
+import type { OilChange } from '../../types';
+
+const stableId = () => crypto.randomUUID();
+function localVehicleId(value: string): number {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) throw new Error('Invalid local Vehicle ID for legacy Oil Change.');
+  return id;
+}
+function localRecordId(value: string): number {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) throw new Error('Invalid legacy Oil Change ID.');
+  return id;
+}
+function remoteId(userId: string, id: number) {
+  return `legacy_${userId}_oilChange_${id}`;
+}
+function revision(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Legacy Oil Change revision is invalid.');
+  return value;
+}
 
 export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   constructor(private readonly userId = 'local') {}
-  private subscribers: Array<(data: OilChange[]) => void> = [];
-  private currentVehicleIdFilter: string | undefined;
 
-  private async fetchAndNotify(onUpdate: (data: OilChange[]) => void, vehicleId?: string) {
-    try {
-      let query;
-      if (vehicleId) {
-        // Dexie's `where` is more efficient for filtering
-        query = oilChangesTable
-          .where('vehicleId')
-          .equals(parseInt(vehicleId))
-          .reverse()
-          .sortBy('date');
-      } else {
-        query = oilChangesTable.orderBy('date').reverse().toArray();
-      }
-
-      const localChanges = await query;
-      const formattedChanges = localChanges.filter((c) => (c.userId ?? 'local') === this.userId).map(
-        (c) =>
-          ({
-            ...c,
-            id: c.id!.toString(),
-            userId: c.userId ?? 'local',
-          }) as unknown as OilChange,
-      );
-
-      onUpdate(formattedChanges);
-    } catch (error) {
-      console.error('Error loading local oil changes:', error);
-      onUpdate([]);
-    }
+  getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
+    const subscription = liveQuery(async () => {
+      const rows = await oilChangesTable.where('userId').equals(this.userId).toArray();
+      return rows
+        .filter((row) => !vehicleId || row.vehicleId === localVehicleId(vehicleId))
+        .sort((a, b) => b.date.getTime() - a.date.getTime())
+        .map((row) => ({
+          ...row, id: String(row.id), vehicleId: String(row.vehicleId),
+          userId: row.userId ?? 'local',
+        }) as OilChange);
+    }).subscribe({
+      next: onUpdate,
+      error: (error) => { console.error('Error observing legacy Oil Changes:', error); onUpdate([]); },
+    });
+    return () => subscription.unsubscribe();
   }
 
-  private async notifySubscribers(vehicleId?: string) {
-    const localChanges = await this.fetchOilChanges(vehicleId);
-    this.subscribers.forEach((sub) => sub(localChanges));
+  private async parentDependency(vehicleId: number, allowDeleting = false) {
+    const vehicle = await vehiclesTable.get(vehicleId);
+    if (!vehicle || (vehicle.userId ?? 'local') !== this.userId) {
+      throw new Error('Legacy Oil Change parent Vehicle is missing or not owned by this account.');
+    }
+    if (!allowDeleting && vehicle.lifecycle === 'deleting') {
+      throw new Error('Cannot mutate a legacy Oil Change while its Vehicle is deleting.');
+    }
+    const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals([this.userId, 'vehicle', String(vehicleId)]).first();
+    if (!identity?.remoteId) throw new Error('Legacy Oil Change parent Vehicle has no remote identity.');
+    const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
+      .between([this.userId, 'vehicle', String(vehicleId), 0],
+        [this.userId, 'vehicle', String(vehicleId), Number.MAX_SAFE_INTEGER]).toArray();
+    const pending = operations.filter((entry) => entry.status !== 'acknowledged');
+    if (!allowDeleting && pending.some((entry) => entry.operationType === 'delete')) {
+      throw new Error('Cannot mutate a legacy Oil Change while its Vehicle is pending deletion.');
+    }
+    return { remoteVehicleId: identity.remoteId, dependencies: pending.map((entry) => entry.operationId) };
   }
 
-  private async fetchOilChanges(vehicleId?: string): Promise<OilChange[]> {
-    try {
-      let query;
-      if (vehicleId) {
-        query = oilChangesTable
-          .where('vehicleId')
-          .equals(parseInt(vehicleId))
-          .reverse()
-          .sortBy('date');
-      } else {
-        query = oilChangesTable.orderBy('date').reverse().toArray();
-      }
-      const localChanges = await query;
-      return localChanges.filter((c) => (c.userId ?? 'local') === this.userId).map(
-        (c) =>
-          ({
-            ...c,
-            id: c.id!.toString(),
-          }) as unknown as OilChange,
-      );
-    } catch (error) {
-      console.error('Error loading local oil changes:', error);
-      return [];
-    }
+  private previousOperations(localId: string) {
+    return syncOutboxTable.where('[userId+entityType+localId+sequence]')
+      .between([this.userId, 'oilChange', localId, 0],
+        [this.userId, 'oilChange', localId, Number.MAX_SAFE_INTEGER]).toArray();
   }
 
-  public getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
-    this.subscribers.push(onUpdate);
-    this.currentVehicleIdFilter = vehicleId;
-    this.fetchAndNotify(onUpdate, vehicleId);
-
-    // Return an unsubscribe function
-    return () => {
-      const index = this.subscribers.indexOf(onUpdate);
-      if (index > -1) {
-        this.subscribers.splice(index, 1);
-      }
-    };
-  }
-
-  public async addOilChange(data: OilChangeData): Promise<void> { return withIndexedDbMutationLock(async () => {
-    const newOilChange: Omit<LocalOilChange, 'id'> = {
-      ...data,
-      vehicleId: parseInt(data.vehicleId, 10), // convert string → number
-      userId: this.userId,
-      createdAt: new Date(),
-    };
-
-    await oilChangesTable.add(newOilChange);
-  
-}); }
-
-  public async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> { return withIndexedDbMutationLock(async () => {
-    const idNum = parseInt(oilChangeId, 10);
-    if (isNaN(idNum)) {
-      throw new Error('Invalid oilChangeId for IndexedDB operation.');
-    }
-
-    const existing = await oilChangesTable.get(idNum);
-    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-
-    // Convert updates to match LocalOilChange types
-    const dataToUpdate: Partial<LocalOilChange> = {};
-
-    if (updates.date !== undefined) {
-      dataToUpdate.date = updates.date;
-    }
-
-    if (updates.odometer !== undefined) {
-      dataToUpdate.odometer = updates.odometer;
-    }
-
-    if (updates.notes !== undefined) {
-      dataToUpdate.notes = updates.notes;
-    }
-
-    if (updates.vehicleId !== undefined) {
-      dataToUpdate.vehicleId = parseInt(updates.vehicleId, 10);
-    }
-
-    await oilChangesTable.update(idNum, dataToUpdate);
-  
-}); }
-
-  public async deleteOilChange(oilChangeId: string): Promise<void> { return withIndexedDbMutationLock(async () => {
-    const idNum = parseInt(oilChangeId, 10);
-    if (isNaN(idNum)) {
-      throw new Error('Invalid oilChangeId for IndexedDB operation.');
-    }
-    const existing = await oilChangesTable.get(idNum);
-    if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-    await oilChangesTable.delete(idNum);
-
-    await this.notifySubscribers(this.currentVehicleIdFilter);
-  
-}); }
-
-  public async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
-    const vehicleIdNum = parseInt(vehicleId, 10);
-    if (isNaN(vehicleIdNum)) {
-      throw new Error('Invalid vehicleId for IndexedDB operation.');
-    }
-
-    const lastChanges = await oilChangesTable
-      .where('vehicleId')
-      .equals(vehicleIdNum)
-      .and((record) => (record.userId ?? 'local') === this.userId)
-      .reverse()
-      .sortBy('date');
-    if (lastChanges.length === 0) {
-      return null;
-    }
-
-    const lastChange = lastChanges[0];
+  private payload(record: LocalOilChange, vehicleId: string) {
     return {
-      ...lastChange,
-      id: lastChange.id!.toString(),
-      userId: lastChange.userId ?? 'local',
-      vehicleId: lastChange.vehicleId.toString(),
-    } as unknown as OilChange;
+      userId: this.userId, vehicleId, date: record.date,
+      odometer: record.odometer, ...(record.notes !== undefined ? { notes: record.notes } : {}),
+      createdAt: record.createdAt,
+    };
+  }
+
+  async addOilChange(data: OilChangeData): Promise<void> {
+    return withIndexedDbMutationLock(async () => {
+      const vehicleId = localVehicleId(data.vehicleId);
+      const now = new Date();
+      const record: Omit<LocalOilChange, 'id'> = {
+        ...data, vehicleId, userId: this.userId,
+        ...(this.userId !== 'local' ? { syncRevision: 1 } : {}),
+        createdAt: now,
+      };
+      if (this.userId === 'local') { await oilChangesTable.add(record); return; }
+      await localDb.transaction('rw',
+        [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+        async () => {
+          const parent = await this.parentDependency(vehicleId);
+          const id = await oilChangesTable.add(record);
+          const localId = String(id);
+          const remote = remoteId(this.userId, id);
+          await syncIdentityMapTable.add({
+            userId: this.userId, entityType: 'oilChange', localId, remoteId: remote,
+            createdAt: now, updatedAt: now,
+          });
+          await syncOutboxTable.add({
+            operationId: stableId(), userId: this.userId, entityType: 'oilChange',
+            localId, remoteId: remote, operationType: 'create',
+            payload: this.payload({ ...record, id }, parent.remoteVehicleId),
+            baseRevision: 0, dependsOnOperationIds: parent.dependencies,
+            createdAt: now, status: 'pending', attemptCount: 0,
+          });
+        });
+    });
+  }
+
+  async updateOilChange(oilChangeId: string, updates: OilChangeUpdateData): Promise<void> {
+    return withIndexedDbMutationLock(async () => {
+      const id = localRecordId(oilChangeId);
+      const existing = await oilChangesTable.get(id);
+      if (!existing || (existing.userId ?? 'local') !== this.userId) return;
+      if ('vehicleId' in updates && String(updates.vehicleId ?? '') !== String(existing.vehicleId)) {
+        throw new Error('Legacy Oil Change Vehicle reference is immutable during sync.');
+      }
+      const { vehicleId: _vehicleId, ...safeUpdates } = updates;
+      void _vehicleId;
+      if (this.userId === 'local') { await oilChangesTable.update(id, safeUpdates); return; }
+
+      await localDb.transaction('rw',
+        [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+        async () => {
+          const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+            .equals([this.userId, 'oilChange', String(id)]).first();
+          if (!identity?.remoteId) throw new Error('Legacy Oil Change has no remote identity.');
+          const parent = await this.parentDependency(existing.vehicleId);
+          const previous = (await this.previousOperations(String(id)))
+            .filter((entry) => entry.status !== 'acknowledged');
+          const baseRevision = revision(existing.syncRevision ?? identity.remoteRevision ?? 0);
+          const updated: LocalOilChange = {
+            ...existing, ...safeUpdates, syncRevision: baseRevision + 1,
+          };
+          await syncOutboxTable.add({
+            operationId: stableId(), userId: this.userId, entityType: 'oilChange',
+            localId: String(id), remoteId: identity.remoteId, operationType: 'update',
+            payload: this.payload(updated, parent.remoteVehicleId),
+            baseRevision,
+            dependsOnOperationIds: Array.from(new Set([
+              ...previous.map((entry) => entry.operationId), ...parent.dependencies,
+            ])),
+            createdAt: new Date(), status: 'pending', attemptCount: 0,
+          });
+          await oilChangesTable.put(updated);
+        });
+    });
+  }
+
+  async deleteOilChange(oilChangeId: string): Promise<void> {
+    return withIndexedDbMutationLock(async () => {
+      const id = localRecordId(oilChangeId);
+      if (this.userId === 'local') {
+        const row = await oilChangesTable.get(id);
+        if (row && (row.userId ?? 'local') === this.userId) await oilChangesTable.delete(id);
+        return;
+      }
+      await localDb.transaction('rw',
+        [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+        async () => {
+          const row = await oilChangesTable.get(id);
+          if (!row || row.userId !== this.userId) return;
+          const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+            .equals([this.userId, 'oilChange', String(id)]).first();
+          if (!identity?.remoteId) throw new Error('Legacy Oil Change has no remote identity.');
+          const parent = await this.parentDependency(row.vehicleId, true);
+          const previous = (await this.previousOperations(String(id)))
+            .filter((entry) => entry.status !== 'acknowledged');
+          const baseRevision = revision(row.syncRevision ?? identity.remoteRevision ?? 0);
+          await syncOutboxTable.add({
+            operationId: stableId(), userId: this.userId, entityType: 'oilChange',
+            localId: String(id), remoteId: identity.remoteId, operationType: 'delete',
+            payload: { vehicleId: parent.remoteVehicleId }, baseRevision,
+            dependsOnOperationIds: Array.from(new Set([
+              ...previous.map((entry) => entry.operationId), ...parent.dependencies,
+            ])),
+            createdAt: new Date(), status: 'pending', attemptCount: 0,
+          });
+          await oilChangesTable.delete(id);
+        });
+    });
+  }
+
+  async getLastOilChange(vehicleId: string): Promise<OilChange | null> {
+    const id = localVehicleId(vehicleId);
+    const rows = await oilChangesTable.where('vehicleId').equals(id)
+      .and((record) => (record.userId ?? 'local') === this.userId)
+      .reverse().sortBy('date');
+    const row = rows[0];
+    return row ? ({
+      ...row, id: String(row.id), vehicleId: String(row.vehicleId),
+      userId: row.userId ?? 'local',
+    } as OilChange) : null;
   }
 }
-
-/*
-ACTION REQUIRED: For this provider to work correctly, the Dexie schema
-in `src/services/localDb.ts` needs updating so `vehicleId` is a string.
-
-// In src/services/localDb.ts:
-
-// 1. Update the LocalOilChange interface
-export interface LocalOilChange {
-  id?: number;
-  vehicleId: string; // <-- MUST BE STRING
-  // ... other fields
-}
-
-// 2. Update the Dexie schema version and definition
-db.version(3).stores({ // Increment version
-  vehicles: '&id, ...', // From previous change
-  oilChanges: '++id, vehicleId, date', // Index vehicleId (string) and date
-}).upgrade(tx => {
-    console.log("Upgrading Dexie schema to v3 for string vehicleId in oilChanges");
-});
-*/
