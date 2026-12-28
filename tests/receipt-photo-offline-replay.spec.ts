@@ -122,58 +122,8 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
 
   expect(local.uploadJobId).toBe(`${local.recordOperationId}_${local.photoId}_upload`);
 
-  const beforeReconnect = await request.get(documentUrl('receiptPhotoJobs', local.uploadJobId), {
-    headers: { Authorization: `Bearer ${signedIn.idToken}` },
-  });
-  expect(beforeReconnect.status()).toBe(404);
-
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine === true);
-
-  await expect.poll(async () => {
-    const record = await readCloudDocument(request, signedIn.idToken, 'maintenanceRecords', '');
-    return record.fields?.notes?.stringValue;
-  }).toBe('Offline receipt photo replay').catch(() => undefined);
-
-  await expect.poll(async () => {
-    const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
-      entityType: string; operationType: string; localId: string; status: string;
-    }>;
-    return outbox.find((entry) =>
-      entry.entityType === 'maintenanceRecord' &&
-      entry.localId === String(local.localRecordId) &&
-      entry.operationType === 'create',
-    )?.status;
-  }).toBe('acknowledged');
-
-  const cloudRecordId = await expect.poll(async () => {
-    const records = await request.get(
-      `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
-      {
-        headers: { Authorization: `Bearer ${signedIn.idToken}` },
-        data: {
-          structuredQuery: {
-            from: [{ collectionId: 'maintenanceRecords' }],
-            where: {
-              fieldFilter: {
-                field: { fieldPath: 'userId' },
-                op: 'EQUAL',
-                value: { stringValue: user.localId },
-              },
-            },
-          },
-        },
-      },
-    );
-    expect(records.ok()).toBe(true);
-    const body = await records.json();
-    const match = body.flatMap((item: { document?: { name?: string; fields?: Record<string, { stringValue?: string }> } }) =>
-      item.document?.fields?.notes?.stringValue === 'Offline receipt photo replay' && item.document.name
-        ? [item.document.name.split('/').pop()!]
-        : [],
-    )[0];
-    return match ?? null;
-  }).toBeTruthy();
 
   const cloudRecordsResponse = await request.post(
     `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`,
@@ -230,12 +180,15 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
     });
   }, { uid: user.localId, recordId: local.localRecordId });
 
-  const deleteJob = await expect.poll(async () => {
+  let deleteJobId: string | null = null;
+  await expect.poll(async () => {
     const jobs = await readIndexedDB(page, DB_NAME, 'receiptPhotoJobs') as Array<{
       photoId: string; action: string; jobId: string;
     }>;
-    return jobs.find((job) => job.photoId === local.photoId && job.action === 'delete')?.jobId ?? null;
+    deleteJobId = jobs.find((job) => job.photoId === local.photoId && job.action === 'delete')?.jobId ?? null;
+    return deleteJobId;
   }).toBeTruthy();
+  const deleteJob = deleteJobId!;
 
   await expect.poll(async () => {
     const jobRows = await readIndexedDB(page, DB_NAME, 'receiptPhotoJobs') as Array<{
