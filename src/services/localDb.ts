@@ -311,21 +311,20 @@ db.version(16)
     }
     if (remoteToLocal.size === 0) return;
 
-    const childTables = [
-      'oilChanges',
-      'maintenanceRecords',
-      'reminderTypes',
-      'inspectionLogs',
-      'fuelRecords',
-      'parts',
-      'vehicleDocuments',
-    ];
-    for (const tableName of childTables) {
+    const normalizeChildTable = async (tableName: string, asNumber: boolean) => {
       await tx.table(tableName).toCollection().modify((record: { vehicleId?: string | number }) => {
         if (record.vehicleId === undefined || record.vehicleId === null) return;
         const localId = remoteToLocal.get(String(record.vehicleId));
-        if (localId !== undefined) record.vehicleId = localId;
+        if (localId !== undefined) record.vehicleId = asNumber ? localId : String(localId);
       });
+    };
+    // Preserve each table's established vehicleId type: legacy relational
+    // tables use numeric Dexie IDs; auxiliary tables use string IDs.
+    for (const tableName of ['oilChanges', 'maintenanceRecords', 'reminderTypes']) {
+      await normalizeChildTable(tableName, true);
+    }
+    for (const tableName of ['inspectionLogs', 'fuelRecords', 'parts', 'vehicleDocuments']) {
+      await normalizeChildTable(tableName, false);
     }
 
     // inspectionChecklistStates uses vehicleId as its primary key, so move
