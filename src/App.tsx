@@ -242,7 +242,7 @@ function AppContent() {
     // Cancel defers claiming legacy device data; it does not pause sync for
     // already account-owned Vehicles and outbox operations.
     if (user) {
-      markVehicleSyncReady(user.uid);
+      markVehicleSyncReady(user);
       window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
     }
     setCurrentPage('today');
