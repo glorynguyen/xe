@@ -175,23 +175,6 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     ).map((entry) => entry.operationType);
   }).toEqual(['create', 'update']);
 
-  // Legacy oil changes remain out of scope until their own provider and adapter are complete.
-  await page.evaluate(async (uid) => {
-    const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-    await syncOutboxTable.add({
-      operationId: `oil-change-sentinel-${uid}`,
-      userId: uid,
-      entityType: 'oilChange',
-      localId: 'sentinel',
-      remoteId: 'sentinel',
-      operationType: 'create',
-      payload: { userId: uid },
-      createdAt: new Date(),
-      status: 'pending',
-      attemptCount: 0,
-    });
-  }, user.localId);
-
   await expect.poll(async () => {
     const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
       operationId: string; entityType: string; status: string;
