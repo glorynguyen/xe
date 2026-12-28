@@ -18,7 +18,10 @@ export function clearVehicleSyncReady(userId?: string): void {
   if (!userId || readyUserId === userId) readyUserId = null;
 }
 
-export function useVehicles() {
+let activeVehicleSyncRuntime: { userId: string; replay: () => void } | null = null;
+
+export function useVehicles(options: { syncRuntime?: boolean } = {}) {
+  const syncRuntime = options.syncRuntime === true;
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
@@ -32,6 +35,7 @@ export function useVehicles() {
   const vehicleProvider = useMemo(() => getVehicleProvider(user, false), [user]);
 
   useEffect(() => {
+    if (!syncRuntime) return;
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
     window.addEventListener('online', handleOnline);
@@ -40,9 +44,10 @@ export function useVehicles() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [syncRuntime]);
 
   useEffect(() => {
+    if (!syncRuntime) return;
     if (!user) {
       clearVehicleSyncReady();
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -53,10 +58,10 @@ export function useVehicles() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncReadyUser(user);
     }
-  }, [user]);
+  }, [user, syncRuntime]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!syncRuntime || !user) return;
     const handleSyncReady = (event: Event) => {
       const detail = (event as VehicleSyncReadyEvent).detail;
       if (detail?.userId === user.uid) {
@@ -66,7 +71,7 @@ export function useVehicles() {
     };
     window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => window.removeEventListener('vehicle-sync-ready', handleSyncReady);
-  }, [user]);
+  }, [user, syncRuntime]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -84,6 +89,12 @@ export function useVehicles() {
   const replayGenerationRef = useRef(0);
 
   const replayWhenOnline = useCallback(() => {
+    if (!syncRuntime) {
+      if (user && activeVehicleSyncRuntime?.userId === user.uid) {
+        activeVehicleSyncRuntime.replay();
+      }
+      return;
+    }
     if (!user || syncReadyUser !== user || !navigator.onLine) return;
     if (replayRunningRef.current) {
       replayRequestedRef.current = true;
@@ -158,9 +169,19 @@ export function useVehicles() {
         }
       }
     })();
-  }, [user, syncReadyUser]);
+  }, [user, syncReadyUser, syncRuntime]);
 
   useEffect(() => {
+    if (!syncRuntime || !user) return;
+    const runtime = { userId: user.uid, replay: replayWhenOnline };
+    activeVehicleSyncRuntime = runtime;
+    return () => {
+      if (activeVehicleSyncRuntime === runtime) activeVehicleSyncRuntime = null;
+    };
+  }, [syncRuntime, user, replayWhenOnline]);
+
+  useEffect(() => {
+    if (!syncRuntime) return;
     replayGenerationRef.current += 1;
     replayRunningRef.current = false;
     replayRequestedRef.current = false;
@@ -177,13 +198,13 @@ export function useVehicles() {
         replayTimerRef.current = null;
       }
     };
-  }, [user]);
+  }, [user, syncRuntime]);
 
   // Watch the durable outbox rather than relying on the page instance that
   // performed a mutation. The App-level hook remains mounted while pages come
   // and go, so every local write wakes the same replay path.
   useEffect(() => {
-    if (!user || syncReadyUser !== user) return;
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
     let initialized = false;
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
@@ -208,27 +229,27 @@ export function useVehicles() {
       error: (error) => console.error('Unable to observe Vehicle outbox:', error),
     });
     return () => subscription.unsubscribe();
-  }, [user, syncReadyUser, replayWhenOnline]);
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
 
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
   // before a durable delete (or any other queued operation) can be delivered.
   useEffect(() => {
-    if (!user || syncReadyUser !== user) return;
+    if (!syncRuntime || !user || syncReadyUser !== user) return;
     const handleOnline = () => replayWhenOnline();
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
-  }, [user, syncReadyUser, replayWhenOnline]);
+  }, [user, syncReadyUser, replayWhenOnline, syncRuntime]);
 
   useEffect(() => {
-    if (!user || syncReadyUser !== user || isOffline) return;
+    if (!syncRuntime || !user || syncReadyUser !== user || isOffline) return;
 
     // Keep the local cache current from owner-scoped Firestore snapshots.
     // materializeVehicleSnapshot preserves all non-acknowledged local intent.
     const cloudMirror = new FirestoreVehicleProvider(user.uid);
     const unsubscribe = cloudMirror.getVehicles(() => {});
     return () => unsubscribe();
-  }, [user, syncReadyUser, isOffline, replayWhenOnline]);
+  }, [user, syncReadyUser, isOffline, replayWhenOnline, syncRuntime]);
 
   const addVehicle = async (vehicleData: VehicleData): Promise<string> => {
     const id = await vehicleProvider.addVehicle(vehicleData);
