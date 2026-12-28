@@ -77,6 +77,30 @@ describe('Vehicle Document snapshot reconciliation', () => {
     expect(identity?.remoteRevision).toBe(updatedAt.getTime());
   });
 
+  test('does not overwrite an unrelated legacy local row on a remote-ID collision', async () => {
+    const vehicleId = await seedVehicle();
+    await vehicleDocumentsTable.add({
+      id: 'document-remote-id',
+      userId,
+      vehicleId: String(vehicleId),
+      type: 'registration',
+      title: 'Different local document',
+      expiryDate: new Date('2028-01-01T00:00:00.000Z'),
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+
+    expect(result.skippedInvalid).toBe(1);
+    expect((await vehicleDocumentsTable.get('document-remote-id'))?.title)
+      .toBe('Different local document');
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first()).toBeUndefined();
+  });
+
   test('does not overwrite local intent while an outbox operation is pending', async () => {
     const vehicleId = await seedVehicle();
     await vehicleDocumentsTable.add({
