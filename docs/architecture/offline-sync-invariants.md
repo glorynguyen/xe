@@ -132,8 +132,10 @@ and no unresolved fail-closed legacy lease remaining.
   transaction creates the matching receipt-photo intent atomically with the record
   revision, so the Storage worker cannot upload/delete against an uncommitted record
   mutation. The App-owned account sync runtime runs the bounded photo worker after the
-  record outbox pass and wakes it on startup, local queue changes, reconnect, and retry
-  deadlines.
+  record outbox pass and wakes it on startup, local queue changes, reconnect, retry
+  deadlines, and owner-scoped Firestore intent transitions from other devices. The cloud
+  listener ignores its initial snapshot and `inFlight` lease churn, coalesces actionable
+  pending/terminal changes, and is removed when the authenticated session changes.
 - Uploads require the originating device's local blob; reconciliation must not import a
   remote upload job onto a device that cannot supply its bytes. Deletes are idempotent and
   may be completed by another account device. Local bytes are removed only after the cloud
