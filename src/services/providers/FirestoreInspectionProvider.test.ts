@@ -184,6 +184,7 @@ describe('FirestoreInspectionProvider', () => {
     expect(provider.getInspectionLogs(onUpdate)).toBe(unsubscribe);
     expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user-1');
     expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
     expect(onUpdate).toHaveBeenCalledWith([expect.objectContaining({
       id: 'log-1',
       date,
@@ -197,7 +198,7 @@ describe('FirestoreInspectionProvider', () => {
     const onError = vi.fn();
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     provider.getInspectionLogs(onError);
-    expect(onError).toHaveBeenCalledWith([]);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith([]));
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });
