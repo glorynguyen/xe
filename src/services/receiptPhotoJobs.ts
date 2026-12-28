@@ -22,6 +22,21 @@ export function getReceiptPhotoRetryDelayMs(attemptCount: number): number {
   );
 }
 
+export function createReceiptPhotoJobId(
+  operationId: string,
+  photoId: string,
+  action: ReceiptPhotoJobAction,
+): string {
+  if (!operationId || !/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) {
+    throw new Error('Invalid receipt photo operation ID.');
+  }
+  if (action !== 'upload' && action !== 'delete') {
+    throw new Error('Unsupported receipt photo job action.');
+  }
+  validateJobInput('receipt-photo-owner', photoId);
+  return `${operationId}_${photoId}_${action}`;
+}
+
 function validateJobInput(userId: string, photoId: string): void {
   if (!userId || userId.includes('/') || !/^[A-Za-z0-9_-]{1,128}$/.test(photoId)) {
     throw new Error('Invalid receipt photo owner or ID.');
@@ -38,12 +53,16 @@ export async function enqueueReceiptPhotoJobInTransaction(
   photoId: string,
   action: ReceiptPhotoJobAction,
   now = new Date(),
+  stableJobId?: string,
 ): Promise<string> {
   validateJobInput(userId, photoId);
   if (action !== 'upload' && action !== 'delete') {
     throw new Error('Unsupported receipt photo job action.');
   }
-  const jobId = crypto.randomUUID();
+  const jobId = stableJobId ?? crypto.randomUUID();
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(jobId)) {
+    throw new Error('Invalid receipt photo job ID.');
+  }
   await receiptPhotoJobsTable.add({
     jobId, userId, photoId, action, status: 'pending',
     attemptCount: 0, createdAt: now, nextAttemptAt: now,
