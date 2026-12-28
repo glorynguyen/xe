@@ -13,6 +13,7 @@ import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
 import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
 import { db } from '../firebase';
+import { resolveVehicleIdentity } from '../vehicleIdentity';
 import { IInspectionProvider, InspectionLogData } from './types';
 
 export class FirestoreInspectionProvider implements IInspectionProvider {
@@ -29,45 +30,54 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     vehicleId: string,
     onUpdate: (state: InspectionChecklistState | null) => void,
   ): () => void {
-    const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId));
-
-    return onSnapshot(
-      stateRef,
-      (snapshot) => {
-        if (!snapshot.exists()) {
+    let unsubscribe = () => {};
+    let cancelled = false;
+    void resolveVehicleIdentity(this.userId, vehicleId).then((identity) => {
+      if (cancelled) return;
+      const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(identity.remoteId));
+      unsubscribe = onSnapshot(
+        stateRef,
+        (snapshot) => {
+          if (!snapshot.exists() || snapshot.data().isDeleted === true) {
+            onUpdate(null);
+            return;
+          }
+          const data = snapshot.data();
+          onUpdate({
+            ...data,
+            id: snapshot.id,
+            vehicleId: identity.localId,
+            updatedAt: data.updatedAt?.toDate() || new Date(),
+          } as InspectionChecklistState);
+        },
+        (error) => {
+          console.error('Error observing inspection checklist state:', error);
           onUpdate(null);
-          return;
-        }
-
-        const data = snapshot.data();
-        if (data.isDeleted === true) {
-          onUpdate(null);
-          return;
-        }
-        onUpdate({
-          ...data,
-          id: snapshot.id,
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-        } as InspectionChecklistState);
-      },
-      (error) => {
-        console.error('Error observing inspection checklist state:', error);
-        onUpdate(null);
-      },
-    );
+        },
+      );
+    }).catch((error) => {
+      console.error('Unable to resolve inspection Vehicle identity:', error);
+      onUpdate(null);
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }
 
   public async saveChecklistState(
     vehicleId: string,
     checkedItems: Record<string, boolean>,
   ): Promise<void> {
-    const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId));
+    const vehicleIdentity = await resolveVehicleIdentity(this.userId, vehicleId);
+    const remoteVehicleId = vehicleIdentity.remoteId;
+    const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(remoteVehicleId));
     const updatedAt = new Date();
     await setDoc(
       stateRef,
       cleanData({
         userId: this.userId,
-        vehicleId,
+        vehicleId: remoteVehicleId,
         checkedItems,
         isDeleted: false,
         updatedAt: Timestamp.fromDate(updatedAt),
@@ -80,7 +90,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
       const vehicleIdentity = await syncIdentityMapTable
         .where('[userId+entityType+remoteId]')
-        .equals([this.userId, 'vehicle', vehicleId])
+        .equals([this.userId, 'vehicle', remoteVehicleId])
         .first();
       // Online vehicle IDs are remote IDs; Dexie Inspection rows are keyed by
       // the local numeric Vehicle ID. Never write a remote ID into that key.
@@ -97,7 +107,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         .equals([this.userId, 'inspectionChecklistState', localVehicleId])
         .first();
       if (identity) {
-        await syncIdentityMapTable.update(identity.id!, { remoteId: this.stateDocId(vehicleId), updatedAt });
+        await syncIdentityMapTable.update(identity.id!, { remoteId: this.stateDocId(remoteVehicleId), updatedAt });
       } else {
         await syncIdentityMapTable.add({
           userId: this.userId,
@@ -112,14 +122,16 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
   }
 
   public async clearChecklistState(vehicleId: string): Promise<void> {
+    const vehicleIdentity = await resolveVehicleIdentity(this.userId, vehicleId);
+    const remoteVehicleId = vehicleIdentity.remoteId;
     const deletedAt = new Date();
     // Keep a timestamped tombstone instead of physically removing the deterministic
     // document. A delayed create retry must be able to observe and respect this delete.
     await setDoc(
-      doc(db, 'inspectionChecklistStates', this.stateDocId(vehicleId)),
+      doc(db, 'inspectionChecklistStates', this.stateDocId(remoteVehicleId)),
       cleanData({
         userId: this.userId,
-        vehicleId,
+        vehicleId: remoteVehicleId,
         checkedItems: {},
         isDeleted: true,
         updatedAt: Timestamp.fromDate(deletedAt),
@@ -131,7 +143,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     await localDb.transaction('rw', [inspectionChecklistStatesTable, syncIdentityMapTable], async () => {
       const vehicleIdentity = await syncIdentityMapTable
         .where('[userId+entityType+remoteId]')
-        .equals([this.userId, 'vehicle', vehicleId])
+        .equals([this.userId, 'vehicle', remoteVehicleId])
         .first();
       if (vehicleIdentity) {
         await inspectionChecklistStatesTable.delete(vehicleIdentity.localId);
