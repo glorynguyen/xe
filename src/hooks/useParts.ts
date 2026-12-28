@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
-import { LocalPart, partsTable } from '../services/localDb';
+import { partsTable, type LocalPart } from '../services/localDb';
 import { IndexedDBPartProvider, type PartData, type PartUpdateData } from '../services/providers/IndexedDBPartProvider';
-import { Part } from '../types';
+import type { Part } from '../types';
 
 export type { PartData, PartUpdateData };
 
