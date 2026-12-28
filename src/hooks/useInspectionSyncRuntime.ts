@@ -43,7 +43,7 @@ export function useInspectionSyncRuntime(): void {
     if (!user || readySession !== user || !isOnline) return;
     let cancelled = false;
     const provider = new FirestoreInspectionProvider(user.uid);
-    const unsubscribeLogs = provider.getInspectionLogs(() => {});
+    let unsubscribeLogs = () => {};
     const subscriptions = new Map<number, () => void>();
     let previousVehicleIdentityKey: string | null = null;
     const identitySubscription = liveQuery(() =>
@@ -56,9 +56,10 @@ export function useInspectionSyncRuntime(): void {
           .sort()
           .join('|');
         if (previousVehicleIdentityKey === null || nextKey !== previousVehicleIdentityKey) {
-          void provider.refreshInspectionLogs(() => !cancelled).catch((error) =>
-            console.error('Unable to refresh Inspection logs after Vehicle identity changes:', error),
-          );
+          // Restart the complete owner-scoped query after Vehicle identities change.
+          // The previous listener is fenced before the new server snapshot is applied.
+          unsubscribeLogs();
+          unsubscribeLogs = provider.getInspectionLogs(() => {});
         }
         previousVehicleIdentityKey = nextKey;
       },
