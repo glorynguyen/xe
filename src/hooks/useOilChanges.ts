@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
-import { OilChange } from '../types';
+import type { OilChange } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { getOilChangeProvider } from '../services/providers/OilChangeRepository';
-import { OilChangeData, OilChangeUpdateData } from '../services/providers/types';
+import type { OilChangeData, OilChangeUpdateData } from '../services/providers/types';
 
 export function useOilChanges(vehicleId?: string) {
   const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
