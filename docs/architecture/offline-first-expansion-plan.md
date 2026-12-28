@@ -21,9 +21,10 @@ Keep existing Vehicle, Maintenance Record, custom ReminderType, Inspection, and 
 2. Fuel records are local-only in `useFuelRecords.ts`; their current write boundary writes directly to `fuelRecordsTable` under the IndexedDB mutation lock. There is no account outbox adapter or Firestore rules match for `fuelRecords`.
 3. Parts inventory is local-only in `useParts.ts`; its create/update/quantity-adjust/delete actions write directly to `partsTable`. There is no account outbox adapter or Firestore rules match for `parts`.
 4. Legacy oil changes have both IndexedDB and Firestore providers. Their current Firestore mutations use direct `addDoc/updateDoc/deleteDoc`, not the durable outbox. Local oil-change primary keys are auto-increment numbers; Firestore document IDs are strings.
-5. The current account migration/ownership recovery deliberately excludes legacy oil changes, Fuel, and Parts from returning-account legacy claims. The account status/download/cache-replacement paths also need review before these entities can safely participate.
+5. The current returning-account legacy recovery deliberately excludes legacy oil changes, Fuel, and Parts. The explicit `claimUnclaimedLocalData` path can claim them only after the user chooses to claim device data, but `hasUnclaimedLocalData` and sync-status discovery currently omit these tables, so a device containing only these entities may not surface the ownership decision. This must be fixed before syncing them.
 6. The current Vehicle delete cascade must be audited for all four collections. A child collection cannot be considered synchronized merely because its local row is deleted.
 7. Firestore Rules currently define `oilChanges` and `vehicleDocuments`, but do not define `fuelRecords` or `parts`; unmatched paths are denied by default. Existing oil-change rules do not yet express the same revisioned receipt/tombstone contract as Maintenance Records.
+8. `App.tsx` automatically invokes both local and Firestore `oilChanges` → `maintenanceRecords` migrations on startup/sign-in. These are implicit domain conversions and conflict with the approved requirement to preserve legacy oil-change rows as a distinct entity; automatic invocation has been removed. The migration utility remains available for a future explicit, user-approved migration workflow.
 
 ## Entity and identity policy
 
@@ -99,6 +100,8 @@ The Rules source needs owner-only, parent-aware rules for `fuelRecords` and `par
 
 - [x] Enable account-worker dispatch for already-journaled Vehicle Document operations and include its retry/lease deadlines in the App-owned replay scheduler.
 - [x] Add worker regression coverage for account replay dispatching Vehicle Document work.
+- [x] Add Fuel/Parts/oilChange entity discriminants to the outbox type without enabling replay for those entities; regression sentinel now uses Fuel records to verify the allowlist.
+- [x] Stop automatic local and Firestore oil-change conversion from App startup/sign-in; preserve the explicit migration utility for a future opt-in flow.
 - [ ] Move Vehicle Document UI reads/writes fully to Dexie-first and add owner-scoped cloud snapshot reconciliation before claiming the entity is fully converged.
 - [ ] Implement Fuel, Parts, and legacy oil-change providers, adapters, snapshots, account lifecycle, cascade/rules, and adversarial tests.
 
