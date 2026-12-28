@@ -404,6 +404,26 @@ service cloud.firestore {
       // and unscoped collection queries denied by the owner predicate.
       allow list: if isOwnerExisting() || isAdmin();
     }
+    match /fuelRecords/{fuelRecordId} {
+      // Missing IDs disclose no record data; permit transaction get() for idempotent create retries.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow create: if canCreateVehicleChild(false)
+        && request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false)
+        && maintenanceRecordMutationReceiptValid();
+      allow list: if isOwnerExisting() || isAdmin();
+    }
     match /vehicleDocuments/{docId} {
       allow create: if canCreateVehicleChild(false);
       // Missing document IDs reveal no document data. Permit authenticated get()
