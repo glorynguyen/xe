@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useVehicles, clearVehicleSyncReady, markVehicleSyncReady } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
-import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
+import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
@@ -20,7 +20,7 @@ vi.mock('../contexts/AuthContext', () => ({
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
 vi.mock('../services/syncOutboxWorker', () => ({
-  processVehicleSyncOutbox: vi.fn().mockResolvedValue({
+  processAccountSyncOutbox: vi.fn().mockResolvedValue({
     considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
   }),
 }));
@@ -66,7 +66,7 @@ describe('useVehicles', () => {
 
   test('clears readiness when the same UID starts a new AuthContext session', async () => {
     const firstSession = { uid: 'same-user' };
-    localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'vehicle', status: 'pending' }];
+    localDbMocks.entries = [{ operationId: 'same-user-pending', entityType: 'maintenanceRecord', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user: firstSession });
     const { rerender } = renderHook(() => useVehicles({ syncRuntime: true }));
 
@@ -87,7 +87,7 @@ describe('useVehicles', () => {
 
   test('restores readiness when a page hook mounts after the App readiness event', async () => {
     const user = { uid: 'late-mounted-page', email: null, displayName: null, photoURL: null };
-    localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'vehicle', status: 'pending' }];
+    localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'maintenanceRecord', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user);
 
