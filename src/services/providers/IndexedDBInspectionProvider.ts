@@ -367,12 +367,14 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error(`Inspection log ${logId} has no remote identity; refusing an unsafe delete.`);
         }
         const reference = await this.getRemoteVehicleReference(existing.vehicleId);
+        // Query by the indexed entity type, then scope by owner/local ID.
+        // The compound index includes the auto-increment sequence key; depending
+        // on legacy Dexie rows, that key may be absent from index entries. A
+        // filtered entity query still sees every prior operation for this log.
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionLog', logId, 0],
-            [this.userId, 'inspectionLog', logId, Number.MAX_SAFE_INTEGER],
-          )
+          .where('entityType')
+          .equals('inspectionLog')
+          .filter((operation) => operation.userId === this.userId && operation.localId === logId)
           .toArray();
         const dependencies = Array.from(
           new Set([

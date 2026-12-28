@@ -148,8 +148,9 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
       .equals(['user-1', 'inspectionLog', log.id]).first()).toMatchObject({
         remoteId: log.id,
       });
-    const operation = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
-      .between(['user-1', 'inspectionLog', log.id, 0], ['user-1', 'inspectionLog', log.id, Number.MAX_SAFE_INTEGER])
+    const operation = await syncOutboxTable.where('entityType')
+      .equals('inspectionLog')
+      .filter((entry) => entry.userId === 'user-1' && entry.localId === log.id)
       .first();
     expect(operation).toMatchObject({
       operationType: 'create', remoteId: log.id, dependsOnOperationIds: ['vehicle-create-7'],
