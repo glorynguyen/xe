@@ -137,6 +137,37 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
   });
 
+  test('local tombstone watermark blocks intermediate snapshots but accepts a newer server tombstone', async () => {
+    await seedVehicle();
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: '7',
+      remoteId: 'user-1_vehicle-cloud', remoteDeleted: true,
+      remoteRevision: 1_000,
+      createdAt: new Date(500), updatedAt: new Date(3_000),
+    });
+
+    // This snapshot is newer than the last server revision, but older than
+    // the local delete intent. It must not resurrect the checklist.
+    const intermediate = await materializeInspectionChecklistSnapshot('user-1', checklist({
+      updatedAt: new Date(2_000),
+    }));
+    expect(intermediate.skippedStale).toBe(1);
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
+
+    // The server's acknowledged delete carries a timestamp newer than the
+    // local tombstone watermark and must still be materialized.
+    const acknowledgedDelete = await materializeInspectionChecklistSnapshot('user-1', checklist({
+      checkedItems: {},
+      isDeleted: true,
+      updatedAt: new Date(4_000),
+    }));
+    expect(acknowledgedDelete.skippedStale).toBe(0);
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
+      .toMatchObject({ remoteDeleted: true, remoteRevision: 4_000 });
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
+  });
+
   test('a newer deliberate local upsert can pass a prior local checklist tombstone', async () => {
     await seedVehicle();
     await syncIdentityMapTable.add({
