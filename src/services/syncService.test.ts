@@ -331,6 +331,49 @@ describe('SyncService', () => {
       }));
     });
 
+    test('queues explicitly claimed Parts with an absolute quantity and base revision', async () => {
+      const vehicle = {
+        id: 7, userId, nickname: 'Parts migration car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const part = {
+        id: 'part-local-7', userId, vehicleId: '7', name: 'Air filter',
+        quantity: 4, minQuantity: 1, cost: 20,
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+      (partsTable.toArray as any).mockResolvedValue([part]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(partsTable.update).toHaveBeenCalledWith('part-local-7', { syncRevision: 1 });
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: `migration_${userId}_part_part-local-7`,
+        userId,
+        entityType: 'part',
+        localId: 'part-local-7',
+        operationType: 'create',
+        baseRevision: 0,
+        payload: expect.objectContaining({
+          userId,
+          vehicleId: 'mock-id',
+          name: 'Air filter',
+          quantity: 4,
+        }),
+        status: 'pending',
+      }));
+    });
+
     test('should migrate local data to cloud', async () => {
       const localVehicles = [{ id: 1, userId, nickname: 'Car 1', createdAt: new Date() }];
       const localRecords = [
