@@ -64,6 +64,9 @@ export async function materializeInspectionChecklistSnapshot(
   let updatedAt: Date;
   let checkedItems: Record<string, boolean>;
   try {
+    if (data.isDeleted !== undefined && typeof data.isDeleted !== 'boolean') {
+      throw new Error('Inspection checklist snapshot has invalid deletion state.');
+    }
     updatedAt = asDate(data.updatedAt, 'updatedAt');
     if (data.checkedItems === null || typeof data.checkedItems !== 'object' || Array.isArray(data.checkedItems)) {
       throw new Error('Inspection checklist snapshot has invalid checkedItems.');
@@ -98,7 +101,10 @@ export async function materializeInspectionChecklistSnapshot(
         .where('[userId+entityType+remoteId]')
         .equals([userId, 'vehicle', expectedRemoteVehicleId])
         .first();
-      const localVehicle = await vehiclesTable.get(Number(localVehicleId));
+      const numericVehicleId = Number(localVehicleId);
+      const localVehicle = Number.isSafeInteger(numericVehicleId) && numericVehicleId > 0
+        ? await vehiclesTable.get(numericVehicleId)
+        : undefined;
       if (!vehicleIdentity || vehicleIdentity.localId !== localVehicleId ||
           !localVehicle || (localVehicle.userId ?? 'local') !== userId) {
         result.skippedUnmapped += 1;
@@ -216,7 +222,10 @@ export async function materializeInspectionLogsSnapshot(
 
       for (const [remoteId, remoteLog] of valid) {
         const localVehicleId = localVehicleByRemote.get(remoteLog.vehicleId);
-        const localVehicle = localVehicleId ? await vehiclesTable.get(Number(localVehicleId)) : undefined;
+        const numericVehicleId = localVehicleId ? Number(localVehicleId) : Number.NaN;
+        const localVehicle = Number.isSafeInteger(numericVehicleId) && numericVehicleId > 0
+          ? await vehiclesTable.get(numericVehicleId)
+          : undefined;
         if (!localVehicleId || !localVehicle || (localVehicle.userId ?? 'local') !== userId) {
           result.skippedUnmapped += 1;
           continue;
