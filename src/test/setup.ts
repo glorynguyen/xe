@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { beforeEach, vi } from 'vitest';
 
-const dexieInstances = vi.hoisted(() => [] as Array<{ __reset: () => void }>());
+const dexieInstances = vi.hoisted(() => [] as Array<{ __reset: () => void }>);
 
 
 const createMemoryStorage = (): Storage => {
