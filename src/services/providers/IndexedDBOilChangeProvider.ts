@@ -73,9 +73,9 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     const identity = await syncIdentityMapTable.where('[userId+entityType+localId]')
       .equals([this.userId, 'vehicle', String(vehicleId)]).first();
     if (!identity?.remoteId) throw new Error('Legacy Oil Change parent Vehicle has no remote identity.');
-    const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
-      .between([this.userId, 'vehicle', String(vehicleId), 0],
-        [this.userId, 'vehicle', String(vehicleId), Number.MAX_SAFE_INTEGER]).toArray();
+    const operations = await syncOutboxTable.where('userId').equals(this.userId)
+      .filter((entry) => entry.entityType === 'vehicle' && entry.localId === String(vehicleId))
+      .toArray();
     const pending = operations.filter((entry) => entry.status !== 'acknowledged');
     if (!allowDeleting && pending.some((entry) => entry.operationType === 'delete')) {
       throw new Error('Cannot mutate a legacy Oil Change while its Vehicle is pending deletion.');
@@ -84,9 +84,9 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
   }
 
   private previousOperations(localId: string) {
-    return syncOutboxTable.where('[userId+entityType+localId+sequence]')
-      .between([this.userId, 'oilChange', localId, 0],
-        [this.userId, 'oilChange', localId, Number.MAX_SAFE_INTEGER]).toArray();
+    return syncOutboxTable.where('userId').equals(this.userId)
+      .filter((entry) => entry.entityType === 'oilChange' && entry.localId === localId)
+      .toArray();
   }
 
   private payload(record: LocalOilChange, vehicleId: string) {
