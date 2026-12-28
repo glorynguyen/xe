@@ -41,8 +41,9 @@ function matchesLegacyVehicle(
 ): boolean {
   const localCreatedAt = timestampMillis(local.createdAt);
   const remoteCreatedAt = timestampMillis(remote.createdAt);
-  return local.nickname === remote.nickname &&
-    (local.model ?? '') === (remote.model ?? '') &&
+  // Nickname is user-editable and may have changed directly in Firestore before
+  // offline-first sync was introduced. Use stable attributes for reconciliation.
+  return (local.model ?? '') === (remote.model ?? '') &&
     (local.year ?? null) === (remote.year ?? null) &&
     localCreatedAt !== null &&
     remoteCreatedAt !== null &&
