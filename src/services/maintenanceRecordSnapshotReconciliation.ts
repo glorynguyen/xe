@@ -122,6 +122,10 @@ export async function materializeMaintenanceRecordSnapshot(
         identities.filter((item) => item.entityType === 'reminderType')
           .map((item) => [item.remoteId, item.localId]),
       );
+      const mappedMaintenanceRecordLocalIds = new Set(
+        identities.filter((item) => item.entityType === 'maintenanceRecord')
+          .map((item) => item.localId),
+      );
 
       for (const snapshot of snapshots) {
         const vehicleLocalId = vehicleLocalByRemote.get(String(snapshot.data.vehicleId));
@@ -155,6 +159,8 @@ export async function materializeMaintenanceRecordSnapshot(
           const snapshotCreatedAt = asDate(snapshot.data.createdAt, 'createdAt').getTime();
           const candidates = (await maintenanceRecordsTable.where('userId').equals(userId).toArray())
             .filter((row) =>
+              row.id !== undefined &&
+              !mappedMaintenanceRecordLocalIds.has(String(row.id)) &&
               row.vehicleId === vehicleId &&
               row.reminderTypeId === reminderTypeId &&
               row.odometer === snapshot.data.odometer &&
@@ -183,6 +189,7 @@ export async function materializeMaintenanceRecordSnapshot(
                 remoteId: snapshot.id, remoteRevision: readRevision(snapshot.data.revision),
                 remoteDeleted: false, createdAt: timestamp, updatedAt: timestamp,
               };
+              mappedMaintenanceRecordLocalIds.add(String(candidate.id));
             } else {
               result.skippedPending += 1;
               continue;
@@ -297,6 +304,7 @@ export async function materializeMaintenanceRecordSnapshot(
             remoteId: snapshot.id, remoteRevision: revision, remoteDeleted: false,
             createdAt: timestamp, updatedAt: timestamp,
           });
+          mappedMaintenanceRecordLocalIds.add(String(createdId));
           result.inserted += 1;
         } else if (existing) {
           await maintenanceRecordsTable.update(localId, record);
