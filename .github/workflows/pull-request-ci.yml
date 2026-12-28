@@ -72,6 +72,8 @@ jobs:
       - name: Run real IndexedDB Vehicle document outbox atomicity tests
         run: yarn test:pw tests/vehicle-document-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB Fuel Record outbox atomicity tests
+        run: yarn test:pw tests/fuel-record-outbox-atomicity.spec.ts --project=chromium
       - name: Verify Inspection outbox adapter against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
