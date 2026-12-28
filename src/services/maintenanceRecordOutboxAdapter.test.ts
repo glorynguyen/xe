@@ -101,6 +101,75 @@ describe('Maintenance Record outbox adapter', () => {
     expect(mocks.transaction.set).toHaveBeenCalledTimes(1);
   });
 
+  test('creates upload intents atomically with a Maintenance Record create and keeps retries idempotent', async () => {
+    const operation = {
+      ...createOperation,
+      payload: { ...payload, receiptPhotos: [{ id: 'photo-1', size: 1200 }] },
+    };
+    await expect(deliverMaintenanceRecordMutation({} as never, operation)).resolves.toMatchObject({
+      revision: 1, alreadyApplied: false,
+    });
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      { collection: 'receiptPhotoJobs', id: 'maintenance-create-1_photo-1_upload' },
+      expect.objectContaining({
+        jobId: 'maintenance-create-1_photo-1_upload',
+        userId: 'account-1', maintenanceRecordId: 'record-1', photoId: 'photo-1',
+        action: 'upload', status: 'pending', attemptCount: 0,
+        operationId: 'maintenance-create-1', recordRevision: 1, createdAt: now,
+      }),
+    );
+    await deliverMaintenanceRecordMutation({} as never, operation);
+    expect(mocks.transaction.set).toHaveBeenCalledTimes(2);
+  });
+
+  test('writes upload/delete intents for the photo diff in the same update transaction', async () => {
+    mocks.documents.set('maintenanceRecords/record-1', {
+      ...payload,
+      receiptPhotos: [{ id: 'keep-photo', size: 10 }, { id: 'remove-photo', size: 20 }],
+      revision: 1,
+      isDeleted: false,
+      createOperationId: createOperation.operationId,
+    });
+    const update = {
+      ...createOperation,
+      operationId: 'maintenance-update-photos',
+      operationType: 'update' as const,
+      baseRevision: 1,
+      payload: { ...payload, receiptPhotos: [{ id: 'keep-photo', size: 10 }, { id: 'add-photo', size: 30 }] },
+    };
+    await expect(deliverMaintenanceRecordMutation({} as never, update)).resolves.toMatchObject({ revision: 2 });
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      { collection: 'receiptPhotoJobs', id: 'maintenance-update-photos_add-photo_upload' },
+      expect.objectContaining({ action: 'upload', recordRevision: 2 }),
+    );
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      { collection: 'receiptPhotoJobs', id: 'maintenance-update-photos_remove-photo_delete' },
+      expect.objectContaining({ action: 'delete', recordRevision: 2 }),
+    );
+  });
+
+  test('writes delete intents atomically with a Maintenance Record tombstone', async () => {
+    mocks.documents.set('maintenanceRecords/record-1', {
+      ...payload,
+      receiptPhotos: [{ id: 'photo-delete', size: 20 }],
+      revision: 1,
+      isDeleted: false,
+      createOperationId: createOperation.operationId,
+    });
+    const deletion = {
+      ...createOperation,
+      operationId: 'maintenance-delete-photos',
+      operationType: 'delete' as const,
+      baseRevision: 1,
+      payload: { vehicleId: 'vehicle-1' },
+    };
+    await expect(deliverMaintenanceRecordMutation({} as never, deletion)).resolves.toMatchObject({ revision: 2 });
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      { collection: 'receiptPhotoJobs', id: 'maintenance-delete-photos_photo-delete_delete' },
+      expect.objectContaining({ action: 'delete', recordRevision: 2 }),
+    );
+  });
+
   test('does not accept an occupied remote ID without the matching create receipt', async () => {
     mocks.documents.set('maintenanceRecords/record-1', {
       userId: 'account-1',
