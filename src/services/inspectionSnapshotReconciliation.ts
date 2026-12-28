@@ -237,6 +237,10 @@ export async function materializeInspectionLogsSnapshot(
           result.skippedInvalid += 1;
           continue;
         }
+        if (identity?.remoteDeleted) {
+          result.skippedStale += 1;
+          continue;
+        }
         const operations = await syncOutboxTable
           .where('[userId+entityType+localId+sequence]')
           .between(
