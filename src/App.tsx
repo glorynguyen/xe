@@ -41,7 +41,7 @@ import { vehiclesTable } from './services/localDb';
 import { flushErrorReports } from './services/errorReporting';
 import { useMaintenanceRecords } from './hooks/useMaintenanceRecords';
 import { useReminderTypes } from './hooks/useReminderTypes';
-import { useVehicles } from './hooks/useVehicles';
+import { useVehicles, markVehicleSyncReady, clearVehicleSyncReady } from './hooks/useVehicles';
 import { useWebMcpTools } from './hooks/useWebMcpTools';
 import { performUserSignInSync } from './services/syncService';
 import {
@@ -114,6 +114,7 @@ function AppContent() {
   // Handle sync when user signs in
   useEffect(() => {
     if (!user) {
+      clearVehicleSyncReady();
       setSyncing(false);
       return;
     }
@@ -142,6 +143,7 @@ function AppContent() {
           setShowSyncModal(true);
         } else {
           // Do not replay durable local intent until ownership/migration checks finish.
+          markVehicleSyncReady(user.uid);
           window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
           // Sync completed automatically
           console.log('Sync completed automatically:', result);
