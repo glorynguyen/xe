@@ -17,14 +17,15 @@ vi.mock('./IndexedDBOilChangeProvider', () => ({
 }));
 
 import { getOilChangeProvider } from './OilChangeRepository';
-import type { User } from '../../types';
+import type { AuthUser } from '../../types';
 
 describe('OilChangeRepository - getOilChangeProvider', () => {
-  const mockUser: User = {
+  const mockUser: AuthUser = {
     uid: 'user123',
     email: 'test@test.com',
     displayName: 'Test User',
-  } as User;
+  photoURL: null,
+  };
 
   test('returns the local provider while signed out', () => {
     expect(getOilChangeProvider(null)).toBe(mockLocalProvider);
