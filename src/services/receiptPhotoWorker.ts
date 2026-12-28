@@ -116,14 +116,14 @@ export async function processReceiptPhotoJobs(
       // Rules reject acknowledgements once the cloud lease expires, so a side
       // effect slower than the lease is replayed idempotently by the next holder.
       const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim);
-      if (!cloudCompleted) {
+      if (!cloudCompleted || !isCurrentOwner(userId)) {
         result.stale += 1;
         continue;
       }
       const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken);
       if (localCompleted) {
         result.completed += 1;
-        if (job.action === 'delete') {
+        if (job.action === 'delete' && isCurrentOwner(userId)) {
           try {
             await deletePhotoLocal(job.photoId);
           } catch (cleanupError) {
