@@ -270,3 +270,119 @@ test('account worker replays real Inspection mutations after their Vehicle depen
     }),
   ]));
 });
+
+
+test('App-owned Inspection mirror materializes cloud checklist and logs into Dexie', async ({
+  page,
+  request,
+}) => {
+  const uniqueId = Date.now().toString();
+  const email = `inspection-snapshot-runtime-${uniqueId}@example.com`;
+  const password = 'password123';
+
+  await page.goto('/robots.txt');
+  const user = await createTestUser(email, password);
+  if (!user) throw new Error('Auth Emulator must create the snapshot-runtime test account');
+  await signInTestUser(page, email, password);
+  await page.goto('/');
+  await ensureOnDashboard(page);
+
+  const prepared = await page.evaluate(async ({ uid, uniqueId }) => {
+    const [{ vehiclesTable, syncIdentityMapTable }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+    const localVehicleId = await vehiclesTable.add({
+      userId: uid,
+      nickname: `Inspection snapshot parent ${uniqueId}`,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const remoteVehicleId = `inspection-snapshot-vehicle-${uniqueId}`;
+    await syncIdentityMapTable.add({
+      userId: uid,
+      entityType: 'vehicle',
+      localId: String(localVehicleId),
+      remoteId: remoteVehicleId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return {
+      localVehicleId: String(localVehicleId),
+      remoteVehicleId,
+      checklistId: `${uid}_${remoteVehicleId}`,
+      logId: `inspection-snapshot-log-${uniqueId}`,
+    };
+  }, { uid: user.localId, uniqueId });
+
+  const authHeaders = { Authorization: 'Bearer owner' };
+  const vehicleSeed = await request.patch(documentUrl('vehicles', prepared.remoteVehicleId), {
+    headers: authHeaders,
+    data: {
+      fields: {
+        userId: { stringValue: user.localId },
+        nickname: { stringValue: `Inspection snapshot parent ${uniqueId}` },
+        lifecycle: { stringValue: 'active' },
+        revision: { integerValue: '1' },
+      },
+    },
+  });
+  expect(vehicleSeed.ok(), await vehicleSeed.text()).toBe(true);
+
+  const checklistSeed = await request.patch(
+    documentUrl('inspectionChecklistStates', prepared.checklistId),
+    {
+      headers: authHeaders,
+      data: {
+        fields: {
+          userId: { stringValue: user.localId },
+          vehicleId: { stringValue: prepared.remoteVehicleId },
+          checkedItems: {
+            mapValue: { fields: { brakes: { booleanValue: true }, lights: { booleanValue: false } } },
+          },
+          isDeleted: { booleanValue: false },
+          updatedAt: { timestampValue: '2026-12-28T10:00:00.000Z' },
+        },
+      },
+    },
+  );
+  expect(checklistSeed.ok(), await checklistSeed.text()).toBe(true);
+
+  const logSeed = await request.patch(documentUrl('inspectionLogs', prepared.logId), {
+    headers: authHeaders,
+    data: {
+      fields: {
+        userId: { stringValue: user.localId },
+        vehicleId: { stringValue: prepared.remoteVehicleId },
+        vehicleName: { stringValue: `Inspection snapshot parent ${uniqueId}` },
+        date: { timestampValue: '2026-12-28T10:00:00.000Z' },
+        itemCount: { integerValue: '2' },
+        totalItems: { integerValue: '14' },
+      },
+    },
+  });
+  expect(logSeed.ok(), await logSeed.text()).toBe(true);
+
+  await expect.poll(async () => page.evaluate(async ({ uid, localVehicleId, logId }) => {
+    const [{ inspectionChecklistStatesTable, inspectionLogsTable }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+    const checklist = await inspectionChecklistStatesTable.get(localVehicleId);
+    const log = await inspectionLogsTable.get(logId);
+    if ((checklist?.userId ?? null) !== uid || (log?.userId ?? null) !== uid) return null;
+    return {
+      checkedItems: checklist.checkedItems,
+      localLogVehicleId: log.vehicleId,
+      logItemCount: log.itemCount,
+      logTotalItems: log.totalItems,
+    };
+  }, {
+    uid: user.localId,
+    localVehicleId: prepared.localVehicleId,
+    logId: prepared.logId,
+  }), { timeout: 15000 }).toEqual({
+    checkedItems: { brakes: true, lights: false },
+    localLogVehicleId: prepared.localVehicleId,
+    logItemCount: 2,
+    logTotalItems: 14,
+  });
+});
