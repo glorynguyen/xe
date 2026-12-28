@@ -79,7 +79,29 @@ export async function claimOutboxOperation({
           candidate.leaseExpiresAt.getTime() <= transactionNow.getTime(),
       )
       .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
-    if (expiredLeases.length > 0 && expiredLeases[0].sequence !== sequence) return null;
+    // A worker may be restricted to one entity adapter (for example Vehicle).
+    // It must not execute an expired lease owned by another entity, but that
+    // lease must not permanently monopolize the account's single-flight slot.
+    // Requeue out-of-scope expired work with its stable operationId intact;
+    // its owning worker can later retry it idempotently. Explicit dependencies
+    // still prevent dependent operations from passing it.
+    const expiredOutOfScope = expiredLeases.filter(
+      (candidate) => candidate.entityType !== entry.entityType,
+    );
+    for (const candidate of expiredOutOfScope) {
+      if (typeof candidate.sequence === 'number') {
+        await syncOutboxTable.update(candidate.sequence, {
+          status: 'pending',
+          claimToken: undefined,
+          claimedAt: undefined,
+          leaseExpiresAt: undefined,
+        });
+      }
+    }
+    const remainingExpired = expiredLeases.filter(
+      (candidate) => candidate.entityType === entry.entityType,
+    );
+    if (remainingExpired.length > 0 && remainingExpired[0].sequence !== sequence) return null;
 
     const pendingAndDue = entry.status === 'pending' && isDue(entry, transactionNow);
     const expiredLease =
