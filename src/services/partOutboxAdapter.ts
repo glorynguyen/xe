@@ -28,6 +28,13 @@ function readRevision(value: unknown): number {
   return value;
 }
 
+function nextRevision(revision: number): number {
+  if (revision >= Number.MAX_SAFE_INTEGER) {
+    throw new PartOutboxOperationError('Part revision cannot be incremented safely.');
+  }
+  return revision + 1;
+}
+
 function validateBaseRevision(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
     throw new PartOutboxOperationError('Part mutation requires a valid base revision.');
@@ -211,7 +218,7 @@ export async function deliverPartMutation(
           'conflict',
         );
       }
-      const revision = currentRevision + 1;
+      const revision = nextRevision(currentRevision);
       transaction.update(reference, cleanData({
         isDeleted: true,
         revision,
