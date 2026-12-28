@@ -18,6 +18,7 @@ export interface MaintenanceRecordMaterializationResult {
   skippedStale: number;
   skippedUnmapped: number;
   ignoredDeleted: number;
+  skippedInvalid: number;
 }
 
 function asDate(value: unknown, field: string): Date {
@@ -76,50 +77,80 @@ export async function materializeMaintenanceRecordSnapshot(
     throw new Error('Maintenance Record materialization requires a valid timestamp.');
   }
 
-  const seen = new Set<string>();
+  const result: MaintenanceRecordMaterializationResult = {
+    inserted: 0, updated: 0, skippedPending: 0, skippedStale: 0,
+    skippedUnmapped: 0, ignoredDeleted: 0, skippedInvalid: 0,
+  };
+
+  // Validate each remote document independently. A malformed or foreign
+  // document must never prevent unrelated valid documents from reaching Dexie.
+  const idCounts = new Map<string, number>();
   for (const snapshot of snapshots) {
-    if (!snapshot.id.trim() || seen.has(snapshot.id)) {
-      throw new Error('Maintenance Record snapshot contains an empty or duplicate remote ID.');
-    }
-    seen.add(snapshot.id);
-    if (snapshot.data.userId !== userId) {
-      throw new Error(`Remote Maintenance Record ${snapshot.id} is not owned by account ${userId}.`);
-    }
-    readRevision(snapshot.data.revision);
-    if (typeof snapshot.data.vehicleId !== 'string' || !snapshot.data.vehicleId.trim()) {
-      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Vehicle ID.`);
-    }
-    if (typeof snapshot.data.reminderTypeId !== 'string' || !snapshot.data.reminderTypeId.trim()) {
-      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Reminder Type ID.`);
-    }
-    asDate(snapshot.data.date, 'date');
-    asDate(snapshot.data.createdAt, 'createdAt');
-    if (typeof snapshot.data.odometer !== 'number' ||
-        !Number.isSafeInteger(snapshot.data.odometer) ||
-        snapshot.data.odometer < 0 || snapshot.data.odometer > 10_000_000) {
-      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid odometer.`);
-    }
-    if (snapshot.data.cost !== undefined &&
-        (typeof snapshot.data.cost !== 'number' || !Number.isFinite(snapshot.data.cost) || snapshot.data.cost < 0)) {
-      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid cost.`);
-    }
-    if (snapshot.data.receiptPhotos !== undefined &&
-        (!Array.isArray(snapshot.data.receiptPhotos) ||
-         snapshot.data.receiptPhotos.some((photo) =>
-           !photo || typeof photo !== 'object' ||
-           typeof (photo as Record<string, unknown>).id !== 'string' ||
-           !(photo as Record<string, unknown>).id ||
-           typeof (photo as Record<string, unknown>).size !== 'number' ||
-           !Number.isSafeInteger((photo as Record<string, unknown>).size) ||
-           ((photo as Record<string, unknown>).size as number) < 0))) {
-      throw new Error(`Maintenance Record snapshot ${snapshot.id} has invalid receipt photo references.`);
+    const id = typeof snapshot?.id === 'string' ? snapshot.id.trim() : '';
+    if (id) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
+
+  const validSnapshots: FirestoreMaintenanceRecordSnapshot[] = [];
+  for (const snapshot of snapshots) {
+    try {
+      if (!snapshot || typeof snapshot.id !== 'string' || !snapshot.id.trim()) {
+        throw new Error('Maintenance Record snapshot contains an empty remote ID.');
+      }
+      if (idCounts.get(snapshot.id.trim()) !== 1) {
+        throw new Error(`Maintenance Record snapshot contains duplicate remote ID ${snapshot.id}.`);
+      }
+      if (!snapshot.data || typeof snapshot.data !== 'object' || Array.isArray(snapshot.data)) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has invalid data.`);
+      }
+      if (snapshot.data.userId !== userId) {
+        throw new Error(`Remote Maintenance Record ${snapshot.id} is not owned by account ${userId}.`);
+      }
+      readRevision(snapshot.data.revision);
+      if (typeof snapshot.data.vehicleId !== 'string' || !snapshot.data.vehicleId.trim()) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Vehicle ID.`);
+      }
+      if (typeof snapshot.data.reminderTypeId !== 'string' || !snapshot.data.reminderTypeId.trim()) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Reminder Type ID.`);
+      }
+      asDate(snapshot.data.date, 'date');
+      asDate(snapshot.data.createdAt, 'createdAt');
+      if (typeof snapshot.data.odometer !== 'number' ||
+          !Number.isSafeInteger(snapshot.data.odometer) ||
+          snapshot.data.odometer < 0 || snapshot.data.odometer > 10_000_000) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid odometer.`);
+      }
+      if (snapshot.data.cost !== undefined &&
+          (typeof snapshot.data.cost !== 'number' || !Number.isFinite(snapshot.data.cost) || snapshot.data.cost < 0)) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid cost.`);
+      }
+      if (snapshot.data.warrantyUntilDate !== undefined) {
+        asDate(snapshot.data.warrantyUntilDate, 'warrantyUntilDate');
+      }
+      if (snapshot.data.warrantyUntilOdometer !== undefined &&
+          (typeof snapshot.data.warrantyUntilOdometer !== 'number' ||
+           !Number.isSafeInteger(snapshot.data.warrantyUntilOdometer) ||
+           snapshot.data.warrantyUntilOdometer < 0 ||
+           snapshot.data.warrantyUntilOdometer > 10_000_000)) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid warranty odometer.`);
+      }
+      if (snapshot.data.receiptPhotos !== undefined &&
+          (!Array.isArray(snapshot.data.receiptPhotos) ||
+           snapshot.data.receiptPhotos.some((photo) =>
+             !photo || typeof photo !== 'object' || Array.isArray(photo) ||
+             typeof (photo as Record<string, unknown>).id !== 'string' ||
+             !(photo as Record<string, unknown>).id ||
+             typeof (photo as Record<string, unknown>).size !== 'number' ||
+             !Number.isSafeInteger((photo as Record<string, unknown>).size) ||
+             ((photo as Record<string, unknown>).size as number) < 0))) {
+        throw new Error(`Maintenance Record snapshot ${snapshot.id} has invalid receipt photo references.`);
+      }
+      validSnapshots.push(snapshot);
+    } catch (error) {
+      result.skippedInvalid += 1;
+      console.warn('Skipping invalid Maintenance Record snapshot:', snapshot?.id ?? '(missing ID)', error);
     }
   }
 
-  const result: MaintenanceRecordMaterializationResult = {
-    inserted: 0, updated: 0, skippedPending: 0, skippedStale: 0,
-    skippedUnmapped: 0, ignoredDeleted: 0,
-  };
 
   await localDb.transaction(
     'rw',
@@ -139,7 +170,7 @@ export async function materializeMaintenanceRecordSnapshot(
           .map((item) => item.localId),
       );
 
-      for (const snapshot of snapshots) {
+      for (const snapshot of validSnapshots) {
         const vehicleLocalId = vehicleLocalByRemote.get(String(snapshot.data.vehicleId));
         if (!vehicleLocalId) {
           result.skippedUnmapped += 1;
