@@ -88,6 +88,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           console.error('Error observing inspection checklist state:', error);
           // A transient listener error is not a deletion signal. Keep the last
           // materialized Dexie state untouched and wait for the next snapshot.
+          onUpdate(null);
         },
       );
       unsubscribeRemote = subscribe(this.stateDocId(identity.remoteId), true);
