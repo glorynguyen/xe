@@ -191,7 +191,7 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
 
   test('mirrors all Reminder Types when requested by the local-first hook', async () => {
     mocks.onSnapshot.mockReturnValue(vi.fn());
-    const stop = provider.getMaintenanceRecords(vi.fn(), '42', 'oil-change', true);
+    const stop = provider.getMaintenanceRecords(vi.fn(), '42', undefined, true);
     await vi.waitFor(() => expect(mocks.onSnapshot).toHaveBeenCalled());
     expect(mocks.where).toHaveBeenCalledWith('vehicleId', '==', 'vehicle-1');
     expect(mocks.where).not.toHaveBeenCalledWith('reminderTypeId', '==', 'oil-change');
