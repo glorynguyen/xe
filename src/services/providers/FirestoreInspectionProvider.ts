@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -241,21 +240,6 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       cancelled = true;
       unsubscribe();
     };
-  }
-
-  /** Re-fetches the complete owner-scoped log set after Vehicle identities materialize. */
-  public async refreshInspectionLogs(isActive: () => boolean = () => true): Promise<void> {
-    const logsQuery = query(
-      collection(db, 'inspectionLogs'),
-      where('userId', '==', this.userId),
-      orderBy('date', 'desc'),
-    );
-    const snapshot = await getDocs(logsQuery);
-    if (!isActive() || snapshot.metadata?.fromCache) return;
-    await materializeInspectionLogsSnapshot(this.userId, snapshot.docs.map((logDoc) => ({
-      id: logDoc.id,
-      data: logDoc.data() as Record<string, unknown>,
-    })));
   }
 
   public async addInspectionLog(log: InspectionLogData): Promise<void> {
