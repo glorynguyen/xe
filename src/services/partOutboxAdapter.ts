@@ -241,7 +241,7 @@ export async function deliverPartMutation(
     if (lifecycle === 'deleting') {
       throw new PartOutboxOperationError('Cannot update a Part while its Vehicle is deleting.', 'conflict');
     }
-    const revision = currentRevision + 1;
+    const revision = nextRevision(currentRevision);
     transaction.update(reference, cleanData({
       ...payload,
       revision,
