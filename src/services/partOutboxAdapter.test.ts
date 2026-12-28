@@ -189,4 +189,91 @@ describe('deliverPartMutation', () => {
     );
     expect(mocks.set).not.toHaveBeenCalled();
   });
+  test('rejects invalid operation envelopes and Part payload fields before remote access', async () => {
+    const invalidOperations = [
+      { ...create, entityType: 'fuelRecord' },
+      { ...create, operationType: 'restore' },
+      { ...create, operationId: '' },
+      { ...create, userId: ' ' },
+      { ...create, remoteId: '' },
+      { ...create, createdAt: new Date(Number.NaN) },
+      { ...create, operationType: 'update', baseRevision: -1 },
+      { ...create, payload: [] },
+      { ...create, payload: { ...create.payload, vehicleId: '' } },
+      { ...create, payload: { ...create.payload, userId: 'another-account' } },
+      { ...create, payload: { ...create.payload, name: ' ' } },
+      { ...create, payload: { ...create.payload, name: 'x'.repeat(257) } },
+      { ...create, payload: { ...create.payload, quantity: -1 } },
+      { ...create, payload: { ...create.payload, quantity: Number.POSITIVE_INFINITY } },
+      { ...create, payload: { ...create.payload, minQuantity: -1 } },
+      { ...create, payload: { ...create.payload, cost: -1 } },
+      { ...create, payload: { ...create.payload, partNumber: 7 } },
+      { ...create, payload: { ...create.payload, notes: 7 } },
+      { ...create, payload: { ...create.payload, createdAt: new Date(Number.NaN) } },
+      { ...create, payload: { ...create.payload, updatedAt: new Date(Number.NaN) } },
+      { ...create, payload: { ...create.payload, purchaseDate: new Date(Number.NaN) } },
+      { ...create, payload: { ...create.payload, revision: 1 } },
+    ];
+    for (const operation of invalidOperations) {
+      await expect(deliverPartMutation({} as never, operation as never)).rejects.toThrow();
+    }
+    expect(mocks.runTransaction).not.toHaveBeenCalled();
+  });
+
+  test('rejects missing, foreign and invalid Vehicle parents and conflicting creates', async () => {
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
+    await expect(deliverPartMutation({} as never, create)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce({
+      exists: () => true, data: () => ({ userId: 'another-account', lifecycle: 'active' }),
+    });
+    await expect(deliverPartMutation({} as never, create)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce({
+      exists: () => true, data: () => ({ userId: 'account-1', lifecycle: 'archived' }),
+    });
+    await expect(deliverPartMutation({} as never, create)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce({
+      exists: () => true, data: () => ({ userId: 'account-1', vehicleId: 'vehicle-remote-1', createOperationId: 'different-create' }),
+    });
+    await expect(deliverPartMutation({} as never, create)).rejects.toThrow();
+  });
+
+  test('rejects update and delete conflicts while preserving account-wide mutation support', async () => {
+    const update = { ...create, operationId: 'part-update-op', operationType: 'update' as const, baseRevision: 1 };
+    mocks.get.mockResolvedValueOnce(missing);
+    await expect(deliverPartMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ userId: 'another-account' }));
+    await expect(deliverPartMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ vehicleId: 'another-vehicle' }));
+    await expect(deliverPartMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ isDeleted: true })).mockResolvedValueOnce(parent());
+    await expect(deliverPartMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing()).mockResolvedValueOnce(parent('deleting'));
+    await expect(deliverPartMutation({} as never, update)).rejects.toThrow();
+
+    const accountWideUpdate = {
+      ...update,
+      remoteId: 'account-wide-part',
+      payload: { ...create.payload, vehicleId: undefined, quantity: 5 },
+    };
+    delete (accountWideUpdate.payload as Record<string, unknown>).vehicleId;
+    mocks.get.mockResolvedValueOnce(existing({ vehicleId: undefined })).mockResolvedValueOnce(parent());
+    await expect(deliverPartMutation({} as never, accountWideUpdate)).resolves.toEqual({
+      revision: 2, alreadyApplied: false,
+    });
+  });
+
+  test('acknowledges missing Part deletion only after Vehicle deletion is reserved', async () => {
+    const deletion = { ...create, operationId: 'part-delete-missing', operationType: 'delete' as const, baseRevision: 0, payload: { vehicleId: 'vehicle-remote-1' } };
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(parent());
+    await expect(deliverPartMutation({} as never, deletion)).rejects.toThrow();
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(parent('deleting'));
+    await expect(deliverPartMutation({} as never, deletion)).resolves.toEqual({ revision: 0, alreadyApplied: true });
+  });
 });
