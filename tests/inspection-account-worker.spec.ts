@@ -474,6 +474,15 @@ test('Inspection pending detection uses generated IndexedDB sequence and seriali
       throw new Error('Dexie must assign a numeric auto-increment sequence to the Inspection create operation');
     }
     const createSequence = created[0].sequence;
+    // Verify the compound index against a real browser-generated key rather
+    // than assuming the sequence component is populated by Dexie.
+    const compoundIndexRows = await syncOutboxTable
+      .where('[userId+entityType+localId+sequence]')
+      .between(
+        [uid, 'inspectionLog', logId, 0],
+        [uid, 'inspectionLog', logId, Number.MAX_SAFE_INTEGER],
+      )
+      .toArray();
     const before = await reconcileInspectionLogsSnapshot(uid, []);
     const localAfterFirstSnapshot = await inspectionLogsTable.get(logId);
     if (before.skippedPending !== 1 || !localAfterFirstSnapshot) {
@@ -492,17 +501,18 @@ test('Inspection pending detection uses generated IndexedDB sequence and seriali
       .where('[userId+entityType+localId]').equals([uid, 'inspectionLog', logId]).first();
     return {
       createSequence,
+      compoundIndexCount: compoundIndexRows.length,
       sequences: operations.map((operation) => operation.sequence),
       operationTypes: operations.map((operation) => operation.operationType),
       statuses: operations.map((operation) => operation.status),
       localRowExists: Boolean(row),
       remoteDeleted: identity?.remoteDeleted ?? false,
       reconcileSkippedPending: reconciled.skippedPending,
-      deleteCompleted: deleted === undefined,
     };
   }, { uid: user.localId, uniqueId });
 
   expect(outcome.createSequence).toEqual(expect.any(Number));
+  expect(outcome.compoundIndexCount).toBe(1);
   expect(outcome.sequences.every((sequence) => Number.isSafeInteger(sequence))).toBe(true);
   expect(outcome.operationTypes).toContain('create');
   expect(outcome.operationTypes).toContain('delete');
