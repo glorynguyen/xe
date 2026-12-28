@@ -175,13 +175,13 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     ).map((entry) => entry.operationType);
   }).toEqual(['create', 'update']);
 
-  // Inspection remains out of scope and must not be dispatched by this rollout.
+  // Fuel records remain out of scope until their provider and adapter are complete.
   await page.evaluate(async (uid) => {
     const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
     await syncOutboxTable.add({
-      operationId: `vehicle-document-sentinel-${uid}`,
+      operationId: `fuel-record-sentinel-${uid}`,
       userId: uid,
-      entityType: 'vehicleDocument',
+      entityType: 'fuelRecord',
       localId: 'sentinel',
       remoteId: 'sentinel',
       operationType: 'create',
@@ -347,7 +347,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     }>;
     const vehicleOperations = outbox.filter((entry) => entry.entityType === 'vehicle');
     const maintenanceOperations = outbox.filter((entry) => entry.entityType === 'maintenanceRecord');
-    const sentinel = outbox.find((entry) => entry.operationId === `vehicle-document-sentinel-${user.localId}`);
+    const sentinel = outbox.find((entry) => entry.operationId === `fuel-record-sentinel-${user.localId}`);
     return {
       vehicleStatuses: vehicleOperations.map((entry) => entry.status).sort(),
       revisions: vehicleOperations.map((entry) => entry.acknowledgedRevision).sort(),
