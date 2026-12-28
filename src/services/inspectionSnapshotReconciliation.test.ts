@@ -109,7 +109,7 @@ describe('Inspection snapshot reconciliation', () => {
       status: 'pending', attemptCount: 0,
     });
     expect(sequence).toEqual(expect.any(Number));
-    expect((await syncOutboxTable.get(sequence))?.sequence).toBe(sequence);
+    expect((await syncOutboxTable.where('operationId').equals('auto-sequence-pending-log').first())?.sequence).toBe(sequence);
 
     const stats = await reconcileInspectionLogsSnapshot('user-1', []);
     expect(stats.skippedPending).toBe(1);
