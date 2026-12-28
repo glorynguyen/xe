@@ -249,7 +249,6 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         if (!initialized) {
           initialized = true;
           previousPendingIds = new Set(pendingEntries.map((entry) => entry.operationId));
-          if (pendingEntries.length > 0) replayWhenOnline();
           return;
         }
         const now = Date.now();
@@ -279,7 +278,6 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         if (!initialized) {
           initialized = true;
           previousPendingIds = new Set(pendingJobs.map((job) => job.jobId));
-          if (pendingJobs.length > 0) replayWhenOnline();
           return;
         }
         const now = Date.now();
