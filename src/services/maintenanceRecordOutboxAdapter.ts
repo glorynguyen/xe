@@ -45,6 +45,54 @@ export class MaintenanceRecordRevisionConflictError extends MaintenanceRecordOut
 
 type Payload = Record<string, unknown>;
 
+interface ReceiptPhotoReference { id: string; size?: number; }
+
+function receiptPhotoIds(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new MaintenanceRecordOutboxOperationError('Receipt photo references must be an array.');
+  }
+  const ids = value.map((photo) => {
+    if (!photo || typeof photo !== 'object' ||
+        typeof (photo as ReceiptPhotoReference).id !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test((photo as ReceiptPhotoReference).id)) {
+      throw new MaintenanceRecordOutboxOperationError('Maintenance Record contains an invalid receipt photo reference.');
+    }
+    return (photo as ReceiptPhotoReference).id;
+  });
+  return Array.from(new Set(ids));
+}
+
+function receiptPhotoIntentId(operationId: string, photoId: string, action: 'upload' | 'delete'): string {
+  return `${operationId}_${photoId}_${action}`;
+}
+
+function writeReceiptPhotoIntents(
+  transaction: Transaction,
+  firestore: Firestore,
+  operation: MaintenanceRecordOutboxOperation,
+  recordId: string,
+  photoIds: string[],
+  action: 'upload' | 'delete',
+  revision: number,
+): void {
+  for (const photoId of photoIds) {
+    const jobId = receiptPhotoIntentId(operation.operationId, photoId, action);
+    transaction.set(doc(firestore, 'receiptPhotoJobs', jobId), {
+      jobId,
+      userId: operation.userId,
+      maintenanceRecordId: recordId,
+      photoId,
+      action,
+      status: 'pending',
+      attemptCount: 0,
+      operationId: operation.operationId,
+      recordRevision: revision,
+      createdAt: operation.createdAt,
+    });
+  }
+}
+
 function isValidDate(value: unknown): value is Date {
   return value instanceof Date && Number.isFinite(value.getTime());
 }
@@ -329,6 +377,10 @@ export async function deliverMaintenanceRecordMutation(
             lastMutationRevision: 1,
           }),
         );
+        writeReceiptPhotoIntents(
+          transaction, firestore, operation, operation.remoteId,
+          receiptPhotoIds(payload.receiptPhotos), 'upload', 1,
+        );
         return { status: 'acknowledged', revision: 1, alreadyApplied: false };
       }
 
@@ -403,6 +455,18 @@ export async function deliverMaintenanceRecordMutation(
             lastMutationRevision: revision,
           }),
         );
+        if (payload.receiptPhotos !== undefined) {
+          const previousIds = new Set(receiptPhotoIds(existing.receiptPhotos));
+          const nextIds = new Set(receiptPhotoIds(payload.receiptPhotos));
+          writeReceiptPhotoIntents(
+            transaction, firestore, operation, operation.remoteId,
+            [...nextIds].filter((photoId) => !previousIds.has(photoId)), 'upload', revision,
+          );
+          writeReceiptPhotoIntents(
+            transaction, firestore, operation, operation.remoteId,
+            [...previousIds].filter((photoId) => !nextIds.has(photoId)), 'delete', revision,
+          );
+        }
         return { status: 'acknowledged', revision, alreadyApplied: false };
       }
 
@@ -446,6 +510,10 @@ export async function deliverMaintenanceRecordMutation(
         lastMutationOperationId: operation.operationId,
         lastMutationRevision: revision,
       });
+      writeReceiptPhotoIntents(
+        transaction, firestore, operation, operation.remoteId,
+        receiptPhotoIds(existing.receiptPhotos), 'delete', revision,
+      );
       return { status: 'acknowledged', revision, alreadyApplied: false };
     });
   } catch (error) {
