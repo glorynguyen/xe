@@ -56,7 +56,8 @@ export async function materializeInspectionChecklistSnapshot(userId: string, sna
     if (await pending(userId, 'inspectionChecklistState', vehicleIdentity.localId)) { stats.skippedPending++; return; }
     const revision = updatedAt.getTime();
     if (identity?.remoteRevision !== undefined && revision < identity.remoteRevision) { stats.skippedStale++; return; }
-    if (identity?.remoteDeleted && revision <= (identity.remoteRevision ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
+    const tombstoneWatermark = identity?.remoteRevision ?? identity?.updatedAt.getTime();
+    if (identity?.remoteDeleted && revision <= (tombstoneWatermark ?? Number.MAX_SAFE_INTEGER)) { stats.skippedStale++; return; }
     const existing = await inspectionChecklistStatesTable.get(vehicleIdentity.localId);
     if (existing && (existing.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
     if (existing && existing.updatedAt > updatedAt) { stats.skippedStale++; return; }

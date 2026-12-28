@@ -122,7 +122,15 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
             entityType: 'inspectionChecklistState',
             localId: vehicleId,
             remoteId,
+            remoteDeleted: false,
             createdAt: now,
+            updatedAt: now,
+          });
+        } else {
+          // A new local save after a prior delete is a deliberate resurrection.
+          // Clear the local tombstone before enqueueing the ordered upsert.
+          await syncIdentityMapTable.update(identity.id!, {
+            remoteDeleted: false,
             updatedAt: now,
           });
         }

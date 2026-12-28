@@ -12,7 +12,6 @@ import {
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
 import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
-import { materializeInspectionChecklistSnapshot, materializeInspectionLogsSnapshot } from '../inspectionSnapshotReconciliation';
 import { db } from '../firebase';
 import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
 import { IInspectionProvider, InspectionLogData } from './types';
@@ -36,34 +35,17 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     let cancelled = false;
     void resolveVehicleIdentity(this.userId, vehicleId).then((identity) => {
       if (cancelled) return;
-      let remoteSnapshot: { raw: Record<string, unknown>; visible: InspectionChecklistState | null } | null | undefined;
-      let legacySnapshot: { raw: Record<string, unknown>; visible: InspectionChecklistState | null } | null | undefined;
-      let materializationQueue = Promise.resolve();
+      let remoteSnapshot: InspectionChecklistState | null | undefined;
+      let legacySnapshot: InspectionChecklistState | null | undefined;
       const emit = () => {
         // The canonical remote-ID document wins, including its tombstone. Only
         // fall back to the local-ID document when no canonical document exists.
         const selected = remoteSnapshot !== undefined ? remoteSnapshot : legacySnapshot;
-        if (selected === undefined) return;
-        onUpdate(selected?.visible
-          ? { ...selected.visible, vehicleId: identity.localId }
-          : null);
-        if (!selected) return;
-        materializationQueue = materializationQueue.then(async () => {
-          if (cancelled) return;
-          await materializeInspectionChecklistSnapshot(
-            this.userId,
-            identity.localId,
-            this.stateDocId(identity.remoteId),
-            identity.remoteId,
-            selected.raw,
-          );
-        }).catch((error) => console.error('Unable to materialize Inspection checklist snapshot:', error));
+        onUpdate(selected ? { ...selected, vehicleId: identity.localId } : null);
       };
       const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
         doc(db, 'inspectionChecklistStates', documentId),
-        { includeMetadataChanges: true },
         (snapshot) => {
-          if (cancelled || snapshot.metadata?.fromCache) return;
           if (!snapshot.exists()) {
             if (isCanonical) remoteSnapshot = undefined;
             else legacySnapshot = null;
@@ -71,26 +53,21 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             return;
           }
           const data = snapshot.data();
-          const raw = {
-            ...data,
-            updatedAt: data.updatedAt?.toDate() || new Date(),
-          } as Record<string, unknown>;
-          const visible = data.isDeleted === true ? null : {
+          const mapped = data.isDeleted === true ? null : {
             ...data,
             id: snapshot.id,
             vehicleId: identity.localId,
             updatedAt: data.updatedAt?.toDate() || new Date(),
           } as InspectionChecklistState;
-          const mapped = { raw, visible };
           if (isCanonical) remoteSnapshot = mapped;
           else legacySnapshot = mapped;
           emit();
         },
         (error) => {
           console.error('Error observing inspection checklist state:', error);
-          // A transient listener error is not a deletion signal. Keep the last
-          // materialized Dexie state untouched and wait for the next snapshot.
-          if (!cancelled) onUpdate(null);
+          if (isCanonical) remoteSnapshot = null;
+          else legacySnapshot = null;
+          emit();
         },
       );
       unsubscribeRemote = subscribe(this.stateDocId(identity.remoteId), true);
@@ -98,7 +75,6 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         unsubscribeLegacy = subscribe(this.stateDocId(identity.localId), false);
       }
     }).catch((error) => {
-      if (cancelled) return;
       console.error('Unable to resolve inspection Vehicle identity:', error);
       onUpdate(null);
     });
@@ -201,45 +177,28 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       where('userId', '==', this.userId),
       orderBy('date', 'desc'),
     );
-    let materializationQueue = Promise.resolve();
-    let cancelled = false;
-    const unsubscribe = onSnapshot(
+
+    return onSnapshot(
       logsQuery,
-      { includeMetadataChanges: true },
       (snapshot) => {
-        if (cancelled || snapshot.metadata?.fromCache) return;
-        const documents = snapshot.docs.map((logDoc) => ({
-          id: logDoc.id,
-          data: logDoc.data() as Record<string, unknown>,
-        }));
-        materializationQueue = materializationQueue.then(async () => {
-          if (cancelled) return;
-          await materializeInspectionLogsSnapshot(this.userId, documents);
-        }).catch((error) => {
-          console.error('Unable to materialize Inspection log snapshots:', error);
-        });
         void Promise.all(snapshot.docs.map(async (logDoc) => {
           const data = logDoc.data();
-          return toLocalVehicleId(this.userId, {
+          const mapped = {
             ...data,
             id: logDoc.id,
             date: data.date?.toDate() || new Date(),
-          } as InspectionLog);
-        })).then((logs) => { if (!cancelled) onUpdate(logs); }).catch((error) => {
-          console.error('Unable to normalize Inspection log Vehicle references:', error);
+          } as InspectionLog;
+          return toLocalVehicleId(this.userId, mapped);
+        })).then(onUpdate).catch((error) => {
+          console.error('Unable to normalize inspection log Vehicle references:', error);
+          onUpdate([]);
         });
       },
       (error) => {
-        if (cancelled) return;
-        // A listener error is not evidence that remote documents were deleted.
         console.error('Error observing inspection logs:', error);
         onUpdate([]);
       },
     );
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
   }
 
   public async addInspectionLog(log: InspectionLogData): Promise<void> {

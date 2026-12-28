@@ -66,6 +66,28 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
   });
 
+  test('a newer deliberate local upsert can pass a prior local checklist tombstone', async () => {
+    await seedVehicle();
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionChecklistState', localId: '7',
+      remoteId: 'user-1_vehicle-cloud', remoteDeleted: true,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    });
+    const stale = await materializeInspectionChecklistSnapshot('user-1', checklist({
+      updatedAt: new Date('2026-01-01T12:00:00.000Z'),
+    }));
+    expect(stale.skippedStale).toBe(1);
+    const newer = await materializeInspectionChecklistSnapshot('user-1', checklist({
+      updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+    }));
+    expect(newer.inserted).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true } });
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
+      .toMatchObject({ remoteDeleted: false });
+  });
+
   test('rejects foreign, malformed and unmapped checklist snapshots', async () => {
     await seedVehicle();
     expect((await materializeInspectionChecklistSnapshot('user-1', checklist({ userId: 'other' }))).skippedInvalid).toBe(1);
