@@ -26,8 +26,8 @@ describe('Maintenance Record snapshot reconciliation', () => {
     ]);
   }
 
-  const snapshot = (overrides: Record<string, unknown> = {}) => ({
-    id: 'record-cloud',
+  const snapshot = (overrides: Record<string, unknown> = {}, id = 'record-cloud') => ({
+    id,
     data: {
       userId: 'user-1', vehicleId: 'vehicle-cloud', reminderTypeId: 'oil-change',
       date: new Date('2026-01-01'), createdAt: new Date('2026-01-01'),
@@ -139,11 +139,11 @@ describe('Maintenance Record snapshot reconciliation', () => {
   test('skips invalid snapshots without blocking valid records in the same batch', async () => {
     await seedIdentities();
     const result = await materializeMaintenanceRecordSnapshot('user-1', [
-      snapshot({ id: 'bad-date', date: 'not-a-date' }),
-      snapshot({ id: 'bad-odometer', odometer: Number.NaN }),
-      snapshot({ id: 'foreign-record', userId: 'other' }),
-      snapshot({ id: 'bad-warranty', warrantyUntilDate: 'not-a-date' }),
-      snapshot({ id: 'valid-record' }),
+      snapshot({ date: 'not-a-date' }, 'bad-date'),
+      snapshot({ odometer: Number.NaN }, 'bad-odometer'),
+      snapshot({ userId: 'other' }, 'foreign-record'),
+      snapshot({ warrantyUntilDate: 'not-a-date' }, 'bad-warranty'),
+      snapshot({}, 'valid-record'),
     ]);
     expect(result.skippedInvalid).toBe(4);
     expect(result.inserted).toBe(1);
