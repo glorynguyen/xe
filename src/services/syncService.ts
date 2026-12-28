@@ -399,9 +399,12 @@ export class SyncService {
       const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) =>
         this.isOwnedLocalRecord(record),
       );
+      const localFuelRecords = (await fuelRecordsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
 
       console.log(
-        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localFuelRecords.length} Fuel records`,
       );
 
       // Create maps before writing so Vehicle reminderIntervals can reference
@@ -755,6 +758,100 @@ export class SyncService {
         } catch (error) {
           console.error('Error migrating vehicle document:', docObj, error);
           errors.push(`Failed to migrate document: ${docObj.title}`);
+        }
+      }
+
+      // Existing device-local Fuel rows are claimed only after explicit user choice.
+      // Queue them with deterministic IDs after Vehicle identities have been persisted;
+      // the normal account worker owns all subsequent delivery and retry behavior.
+      for (const fuelRecord of localFuelRecords) {
+        try {
+          if (!fuelRecord.id) {
+            errors.push('Failed to migrate Fuel record without an ID');
+            continue;
+          }
+          const localVehicleId = Number(fuelRecord.vehicleId);
+          const remoteVehicleId =
+            vehicleIdMap.get(fuelRecord.vehicleId) ||
+            vehicleIdMap.get(localVehicleId) ||
+            (await syncIdentityMapTable
+              .where('[userId+entityType+localId]')
+              .equals([this.userId, 'vehicle', String(localVehicleId)])
+              .first())?.remoteId;
+          if (!remoteVehicleId) {
+            errors.push(`Failed to migrate Fuel record ${fuelRecord.id}: Vehicle identity not found`);
+            continue;
+          }
+          if (!(fuelRecord.date instanceof Date) ||
+              !Number.isFinite(fuelRecord.date.getTime()) ||
+              !Number.isSafeInteger(fuelRecord.odometer) || fuelRecord.odometer < 0 ||
+              !Number.isFinite(fuelRecord.liters) || fuelRecord.liters <= 0 ||
+              typeof fuelRecord.fullTank !== 'boolean') {
+            errors.push(`Failed to migrate Fuel record ${fuelRecord.id}: invalid domain data`);
+            continue;
+          }
+
+          const remoteId = migrationDocumentId(this.userId, 'fuelRecord', fuelRecord.id);
+          await localDb.transaction(
+            'rw',
+            [fuelRecordsTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'fuelRecord', fuelRecord.id])
+                .first();
+              if (identity && identity.remoteId !== remoteId) {
+                throw new Error(`Fuel record ${fuelRecord.id} has a conflicting remote identity`);
+              }
+              if (!identity) {
+                const timestamp = new Date();
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'fuelRecord',
+                  localId: fuelRecord.id,
+                  remoteId,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+
+              const existingOperations = await syncOutboxTable
+                .where('[userId+entityType+localId+sequence]')
+                .between(
+                  [this.userId, 'fuelRecord', fuelRecord.id, 0],
+                  [this.userId, 'fuelRecord', fuelRecord.id, Number.MAX_SAFE_INTEGER],
+                )
+                .toArray();
+              if (existingOperations.length > 0) return;
+
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_fuelRecord_${fuelRecord.id}`,
+                userId: this.userId,
+                entityType: 'fuelRecord',
+                localId: fuelRecord.id,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  vehicleId: remoteVehicleId,
+                  date: fuelRecord.date,
+                  odometer: fuelRecord.odometer,
+                  liters: fuelRecord.liters,
+                  ...(fuelRecord.totalCost !== undefined ? { totalCost: fuelRecord.totalCost } : {}),
+                  fullTank: fuelRecord.fullTank,
+                  ...(fuelRecord.notes !== undefined ? { notes: fuelRecord.notes } : {}),
+                  createdAt: fuelRecord.createdAt,
+                },
+                dependsOnOperationIds: [],
+                createdAt: fuelRecord.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing Fuel record migration:', fuelRecord, error);
+          errors.push(`Failed to migrate Fuel record: ${fuelRecord.id}`);
         }
       }
 
