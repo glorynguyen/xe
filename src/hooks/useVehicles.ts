@@ -109,21 +109,23 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     const replayGeneration = replayGenerationRef.current;
     void (async () => {
       let batchCount = 0;
-      let lastResult: Awaited<ReturnType<typeof processVehicleSyncOutbox>> | null = null;
+      let lastBatchClaimed = 0;
+      let shouldDrainNextBatch = false;
       let scheduleDelay: number | null = null;
       try {
         // Drain in bounded slices. A busy queue cannot monopolize the main
         // thread, but a queue larger than one batch still makes progress.
         do {
           replayRequestedRef.current = false;
-          lastResult = await processVehicleSyncOutbox(user.uid);
+          const result = await processVehicleSyncOutbox(user.uid);
+          lastBatchClaimed = result.claimed;
           batchCount += 1;
-        } while (
-          lastResult.claimed >= 10 &&
-          batchCount < 5 &&
-          lastResult.stale === 0 &&
-          lastResult.ambiguous === 0
-        );
+          shouldDrainNextBatch =
+            result.claimed >= 10 &&
+            batchCount < 5 &&
+            result.stale === 0 &&
+            result.ambiguous === 0;
+        } while (shouldDrainNextBatch);
 
         const remaining = await syncOutboxTable.where('userId').equals(user.uid).toArray();
         const wakeTimes = remaining.flatMap((entry) => {
@@ -146,7 +148,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         });
         const nextWakeAt = wakeTimes.length > 0 ? Math.min(...wakeTimes) : null;
 
-        if (batchCount >= 5 && lastResult?.claimed >= 10) {
+        if (batchCount >= 5 && lastBatchClaimed >= 10) {
           scheduleDelay = 0;
         } else if (replayRequestedRef.current) {
           scheduleDelay = 0;
@@ -163,7 +165,8 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
           if (scheduleDelay !== null && user && navigator.onLine) {
             replayTimerRef.current = window.setTimeout(() => {
               replayTimerRef.current = null;
-              replayWhenOnline();
+              const currentRuntime = activeVehicleSyncRuntime;
+              if (currentRuntime?.userId === user.uid) currentRuntime.replay();
             }, scheduleDelay);
           }
         }
