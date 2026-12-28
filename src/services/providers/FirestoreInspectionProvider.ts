@@ -232,6 +232,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
         if (cancelled) return;
         // A listener error is not evidence that remote documents were deleted.
         console.error('Error observing inspection logs:', error);
+        onUpdate([]);
       },
     );
     return () => {
