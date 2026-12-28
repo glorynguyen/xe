@@ -3,7 +3,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import {
-  materializeInspectionChecklistSnapshot,
+  reconcileInspectionChecklistSnapshots,
   reconcileInspectionLogsSnapshot,
 } from './inspectionSnapshotReconciliation';
 
@@ -41,12 +41,11 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
       // Reprocess the full server view on every server-confirmed snapshot.
       // This also retries rows previously skipped because their Vehicle identity
       // had not materialized yet, and handles cache -> server transitions.
-      for (const document of snapshot.docs) {
-        enqueue(() => materializeInspectionChecklistSnapshot(userId, {
-          id: document.id,
-          data: document.data(),
-        }));
-      }
+      const documents = snapshot.docs.map((document) => ({
+        id: document.id,
+        data: document.data(),
+      }));
+      enqueue(() => reconcileInspectionChecklistSnapshots(userId, documents));
     },
     (error) => console.error('Inspection checklist snapshot listener failed:', error),
   );

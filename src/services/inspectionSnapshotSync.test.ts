@@ -4,7 +4,7 @@ const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockCollection = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ collection: args })));
 const mockQuery = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ query: args })));
 const mockWhere = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ where: args })));
-const mockChecklist = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockChecklistReconcile = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const mockReconcileLogs = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
 vi.mock('firebase/firestore', () => ({
@@ -15,7 +15,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 vi.mock('./firebase', () => ({ db: {} }));
 vi.mock('./inspectionSnapshotReconciliation', () => ({
-  materializeInspectionChecklistSnapshot: (...args: unknown[]) => mockChecklist(...args),
+  reconcileInspectionChecklistSnapshots: (...args: unknown[]) => mockChecklistReconcile(...args),
   reconcileInspectionLogsSnapshot: (...args: unknown[]) => mockReconcileLogs(...args),
 }));
 
@@ -53,7 +53,7 @@ describe('Inspection snapshot subscriptions', () => {
     const document = { id: 'user-1_vehicle-1', data: () => ({ userId: 'user-1' }) };
     callbacks[0]({ metadata: { fromCache: true }, docs: [document], docChanges: () => [{ type: 'added', doc: document }] });
     await Promise.resolve();
-    expect(mockChecklist).not.toHaveBeenCalled();
+    expect(mockChecklistReconcile).not.toHaveBeenCalled();
 
     const logDocument = { id: 'log-1', data: () => ({ userId: 'user-1' }) };
     // Server metadata can arrive after a cache snapshot with no docChanges;
@@ -61,7 +61,7 @@ describe('Inspection snapshot subscriptions', () => {
     callbacks[0]({ metadata: { fromCache: false }, docs: [document], docChanges: () => [] });
     callbacks[1]({ metadata: { fromCache: false }, docs: [logDocument], docChanges: () => [] });
     await vi.waitFor(() => {
-      expect(mockChecklist).toHaveBeenCalledWith('user-1', { id: 'user-1_vehicle-1', data: { userId: 'user-1' } });
+      expect(mockChecklistReconcile).toHaveBeenCalledWith('user-1', [{ id: 'user-1_vehicle-1', data: { userId: 'user-1' } }]);
       expect(mockReconcileLogs).toHaveBeenCalledWith('user-1', [{ id: 'log-1', data: { userId: 'user-1' } }]);
     });
     callbacks[0]({ metadata: { fromCache: false }, docs: [document], docChanges: () => [] });
@@ -69,7 +69,7 @@ describe('Inspection snapshot subscriptions', () => {
       { type: 'removed', doc: logDocument },
     ] });
     await vi.waitFor(() => expect(mockReconcileLogs).toHaveBeenLastCalledWith('user-1', []));
-    expect(mockChecklist).toHaveBeenCalledTimes(2);
+    expect(mockChecklistReconcile).toHaveBeenCalledTimes(2);
     stop();
   });
 

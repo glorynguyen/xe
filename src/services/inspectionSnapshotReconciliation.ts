@@ -87,6 +87,60 @@ export async function materializeInspectionChecklistSnapshot(userId: string, sna
   return stats;
 }
 
+/** Resolves canonical and legacy checklist documents, preferring canonical remote IDs. */
+export async function reconcileInspectionChecklistSnapshots(
+  userId: string,
+  snapshots: InspectionRemoteSnapshot[],
+): Promise<InspectionSnapshotResult> {
+  if (!userId.trim()) throw new Error('Inspection checklist reconciliation requires an account ID.');
+  const stats = result();
+  const vehicleRows = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+  const vehicleByRemote = new Map(
+    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.remoteId, entry]),
+  );
+  const vehicleByLocal = new Map(
+    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.localId, entry]),
+  );
+  const selected = new Map<string, {
+    identity: (typeof vehicleRows)[number];
+    snapshot: InspectionRemoteSnapshot;
+    canonical: boolean;
+  }>();
+
+  for (const snapshot of snapshots) {
+    const prefix = `${userId}_`;
+    if (!snapshot?.id?.startsWith(prefix)) { stats.skippedInvalid++; continue; }
+    const suffix = snapshot.id.slice(prefix.length);
+    const canonicalIdentity = vehicleByRemote.get(suffix);
+    const identity = canonicalIdentity ?? vehicleByLocal.get(suffix);
+    if (!identity) { stats.skippedUnmapped++; continue; }
+    const canonical = Boolean(canonicalIdentity);
+    const current = selected.get(identity.localId);
+    if (!current || (canonical && !current.canonical)) {
+      selected.set(identity.localId, { identity, snapshot, canonical });
+    }
+  }
+
+  for (const { identity, snapshot, canonical } of selected.values()) {
+    const data = snapshot.data;
+    const normalized = !canonical && data?.userId === userId && data.vehicleId === identity.localId
+      ? {
+          id: `${userId}_${identity.remoteId}`,
+          data: { ...data, vehicleId: identity.remoteId },
+        }
+      : snapshot;
+    const item = await materializeInspectionChecklistSnapshot(userId, normalized);
+    stats.inserted += item.inserted;
+    stats.updated += item.updated;
+    stats.deleted += item.deleted;
+    stats.skippedPending += item.skippedPending;
+    stats.skippedStale += item.skippedStale;
+    stats.skippedUnmapped += item.skippedUnmapped;
+    stats.skippedInvalid += item.skippedInvalid;
+  }
+  return stats;
+}
+
 export async function materializeInspectionLogSnapshot(userId: string, snapshot: InspectionRemoteSnapshot) {
   if (!userId.trim()) throw new Error('Inspection log materialization requires an account ID.');
   const stats = result();
@@ -171,8 +225,22 @@ export async function reconcileInspectionLogsSnapshot(
   if (!userId.trim()) throw new Error('Inspection log reconciliation requires an account ID.');
   const stats = result();
   const remoteIds = new Set(snapshots.map((snapshot) => snapshot.id));
+  const vehicleRows = await syncIdentityMapTable.where('userId').equals(userId).toArray();
+  const vehicleByRemote = new Map(
+    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.remoteId, entry]),
+  );
+  const vehicleByLocal = new Map(
+    vehicleRows.filter((entry) => entry.entityType === 'vehicle').map((entry) => [entry.localId, entry]),
+  );
   for (const snapshot of snapshots) {
-    const item = await materializeInspectionLogSnapshot(userId, snapshot);
+    const referencedVehicleId = snapshot.data?.vehicleId;
+    const vehicleIdentity = typeof referencedVehicleId === 'string'
+      ? vehicleByRemote.get(referencedVehicleId) ?? vehicleByLocal.get(referencedVehicleId)
+      : undefined;
+    const normalized = vehicleIdentity && vehicleIdentity.localId === referencedVehicleId
+      ? { ...snapshot, data: { ...snapshot.data, vehicleId: vehicleIdentity.remoteId } }
+      : snapshot;
+    const item = await materializeInspectionLogSnapshot(userId, normalized);
     stats.inserted += item.inserted;
     stats.updated += item.updated;
     stats.deleted += item.deleted;

@@ -4,7 +4,7 @@ import {
   syncOutboxTable, vehiclesTable,
 } from './localDb';
 import {
-  materializeInspectionChecklistSnapshot, materializeInspectionLogSnapshot, reconcileInspectionLogsSnapshot, removeInspectionLogSnapshot,
+  materializeInspectionChecklistSnapshot, materializeInspectionLogSnapshot, reconcileInspectionChecklistSnapshots, reconcileInspectionLogsSnapshot, removeInspectionLogSnapshot,
 } from './inspectionSnapshotReconciliation';
 
 describe('Inspection snapshot reconciliation', () => {
@@ -40,6 +40,33 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
       .toMatchObject({ localId: '7', remoteDeleted: false, remoteRevision: new Date('2026-01-01T00:00:00.000Z').getTime() });
+  });
+
+  test('uses a legacy local-ID checklist only when no canonical remote-ID document exists', async () => {
+    await seedVehicle();
+    const legacy = {
+      id: 'user-1_7',
+      data: {
+        userId: 'user-1', vehicleId: '7', checkedItems: { brakes: true },
+        isDeleted: false, updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    };
+    const legacyResult = await reconcileInspectionChecklistSnapshots('user-1', [legacy]);
+    expect(legacyResult.inserted).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true } });
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first()).toBeDefined();
+
+    const canonicalTombstone = {
+      id: 'user-1_vehicle-cloud',
+      data: {
+        userId: 'user-1', vehicleId: 'vehicle-cloud', checkedItems: {},
+        isDeleted: true, updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+      },
+    };
+    const canonicalResult = await reconcileInspectionChecklistSnapshots('user-1', [legacy, canonicalTombstone]);
+    expect(canonicalResult.deleted).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
   });
 
   test('pending local checklist mutation wins over remote snapshot', async () => {
