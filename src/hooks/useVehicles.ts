@@ -54,6 +54,7 @@ export function useVehicles() {
   const replayTimerRef = useRef<number | null>(null);
   const replayRunningRef = useRef(false);
   const replayRequestedRef = useRef(false);
+  const replayGenerationRef = useRef(0);
 
   const replayWhenOnline = useCallback(() => {
     if (!user || syncReadyUser !== user || !navigator.onLine) return;
@@ -67,6 +68,7 @@ export function useVehicles() {
     }
 
     replayRunningRef.current = true;
+    const replayGeneration = replayGenerationRef.current;
     void (async () => {
       let batchCount = 0;
       let lastResult: Awaited<ReturnType<typeof processVehicleSyncOutbox>> | null = null;
@@ -117,23 +119,36 @@ export function useVehicles() {
         // retries delivery; never roll back local intent on a network failure.
         console.error('Vehicle outbox replay failed:', error);
       } finally {
-        replayRunningRef.current = false;
-        if (scheduleDelay !== null && user && navigator.onLine) {
-          replayTimerRef.current = window.setTimeout(() => {
-            replayTimerRef.current = null;
-            replayWhenOnline();
-          }, scheduleDelay);
+        if (replayGenerationRef.current === replayGeneration) {
+          replayRunningRef.current = false;
+          if (scheduleDelay !== null && user && navigator.onLine) {
+            replayTimerRef.current = window.setTimeout(() => {
+              replayTimerRef.current = null;
+              replayWhenOnline();
+            }, scheduleDelay);
+          }
         }
       }
     })();
   }, [user, syncReadyUser]);
 
-  useEffect(() => () => {
+  useEffect(() => {
+    replayGenerationRef.current += 1;
+    replayRunningRef.current = false;
+    replayRequestedRef.current = false;
     if (replayTimerRef.current !== null) {
       window.clearTimeout(replayTimerRef.current);
       replayTimerRef.current = null;
     }
-    replayRequestedRef.current = false;
+    return () => {
+      replayGenerationRef.current += 1;
+      replayRunningRef.current = false;
+      replayRequestedRef.current = false;
+      if (replayTimerRef.current !== null) {
+        window.clearTimeout(replayTimerRef.current);
+        replayTimerRef.current = null;
+      }
+    };
   }, [user]);
 
   // Replay directly from the browser event as well as the online-state effect.
