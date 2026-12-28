@@ -23,29 +23,42 @@ test('Maintenance Records use revisioned writes and immutable receipts under Fir
     const [
       { db },
       { deliverVehicleMutation },
+      { IndexedDBVehicleProvider },
+      { syncIdentityMapTable, syncOutboxTable },
       { FirestoreMaintenanceRecordProvider },
     ] = await Promise.all([
       import(/* @vite-ignore */ '/src/services/firebase.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
       import(/* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'),
     ]);
 
-    const vehicleId = `maintenance-parent-${uniqueId}`;
     const now = new Date('2026-12-27T10:00:00.000Z');
+    // Create the parent through the account-scoped local provider so the test
+    // exercises the same verified local/remote identity contract as production.
+    const localVehicleProvider = new IndexedDBVehicleProvider(uid);
+    const vehicleId = await localVehicleProvider.addVehicle({
+      nickname: 'Maintenance parent',
+      model: 'Test model',
+      year: 2026,
+      reminderIntervals: {},
+    });
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([uid, 'vehicle', vehicleId])
+      .first();
+    if (!identity) throw new Error('Vehicle creation must persist a verified identity mapping.');
+    const createOperation = await syncOutboxTable
+      .where('remoteId')
+      .equals(identity.remoteId)
+      .first();
+    if (!createOperation) throw new Error('Vehicle creation must enqueue a cloud create operation.');
     await deliverVehicleMutation(db, {
-      operationId: `vehicle-create-${uniqueId}`,
-      userId: uid,
+      ...createOperation,
       entityType: 'vehicle',
-      remoteId: vehicleId,
       operationType: 'create',
-      payload: {
-        userId: uid,
-        nickname: 'Maintenance parent',
-        revision: 1,
-        lifecycle: 'active',
-        createdAt: now,
-        updatedAt: now,
-      },
+      payload: createOperation.payload ?? {},
     });
 
     const provider = new FirestoreMaintenanceRecordProvider(uid);
