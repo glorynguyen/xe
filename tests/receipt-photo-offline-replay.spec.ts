@@ -45,6 +45,7 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
   page,
   context,
   request,
+  browser,
 }) => {
   const uniqueId = Date.now().toString();
   const email = `receipt-photo-offline-${uniqueId}@example.com`;
@@ -184,6 +185,30 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
   }, { uid: user.localId, photoId: local.photoId });
   expect(uploadBlob).toEqual({ size: 6, type: 'image/webp' });
 
+
+  // A second browser context represents another device: it has its own IndexedDB
+  // and auth session, but shares the same account-owned cloud intent collection.
+  const secondContext = await browser.newContext();
+  await secondContext.grantPermissions(['local-network-access'], { origin: 'http://127.0.0.1:5173' });
+  const secondPage = await secondContext.newPage();
+  await secondPage.goto('/robots.txt');
+  await openAuthenticatedDashboard(secondPage, email, password, user.localId);
+  await secondPage.waitForFunction(() => navigator.onLine === true);
+  await secondPage.evaluate(async ({ photoId }) => {
+    const { receiptPhotosTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    await receiptPhotosTable.put({
+      id: photoId,
+      blob: new Blob([new Uint8Array([9, 8, 7, 6])], { type: 'image/webp' }),
+      size: 4,
+      createdAt: new Date(),
+    });
+  }, { photoId: local.photoId });
+  const secondDeviceHasStaleBlob = await secondPage.evaluate(async (photoId) => {
+    const { getPhotoBlob } = await import(/* @vite-ignore */ '/src/services/photoService.ts');
+    return Boolean(await getPhotoBlob(photoId));
+  }, local.photoId);
+  expect(secondDeviceHasStaleBlob).toBe(true);
+
   await page.evaluate(async ({ uid, recordId }) => {
     const { IndexedDBMaintenanceRecordProvider } = await import(
       /* @vite-ignore */ '/src/services/providers/IndexedDBMaintenanceRecordProvider.ts'
@@ -239,4 +264,17 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
 
   const cloudDeleteJob = await readCloudDocument(request, signedIn.idToken, 'receiptPhotoJobs', deleteJob);
   expect(cloudDeleteJob?.fields?.status?.stringValue).toBe('completed');
+
+  await expect.poll(async () => secondPage.evaluate(async (photoId) => {
+    const { getPhotoBlob } = await import(/* @vite-ignore */ '/src/services/photoService.ts');
+    return Boolean(await getPhotoBlob(photoId));
+  }, local.photoId)).toBe(false);
+
+  await expect.poll(async () => secondPage.evaluate(async (photoId) => {
+    const { receiptPhotoJobsTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const jobs = await receiptPhotoJobsTable.where('photoId').equals(photoId).toArray();
+    return jobs.find((job: { action: string }) => job.action === 'delete')?.status;
+  }, local.photoId)).toBe('completed');
+
+  await secondContext.close();
 });
