@@ -73,6 +73,11 @@ describe('Maintenance Record snapshot reconciliation', () => {
     const row = await maintenanceRecordsTable.toCollection().first();
     const stale = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ revision: 2 })]);
     expect(stale.skippedStale).toBe(1);
+    // Simulate identity mappings created before remoteRevision metadata existed.
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'maintenanceRecord', 'record-cloud'])
+      .modify({ remoteRevision: undefined });
     const staleTombstone = await materializeMaintenanceRecordSnapshot('user-1', [
       snapshot({ isDeleted: true, revision: 2 }),
     ]);
