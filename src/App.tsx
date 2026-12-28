@@ -62,7 +62,7 @@ function AppContent() {
   const deniesAdmin =
     !loading &&
     (profileStatus === 'idle' || (profileStatus === 'ready' && profile?.role !== 'admin'));
-  const { vehicles, loading: vehiclesLoading } = useVehicles();
+  const { vehicles, loading: vehiclesLoading } = useVehicles({ syncRuntime: true });
   const { maintenanceRecords, loading: maintenanceRecordsLoading } = useMaintenanceRecords();
   const { reminderTypes, loading: reminderTypesLoading } = useReminderTypes();
   const [currentPage, setCurrentPage] = useState<Page>('landing');
@@ -236,8 +236,12 @@ function AppContent() {
 
   const handleSyncCancel = () => {
     setShowSyncModal(false);
-    // If user cancels, we can either sign them out or let them proceed
-    // For better UX, let them proceed with their local data
+    // Cancel defers claiming legacy device data; it does not pause sync for
+    // already account-owned Vehicles and outbox operations.
+    if (user) {
+      markVehicleSyncReady(user.uid);
+      window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
+    }
     setCurrentPage('today');
   };
 
