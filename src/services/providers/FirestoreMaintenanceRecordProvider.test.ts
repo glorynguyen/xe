@@ -215,5 +215,7 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
     });
     await expect(provider.getLastMaintenanceRecord('vehicle-1', 'oil-change'))
       .resolves.toEqual(expect.objectContaining({ id: 'active' }));
+    expect(mocks.where).toHaveBeenCalledWith('vehicleId', '==', 'vehicle-1');
+    expect(mocks.where).not.toHaveBeenCalledWith('vehicleId', '==', '42');
   });
 });
