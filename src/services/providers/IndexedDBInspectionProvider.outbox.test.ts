@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable,
+  inspectionChecklistStatesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable,
 } from '../localDb';
 import { IndexedDBInspectionProvider } from './IndexedDBInspectionProvider';
 
 describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
   afterEach(async () => Promise.all([
-    inspectionChecklistStatesTable.clear(), syncIdentityMapTable.clear(),
+    inspectionChecklistStatesTable.clear(), inspectionLogsTable.clear(), syncIdentityMapTable.clear(),
     syncOutboxTable.clear(), vehiclesTable.clear(),
   ]));
 
@@ -127,4 +127,103 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(nextIdentity?.remoteDeleted).toBe(false);
     expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: false });
   });
+  test('enqueues a local-first Inspection log with Vehicle creation dependency', async () => {
+    await seed();
+    await syncOutboxTable.add({
+      userId: 'user-1', operationId: 'vehicle-create-7', entityType: 'vehicle',
+      localId: '7', remoteId: 'vehicle-cloud', operationType: 'create',
+      payload: { userId: 'user-1', id: 'vehicle-cloud' },
+      createdAt: new Date('2026-01-02T00:00:00.000Z'), status: 'pending', attemptCount: 0,
+    });
+    const provider = new IndexedDBInspectionProvider('user-1');
+    const log = {
+      id: 'inspection-log-1', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      date: new Date('2026-01-03T00:00:00.000Z'), itemCount: 3, totalItems: 8,
+    };
+    await provider.addInspectionLog(log);
+    expect(await inspectionLogsTable.get(log.id)).toMatchObject({
+      userId: 'user-1', vehicleId: '7', itemCount: 3, totalItems: 8,
+    });
+    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals(['user-1', 'inspectionLog', log.id]).first()).toMatchObject({
+        remoteId: log.id, remoteDeleted: undefined,
+      });
+    const operation = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
+      .between(['user-1', 'inspectionLog', log.id, 0], ['user-1', 'inspectionLog', log.id, Number.MAX_SAFE_INTEGER])
+      .first();
+    expect(operation).toMatchObject({
+      operationType: 'create', remoteId: log.id, dependsOnOperationIds: ['vehicle-create-7'],
+      payload: { userId: 'user-1', vehicleId: 'vehicle-cloud', itemCount: 3, totalItems: 8 },
+    });
+  });
+
+  test('deletes an Inspection log locally and queues a dependent remote delete', async () => {
+    await seed();
+    await inspectionLogsTable.add({
+      id: 'inspection-log-2', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      date: new Date('2026-01-03T00:00:00.000Z'), itemCount: 3, totalItems: 8,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionLog', localId: 'inspection-log-2',
+      remoteId: 'inspection-log-cloud', createdAt: new Date(), updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      userId: 'user-1', operationId: 'vehicle-create-7', entityType: 'vehicle',
+      localId: '7', remoteId: 'vehicle-cloud', operationType: 'create',
+      payload: { userId: 'user-1', id: 'vehicle-cloud' },
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+    await syncOutboxTable.add({
+      userId: 'user-1', operationId: 'inspection-log-create', entityType: 'inspectionLog',
+      localId: 'inspection-log-2', remoteId: 'inspection-log-cloud', operationType: 'create',
+      payload: { userId: 'user-1', vehicleId: 'vehicle-cloud' },
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+
+    const provider = new IndexedDBInspectionProvider('user-1');
+    await provider.deleteInspectionLog('inspection-log-2');
+
+    expect(await inspectionLogsTable.get('inspection-log-2')).toBeUndefined();
+    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals(['user-1', 'inspectionLog', 'inspection-log-2']).first())
+      .toMatchObject({ remoteDeleted: true });
+    const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
+      .between(['user-1', 'inspectionLog', 'inspection-log-2', 0], ['user-1', 'inspectionLog', 'inspection-log-2', Number.MAX_SAFE_INTEGER])
+      .toArray();
+    const deletion = operations.find((operation) => operation.operationType === 'delete');
+    expect(deletion?.dependsOnOperationIds).toEqual(expect.arrayContaining([
+      'vehicle-create-7', 'inspection-log-create',
+    ]));
+    expect(deletion?.payload).toEqual({ vehicleId: 'vehicle-cloud' });
+  });
+
+  test('keeps guest Inspection log mutations local without creating outbox entries', async () => {
+    const provider = new IndexedDBInspectionProvider();
+    const log = {
+      id: 'guest-log', userId: 'local', vehicleId: 'guest-vehicle', vehicleName: 'Guest car',
+      date: new Date(), itemCount: 1, totalItems: 2,
+    };
+    await provider.addInspectionLog(log);
+    expect(await inspectionLogsTable.get(log.id)).toMatchObject({ userId: 'local' });
+    await provider.deleteInspectionLog(log.id);
+    expect(await inspectionLogsTable.get(log.id)).toBeUndefined();
+    expect(await syncOutboxTable.where('entityType').equals('inspectionLog').toArray()).toHaveLength(0);
+  });
+
+  test('rejects duplicate local Inspection log IDs and refuses deleting logs without cloud identity', async () => {
+    await seed();
+    await inspectionLogsTable.add({
+      id: 'duplicate-log', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      date: new Date(), itemCount: 1, totalItems: 2,
+    });
+    const provider = new IndexedDBInspectionProvider('user-1');
+    await expect(provider.addInspectionLog({
+      id: 'duplicate-log', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      date: new Date(), itemCount: 1, totalItems: 2,
+    })).rejects.toThrow(/already exists locally/i);
+    await expect(provider.deleteInspectionLog('duplicate-log'))
+      .rejects.toThrow(/no remote identity/i);
+    expect(await inspectionLogsTable.get('duplicate-log')).toBeDefined();
+  });
+
 });
