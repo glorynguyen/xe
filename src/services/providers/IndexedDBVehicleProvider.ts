@@ -86,6 +86,8 @@ async function mapReminderIntervalsToRemote(
 
       const localType = localTypes.get(typeId);
       if (!localType) {
+        const mappedRemoteId = reminderTypeIds.get(typeId);
+        if (mappedRemoteId) return [mappedRemoteId, value] as const;
         // A cloud-created custom type may not have a local identity-map row yet.
         // Treat its opaque document ID as canonical rather than blocking unrelated
         // Vehicle edits (e.g. odometer-only updates).
