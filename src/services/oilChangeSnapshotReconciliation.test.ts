@@ -86,6 +86,38 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(identity?.localId).toBe(String(localId));
   });
 
+  test('does not bind a second device cloud ID to an already-mapped numeric local row', async () => {
+    const vehicleId = await seedVehicle();
+    const localId = await oilChangesTable.add({
+      userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'oilChange', localId: String(localId),
+      remoteId: 'oil-from-this-device', remoteRevision: 1,
+      createdAt, updatedAt: createdAt,
+    });
+
+    const result = await reconcileOilChangeSnapshots(userId, [
+      snapshot({}, 'oil-from-another-device'),
+    ]);
+    const rows = await oilChangesTable.where('userId').equals(userId).toArray();
+    const localIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([userId, 'oilChange', String(localId)])
+      .first();
+    const remoteIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'oilChange', 'oil-from-another-device'])
+      .first();
+
+    expect(result.inserted).toBe(1);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.id === localId)?.odometer).toBe(10000);
+    expect(localIdentity?.remoteId).toBe('oil-from-this-device');
+    expect(remoteIdentity?.localId).not.toBe(String(localId));
+    expect(typeof Number(remoteIdentity?.localId)).toBe('number');
+  });
+
   test('maps a cloud tombstone to one exact legacy row before deleting it', async () => {
     const vehicleId = await seedVehicle();
     const localId = await oilChangesTable.add({
