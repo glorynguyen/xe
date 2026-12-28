@@ -113,15 +113,24 @@ function AppContent() {
 
   // Handle sync when user signs in
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setSyncing(false);
+      return;
+    }
 
+    // A sign-in migration belongs to the exact AuthContext user session that
+    // started it. Never let a late result from an earlier session announce
+    // readiness after logout or an account switch.
+    let cancelled = false;
     const handleSignInSync = async () => {
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
+        if (cancelled) return;
 
         // Run Firebase migration for oilChanges -> maintenanceRecords
         const migrationResult = await migrateFirestoreOilChangesToMaintenanceRecords(user.uid);
+        if (cancelled) return;
         if (migrationResult.migrated > 0) {
           console.log(
             `[Firebase Migration] Migrated ${migrationResult.migrated} records from oilChanges to maintenanceRecords`,
@@ -146,15 +155,20 @@ function AppContent() {
           setCurrentPage('today');
         }
       } catch (error) {
-        console.error('Sync error:', error);
-        // Even if sync fails, let user proceed
-        setCurrentPage('today');
+        if (!cancelled) {
+          console.error('Sync error:', error);
+          // Even if sync fails, let user proceed
+          setCurrentPage('today');
+        }
       } finally {
-        setSyncing(false);
+        if (!cancelled) setSyncing(false);
       }
     };
 
     handleSignInSync();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const handleNavigate = useCallback(
