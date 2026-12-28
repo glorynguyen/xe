@@ -91,7 +91,8 @@ export function useVehicles() {
             entry.status === 'pending' &&
             entry.entityType === 'vehicle' &&
             entry.nextAttemptAt instanceof Date &&
-            Number.isFinite(entry.nextAttemptAt.getTime())
+            Number.isFinite(entry.nextAttemptAt.getTime()) &&
+            entry.nextAttemptAt.getTime() > Date.now()
           ) return [entry.nextAttemptAt.getTime()];
           // Account-wide lease arbitration also needs a wake-up when an
           // out-of-scope entity lease expires; Vehicle will only requeue it.
