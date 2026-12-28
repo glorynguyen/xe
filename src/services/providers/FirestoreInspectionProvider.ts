@@ -11,10 +11,10 @@ import {
 } from 'firebase/firestore';
 import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
-import localDb, { inspectionChecklistStatesTable, inspectionLogsTable, syncIdentityMapTable } from '../localDb';
+import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
 import { materializeInspectionChecklistSnapshot, materializeInspectionLogsSnapshot } from '../inspectionSnapshotReconciliation';
 import { db } from '../firebase';
-import { resolveVehicleIdentity } from '../vehicleIdentity';
+import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
 import { IInspectionProvider, InspectionLogData } from './types';
 
 export class FirestoreInspectionProvider implements IInspectionProvider {
@@ -36,33 +36,27 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     let cancelled = false;
     void resolveVehicleIdentity(this.userId, vehicleId).then((identity) => {
       if (cancelled) return;
-      let remoteSnapshot: Record<string, unknown> | null | undefined;
-      let legacySnapshot: Record<string, unknown> | null | undefined;
+      let remoteSnapshot: { raw: Record<string, unknown>; visible: InspectionChecklistState | null } | null | undefined;
+      let legacySnapshot: { raw: Record<string, unknown>; visible: InspectionChecklistState | null } | null | undefined;
       let materializationQueue = Promise.resolve();
       const emit = () => {
         // The canonical remote-ID document wins, including its tombstone. Only
         // fall back to the local-ID document when no canonical document exists.
         const selected = remoteSnapshot !== undefined ? remoteSnapshot : legacySnapshot;
         if (selected === undefined) return;
-        materializationQueue = materializationQueue.then(async () => {
-          await materializeInspectionChecklistSnapshot(
+        onUpdate(selected?.visible
+          ? { ...selected.visible, vehicleId: identity.localId }
+          : null);
+        if (!selected) return;
+        materializationQueue = materializationQueue.then(() =>
+          materializeInspectionChecklistSnapshot(
             this.userId,
             identity.localId,
             this.stateDocId(identity.remoteId),
             identity.remoteId,
-            selected,
-          );
-          const localState = await inspectionChecklistStatesTable.get(identity.localId);
-          onUpdate(localState && (localState.userId ?? 'local') === this.userId
-            ? {
-                id: this.stateDocId(identity.remoteId),
-                userId: this.userId,
-                vehicleId: identity.localId,
-                checkedItems: localState.checkedItems,
-                updatedAt: localState.updatedAt,
-              }
-            : null);
-        }).catch((error) => console.error('Unable to materialize Inspection checklist snapshot:', error));
+            selected.raw,
+          ),
+        ).catch((error) => console.error('Unable to materialize Inspection checklist snapshot:', error));
       };
       const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
         doc(db, 'inspectionChecklistStates', documentId),
@@ -74,12 +68,17 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             return;
           }
           const data = snapshot.data();
-          const mapped = {
+          const raw = {
+            ...data,
+            updatedAt: data.updatedAt?.toDate() || new Date(),
+          } as Record<string, unknown>;
+          const visible = data.isDeleted === true ? null : {
             ...data,
             id: snapshot.id,
             vehicleId: identity.localId,
             updatedAt: data.updatedAt?.toDate() || new Date(),
-          } as Record<string, unknown>;
+          } as InspectionChecklistState;
+          const mapped = { raw, visible };
           if (isCanonical) remoteSnapshot = mapped;
           else legacySnapshot = mapped;
           emit();
@@ -206,16 +205,20 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           id: logDoc.id,
           data: logDoc.data() as Record<string, unknown>,
         }));
-        materializationQueue = materializationQueue.then(async () => {
-          await materializeInspectionLogsSnapshot(this.userId, documents);
-          const localLogs = await inspectionLogsTable.where('userId').equals(this.userId).toArray();
-          onUpdate(localLogs.map((log) => ({
-            ...log,
-            id: log.id,
-            userId: log.userId ?? this.userId,
-          } as InspectionLog)).sort((a, b) => b.date.getTime() - a.date.getTime()));
-        }).catch((error) => {
+        materializationQueue = materializationQueue.then(() =>
+          materializeInspectionLogsSnapshot(this.userId, documents),
+        ).catch((error) => {
           console.error('Unable to materialize Inspection log snapshots:', error);
+        });
+        void Promise.all(snapshot.docs.map(async (logDoc) => {
+          const data = logDoc.data();
+          return toLocalVehicleId(this.userId, {
+            ...data,
+            id: logDoc.id,
+            date: data.date?.toDate() || new Date(),
+          } as InspectionLog);
+        })).then(onUpdate).catch((error) => {
+          console.error('Unable to normalize Inspection log Vehicle references:', error);
         });
       },
       (error) => {
