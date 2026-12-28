@@ -45,6 +45,8 @@ export async function materializeInspectionChecklistSnapshot(
       snapshot.id !== `${userId}_${data.vehicleId}`) {
     stats.skippedInvalid++; return stats;
   }
+  // Preserve the validated remote vehicle ID across the Dexie transaction callback.
+  const vehicleId = data.vehicleId as string;
   await localDb.transaction('rw', [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable], async () => {
     const vehicleIdentity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'vehicle', vehicleId]).first();
