@@ -40,7 +40,7 @@ changes are part of this architecture.
 7. **Lifecycle scheduler** — one App-owned account sync runtime is responsible for
    Vehicle and Inspection snapshot mirroring, outbox observation, reconnect, bounded batch continuation,
    retry deadlines, and lease expiry for the enabled Vehicle/ReminderType/Maintenance
-   Record slice. Page-level `useVehicles()` hooks delegate replay requests to that runtime;
+   Record/Inspection slice. Page-level hooks delegate replay requests to that runtime;
    they must not create independent mirror subscriptions or schedulers.
    The runtime stops when ownership changes or the network is unavailable and resumes
    from durable IndexedDB state.
