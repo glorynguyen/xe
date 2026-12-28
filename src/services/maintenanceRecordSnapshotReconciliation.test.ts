@@ -75,6 +75,35 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
   });
 
+
+  test('adopts only a unique exact match for an account-owned legacy row', async () => {
+    await seedIdentities();
+    const legacy = {
+      userId: 'user-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), createdAt: new Date('2026-01-01'),
+      odometer: 50000, receiptPhotos: [],
+    };
+    const localId = await maintenanceRecordsTable.add(legacy);
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
+    expect(result.inserted).toBe(0);
+    expect(result.updated).toBe(1);
+    expect(await maintenanceRecordsTable.count()).toBe(1);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]').equals(['user-1', 'maintenanceRecord', 'record-cloud']).first();
+    expect(identity?.localId).toBe(String(localId));
+  });
+
+  test('rejects invalid dates and odometer values instead of fabricating defaults', async () => {
+    await seedIdentities();
+    await expect(materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ date: 'not-a-date' }),
+    ])).rejects.toThrow('invalid date');
+    await expect(materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ odometer: Number.NaN }),
+    ])).rejects.toThrow('invalid odometer');
+    expect(await maintenanceRecordsTable.count()).toBe(0);
+  });
+
   test('fails closed for cross-account or unmapped parent snapshots', async () => {
     await seedIdentities();
     await expect(materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]))
