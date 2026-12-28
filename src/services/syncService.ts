@@ -810,8 +810,12 @@ export class SyncService {
           }
           if (!(fuelRecord.date instanceof Date) ||
               !Number.isFinite(fuelRecord.date.getTime()) ||
+              !(fuelRecord.createdAt instanceof Date) ||
+              !Number.isFinite(fuelRecord.createdAt.getTime()) ||
               !Number.isSafeInteger(fuelRecord.odometer) || fuelRecord.odometer < 0 ||
-              !Number.isFinite(fuelRecord.liters) || fuelRecord.liters <= 0 ||
+              !Number.isFinite(fuelRecord.liters) || fuelRecord.liters <= 0 || fuelRecord.liters > 10_000 ||
+              (fuelRecord.totalCost !== undefined && (!Number.isFinite(fuelRecord.totalCost) || fuelRecord.totalCost < 0)) ||
+              (fuelRecord.notes !== undefined && typeof fuelRecord.notes !== 'string') ||
               typeof fuelRecord.fullTank !== 'boolean') {
             errors.push(`Failed to migrate Fuel record ${fuelRecord.id}: invalid domain data`);
             continue;
