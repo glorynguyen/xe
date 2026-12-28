@@ -117,11 +117,9 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
         }
         const hadRemoteIdentity = Boolean(identity);
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionChecklistState', vehicleId, 0],
-            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
-          )
+          .where('entityType')
+          .equals('inspectionChecklistState')
+          .filter((operation) => operation.userId === this.userId && operation.localId === vehicleId)
           .toArray();
         const latestOperationAt = previousOperations.reduce(
           (latest, operation) => Math.max(latest, operation.createdAt.getTime()),
@@ -242,11 +240,9 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           });
         }
         const previousOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'inspectionChecklistState', vehicleId, 0],
-            [this.userId, 'inspectionChecklistState', vehicleId, Number.MAX_SAFE_INTEGER],
-          )
+          .where('entityType')
+          .equals('inspectionChecklistState')
+          .filter((operation) => operation.userId === this.userId && operation.localId === vehicleId)
           .toArray();
         const dependencies = Array.from(
           new Set([
