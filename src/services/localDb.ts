@@ -376,6 +376,7 @@ export interface LocalOilChange {
   date: Date;
   odometer: number;
   notes?: string;
+  syncRevision?: number;
   createdAt: Date;
 }
 
