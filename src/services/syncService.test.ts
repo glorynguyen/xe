@@ -50,6 +50,7 @@ vi.mock('./localDb', () => ({
   oilChangesTable: {
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn().mockResolvedValue([]),
+    update: vi.fn().mockResolvedValue(1),
   },
   fuelRecordsTable: {
     toCollection: vi.fn(() => mockScopedCollection),
@@ -58,6 +59,7 @@ vi.mock('./localDb', () => ({
   partsTable: {
     toCollection: vi.fn(() => mockScopedCollection),
     toArray: vi.fn().mockResolvedValue([]),
+    update: vi.fn().mockResolvedValue(1),
   },
   maintenanceRecordsTable: {
     toCollection: vi.fn(() => mockScopedCollection),
