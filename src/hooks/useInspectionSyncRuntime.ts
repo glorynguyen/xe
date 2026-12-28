@@ -51,6 +51,7 @@ export function useInspectionSyncRuntime(): void {
         .then((entries) => entries.filter((entry) => entry.entityType === 'vehicle')),
     ).subscribe({
       next: (identities) => {
+        if (cancelled) return;
         const nextKey = identities
           .map((identity) => `${identity.localId}:${identity.remoteId}`)
           .sort()
