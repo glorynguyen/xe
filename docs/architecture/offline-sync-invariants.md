@@ -23,9 +23,9 @@ changes are part of this architecture.
    but does not imply ordering between unrelated entities; explicit dependencies express
    cross-entity ordering.
 4. **Worker** — `processAccountSyncOutbox` selects Vehicle, custom ReminderType,
-   Maintenance Record, Inspection checklist-state, and Inspection log work. It may
-   requeue an expired out-of-scope lease, but it must never call the Vehicle Document
-   adapter. Work is processed in bounded batches.
+   Maintenance Record, Inspection checklist-state/log, and Vehicle Document work.
+   It may requeue an expired out-of-scope lease, but it must never call an adapter
+   outside this allowlist. Work is processed in bounded batches.
 5. **Remote reconciliation** — Vehicle, Maintenance Record, and Vehicle Document adapters use Firestore
    transactions or owner/parent-validated mutation receipts; Vehicle and Maintenance
    Record use revision checks and deletion tombstones. Inspection checklist/log adapters
