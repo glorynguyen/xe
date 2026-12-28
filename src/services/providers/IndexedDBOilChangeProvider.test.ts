@@ -84,13 +84,6 @@ describe('IndexedDBOilChangeProvider', () => {
         : { remoteId: 'remote-oil-9', remoteRevision: 1 };
     });
     mocks.readQuery.toArray.mockResolvedValue([]);
-    mocks.readQuery.toArray.mockResolvedValue([]);
-    mocks.outboxQuery.toArray.mockImplementation(async () => {
-      const key = mocks.outboxQuery.between.mock.calls.at(-1)?.[0] as unknown[] | undefined;
-      return key?.[1] === 'vehicle'
-        ? [{ operationId: 'vehicle-create', operationType: 'create', status: 'pending' }]
-        : [{ operationId: 'oil-create', operationType: 'create', status: 'pending' }];
-    });
     mocks.oilChangesTable.get.mockResolvedValue({
       id: 9,
       userId: 'account-1',
