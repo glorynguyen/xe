@@ -48,6 +48,32 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(identity?.localId).toBe(String(rows[0].id));
   });
 
+  test('preserves local receipt photo references when cloud snapshots omit or empty the list', async () => {
+    await seedIdentities();
+    const localId = await maintenanceRecordsTable.add({
+      userId: 'user-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), createdAt: new Date('2026-01-01'),
+      odometer: 50000,
+      receiptPhotos: [{ id: 'local-photo-1', size: 1234 }],
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'maintenanceRecord',
+      localId: String(localId), remoteId: 'record-cloud',
+      remoteRevision: 0, remoteDeleted: false,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+
+    await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ receiptPhotos: [] })]);
+    expect((await maintenanceRecordsTable.get(localId))?.receiptPhotos)
+      .toEqual([{ id: 'local-photo-1', size: 1234 }]);
+
+    await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ revision: 2, receiptPhotos: undefined }),
+    ]);
+    expect((await maintenanceRecordsTable.get(localId))?.receiptPhotos)
+      .toEqual([{ id: 'local-photo-1', size: 1234 }]);
+  });
+
   test('does not overwrite a local record with pending outbox work', async () => {
     await seedIdentities();
     const [result] = await Promise.all([
