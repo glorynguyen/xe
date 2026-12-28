@@ -166,4 +166,78 @@ describe('deliverOilChangeMutation', () => {
     );
     expect(mocks.set).not.toHaveBeenCalled();
   });
+  test('rejects invalid operation envelopes and malformed legacy payloads before remote access', async () => {
+    const invalidOperations = [
+      { ...create, entityType: 'part' },
+      { ...create, operationType: 'restore' },
+      { ...create, operationId: 'bad operation id' },
+      { ...create, userId: ' ' },
+      { ...create, remoteId: '' },
+      { ...create, createdAt: new Date(Number.NaN) },
+      { ...create, operationType: 'update', baseRevision: -1 },
+      { ...create, payload: [] },
+      { ...create, payload: { ...create.payload, vehicleId: '' } },
+      { ...create, payload: { ...create.payload, userId: 'another-account' } },
+      { ...create, payload: { ...create.payload, date: new Date(Number.NaN) } },
+      { ...create, payload: { ...create.payload, createdAt: new Date(Number.NaN) } },
+      { ...create, payload: { ...create.payload, odometer: 1.5 } },
+      { ...create, payload: { ...create.payload, notes: 5 } },
+      { ...create, payload: { ...create.payload, revision: 1 } },
+    ];
+    for (const operation of invalidOperations) {
+      await expect(deliverOilChangeMutation({} as never, operation as never)).rejects.toThrow();
+    }
+    expect(mocks.runTransaction).not.toHaveBeenCalled();
+  });
+
+  test('rejects missing or foreign Vehicle parents and unproven missing mutations', async () => {
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
+    await expect(deliverOilChangeMutation({} as never, create)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce({
+      exists: () => true, data: () => ({ userId: 'another-account', lifecycle: 'active' }),
+    });
+    await expect(deliverOilChangeMutation({} as never, create)).rejects.toThrow();
+
+    const update = { ...create, operationId: 'oil-update-missing', operationType: 'update' as const, baseRevision: 0 };
+    mocks.get.mockResolvedValueOnce(missing);
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+
+    const deletion = { ...create, operationId: 'oil-delete-missing', operationType: 'delete' as const, baseRevision: 0, payload: { vehicleId: 'vehicle-remote-1' } };
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(parent());
+    await expect(deliverOilChangeMutation({} as never, deletion)).rejects.toThrow();
+    mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(parent('deleting'));
+    await expect(deliverOilChangeMutation({} as never, deletion)).resolves.toEqual({ revision: 0, alreadyApplied: true });
+  });
+
+  test('rejects owner, Vehicle, revision and deleted-record update conflicts', async () => {
+    const update = { ...create, operationId: 'oil-update-op', operationType: 'update' as const, baseRevision: 1 };
+    mocks.get.mockResolvedValueOnce(existing({ userId: 'another-account' }));
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ vehicleId: 'another-vehicle' }));
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ revision: -1 })).mockResolvedValueOnce(parent());
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ revision: Number.MAX_SAFE_INTEGER })).mockResolvedValueOnce(parent());
+    const overflow = { ...update, baseRevision: Number.MAX_SAFE_INTEGER };
+    await expect(deliverOilChangeMutation({} as never, overflow)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing({ isDeleted: true })).mockResolvedValueOnce(parent());
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+
+    mocks.get.mockResolvedValueOnce(existing()).mockResolvedValueOnce(parent('deleting'));
+    await expect(deliverOilChangeMutation({} as never, update)).rejects.toThrow();
+  });
+
+  test('acknowledges an already tombstoned record and a child drain reserved by Vehicle deletion', async () => {
+    const deletion = { ...create, operationId: 'oil-delete-second', operationType: 'delete' as const, baseRevision: 1, payload: { vehicleId: 'vehicle-remote-1' } };
+    mocks.get.mockResolvedValueOnce(existing({ revision: 2, isDeleted: true })).mockResolvedValueOnce(parent());
+    await expect(deliverOilChangeMutation({} as never, deletion)).resolves.toEqual({ revision: 2, alreadyApplied: true });
+
+    mocks.get.mockResolvedValueOnce(existing({ revision: 2 })).mockResolvedValueOnce(parent('deleting'));
+    await expect(deliverOilChangeMutation({} as never, deletion)).resolves.toEqual({ revision: 2, alreadyApplied: true });
+  });
 });
