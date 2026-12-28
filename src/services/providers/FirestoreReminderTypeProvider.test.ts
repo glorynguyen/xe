@@ -99,6 +99,33 @@ describe('FirestoreReminderTypeProvider', () => {
       ]));
     });
 
+    test('exposes the mapped local reminder ID used by mirrored Vehicle intervals', async () => {
+      await syncIdentityMapTable.add({
+        userId: 'user123',
+        entityType: 'reminderType',
+        localId: 'local-custom-brakes',
+        remoteId: 'cloud-custom-brakes',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockOnSnapshot.mockImplementation((_q, callback) => {
+        callback({
+          docs: [{
+            id: 'cloud-custom-brakes',
+            data: () => ({ name: 'Brake Pads', userId: 'user123' }),
+          }],
+        });
+        return vi.fn();
+      });
+
+      const onUpdate = vi.fn();
+      provider.getReminderTypes(onUpdate);
+      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
+      expect(onUpdate.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ id: 'local-custom-brakes', name: 'Brake Pads' }),
+      ]);
+    });
+
     test('filters by vehicleId when provided', async () => {
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
