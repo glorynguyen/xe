@@ -125,8 +125,22 @@ and no unresolved fail-closed legacy lease remaining.
 
 - Inspection and Vehicle Document adapters remain dormant in this rollout. Vehicle and
   Maintenance Record operations may depend on custom ReminderType operations, so that
-  adapter is enabled with them. Receipt-photo blobs remain outside account sync: this
-  replay only sends record metadata/references and does not upload binary photo content.
+  adapter is enabled with them.
+- Receipt-photo binary content uses a separate durable queue and Firestore lease, not the
+  Maintenance Record outbox. Each signed-in local photo job ID is derived from its owning
+  Maintenance Record operation ID, photo ID, and action. The Maintenance Record Firestore
+  transaction creates the matching receipt-photo intent atomically with the record
+  revision, so the Storage worker cannot upload/delete against an uncommitted record
+  mutation. The App-owned account sync runtime runs the bounded photo worker after the
+  record outbox pass and wakes it on startup, local queue changes, reconnect, and retry
+  deadlines.
+- Uploads require the originating device's local blob; reconciliation must not import a
+  remote upload job onto a device that cannot supply its bytes. Deletes are idempotent and
+  may be completed by another account device. Local bytes are removed only after the cloud
+  Storage delete and both cloud/local job acknowledgements; reconciliation also completes
+  that cleanup if a tab closes between acknowledgements. Firestore cloud leases fence
+  concurrent devices, while local leases fence tabs on one device. This is at-least-once,
+  idempotent delivery, not an exactly-once guarantee.
 - A legacy `inFlight` operation with no valid lease expiry remains fail-closed because
   the remote outcome cannot be inferred safely. This is a manual-reconciliation state,
   not an automatically recoverable retry.
