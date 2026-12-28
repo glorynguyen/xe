@@ -201,7 +201,8 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
     const id = localVehicleId(vehicleId);
     const rows = await oilChangesTable.where('vehicleId').equals(id)
       .and((record) => (record.userId ?? 'local') === this.userId)
-      .reverse().sortBy('date');
+      .toArray();
+    rows.sort((a, b) => b.date.getTime() - a.date.getTime());
     const row = rows[0];
     return row ? ({
       ...row, id: String(row.id), vehicleId: String(row.vehicleId),
