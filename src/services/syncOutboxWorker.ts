@@ -275,15 +275,23 @@ export async function processSyncOutbox(
 
 /**
  * Replays the currently enabled account data slice. ReminderType is included
- * because Maintenance Record operations may depend on a pending custom type;
- * inspection and document adapters remain dormant.
+ * because Maintenance Record operations may depend on a pending custom type.
+ * Inspection is enabled because its IndexedDB provider journals checklist/log
+ * mutations atomically and the Firestore adapter is covered by Emulator tests.
+ * Vehicle Documents remain dormant until their local-first rollout is ready.
  */
 export function processAccountSyncOutbox(
   userId: string,
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
 ): Promise<SyncOutboxWorkerResult> {
-  return processSyncOutbox(userId, limit, now, ['vehicle', 'reminderType', 'maintenanceRecord']);
+  return processSyncOutbox(userId, limit, now, [
+    'vehicle',
+    'reminderType',
+    'maintenanceRecord',
+    'inspectionChecklistState',
+    'inspectionLog',
+  ]);
 }
 
 /** Replays only Vehicle operations; non-Vehicle work is never dispatched. */

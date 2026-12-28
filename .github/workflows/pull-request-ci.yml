@@ -79,6 +79,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/inspection-outbox-adapter.spec.ts --project=chromium"
 
+      - name: Verify Inspection account worker replay against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/inspection-account-worker.spec.ts --project=chromium"
+
       - name: Verify Maintenance Record revision contract against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
