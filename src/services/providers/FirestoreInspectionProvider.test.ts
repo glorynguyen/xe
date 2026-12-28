@@ -181,7 +181,8 @@ describe('FirestoreInspectionProvider', () => {
       return unsubscribe;
     });
     const onUpdate = vi.fn();
-    expect(provider.getInspectionLogs(onUpdate)).toBe(unsubscribe);
+    const stop = provider.getInspectionLogs(onUpdate);
+    expect(typeof stop).toBe('function');
     expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'user-1');
     expect(mockOrderBy).toHaveBeenCalledWith('date', 'desc');
     await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
@@ -190,6 +191,8 @@ describe('FirestoreInspectionProvider', () => {
       date,
       vehicleName: 'Car',
     })]);
+    stop();
+    expect(unsubscribe).toHaveBeenCalled();
 
     mockOnSnapshot.mockImplementationOnce((_query, _next, error) => {
       error(new Error('offline'));
