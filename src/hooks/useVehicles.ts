@@ -150,7 +150,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         const outboxWakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
-            ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType) &&
+            ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog', 'vehicleDocument'].includes(entry.entityType) &&
             entry.nextAttemptAt instanceof Date &&
             Number.isFinite(entry.nextAttemptAt.getTime()) &&
             entry.nextAttemptAt.getTime() > Date.now()
