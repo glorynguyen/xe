@@ -5,15 +5,26 @@ import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { FirestoreVehicleProvider } from '../services/providers/FirestoreVehicleProvider';
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { syncOutboxTable } from '../services/localDb';
+import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
+
+// Sign-in readiness is session state, not an ephemeral event. Pages mounted
+// after App's migration event must still observe the same ready account.
+let readyUserId: string | null = null;
+export function markVehicleSyncReady(userId: string): void { readyUserId = userId; }
+export function clearVehicleSyncReady(userId?: string): void {
+  if (!userId || readyUserId === userId) readyUserId = null;
+}
 
 export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
-  const [syncReadyUser, setSyncReadyUser] = useState<AuthUser | null>(null);
+  const [syncReadyUser, setSyncReadyUser] = useState<AuthUser | null>(() =>
+    user && readyUserId === user.uid ? user : null,
+  );
   const { user } = useAuth();
 
   // Authenticated Vehicle reads and writes always use Dexie. Firestore is a
@@ -35,7 +46,10 @@ export function useVehicles() {
     if (!user) return;
     const handleSyncReady = (event: Event) => {
       const detail = (event as VehicleSyncReadyEvent).detail;
-      if (detail?.userId === user.uid) setSyncReadyUser(user);
+      if (detail?.userId === user.uid) {
+        markVehicleSyncReady(user.uid);
+        setSyncReadyUser(user);
+      }
     };
     window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => window.removeEventListener('vehicle-sync-ready', handleSyncReady);
@@ -151,6 +165,22 @@ export function useVehicles() {
       }
     };
   }, [user]);
+
+  // Watch the durable outbox rather than relying on the page instance that
+  // performed a mutation. The App-level hook remains mounted while pages come
+  // and go, so every local write wakes the same replay path.
+  useEffect(() => {
+    if (!user || syncReadyUser !== user) return;
+    const subscription = liveQuery(() =>
+      syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending']).count(),
+    ).subscribe({
+      next: (pendingCount) => {
+        if (pendingCount > 0) replayWhenOnline();
+      },
+      error: (error) => console.error('Unable to observe Vehicle outbox:', error),
+    });
+    return () => subscription.unsubscribe();
+  }, [user, syncReadyUser, replayWhenOnline]);
 
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
