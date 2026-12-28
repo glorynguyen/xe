@@ -7,7 +7,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
   liveQuery: (query: () => Promise<Array<{ operationId: string; nextAttemptAt?: Date }>>) => ({
-    subscribe: (observer: { next: (value: number) => void; error?: (error: unknown) => void }) => {
+    subscribe: (observer: { next: (value: Array<{ operationId: string; nextAttemptAt?: Date }>) => void; error?: (error: unknown) => void }) => {
       void query().then(observer.next).catch((error) => observer.error?.(error));
       return { unsubscribe: vi.fn() };
     },
