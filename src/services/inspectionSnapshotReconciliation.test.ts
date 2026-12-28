@@ -103,7 +103,7 @@ describe('Inspection snapshot reconciliation', () => {
       checklist({ checkedItems: { brakes: false }, updatedAt: new Date('2027-01-01') }),
     );
     expect(pending.skippedPending).toBe(1);
-    expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: true });
+    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: true });
     await syncOutboxTable.clear();
     const tombstone = await materializeInspectionChecklistSnapshot(
       'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
@@ -115,7 +115,7 @@ describe('Inspection snapshot reconciliation', () => {
       checklist({ updatedAt: new Date('2026-01-15') }),
     );
     expect(stale.skippedStale).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
   });
 
   test('rejects a checklist snapshot whose Vehicle parent does not match its local identity', async () => {
@@ -124,7 +124,7 @@ describe('Inspection snapshot reconciliation', () => {
       'user-1', '7', 'user-1_vehicle-cloud', 'another-vehicle', checklist(),
     );
     expect(result.skippedInvalid).toBe(1);
-    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
   });
 
   test('materializes logs and translates their Vehicle references to local IDs', async () => {
