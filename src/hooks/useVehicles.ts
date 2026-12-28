@@ -22,10 +22,10 @@ export function useVehicles() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const { user } = useAuth();
   const [syncReadyUser, setSyncReadyUser] = useState<AuthUser | null>(() =>
     user && readyUserId === user.uid ? user : null,
   );
-  const { user } = useAuth();
 
   // Authenticated Vehicle reads and writes always use Dexie. Firestore is a
   // one-way snapshot source and the outbox delivery target, never the UI CRUD path.
