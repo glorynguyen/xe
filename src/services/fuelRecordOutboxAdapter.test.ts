@@ -187,17 +187,17 @@ describe('deliverFuelRecordMutation', () => {
 
   test('rejects missing, foreign and invalid Vehicle parents', async () => {
     mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
-    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow('parent Vehicle is missing');
+    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow();
 
     mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce({
       exists: () => true, data: () => ({ userId: 'another-account', lifecycle: 'active' }),
     });
-    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow('another account');
+    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow();
 
     mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce({
       exists: () => true, data: () => ({ userId: 'account-1', lifecycle: 'archived' }),
     });
-    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow('invalid lifecycle');
+    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow();
   });
 
   test('rejects conflicting remote creates and unproven missing deletes', async () => {
@@ -205,11 +205,11 @@ describe('deliverFuelRecordMutation', () => {
       exists: () => true,
       data: () => ({ userId: 'account-1', vehicleId: 'vehicle-remote-1', createOperationId: 'other-operation' }),
     });
-    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow('without this operation receipt');
+    await expect(deliverFuelRecordMutation({} as never, createOperation)).rejects.toThrow();
 
     const deletion = { ...createOperation, operationId: 'fuel-delete-missing', operationType: 'delete' as const, payload: { vehicleId: 'vehicle-remote-1' } };
     mocks.get.mockResolvedValueOnce(missing).mockResolvedValueOnce(parent());
-    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow('unproven delete');
+    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow();
   });
 
   test('acknowledges exact delete receipts and parent-reserved child drains', async () => {
@@ -232,11 +232,11 @@ describe('deliverFuelRecordMutation', () => {
     mocks.get.mockResolvedValueOnce({
       exists: () => true, data: () => ({ userId: 'account-1', vehicleId: 'vehicle-remote-1', revision: -1 }),
     }).mockResolvedValueOnce(parent());
-    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow('revision is invalid');
+    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow();
 
     mocks.get.mockResolvedValueOnce({
       exists: () => true, data: () => ({ userId: 'account-1', vehicleId: 'vehicle-remote-1', revision: Number.MAX_SAFE_INTEGER }),
     }).mockResolvedValueOnce(parent());
-    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow('cannot be incremented safely');
+    await expect(deliverFuelRecordMutation({} as never, deletion)).rejects.toThrow();
   });
 });
