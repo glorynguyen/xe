@@ -14,13 +14,18 @@ export function useInspectionSyncRuntime(): void {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
-    if (!user) return;
+    const handleNotReady = () => setReadySession(null);
+    window.addEventListener('vehicle-sync-not-ready', handleNotReady);
+    if (!user) return () => window.removeEventListener('vehicle-sync-not-ready', handleNotReady);
     const handleReady = (event: Event) => {
       const detail = (event as CustomEvent<{ userId?: string }>).detail;
       if (detail?.userId === user.uid) setReadySession(user);
     };
     window.addEventListener('vehicle-sync-ready', handleReady);
-    return () => window.removeEventListener('vehicle-sync-ready', handleReady);
+    return () => {
+      window.removeEventListener('vehicle-sync-ready', handleReady);
+      window.removeEventListener('vehicle-sync-not-ready', handleNotReady);
+    };
   }, [user]);
 
   useEffect(() => {
