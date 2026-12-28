@@ -791,8 +791,11 @@ describe('performUserSignInSync', () => {
     localStorage.clear();
     mockOutboxQuery.count.mockResolvedValue(0);
     (vehiclesTable.toArray as any).mockResolvedValue([]);
+    (oilChangesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
     (reminderTypesTable.toArray as any).mockResolvedValue([]);
+    (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+    (partsTable.toArray as any).mockResolvedValue([]);
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
