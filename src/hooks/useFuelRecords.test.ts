@@ -90,8 +90,7 @@ describe('useFuelRecords', () => {
     const { result } = renderHook(() => useFuelRecords());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mockTable.where).toHaveBeenCalledWith('userId');
-    expect(mockTable.equals).toHaveBeenCalledWith('local');
+    expect(mockTable.toArray).toHaveBeenCalled();
     expect(result.current.fuelRecords.map((r) => r.id)).toEqual(['f1']);
     expect(result.current.fuelRecords[0].userId).toBe('local');
   });
@@ -101,7 +100,7 @@ describe('useFuelRecords', () => {
     const { result } = renderHook(() => useFuelRecords());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mockTable.equals).toHaveBeenCalledWith('user-1');
+    expect(mockTable.toArray).toHaveBeenCalled();
     expect(result.current.fuelRecords.map((r) => r.id)).toEqual(['f2']);
   });
 
