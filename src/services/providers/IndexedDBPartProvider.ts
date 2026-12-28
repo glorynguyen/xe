@@ -155,7 +155,7 @@ export class IndexedDBPartProvider {
   private async queueUpdate(localId: string, updates: PartUpdateData): Promise<void> {
     const existing = await partsTable.get(localId);
     if (!existing || (existing.userId ?? 'local') !== this.userId) return;
-    if (updates.vehicleId !== undefined &&
+    if ('vehicleId' in updates &&
         String(updates.vehicleId ?? '') !== String(existing.vehicleId ?? '')) {
       throw new Error('A Part cannot be moved to a different Vehicle during sync.');
     }
