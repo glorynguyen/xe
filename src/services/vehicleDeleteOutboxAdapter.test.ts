@@ -112,7 +112,7 @@ describe('deliverVehicleDelete', () => {
       alreadyApplied: true,
     });
     expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('acknowledges a duplicate delete after another device reserved the tombstone and drains children', async () => {
@@ -132,7 +132,7 @@ describe('deliverVehicleDelete', () => {
       alreadyApplied: true,
     });
     expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('rejects stale base revisions before reserving deletion', async () => {
