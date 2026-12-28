@@ -179,6 +179,24 @@ describe('Inspection snapshot reconciliation', () => {
       .first()).toBeUndefined();
   });
 
+  test('does not resurrect a log protected by a durable local delete tombstone', async () => {
+    await seedVehicleIdentity();
+    await syncIdentityMapTable.add({
+      userId: 'user-1',
+      entityType: 'inspectionLog',
+      localId: 'deleted-log',
+      remoteId: 'deleted-log',
+      remoteDeleted: true,
+      createdAt: new Date('2026-01-02'),
+      updatedAt: new Date('2026-01-02'),
+    });
+    const result = await materializeInspectionLogsSnapshot('user-1', [
+      log('deleted-log'),
+    ]);
+    expect(result.skippedStale).toBe(1);
+    expect(await inspectionLogsTable.get('deleted-log')).toBeUndefined();
+  });
+
   test('skips foreign and unmapped log snapshots without materializing them', async () => {
     await seedVehicleIdentity();
     const result = await materializeInspectionLogsSnapshot('user-1', [
