@@ -162,6 +162,46 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   );
   expect(updatedDocument?.name).toBeTruthy();
   const remoteVehicleId = updatedDocument!.name!.split('/').pop()!;
+
+  // Existing child records keep the Firestore Vehicle document ID in cloud
+  // storage, while UI callers use the local Dexie key. Verify both directions
+  // through the real provider against the Firebase Emulator.
+  const maintenanceIdentityRoundTrip = await page.evaluate(async ({ uid, localVehicleId }) => {
+    const { FirestoreMaintenanceRecordProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'
+    );
+    const provider = new FirestoreMaintenanceRecordProvider(uid);
+    await provider.addMaintenanceRecord({
+      vehicleId: String(localVehicleId),
+      reminderTypeId: 'oil-change',
+      date: new Date('2026-12-27T00:00:00.000Z'),
+      odometer: 12000,
+      notes: 'Vehicle identity round-trip regression',
+    });
+    return await new Promise<boolean>((resolve, reject) => {
+      let settled = false;
+      const timeout = window.setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          unsubscribe();
+          reject(new Error('Timed out waiting for normalized maintenance record'));
+        }
+      }, 5000);
+      const unsubscribe = provider.getMaintenanceRecords((records) => {
+        if (records.some((record) =>
+          record.notes === 'Vehicle identity round-trip regression' &&
+          record.vehicleId === String(localVehicleId),
+        )) {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeout);
+          unsubscribe();
+          resolve(true);
+        }
+      }, String(localVehicleId));
+    });
+  }, { uid: user.localId, localVehicleId: localCreate.id });
+  expect(maintenanceIdentityRoundTrip).toBe(true);
   const staleSnapshotResult = await page.evaluate(async ({ uid, remoteId, nickname }) => {
     const { materializeVehicleSnapshot } = await import(
       /* @vite-ignore */ '/src/services/vehicleSnapshotReconciliation.ts'
