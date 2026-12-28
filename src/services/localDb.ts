@@ -521,6 +521,10 @@ export interface SyncIdentityMapEntry {
   /** Local primary key serialized as a string to support numeric and string IDs. */
   localId: string;
   remoteId: string;
+  /** Highest cloud revision observed by the local snapshot materializer. */
+  remoteRevision?: number;
+  /** Durable tombstone marker prevents an older snapshot from resurrecting a deleted row. */
+  remoteDeleted?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

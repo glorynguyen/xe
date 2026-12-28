@@ -6,14 +6,13 @@ import {
   MaintenanceRecordRepository,
 } from '../services/providers/MaintenanceRecordRepository';
 import { MaintenanceRecordData, MaintenanceRecordUpdateData } from '../services/providers/types';
+import { FirestoreMaintenanceRecordProvider } from '../services/providers/FirestoreMaintenanceRecordProvider';
 
 export function useMaintenanceRecords(vehicleId?: string, reminderTypeId?: string) {
   const [maintenanceRecords, setMaintenanceRecords] = useState<MaintenanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
-
-  const provider = useMemo(() => getMaintenanceRecordProvider(user, isOffline), [user, isOffline]);
+  const provider = useMemo(() => getMaintenanceRecordProvider(user, false), [user]);
   const repository = useMemo(() => new MaintenanceRecordRepository(provider), [provider]);
 
   // Adjust loading state during render if dependencies change
@@ -27,16 +26,15 @@ export function useMaintenanceRecords(vehicleId?: string, reminderTypeId?: strin
     setLoading(true);
   }
 
+  // Firestore is a one-way snapshot source. The provider materializes snapshots
+  // into Dexie; all UI reads and mutations continue through the local provider.
   useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
+    if (!user) return;
+    const cloudMirror = new FirestoreMaintenanceRecordProvider(user.uid);
+    // Mirror every Reminder Type for this Vehicle. A record that changes its
+    // Reminder Type must still reach Dexie so the old filtered local query drops it.
+    return cloudMirror.getMaintenanceRecords(() => {}, vehicleId, undefined, true);
+  }, [user, vehicleId]);
 
   useEffect(() => {
     const unsubscribe = repository.subscribe(

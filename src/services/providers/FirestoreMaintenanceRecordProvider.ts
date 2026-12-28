@@ -21,6 +21,8 @@ import {
 } from './types';
 import { cleanData } from '../../utils/cleanData';
 import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
+import { syncIdentityMapTable } from '../localDb';
+import { materializeMaintenanceRecordSnapshot } from '../maintenanceRecordSnapshotReconciliation';
 
 function createOperationId(): string {
   return crypto.randomUUID();
@@ -107,9 +109,11 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     onUpdate: (data: MaintenanceRecord[]) => void,
     vehicleId?: string,
     reminderTypeId?: string,
+    materializeOnly = false,
   ): () => void {
     let unsubscribe = () => {};
     let cancelled = false;
+    let materializationQueue = Promise.resolve();
     void (async () => {
       try {
         const identity = vehicleId
@@ -118,19 +122,41 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         if (cancelled) return;
         const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
         if (identity) constraints.push(where('vehicleId', '==', identity.remoteId));
-        if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
+        if (reminderTypeId) {
+          const reminderIdentity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'reminderType', reminderTypeId])
+            .first();
+          // Built-in IDs are stable across local and remote stores. Custom IDs
+          // must cross the boundary through the durable identity map.
+          const remoteReminderTypeId = reminderIdentity?.remoteId ?? reminderTypeId;
+          constraints.push(where('reminderTypeId', '==', remoteReminderTypeId));
+        }
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
         unsubscribe = onSnapshot(q, (snapshot) => {
-          void Promise.all(snapshot.docs
-            .filter((item) => item.data().isDeleted !== true)
-            .map(async (item) => toLocalVehicleId(
-              this.userId,
-              mapRecord(item.id, item.data()),
-            )))
-            .then(onUpdate)
-            .catch((error) => console.error('Unable to normalize maintenance Vehicle references:', error));
+          const documents = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
+          // Firestore may deliver a newer snapshot while an earlier IndexedDB
+          // transaction is still running. Serialize materialization so an older
+          // callback cannot finish last and overwrite newer local state.
+          materializationQueue = materializationQueue.then(async () => {
+            const result = await materializeMaintenanceRecordSnapshot(this.userId, documents);
+            if (result.skippedInvalid > 0) {
+              console.warn(`Skipped ${result.skippedInvalid} invalid Maintenance Record snapshot(s).`);
+            }
+            if (!materializeOnly) {
+              const visibleRecords = await Promise.all(documents
+                .filter((item) => item.data.isDeleted !== true)
+                .map(async (item) => toLocalVehicleId(
+                  this.userId,
+                  mapRecord(item.id, item.data),
+                )));
+              onUpdate(visibleRecords);
+            }
+          }).catch((error) => {
+            console.error('Unable to process Maintenance Record snapshots:', error);
+          });
         });
       } catch (error) {
         console.error('Unable to resolve maintenance Vehicle filter:', error);

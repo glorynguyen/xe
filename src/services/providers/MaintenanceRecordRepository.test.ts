@@ -57,9 +57,9 @@ describe('getMaintenanceRecordProvider', () => {
     expect(provider).toBeDefined();
   });
 
-  test('returns Firestore provider when user is logged in and online', () => {
+  test('returns IndexedDB provider when user is logged in and online', () => {
     const provider = getMaintenanceRecordProvider(mockUser, false);
-    expect(provider).toBe(mockFirestoreProvider);
+    expect(provider).toBe(mockLocalProvider);
   });
 });
 

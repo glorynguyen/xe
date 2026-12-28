@@ -116,28 +116,15 @@ describe('useMaintenanceRecords', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
   });
 
-  test('should handle online/offline status changes', async () => {
+  test('keeps IndexedDB provider selection independent of connectivity', () => {
     renderHook(() => useMaintenanceRecords('v1'));
 
-    // Initial call to getMaintenanceRecordProvider
-    expect(getMaintenanceRecordProvider).toHaveBeenCalledWith(null, expect.any(Boolean));
+    expect(getMaintenanceRecordProvider).toHaveBeenCalledTimes(1);
+    expect(getMaintenanceRecordProvider).toHaveBeenCalledWith(null, false);
 
-    // Trigger offline
-    vi.stubGlobal('navigator', { onLine: false });
     window.dispatchEvent(new Event('offline'));
-
-    // Wait for rerender - but wait, how do we check if getMaintenanceRecordProvider was called again?
-    // It's in useMemo dependency [user, isOffline]
-    await waitFor(() => {
-      expect(getMaintenanceRecordProvider).toHaveBeenCalledWith(null, true);
-    });
-
-    // Trigger online
-    vi.stubGlobal('navigator', { onLine: true });
     window.dispatchEvent(new Event('online'));
 
-    await waitFor(() => {
-      expect(getMaintenanceRecordProvider).toHaveBeenCalledWith(null, false);
-    });
+    expect(getMaintenanceRecordProvider).toHaveBeenCalledTimes(1);
   });
 });

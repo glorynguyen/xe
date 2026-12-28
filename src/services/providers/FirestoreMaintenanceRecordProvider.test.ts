@@ -189,6 +189,15 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
     );
   });
 
+  test('mirrors all Reminder Types when requested by the local-first hook', async () => {
+    mocks.onSnapshot.mockReturnValue(vi.fn());
+    const stop = provider.getMaintenanceRecords(vi.fn(), '42', undefined, true);
+    await vi.waitFor(() => expect(mocks.onSnapshot).toHaveBeenCalled());
+    expect(mocks.where).toHaveBeenCalledWith('vehicleId', '==', 'vehicle-1');
+    expect(mocks.where).not.toHaveBeenCalledWith('reminderTypeId', '==', 'oil-change');
+    stop();
+  });
+
   test('hides tombstones from listeners and last-record lookup', async () => {
     const unsubscribe = vi.fn();
     mocks.onSnapshot.mockImplementation((_query: unknown, callback: (snapshot: unknown) => void) => {
