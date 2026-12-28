@@ -197,7 +197,13 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
             entityType: 'inspectionChecklistState',
             localId: vehicleId,
             remoteId: expectedRemoteId,
+            remoteDeleted: true,
             createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        } else {
+          await syncIdentityMapTable.update(identity.id!, {
+            remoteDeleted: true,
             updatedAt: new Date(),
           });
         }
@@ -348,6 +354,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
               .map((operation) => operation.operationId),
           ]),
         );
+        const deletedAt = new Date();
         await syncOutboxTable.add({
           operationId: createStableId(),
           userId: this.userId,
@@ -357,9 +364,13 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           operationType: 'delete',
           payload: { vehicleId: reference.remoteVehicleId },
           dependsOnOperationIds: dependencies,
-          createdAt: new Date(),
+          createdAt: deletedAt,
           status: 'pending',
           attemptCount: 0,
+        });
+        await syncIdentityMapTable.update(identity.id!, {
+          remoteDeleted: true,
+          updatedAt: deletedAt,
         });
         await inspectionLogsTable.delete(logId);
       },
