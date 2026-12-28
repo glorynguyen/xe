@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => {
   };
   const outboxQuery = {
     between: vi.fn().mockReturnThis(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn().mockReturnThis(),
     toArray: vi.fn(),
   };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
