@@ -8,6 +8,7 @@ const PROJECT_ID = 'demo-test-project';
 const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
 
 interface EmulatorVehicleDocument {
+  name?: string;
   fields?: Record<string, { stringValue?: string; integerValue?: string }>;
 }
 
@@ -154,6 +155,39 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     } : null;
   }).toEqual({ nickname: updatedName, revision: '2' });
 
+  // An older active Firestore snapshot must not regress the acknowledged local row.
+  const updatedCloud = await queryVehicles(request, signedIn.idToken, user.localId);
+  const updatedDocument = updatedCloud.find((doc) =>
+    doc.fields?.nickname?.stringValue === updatedName,
+  );
+  expect(updatedDocument?.name).toBeTruthy();
+  const remoteVehicleId = updatedDocument!.name!.split('/').pop()!;
+  const staleSnapshotResult = await page.evaluate(async ({ uid, remoteId, nickname }) => {
+    const { materializeVehicleSnapshot } = await import(
+      /* @vite-ignore */ '/src/services/vehicleSnapshotReconciliation.ts'
+    );
+    const now = new Date('2026-12-26T00:00:00.000Z');
+    return materializeVehicleSnapshot(uid, [{
+      id: remoteId,
+      data: {
+        userId: uid,
+        nickname,
+        revision: 1,
+        lifecycle: 'active',
+        createdAt: now,
+        updatedAt: now,
+      },
+    }], now);
+  }, { uid: user.localId, remoteId: remoteVehicleId, nickname: initialName });
+  expect(staleSnapshotResult.skippedStale).toBe(1);
+  await expect.poll(async () => {
+    const vehicles = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{
+      id: number; syncRevision?: number; nickname: string;
+    }>;
+    const local = vehicles.find((vehicle) => vehicle.id === localCreate.id);
+    return local ? { nickname: local.nickname, revision: local.syncRevision } : null;
+  }).toEqual({ nickname: updatedName, revision: 2 });
+
   await expect.poll(async () => {
     const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
       operationId: string; entityType: string; status: string; acknowledgedRevision?: number;
@@ -220,4 +254,61 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   expect(localRows.filter((row) =>
     row.userId === user.localId && row.nickname === updatedName && row.lifecycle !== 'deleting',
   )).toHaveLength(0);
+});
+
+
+test('two tabs share one account lease while both replay Vehicle mutations', async ({
+  page,
+  context,
+  request,
+}) => {
+  const uniqueId = Date.now().toString();
+  const email = `multi-tab-offline-${uniqueId}@example.com`;
+  const password = 'password123';
+
+  await context.grantPermissions(['local-network-access'], { origin: 'http://127.0.0.1:5173' });
+  await page.goto('/robots.txt');
+  const user = await createTestUser(email, password);
+  if (!user) throw new Error('Auth Emulator must create the multi-tab test account');
+  const signedIn = await openAuthenticatedDashboard(page, email, password, user.localId);
+
+  const secondPage = await context.newPage();
+  await secondPage.goto('/');
+  await ensureOnDashboard(secondPage);
+
+  await context.setOffline(true);
+  await page.waitForFunction(() => navigator.onLine === false);
+  await Promise.all([
+    page.evaluate(async ({ uid, nickname }) => {
+      const { IndexedDBVehicleProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'
+      );
+      await new IndexedDBVehicleProvider(uid).addVehicle({ nickname });
+    }, { uid: user.localId, nickname: `Tab One ${uniqueId}` }),
+    secondPage.evaluate(async ({ uid, nickname }) => {
+      const { IndexedDBVehicleProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'
+      );
+      await new IndexedDBVehicleProvider(uid).addVehicle({ nickname });
+    }, { uid: user.localId, nickname: `Tab Two ${uniqueId}` }),
+  ]);
+
+  await context.setOffline(false);
+  await expect.poll(async () => {
+    const cloud = await queryVehicles(request, signedIn.idToken, user.localId);
+    return cloud.filter((doc) =>
+      doc.fields?.nickname?.stringValue === `Tab One ${uniqueId}` ||
+      doc.fields?.nickname?.stringValue === `Tab Two ${uniqueId}`,
+    ).length;
+  }).toBe(2);
+
+  const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
+    userId: string; entityType: string; operationType: string; status: string;
+  }>;
+  expect(outbox.filter((entry) =>
+    entry.userId === user.localId && entry.entityType === 'vehicle' &&
+    entry.operationType === 'create',
+  ).every((entry) => entry.status === 'acknowledged')).toBe(true);
+
+  await secondPage.close();
 });
