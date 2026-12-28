@@ -68,6 +68,16 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.upload.mockResolvedValue(undefined);
   });
 
+  test('continues through bounded reconciliation pages without an unbounded scan', async () => {
+    mocks.reconcile
+      .mockResolvedValueOnce({ imported: 0, hasMore: true, nextCursor: 'page-cursor' })
+      .mockResolvedValueOnce({ imported: 0, hasMore: false });
+    mocks.claim.mockResolvedValue([]);
+    await processReceiptPhotoJobs('u1');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(1, 'u1', 100, undefined);
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(2, 'u1', 100, 'page-cursor');
+  });
+
   test('refuses to claim jobs for a non-current account', async () => {
     mocks.currentUser = { uid: 'u2' };
     await expect(processReceiptPhotoJobs('u1')).rejects.toThrow('matching authenticated account');
