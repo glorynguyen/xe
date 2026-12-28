@@ -195,21 +195,22 @@ export async function deliverPartMutation(
         existing.lastMutationRevision === currentRevision) {
       return { revision: currentRevision, alreadyApplied: true };
     }
-    if (existing.isDeleted === true) {
-      throw new PartOutboxOperationError('Deleted Parts cannot be mutated.', 'conflict');
-    }
-    if (currentRevision !== baseRevision) {
-      throw new PartOutboxOperationError(
-        `Part revision conflict: expected ${baseRevision}, found ${currentRevision}.`,
-        'conflict',
-      );
-    }
 
     const lifecycle = await readParentLifecycle(
       transaction, firestore, operation, existing.vehicleId as string | undefined,
     );
     if (operation.operationType === 'delete') {
-      if (lifecycle === 'deleting') return { revision: currentRevision + 1, alreadyApplied: true };
+      // A parent deletion reservation owns the physical child drain; an already
+      // tombstoned Part is also a proven deleted state regardless of this operation ID.
+      if (lifecycle === 'deleting' || existing.isDeleted === true) {
+        return { revision: currentRevision, alreadyApplied: true };
+      }
+      if (currentRevision !== baseRevision) {
+        throw new PartOutboxOperationError(
+          `Part revision conflict: expected ${baseRevision}, found ${currentRevision}.`,
+          'conflict',
+        );
+      }
       const revision = currentRevision + 1;
       transaction.update(reference, cleanData({
         isDeleted: true,
@@ -221,6 +222,15 @@ export async function deliverPartMutation(
       return { revision, alreadyApplied: false };
     }
 
+    if (existing.isDeleted === true) {
+      throw new PartOutboxOperationError('Deleted Parts cannot be updated.', 'conflict');
+    }
+    if (currentRevision !== baseRevision) {
+      throw new PartOutboxOperationError(
+        `Part revision conflict: expected ${baseRevision}, found ${currentRevision}.`,
+        'conflict',
+      );
+    }
     if (lifecycle === 'deleting') {
       throw new PartOutboxOperationError('Cannot update a Part while its Vehicle is deleting.', 'conflict');
     }
