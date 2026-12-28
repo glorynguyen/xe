@@ -176,6 +176,31 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).skippedInvalid).toBe(1);
   });
 
+  test('updates an existing log identity and tombstones it when absent from a complete snapshot', async () => {
+    await seedVehicle();
+    const identityId = await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionLog', localId: 'log-cloud',
+      remoteId: 'log-cloud', remoteDeleted: false,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    await inspectionLogsTable.put({
+      id: 'log-cloud', userId: 'user-1', vehicleId: '7', vehicleName: 'Vehicle',
+      date: new Date('2026-01-01T00:00:00.000Z'), itemCount: 2, totalItems: 4,
+    });
+
+    expect((await materializeInspectionLogSnapshot('user-1', log({
+      date: new Date('2026-01-02T00:00:00.000Z'),
+      itemCount: 3,
+    }))).updated).toBe(1);
+    const refreshedIdentity = await syncIdentityMapTable.get(identityId);
+    expect(refreshedIdentity?.remoteDeleted).toBe(false);
+
+    expect((await reconcileInspectionLogsSnapshot('user-1', [])).deleted).toBe(1);
+    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({ remoteDeleted: true });
+    expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
+  });
+
   test('reconciles valid logs, normalizes legacy local Vehicle references and accepts Firestore dates', async () => {
     await seedVehicle();
     const inserted = await reconcileInspectionLogsSnapshot('user-1', [
