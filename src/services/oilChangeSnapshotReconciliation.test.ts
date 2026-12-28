@@ -98,6 +98,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     });
 
     const result = await reconcileOilChangeSnapshots(userId, [
+      snapshot({}, 'oil-from-this-device'),
       snapshot({}, 'oil-from-another-device'),
     ]);
     const rows = await oilChangesTable.where('userId').equals(userId).toArray();
