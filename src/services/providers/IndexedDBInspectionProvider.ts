@@ -84,7 +84,7 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
     vehicleId: string,
     checkedItems: Record<string, boolean>,
   ): Promise<void> { return withIndexedDbMutationLock(async () => {
-    const now = new Date();
+    let now = new Date();
     const localState: LocalInspectionChecklistState = {
       vehicleId,
       userId: this.userId,
@@ -116,6 +116,14 @@ export class IndexedDBInspectionProvider implements IInspectionProvider {
           throw new Error('Inspection checklist state has a conflicting remote identity.');
         }
         const hadRemoteIdentity = Boolean(identity);
+        const previousWatermark = Math.max(
+          identity?.remoteRevision ?? 0,
+          identity?.updatedAt.getTime() ?? 0,
+        );
+        if (now.getTime() <= previousWatermark) {
+          now = new Date(previousWatermark + 1);
+          localState.updatedAt = now;
+        }
         if (!identity) {
           await syncIdentityMapTable.add({
             userId: this.userId,
