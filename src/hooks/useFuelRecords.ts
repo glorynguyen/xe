@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
-import { fuelRecordsTable, LocalFuelRecord } from '../services/localDb';
-import { IndexedDBFuelRecordProvider, FuelRecordData } from '../services/providers/IndexedDBFuelRecordProvider';
-import { FuelRecord } from '../types';
+import { fuelRecordsTable, type LocalFuelRecord } from '../services/localDb';
+import { IndexedDBFuelRecordProvider, type FuelRecordData } from '../services/providers/IndexedDBFuelRecordProvider';
+import type { FuelRecord } from '../types';
 
 export type { FuelRecordData };
 
