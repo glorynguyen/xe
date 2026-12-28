@@ -113,6 +113,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       let lastBatchClaimed: number;
       let shouldDrainNextBatch: boolean;
       let lastPhotoBatchClaimed = 0;
+      let lastPhotoHasMoreReconciliation = false;
       let photoBatchCount = 0;
       let scheduleDelay: number | null = null;
       try {
@@ -136,8 +137,9 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         do {
           const photoResult = await processReceiptPhotoJobs(user.uid, 5);
           lastPhotoBatchClaimed = photoResult.claimed;
+          lastPhotoHasMoreReconciliation = photoResult.hasMoreReconciliation;
           photoBatchCount += 1;
-        } while (lastPhotoBatchClaimed >= 5 && photoBatchCount < 5);
+        } while ((lastPhotoBatchClaimed >= 5 || lastPhotoHasMoreReconciliation) && photoBatchCount < 5);
 
         const [remaining, photoJobs] = await Promise.all([
           syncOutboxTable.where('userId').equals(user.uid).toArray(),
@@ -176,7 +178,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         const nextWakeAt = wakeTimes.length > 0 ? Math.min(...wakeTimes) : null;
 
         if ((batchCount >= 5 && lastBatchClaimed >= 10) ||
-            (photoBatchCount >= 5 && lastPhotoBatchClaimed >= 5)) {
+            (photoBatchCount >= 5 && (lastPhotoBatchClaimed >= 5 || lastPhotoHasMoreReconciliation))) {
           scheduleDelay = 0;
         } else if (replayRequestedRef.current) {
           scheduleDelay = 0;
