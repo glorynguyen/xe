@@ -362,12 +362,6 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .where('[userId+entityType+localId]')
             .equals([this.userId, 'vehicle', String(id)])
             .first();
-          if (!identity?.remoteId) {
-            throw new Error(
-              `Vehicle ${vehicleId} has no remote identity; refusing to enqueue a delete that could target the wrong cloud document.`,
-            );
-          }
-          remoteId = identity.remoteId;
           const previousOperations = await syncOutboxTable
             .where('[userId+entityType+localId+sequence]')
             .between(
@@ -378,32 +372,44 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
           const pendingOperations = previousOperations.filter(
             (operation) => operation.status !== 'acknowledged',
           );
-          baseRevision =
-            Math.max(
-              baseRevision,
-              pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
-            ) +
-            pendingOperations.filter((operation) => operation.operationType === 'update').length;
-          const pendingChildOperations = (await syncOutboxTable
-            .where('userId')
-            .equals(this.userId)
-            .toArray())
-            .filter(
-              (operation) =>
-                (operation.entityType === 'reminderType' ||
-                  operation.entityType === 'maintenanceRecord' ||
-                  operation.entityType === 'inspectionChecklistState' ||
-                  operation.entityType === 'inspectionLog' ||
-                  operation.entityType === 'vehicleDocument') &&
-                operation.status !== 'acknowledged' &&
-                operation.payload?.vehicleId === remoteId,
+
+          if (!identity?.remoteId) {
+            if (pendingOperations.length > 0) {
+              throw new Error(
+                `Vehicle ${vehicleId} has pending sync operations but no remote identity; refusing an unsafe delete.`,
+              );
+            }
+            // This is an unclaimed legacy/local-only row. It has no cloud
+            // counterpart, so deleting it locally cannot target another document.
+          } else {
+            remoteId = identity.remoteId;
+            baseRevision =
+              Math.max(
+                baseRevision,
+                pendingOperations.some((operation) => operation.operationType === 'create') ? 1 : 0,
+              ) +
+              pendingOperations.filter((operation) => operation.operationType === 'update').length;
+            const pendingChildOperations = (await syncOutboxTable
+              .where('userId')
+              .equals(this.userId)
+              .toArray())
+              .filter(
+                (operation) =>
+                  (operation.entityType === 'reminderType' ||
+                    operation.entityType === 'maintenanceRecord' ||
+                    operation.entityType === 'inspectionChecklistState' ||
+                    operation.entityType === 'inspectionLog' ||
+                    operation.entityType === 'vehicleDocument') &&
+                  operation.status !== 'acknowledged' &&
+                  operation.payload?.vehicleId === remoteId,
+              );
+            dependsOnOperationIds = Array.from(
+              new Set([
+                ...pendingOperations.map((operation) => operation.operationId),
+                ...pendingChildOperations.map((operation) => operation.operationId),
+              ]),
             );
-          dependsOnOperationIds = Array.from(
-            new Set([
-              ...pendingOperations.map((operation) => operation.operationId),
-              ...pendingChildOperations.map((operation) => operation.operationId),
-            ]),
-          );
+          }
         }
 
         const belongsToThisAccount = (record: { userId?: string }) =>
