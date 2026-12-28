@@ -20,6 +20,13 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 
 vi.mock('../services/providers/FirestoreVehicleProvider', () => ({ FirestoreVehicleProvider: class { getVehicles = vi.fn(() => vi.fn()); } }));
+const cloudIntentMocks = vi.hoisted(() => ({ onChange: undefined as (() => void) | undefined, unsubscribe: vi.fn() }));
+vi.mock('../services/receiptPhotoIntentReconciliation', () => ({
+  subscribeToReceiptPhotoIntentChanges: vi.fn((_uid: string, onChange: () => void) => {
+    cloudIntentMocks.onChange = onChange;
+    return cloudIntentMocks.unsubscribe;
+  }),
+}));
 vi.mock('../services/receiptPhotoWorker', () => ({
   processReceiptPhotoJobs: vi.fn().mockResolvedValue({ claimed: 0, cloudClaimed: 0, completed: 0, failed: 0, skipped: 0, stale: 0, hasMoreReconciliation: false }),
 }));
@@ -69,6 +76,8 @@ describe('useVehicles', () => {
     clearVehicleSyncReady();
     localDbMocks.entries = [];
     localDbMocks.photoJobs = [];
+    cloudIntentMocks.onChange = undefined;
+    cloudIntentMocks.unsubscribe.mockClear();
     (useAuth as any).mockReturnValue({ user: null });
     (getVehicleProvider as any).mockReturnValue(mockProvider);
   });
@@ -126,6 +135,18 @@ describe('useVehicles', () => {
     renderHook(() => useVehicles({ syncRuntime: true }));
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: 'photo-user' } }));
     await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5));
+  });
+
+
+  test('wakes receipt photo replay when another device changes a cloud intent', async () => {
+    const user = { uid: 'cross-device-photo-user' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+    vi.mocked(processReceiptPhotoJobs).mockClear();
+    act(() => cloudIntentMocks.onChange?.());
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
   });
 
   test('retries the account runtime after a transient receipt photo worker failure', async () => {
