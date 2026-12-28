@@ -183,9 +183,9 @@ describe('receipt photo cloud/local reconciliation', () => {
 
   test('returns a continuation cursor for bounded pages', async () => {
     mocks.docs = [
-      cloudIntent('a', 'pending'),
-      cloudIntent('b', 'pending'),
-      cloudIntent('c', 'pending'),
+      cloudIntent('a', 'pending', { action: 'delete' }),
+      cloudIntent('b', 'pending', { action: 'delete' }),
+      cloudIntent('c', 'pending', { action: 'delete' }),
     ];
     await expect(reconcileReceiptPhotoIntents('u1', 2)).resolves.toMatchObject({
       imported: 2, hasMore: true, nextCursor: 'b',
