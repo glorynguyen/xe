@@ -108,8 +108,13 @@ export async function processSyncOutbox(
     isAllowed(entry) && entry.leaseExpiresAt instanceof Date && Number.isFinite(entry.leaseExpiresAt.getTime()) &&
     entry.leaseExpiresAt.getTime() <= now.getTime()
   );
-  const candidates = [...duePending, ...expiredInFlight]
-    .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
+  // Recover expired claims before starting new pending work. The account
+  // lease is single-flight, so pending candidates cannot claim while an older
+  // inFlight operation still owns the recovery slot.
+  const candidates = [
+    ...expiredInFlight.sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0)),
+    ...duePending.sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0)),
+  ];
 
   // Waiting/skipped rows do not consume the delivery budget. Continue scanning
   // so a blocked dependency chain at the front cannot starve independent work.
