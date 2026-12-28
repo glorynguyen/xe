@@ -67,10 +67,12 @@ describe('Inspection snapshot subscriptions', () => {
       expect(mockChecklist).toHaveBeenCalledWith('user-1', { id: 'user-1_vehicle-1', data: { userId: 'user-1' } });
       expect(mockReconcileLogs).toHaveBeenCalledWith('user-1', [{ id: 'log-1', data: { userId: 'user-1' } }]);
     });
+    callbacks[0]({ metadata: { fromCache: false }, docs: [document], docChanges: () => [] });
     callbacks[1]({ metadata: { fromCache: false }, docs: [], docChanges: () => [
       { type: 'removed', doc: logDocument },
     ] });
     await vi.waitFor(() => expect(mockReconcileLogs).toHaveBeenLastCalledWith('user-1', []));
+    expect(mockChecklist).toHaveBeenCalledTimes(2);
     stop();
   });
 

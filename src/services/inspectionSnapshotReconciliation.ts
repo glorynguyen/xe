@@ -52,7 +52,12 @@ export async function materializeInspectionChecklistSnapshot(userId: string, sna
     if (!vehicle || (vehicle.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
     const identity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'inspectionChecklistState', snapshot.id]).first();
-    if (identity && identity.localId !== vehicleIdentity.localId) { stats.skippedInvalid++; return; }
+    const localIdentity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals([userId, 'inspectionChecklistState', vehicleIdentity.localId]).first();
+    if ((identity && identity.localId !== vehicleIdentity.localId) ||
+        (localIdentity && localIdentity.remoteId !== snapshot.id)) {
+      stats.skippedInvalid++; return;
+    }
     if (await pending(userId, 'inspectionChecklistState', vehicleIdentity.localId)) { stats.skippedPending++; return; }
     const revision = updatedAt.getTime();
     if (identity?.remoteRevision !== undefined && revision < identity.remoteRevision) { stats.skippedStale++; return; }
@@ -106,7 +111,12 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
     if (await pending(userId, 'inspectionLog', snapshot.id)) { stats.skippedPending++; return; }
     const identity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'inspectionLog', snapshot.id]).first();
-    if (identity && identity.localId !== snapshot.id) { stats.skippedInvalid++; return; }
+    const localIdentity = await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals([userId, 'inspectionLog', snapshot.id]).first();
+    if ((identity && identity.localId !== snapshot.id) ||
+        (localIdentity && localIdentity.remoteId !== snapshot.id)) {
+      stats.skippedInvalid++; return;
+    }
     if (identity?.remoteDeleted) { stats.skippedStale++; return; }
     const existing = await inspectionLogsTable.get(snapshot.id);
     if (existing && ((existing.userId ?? 'local') !== userId || existing.vehicleId !== vehicleIdentity.localId)) {

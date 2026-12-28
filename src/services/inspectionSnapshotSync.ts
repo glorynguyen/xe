@@ -34,18 +34,15 @@ export function subscribeInspectionSnapshots(userId: string): () => void {
     orderBy('date', 'desc'),
   );
 
-  let checklistHasServerSnapshot = false;
   const stopChecklist = onSnapshot(
     checklistQuery,
     { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.fromCache) return;
-      const changed = checklistHasServerSnapshot
-        ? snapshot.docChanges().filter((change) => change.type !== 'removed')
-        : snapshot.docs.map((doc) => ({ doc, type: 'added' as const }));
-      checklistHasServerSnapshot = true;
-      for (const change of changed) {
-        const document = change.doc;
+      // Reprocess the full server view on every server-confirmed snapshot.
+      // This also retries rows previously skipped because their Vehicle identity
+      // had not materialized yet, and handles cache -> server transitions.
+      for (const document of snapshot.docs) {
         enqueue(() => materializeInspectionChecklistSnapshot(userId, {
           id: document.id,
           data: document.data(),
