@@ -82,7 +82,7 @@ describe('Vehicle sync field contract', () => {
         monthlyLoanPayment: 0,
         loanTermMonths: 0,
         revision: 4,
-        reminderIntervals: { 'cloud-type': { km: 0, days: 0 } },
+        reminderIntervals: { 'local-type': { km: 0, days: 0 } },
         createdAt: { toDate: () => createdAt },
         updatedAt: { toDate: () => updatedAt },
       },
