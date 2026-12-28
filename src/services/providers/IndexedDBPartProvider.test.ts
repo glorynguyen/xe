@@ -12,18 +12,25 @@ const mocks = vi.hoisted(() => {
   const syncIdentityMapTable = { where: vi.fn(), add: vi.fn().mockResolvedValue(undefined) };
   const syncOutboxTable = { where: vi.fn(), add: vi.fn().mockResolvedValue(undefined) };
   let identityKey: unknown[] = [];
-  let outboxKey: unknown[] = [];
+
   const identityQuery = {
     equals: vi.fn((key: unknown[]) => { identityKey = key; return identityQuery; }),
     first: vi.fn(async () => identityKey[1] === 'vehicle'
       ? { remoteId: 'remote-vehicle-7' }
       : { remoteId: 'remote-part-1', remoteRevision: 1 }),
   };
+  let outboxPredicate: ((entry: Record<string, unknown>) => boolean) | undefined;
   const outboxQuery = {
-    between: vi.fn((lower: unknown[]) => { outboxKey = lower; return outboxQuery; }),
-    toArray: vi.fn(async () => outboxKey[1] === 'vehicle'
-      ? [{ operationId: 'vehicle-create', operationType: 'create', status: 'pending' }]
-      : [{ operationId: 'part-create', operationType: 'create', status: 'pending' }]),
+    between: vi.fn().mockReturnThis(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn((predicate: (entry: Record<string, unknown>) => boolean) => {
+      outboxPredicate = predicate;
+      return outboxQuery;
+    }),
+    toArray: vi.fn(async () => [
+      { operationId: 'vehicle-create', entityType: 'vehicle', localId: '7', operationType: 'create', status: 'pending' },
+      { operationId: 'part-create', entityType: 'part', localId: 'part-local-1', operationType: 'create', status: 'pending' },
+    ].filter((entry) => !outboxPredicate || outboxPredicate(entry))),
   };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
   syncOutboxTable.where.mockReturnValue(outboxQuery);
