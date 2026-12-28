@@ -33,6 +33,7 @@ import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 import { reconcileFuelRecordSnapshots } from './fuelRecordSnapshotReconciliation';
 import { reconcilePartSnapshots } from './partSnapshotReconciliation';
+import { reconcileOilChangeSnapshots } from './oilChangeSnapshotReconciliation';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 import { nextVehicleRevision, readVehicleRevision } from './vehicleRevision';
@@ -315,6 +316,7 @@ export class SyncService {
       getDocs(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
     const [
       cloudVehicles,
+      cloudOilChanges,
       cloudRecords,
       cloudFuelRecords,
       cloudParts,
@@ -324,6 +326,7 @@ export class SyncService {
       cloudDocs,
     ] = await Promise.all([
       hasCloudDocs('vehicles'),
+      hasCloudDocs('oilChanges'),
       hasCloudDocs('maintenanceRecords'),
       hasCloudDocs('fuelRecords'),
       hasCloudDocs('parts'),
@@ -353,6 +356,7 @@ export class SyncService {
       hasUnclaimedLocalData,
       hasCloudData:
         !cloudVehicles.empty ||
+        !cloudOilChanges.empty ||
         !cloudRecords.empty ||
         !cloudFuelRecords.empty ||
         !cloudParts.empty ||
@@ -386,7 +390,8 @@ export class SyncService {
         .filter((operation) =>
           operation.status !== 'acknowledged' &&
           !operation.operationId.startsWith(`migration_${this.userId}_fuelRecord_`) &&
-          !operation.operationId.startsWith(`migration_${this.userId}_part_`),
+          !operation.operationId.startsWith(`migration_${this.userId}_part_`) &&
+          !operation.operationId.startsWith(`migration_${this.userId}_oilChange_`),
         )
         .count();
       if (blockingOperations > 0) {
@@ -1013,11 +1018,10 @@ export class SyncService {
   private async clearLocalDataWithinTransaction(): Promise<void> {
     const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
+    await oilChangesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
     await fuelRecordsTable.toCollection().filter(belongsToThisAccount).delete();
     await partsTable.toCollection().filter(belongsToThisAccount).delete();
-    // Legacy oilChanges remain outside cache replacement until their own
-    // cloud snapshot contract is enabled; preserve their history meanwhile.
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -1039,6 +1043,7 @@ export class SyncService {
       'rw',
       [
         vehiclesTable,
+        oilChangesTable,
         maintenanceRecordsTable,
         fuelRecordsTable,
         partsTable,
@@ -1075,6 +1080,7 @@ export class SyncService {
         getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
       const [
         vehiclesSnapshot,
+        oilChangesSnapshot,
         recordsSnapshot,
         fuelRecordsSnapshot,
         partsSnapshot,
@@ -1084,6 +1090,7 @@ export class SyncService {
         docsSnapshot,
       ] = await Promise.all([
         userDocs('vehicles'),
+        userDocs('oilChanges'),
         userDocs('maintenanceRecords'),
         userDocs('fuelRecords'),
         userDocs('parts'),
@@ -1339,6 +1346,13 @@ export class SyncService {
       await reconcilePartSnapshots(
         this.userId,
         partsSnapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          data: docSnap.data(),
+        })),
+      );
+      await reconcileOilChangeSnapshots(
+        this.userId,
+        oilChangesSnapshot.docs.map((docSnap) => ({
           id: docSnap.id,
           data: docSnap.data(),
         })),
