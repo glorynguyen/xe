@@ -22,6 +22,29 @@ test('account worker replays real Inspection mutations after their Vehicle depen
   await page.goto('/');
   await ensureOnDashboard(page);
 
+  // Unmount AppContent and its automatic useVehicles sync runtime before
+  // constructing the deterministic worker queue. Firebase Auth persistence
+  // survives the document navigation, so the direct worker still runs as the
+  // same authenticated account without a competing background consumer.
+  await page.goto('/robots.txt');
+  const authenticatedUid = await page.evaluate(async () => {
+    const [{ auth }, { onAuthStateChanged }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import(/* @vite-ignore */ 'firebase/auth'),
+    ]);
+    return new Promise<string>((resolve, reject) => {
+      const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+        unsubscribe();
+        if (!currentUser) {
+          reject(new Error('Firebase Auth persistence did not restore the test account'));
+          return;
+        }
+        resolve(currentUser.uid);
+      }, reject);
+    });
+  });
+  expect(authenticatedUid).toBe(user.localId);
+
   const prepared = await page.evaluate(async ({ uid, uniqueId }) => {
     const [
       { IndexedDBVehicleProvider },
