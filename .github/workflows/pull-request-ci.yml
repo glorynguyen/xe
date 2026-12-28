@@ -72,6 +72,9 @@ jobs:
       - name: Run real IndexedDB Vehicle document outbox atomicity tests
         run: yarn test:pw tests/vehicle-document-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB legacy Oil Change outbox atomicity tests
+        run: yarn test:pw tests/oil-change-outbox-atomicity.spec.ts --project=chromium
+
       - name: Run real IndexedDB Parts outbox atomicity tests
         run: yarn test:pw tests/part-outbox-atomicity.spec.ts --project=chromium
 
@@ -146,6 +149,20 @@ jobs:
           --project demo-test-project
           --only auth,firestore
           "yarn playwright test tests/part-snapshot-materialization.spec.ts --project=chromium"
+
+      - name: Verify legacy Oil Change outbox adapter and Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/oil-change-outbox-adapter.spec.ts --project=chromium"
+
+      - name: Verify legacy Oil Change snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/oil-change-snapshot-materialization.spec.ts --project=chromium"
 
       - name: Run offline sync regression against Firebase Emulator
         run: >-
