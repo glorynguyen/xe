@@ -1,0 +1,117 @@
+# Offline sync architecture and correctness invariants
+
+## Scope and current rollout boundary
+
+This document describes the authenticated Vehicle offline-first path. Vehicle reads and
+mutations are local-first; the automatic replay entry point dispatches Vehicle operations
+only. Other entity adapters exist, but this rollout does not activate them.
+
+No Firestore Rules, indexes, Storage, Hosting, production data, or Firebase deployment
+changes are part of this architecture.
+
+## End-to-end architecture
+
+1. **Domain mutation** — `IndexedDBVehicleProvider` performs authenticated create,
+   update, and delete operations under the IndexedDB mutation lock. It verifies account
+   ownership and stable remote identity before changing an existing row.
+2. **Atomic local intent** — a Dexie read/write transaction writes the local Vehicle row,
+   identity-map association, and immutable outbox intent together. A failed transaction
+   must leave none of those partial effects committed. Update/delete operations record
+   same-entity ordering and explicit cross-entity dependencies.
+3. **Coordination and lease** — `claimOutboxOperation` uses a Dexie transaction and an
+   account-wide single-flight lease. The claim token fences stale workers; renewal and
+   completion must verify owner, token, and expiry. The account lease serializes delivery,
+   but does not imply ordering between unrelated entities; explicit dependencies express
+   cross-entity ordering.
+4. **Worker** — `processVehicleSyncOutbox` selects Vehicle work only. It may requeue an
+   expired out-of-scope lease, but it must never call another entity's adapter. Work is
+   processed in bounded batches.
+5. **Remote reconciliation** — Vehicle adapters use Firestore transactions, stable
+   operation IDs, owner checks, revision checks, and deletion tombstones. A retry of an
+   operation whose remote outcome is unknown must be idempotent.
+6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie
+   in a transaction. A snapshot may not overwrite a row with unresolved local intent or
+   regress its revision. A deleting tombstone remains hidden and cannot be resurrected by
+   an older active snapshot.
+7. **Lifecycle scheduler** — startup after migration, local mutations, reconnect, bounded
+   batch continuation, retry deadlines, and lease expiry are wake-up sources. The
+   scheduler must stop when ownership changes, the network is unavailable, or a remote
+   outcome is ambiguous; it must resume from durable IndexedDB state.
+
+## Correctness invariants
+
+### Safety
+
+- **S1 — Account isolation:** every entity, identity-map row, outbox operation, claim,
+  and remote write is scoped to the same authenticated UID. A worker stops after the
+  authenticated owner changes.
+- **S2 — Session readiness:** readiness belongs to the exact AuthContext sign-in session,
+  not just a UID. No replay may begin until that session's ownership/migration checks
+  complete. A late async result from an earlier session cannot announce readiness.
+- **S3 — Atomic mutation:** authenticated Vehicle local state, identity mapping, and
+  outbox intent commit atomically. No network availability is required for the local
+  transaction.
+- **S4 — Stable intent:** operation ID and remote ID survive retry/restart. Replaying an
+  operation cannot create a duplicate remote effect.
+- **S5 — Single-flight fencing:** at most one live account lease may own delivery.
+  A stale token, expired lease, or changed owner cannot acknowledge or release a newer
+  claim.
+- **S6 — Adapter isolation:** a Vehicle-only worker never dispatches a non-Vehicle
+  adapter. Releasing an expired out-of-scope lease only returns that operation to
+  pending; it does not execute it.
+- **S7 — Ordering:** earlier unresolved operations for the same entity block later
+  operations. Cross-entity ordering is represented by explicit operation dependencies,
+  not by accidental global sequence order.
+- **S8 — Snapshot monotonicity:** snapshots from another owner are rejected; snapshots
+  cannot overwrite unresolved local intent or lower the local acknowledged revision.
+- **S9 — Deletion monotonicity:** a deleting tombstone is hidden from normal reads and
+  an older active snapshot cannot resurrect it.
+- **S10 — Ambiguous outcome:** if a request may have reached Firestore but the response
+  was lost, retain the durable operation identity and do not falsely acknowledge it.
+  Reclaim only after lease expiry and retry idempotently.
+
+### Liveness
+
+- **L1 — Bounded progress:** each worker invocation has a finite batch/runtime budget.
+  If more eligible work remains after a full batch, another bounded invocation is
+  scheduled without requiring another user mutation.
+- **L2 — Retry progress:** retryable failures are scheduled for their persisted
+  `nextAttemptAt`; an expired ambiguous claim is reconsidered after its lease expires.
+- **L3 — Restart recovery:** after app restart, pending work, retry deadlines, and
+  expiring leases are reconstructed from IndexedDB and scheduled again.
+- **L4 — Independent progress:** an expired lease for an entity outside the active
+  worker's adapter scope cannot indefinitely prevent unrelated eligible work. Its
+  operation remains pending for its owning worker.
+- **L5 — Fail-closed legacy state:** an inFlight row with missing/invalid lease metadata
+  is ambiguous and blocks automatic recovery. It requires explicit reconciliation;
+  it must never be silently treated as expired.
+
+Liveness is conditional on the account remaining authenticated, the network eventually
+being available, Firestore becoming available, dependencies eventually being acknowledged,
+and no unresolved fail-closed legacy lease remaining.
+
+## Adversarial verification matrix
+
+| Scenario | Required assertion | Verification |
+|---|---|---|
+| Logout then login with the same UID | Old session readiness is not reused; replay waits for the new migration | `useVehicles.test.ts` |
+| Account switch while migration is pending | Late completion from the old session cannot emit readiness | `App.tsx` effect cancellation; add/retain lifecycle regression |
+| Two tabs claim the same account | Dexie transaction/fencing permits only one live claim | lease tests + browser multi-page regression |
+| Expired non-Vehicle lease before Vehicle work | Vehicle requeues the foreign lease without dispatching its adapter, then progresses | `outboxLease.test.ts`, worker tests |
+| Queue larger than ten | A full batch causes another bounded batch without another user event | worker + hook tests |
+| Network loss after request send | Operation remains unacknowledged/inFlight until expiry and can be retried idempotently | worker ambiguous-outcome test + emulator regression |
+| App restart with pending work | Startup resumes durable operations after readiness | `offline-sync-regression.spec.ts` |
+| Old snapshot after newer local update | Pending intent wins; stale revision cannot overwrite local state | snapshot reconciliation tests |
+| Old active snapshot after delete tombstone | Vehicle remains hidden; tombstone cannot regress | snapshot reconciliation tests |
+| Retry deadline | Worker wakes at `nextAttemptAt` without a new user mutation | hook scheduler test |
+
+## Known limitations
+
+- Non-Vehicle adapters remain dormant in this rollout. A Vehicle operation with an
+  unacknowledged dependency on another entity correctly waits; this phase does not
+  activate that entity's adapter.
+- A legacy `inFlight` operation with no valid lease expiry remains fail-closed because
+  the remote outcome cannot be inferred safely. This is a manual-reconciliation state,
+  not an automatically recoverable retry.
+- Eventual delivery cannot be guaranteed while the user is signed out, offline forever,
+  a dependency remains unresolved, or a permanent conflict/validation error is blocked.
