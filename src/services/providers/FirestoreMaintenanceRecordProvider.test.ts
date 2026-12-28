@@ -41,12 +41,18 @@ vi.mock('../firebase', () => ({ db: {} }));
 vi.mock('../../utils/cleanData', () => ({ cleanData: (data: unknown) => data }));
 
 import { FirestoreMaintenanceRecordProvider } from './FirestoreMaintenanceRecordProvider';
+import { syncIdentityMapTable } from '../localDb';
 
 describe('FirestoreMaintenanceRecordProvider revision contract', () => {
   let provider: FirestoreMaintenanceRecordProvider;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await syncIdentityMapTable.clear();
+    await syncIdentityMapTable.add({
+      userId: 'user123', entityType: 'vehicle', localId: '42', remoteId: 'vehicle-1',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
     vi.stubGlobal('crypto', { randomUUID: vi.fn().mockReturnValue('stable-operation-id') });
     provider = new FirestoreMaintenanceRecordProvider('user123');
     mocks.transactionGet.mockResolvedValue({ exists: () => false });
@@ -195,8 +201,11 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
       return unsubscribe;
     });
     const onUpdate = vi.fn();
-    expect(provider.getMaintenanceRecords(onUpdate)).toBe(unsubscribe);
-    expect(onUpdate).toHaveBeenCalledWith([expect.objectContaining({ id: 'active' })]);
+    const stop = provider.getMaintenanceRecords(onUpdate);
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith([expect.objectContaining({ id: 'active' })]));
+    expect(typeof stop).toBe('function');
+    stop();
+    expect(unsubscribe).toHaveBeenCalled();
 
     mocks.getDocs.mockResolvedValue({
       docs: [
