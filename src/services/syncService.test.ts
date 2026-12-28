@@ -168,11 +168,14 @@ describe('SyncService', () => {
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+    (oilChangesTable.toArray as any).mockResolvedValue([]);
+    (fuelRecordsTable.toArray as any).mockResolvedValue([]);
+    (partsTable.toArray as any).mockResolvedValue([]);
     (setDoc as any).mockResolvedValue(undefined);
   });
 
   describe('legacy ownership recovery', () => {
-    test('does not treat device-local oil changes, fuel or parts as sync conflicts', async () => {
+    test('treats device-local oil changes, fuel and parts as unclaimed data requiring an explicit choice', async () => {
       (vehiclesTable.toArray as any).mockResolvedValue([]);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
       (reminderTypesTable.toArray as any).mockResolvedValue([]);
@@ -183,7 +186,7 @@ describe('SyncService', () => {
       (fuelRecordsTable.toArray as any).mockResolvedValue([{ id: 'fuel-1', userId: 'local' }]);
       (partsTable.toArray as any).mockResolvedValue([{ id: 'part-1', userId: 'local' }]);
 
-      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(false);
+      await expect(syncService.hasUnclaimedLocalData()).resolves.toBe(true);
     });
 
     test('recovers legacy sync data only for the sole account with a completed migration', async () => {
