@@ -135,6 +135,24 @@ describe('IndexedDBOilChangeProvider', () => {
     }));
   });
 
+  test('uses different remote IDs for the same numeric local ID on separate devices', async () => {
+    const secondDevice = new IndexedDBOilChangeProvider('account-1');
+    const data = {
+      vehicleId: '7',
+      date: new Date('2026-02-01'),
+      odometer: 12000,
+    };
+    await provider.addOilChange(data);
+    await secondDevice.addOilChange(data);
+
+    const remoteIds = mocks.syncIdentityMapTable.add.mock.calls.map(
+      ([entry]) => entry.remoteId,
+    );
+    expect(remoteIds).toHaveLength(2);
+    expect(new Set(remoteIds).size).toBe(2);
+    expect(remoteIds.every((id) => id.startsWith('legacy_account-1_oilChange_'))).toBe(true);
+  });
+
   test('queues revisioned updates and refuses Vehicle reparenting', async () => {
     await provider.updateOilChange('9', {
       date: new Date('2026-02-01'),
