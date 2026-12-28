@@ -5,13 +5,12 @@ import { IInspectionProvider, InspectionLogData } from './types';
 
 export function getInspectionProvider(
   user: AuthUser | null,
-  isOffline: boolean,
+  _isOffline = false,
 ): IInspectionProvider {
-  if (user && !isOffline) {
-    return new FirestoreInspectionProvider(user.uid);
-  }
-
-  return new IndexedDBInspectionProvider(user?.uid ?? 'local');
+  // Connectivity controls replication timing, never the UI's persistence source.
+  // All reads and writes go through Dexie; Firestore is observed by the App-owned mirror.
+  if (user) return new IndexedDBInspectionProvider(user.uid);
+  return new IndexedDBInspectionProvider('local');
 }
 
 export class InspectionRepository {
