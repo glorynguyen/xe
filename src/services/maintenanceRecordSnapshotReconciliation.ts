@@ -19,17 +19,18 @@ export interface MaintenanceRecordMaterializationResult {
   ignoredDeleted: number;
 }
 
-function asDate(value: unknown, fallback: Date): Date {
-  if (value instanceof Date && Number.isFinite(value.getTime())) return value;
-  if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
-    const date = value.toDate();
-    if (date instanceof Date && Number.isFinite(date.getTime())) return date;
+function asDate(value: unknown, field: string): Date {
+  let date: Date | undefined;
+  if (value instanceof Date) date = value;
+  else if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+    date = value.toDate();
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    date = new Date(value);
   }
-  if (typeof value === 'string' || typeof value === 'number') {
-    const date = new Date(value);
-    if (Number.isFinite(date.getTime())) return date;
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+    throw new Error(`Maintenance Record snapshot has an invalid ${field}.`);
   }
-  return fallback;
+  return date;
 }
 
 function readRevision(value: unknown): number {
@@ -72,6 +73,34 @@ export async function materializeMaintenanceRecordSnapshot(
       throw new Error(`Remote Maintenance Record ${snapshot.id} is not owned by account ${userId}.`);
     }
     readRevision(snapshot.data.revision);
+    if (typeof snapshot.data.vehicleId !== 'string' || !snapshot.data.vehicleId.trim()) {
+      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Vehicle ID.`);
+    }
+    if (typeof snapshot.data.reminderTypeId !== 'string' || !snapshot.data.reminderTypeId.trim()) {
+      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid Reminder Type ID.`);
+    }
+    asDate(snapshot.data.date, 'date');
+    asDate(snapshot.data.createdAt, 'createdAt');
+    if (typeof snapshot.data.odometer !== 'number' ||
+        !Number.isSafeInteger(snapshot.data.odometer) ||
+        snapshot.data.odometer < 1 || snapshot.data.odometer > 10_000_000) {
+      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid odometer.`);
+    }
+    if (snapshot.data.cost !== undefined &&
+        (typeof snapshot.data.cost !== 'number' || !Number.isFinite(snapshot.data.cost) || snapshot.data.cost < 0)) {
+      throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid cost.`);
+    }
+    if (snapshot.data.receiptPhotos !== undefined &&
+        (!Array.isArray(snapshot.data.receiptPhotos) ||
+         snapshot.data.receiptPhotos.some((photo) =>
+           !photo || typeof photo !== 'object' ||
+           typeof (photo as Record<string, unknown>).id !== 'string' ||
+           !(photo as Record<string, unknown>).id ||
+           typeof (photo as Record<string, unknown>).size !== 'number' ||
+           !Number.isSafeInteger((photo as Record<string, unknown>).size) ||
+           ((photo as Record<string, unknown>).size as number) < 0))) {
+      throw new Error(`Maintenance Record snapshot ${snapshot.id} has invalid receipt photo references.`);
+    }
   }
 
   const result: MaintenanceRecordMaterializationResult = {
@@ -107,10 +136,50 @@ export async function materializeMaintenanceRecordSnapshot(
           continue;
         }
 
-        const identity = await syncIdentityMapTable
+        let identity = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
           .equals([userId, 'maintenanceRecord', snapshot.id])
           .first();
+
+        if (!identity && snapshot.data.isDeleted !== true) {
+          // Legacy account-owned rows may predate identity-map persistence. Only
+          // adopt a unique exact match; ambiguous or unrelated rows are untouched.
+          const snapshotDate = asDate(snapshot.data.date, 'date').getTime();
+          const snapshotCreatedAt = asDate(snapshot.data.createdAt, 'createdAt').getTime();
+          const candidates = (await maintenanceRecordsTable.where('userId').equals(userId).toArray())
+            .filter((row) =>
+              row.vehicleId === vehicleId &&
+              row.reminderTypeId === reminderTypeId &&
+              row.odometer === snapshot.data.odometer &&
+              row.date instanceof Date && row.date.getTime() === snapshotDate &&
+              row.createdAt instanceof Date && row.createdAt.getTime() === snapshotCreatedAt,
+            );
+          if (candidates.length === 1) {
+            const candidate = candidates[0];
+            const pendingCandidate = await syncOutboxTable
+              .where('[userId+entityType+localId+sequence]')
+              .between(
+                [userId, 'maintenanceRecord', String(candidate.id), 0],
+                [userId, 'maintenanceRecord', String(candidate.id), Number.MAX_SAFE_INTEGER],
+              )
+              .filter((operation) => operation.status !== 'acknowledged')
+              .count();
+            if (pendingCandidate === 0) {
+              const timestamp = new Date(now.getTime());
+              await syncIdentityMapTable.add({
+                userId, entityType: 'maintenanceRecord', localId: String(candidate.id),
+                remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp,
+              });
+              identity = { userId, entityType: 'maintenanceRecord', localId: String(candidate.id), remoteId: snapshot.id, createdAt: timestamp, updatedAt: timestamp };
+            } else {
+              result.skippedPending += 1;
+              continue;
+            }
+          } else if (candidates.length > 1) {
+            result.skippedUnmapped += 1;
+            continue;
+          }
+        }
 
         if (snapshot.data.isDeleted === true) {
           if (!identity) {
@@ -174,21 +243,21 @@ export async function materializeMaintenanceRecordSnapshot(
           userId,
           vehicleId,
           reminderTypeId,
-          date: asDate(snapshot.data.date, now),
-          odometer: Number(snapshot.data.odometer ?? 0),
+          date: asDate(snapshot.data.date, 'date'),
+          odometer: snapshot.data.odometer as number,
           ...(typeof snapshot.data.cost === 'number' ? { cost: snapshot.data.cost } : {}),
           ...(typeof snapshot.data.currency === 'string' ? { currency: snapshot.data.currency } : {}),
           ...(typeof snapshot.data.serviceProviderName === 'string' ? { serviceProviderName: snapshot.data.serviceProviderName } : {}),
           ...(typeof snapshot.data.serviceProviderPhone === 'string' ? { serviceProviderPhone: snapshot.data.serviceProviderPhone } : {}),
           ...(typeof snapshot.data.serviceProviderAddress === 'string' ? { serviceProviderAddress: snapshot.data.serviceProviderAddress } : {}),
           ...(snapshot.data.warrantyUntilDate !== undefined
-            ? { warrantyUntilDate: asDate(snapshot.data.warrantyUntilDate, now) } : {}),
+            ? { warrantyUntilDate: asDate(snapshot.data.warrantyUntilDate, 'warrantyUntilDate') } : {}),
           ...(typeof snapshot.data.warrantyUntilOdometer === 'number'
             ? { warrantyUntilOdometer: snapshot.data.warrantyUntilOdometer } : {}),
           ...(typeof snapshot.data.notes === 'string' ? { notes: snapshot.data.notes } : {}),
           receiptPhotos: Array.isArray(snapshot.data.receiptPhotos) ? snapshot.data.receiptPhotos as LocalMaintenanceRecord['receiptPhotos'] : [],
           syncRevision: revision,
-          createdAt: asDate(snapshot.data.createdAt, now),
+          createdAt: asDate(snapshot.data.createdAt, 'createdAt'),
         };
 
         if (localId === undefined) {
