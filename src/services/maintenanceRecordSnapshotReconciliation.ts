@@ -84,7 +84,7 @@ export async function materializeMaintenanceRecordSnapshot(
     asDate(snapshot.data.createdAt, 'createdAt');
     if (typeof snapshot.data.odometer !== 'number' ||
         !Number.isSafeInteger(snapshot.data.odometer) ||
-        snapshot.data.odometer < 1 || snapshot.data.odometer > 10_000_000) {
+        snapshot.data.odometer < 0 || snapshot.data.odometer > 10_000_000) {
       throw new Error(`Maintenance Record snapshot ${snapshot.id} has an invalid odometer.`);
     }
     if (snapshot.data.cost !== undefined &&
