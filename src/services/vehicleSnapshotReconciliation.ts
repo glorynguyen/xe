@@ -137,12 +137,12 @@ export async function materializeVehicleSnapshot(
           }
           const localId = isValidLocalId(identity.localId);
           const pendingOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [userId, 'vehicle', identity.localId, 0],
-              [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+            .where('userId').equals(userId)
+            .filter((operation) =>
+              operation.entityType === 'vehicle' &&
+              operation.localId === identity.localId &&
+              operation.status !== 'acknowledged',
             )
-            .filter((operation) => operation.status !== 'acknowledged')
             .count();
           if (pendingOperations > 0) {
             result.skippedPending += 1;
@@ -202,12 +202,12 @@ export async function materializeVehicleSnapshot(
             const candidate = candidates[0];
             const localId = candidate.id!;
             const pendingOperations = await syncOutboxTable
-              .where('[userId+entityType+localId+sequence]')
-              .between(
-                [userId, 'vehicle', String(localId), 0],
-                [userId, 'vehicle', String(localId), Number.MAX_SAFE_INTEGER],
+              .where('userId').equals(userId)
+              .filter((operation) =>
+                operation.entityType === 'vehicle' &&
+                operation.localId === String(localId) &&
+                operation.status !== 'acknowledged',
               )
-              .filter((operation) => operation.status !== 'acknowledged')
               .count();
             if (pendingOperations > 0) {
               result.skippedPending += 1;
@@ -258,12 +258,12 @@ export async function materializeVehicleSnapshot(
         const localId = isValidLocalId(identity.localId);
         const localVehicle = await vehiclesTable.get(localId);
         const pendingOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [userId, 'vehicle', identity.localId, 0],
-            [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+          .where('userId').equals(userId)
+          .filter((operation) =>
+            operation.entityType === 'vehicle' &&
+            operation.localId === identity.localId &&
+            operation.status !== 'acknowledged',
           )
-          .filter((operation) => operation.status !== 'acknowledged')
           .count();
 
         if (pendingOperations > 0) {
