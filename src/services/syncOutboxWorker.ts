@@ -276,9 +276,9 @@ export async function processSyncOutbox(
 /**
  * Replays the currently enabled account data slice. ReminderType is included
  * because Maintenance Record operations may depend on a pending custom type.
- * Inspection is enabled because its IndexedDB provider journals checklist/log
- * mutations atomically and the Firestore adapter is covered by Emulator tests.
- * Vehicle Documents remain dormant until their local-first rollout is ready.
+ * Inspection and Vehicle Documents are enabled because their IndexedDB providers
+ * journal mutations atomically and their Firestore adapters are covered by
+ * owner/dependency validation. Fuel, Parts, and legacy oil changes remain dormant.
  */
 export function processAccountSyncOutbox(
   userId: string,
@@ -291,6 +291,7 @@ export function processAccountSyncOutbox(
     'maintenanceRecord',
     'inspectionChecklistState',
     'inspectionLog',
+    'vehicleDocument',
   ]);
 }
 
