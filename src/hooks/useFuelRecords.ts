@@ -21,7 +21,8 @@ export function useFuelRecords(vehicleId?: string) {
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = await fuelRecordsTable.where('userId').equals(userId).toArray();
+      const records = (await fuelRecordsTable.toArray())
+        .filter((record) => (record.userId ?? 'local') === userId);
       const scopedRecords = vehicleId
         ? records.filter((record) => record.vehicleId === vehicleId)
         : records;
