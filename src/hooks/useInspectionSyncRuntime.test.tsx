@@ -20,6 +20,7 @@ import { useInspectionSyncRuntime } from './useInspectionSyncRuntime';
 describe('useInspectionSyncRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     mockIsVehicleSyncReady.mockReturnValue(false);
     mockLiveQuery.mockImplementation(() => ({
       subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),
@@ -40,7 +41,9 @@ describe('useInspectionSyncRuntime', () => {
 
     const stopFirstMirror = vi.fn();
     const stopSecondMirror = vi.fn();
-    mockSubscribeInspectionSnapshots.mockReturnValueOnce(stopFirstMirror).mockReturnValueOnce(stopSecondMirror);
+    const stopThirdMirror = vi.fn();
+    mockSubscribeInspectionSnapshots.mockReturnValueOnce(stopFirstMirror)
+      .mockReturnValueOnce(stopSecondMirror).mockReturnValueOnce(stopThirdMirror);
     const { unmount } = renderHook(() => useInspectionSyncRuntime(user));
     expect(mockLiveQuery).not.toHaveBeenCalled();
     mockIsVehicleSyncReady.mockReturnValue(true);
@@ -56,8 +59,13 @@ describe('useInspectionSyncRuntime', () => {
     expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(2);
     expect(stopFirstMirror).toHaveBeenCalledOnce();
 
-    unmount();
+    act(() => window.dispatchEvent(new Event('offline')));
     expect(stopSecondMirror).toHaveBeenCalledOnce();
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(mockSubscribeInspectionSnapshots).toHaveBeenCalledTimes(3);
+
+    unmount();
+    expect(stopThirdMirror).toHaveBeenCalledOnce();
     expect(identityUnsubscribe).toHaveBeenCalled();
   });
 });

@@ -13,6 +13,7 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
     user && isVehicleSyncReady(user) ? user : null,
   );
   const [vehicleIdentityKey, setVehicleIdentityKey] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
     if (!user) return;
@@ -23,6 +24,17 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
     window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => window.removeEventListener('vehicle-sync-ready', handleSyncReady);
   }, [user]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user || readyUser !== user) return;
@@ -41,10 +53,10 @@ export function useInspectionSyncRuntime(user: AuthUser | null): void {
   }, [user, readyUser]);
 
   useEffect(() => {
-    if (!user || readyUser !== user || vehicleIdentityKey === null) return;
+    if (!user || readyUser !== user || vehicleIdentityKey === null || !isOnline) return;
     // Recreate the server listeners when the account's Vehicle identity map
     // changes. The new server snapshots retry any Inspection docs previously
     // skipped because their parent Vehicle had not materialized yet.
     return subscribeInspectionSnapshots(user.uid);
-  }, [user, readyUser, vehicleIdentityKey]);
+  }, [user, readyUser, vehicleIdentityKey, isOnline]);
 }
