@@ -69,7 +69,7 @@ describe('FirestoreInspectionProvider', () => {
     );
   });
 
-  test('maps a checklist snapshot and returns its unsubscribe function', () => {
+  test('maps a checklist snapshot and returns its unsubscribe function', async () => {
     const updatedAt = new Date('2026-01-01T00:00:00Z');
     const unsubscribe = vi.fn();
     mockOnSnapshot.mockImplementation((_ref, next) => {
@@ -82,7 +82,9 @@ describe('FirestoreInspectionProvider', () => {
     });
 
     const onUpdate = vi.fn();
-    expect(provider.getChecklistState('vehicle-1', onUpdate)).toBe(unsubscribe);
+    const stop = provider.getChecklistState('vehicle-1', onUpdate);
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(typeof stop).toBe('function');
     expect(mockDoc).toHaveBeenCalledWith({}, 'inspectionChecklistStates', 'user-1_vehicle-1');
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
       id: 'user-1_vehicle-1',
@@ -90,9 +92,11 @@ describe('FirestoreInspectionProvider', () => {
       checkedItems: { brakes: true },
       updatedAt,
     }));
+    stop();
+    expect(unsubscribe).toHaveBeenCalled();
   });
 
-  test('hides a remote checklist tombstone from subscribers', () => {
+  test('hides a remote checklist tombstone from subscribers', async () => {
     mockOnSnapshot.mockImplementationOnce((_ref, next) => {
       next({
         exists: () => true,
@@ -102,17 +106,17 @@ describe('FirestoreInspectionProvider', () => {
     });
     const onUpdate = vi.fn();
     provider.getChecklistState('vehicle-1', onUpdate);
-    expect(onUpdate).toHaveBeenCalledWith(null);
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith(null));
   });
 
-  test('emits null when checklist state is missing or observation fails', () => {
+  test('emits null when checklist state is missing or observation fails', async () => {
     mockOnSnapshot.mockImplementationOnce((_ref, next) => {
       next({ exists: () => false });
       return vi.fn();
     });
     const onMissing = vi.fn();
     provider.getChecklistState('vehicle-1', onMissing);
-    expect(onMissing).toHaveBeenCalledWith(null);
+    await vi.waitFor(() => expect(onMissing).toHaveBeenCalledWith(null));
 
     mockOnSnapshot.mockImplementationOnce((_ref, _next, error) => {
       error(new Error('offline'));
@@ -121,7 +125,7 @@ describe('FirestoreInspectionProvider', () => {
     const onError = vi.fn();
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     provider.getChecklistState('vehicle-1', onError);
-    expect(onError).toHaveBeenCalledWith(null);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(null));
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });
@@ -164,7 +168,7 @@ describe('FirestoreInspectionProvider', () => {
     expect(mockDeleteDoc).not.toHaveBeenCalled();
   });
 
-  test('maps inspection logs and handles listener errors', () => {
+  test('maps inspection logs and handles listener errors', async () => {
     const date = new Date('2026-02-03T00:00:00Z');
     const unsubscribe = vi.fn();
     mockOnSnapshot.mockImplementationOnce((_query, next) => {
