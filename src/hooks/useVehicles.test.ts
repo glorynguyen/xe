@@ -89,7 +89,7 @@ describe('useVehicles', () => {
     const user = { uid: 'late-mounted-page' };
     localDbMocks.entries = [{ operationId: 'late-page-pending', entityType: 'vehicle', status: 'pending' }];
     (useAuth as any).mockReturnValue({ user });
-    markVehicleSyncReady(user.uid);
+    markVehicleSyncReady(user);
 
     renderHook(() => useVehicles({ syncRuntime: true }));
     const page = renderHook(() => useVehicles());
