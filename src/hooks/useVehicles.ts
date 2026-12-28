@@ -12,10 +12,10 @@ type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
 // Sign-in readiness is session state, not an ephemeral event. Pages mounted
 // after App's migration event must still observe the same ready account.
-let readyUserId: string | null = null;
-export function markVehicleSyncReady(userId: string): void { readyUserId = userId; }
-export function clearVehicleSyncReady(userId?: string): void {
-  if (!userId || readyUserId === userId) readyUserId = null;
+let readyUserSession: AuthUser | null = null;
+export function markVehicleSyncReady(user: AuthUser): void { readyUserSession = user; }
+export function clearVehicleSyncReady(user?: AuthUser): void {
+  if (!user || readyUserSession === user) readyUserSession = null;
 }
 
 let activeVehicleSyncRuntime: { userId: string; replay: () => void } | null = null;
@@ -27,7 +27,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const { user } = useAuth();
   const [syncReadyUser, setSyncReadyUser] = useState<AuthUser | null>(() =>
-    user && readyUserId === user.uid ? user : null,
+    user && readyUserSession === user ? user : null,
   );
 
   // Authenticated Vehicle reads and writes always use Dexie. Firestore is a
@@ -54,7 +54,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
       setSyncReadyUser(null);
       return;
     }
-    if (readyUserId === user.uid) {
+    if (readyUserSession === user) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncReadyUser(user);
     }
@@ -65,7 +65,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     const handleSyncReady = (event: Event) => {
       const detail = (event as VehicleSyncReadyEvent).detail;
       if (detail?.userId === user.uid) {
-        markVehicleSyncReady(user.uid);
+        markVehicleSyncReady(user);
         setSyncReadyUser(user);
       }
     };
