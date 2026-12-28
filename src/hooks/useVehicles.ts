@@ -245,7 +245,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
-        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType)).toArray(),
+        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog', 'vehicleDocument'].includes(entry.entityType)).toArray(),
     ).subscribe({
       next: (pendingEntries) => {
         if (!initialized) {
