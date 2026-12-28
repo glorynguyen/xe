@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useVehicles } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
@@ -15,9 +15,14 @@ vi.mock('../services/syncOutboxWorker', () => ({
     considered: 0, claimed: 0, completed: 0, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
   }),
 }));
+const localDbMocks = vi.hoisted(() => ({
+  entries: [] as Array<Record<string, unknown>>,
+}));
 vi.mock('../services/localDb', () => ({
   syncOutboxTable: {
-    where: () => ({ equals: () => ({ toArray: vi.fn().mockResolvedValue([]) }) }),
+    where: () => ({
+      equals: () => ({ toArray: vi.fn().mockImplementation(async () => localDbMocks.entries) }),
+    }),
   },
 }));
 
@@ -79,6 +84,46 @@ describe('useVehicles', () => {
     }));
 
     await waitFor(() => expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2));
+  });
+
+  test('schedules a retry at the persisted nextAttemptAt without another user event', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    localDbMocks.entries = [{
+      userId: 'retry-user',
+      entityType: 'vehicle',
+      status: 'pending',
+      nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
+    }];
+    vi.mocked(processVehicleSyncOutbox)
+      .mockResolvedValueOnce({
+        considered: 1, claimed: 1, completed: 0, retried: 1, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      })
+      .mockResolvedValueOnce({
+        considered: 1, claimed: 1, completed: 1, retried: 0, blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      });
+    (useAuth as any).mockReturnValue({ user: { uid: 'retry-user' } });
+
+    try {
+      renderHook(() => useVehicles());
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+          detail: { userId: 'retry-user' },
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_100);
+      });
+      expect(processVehicleSyncOutbox).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      localDbMocks.entries = [];
+    }
   });
 
   test('should fetch vehicles on mount', async () => {
