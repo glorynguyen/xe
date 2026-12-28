@@ -2,7 +2,7 @@
 
 ## Scope and current rollout boundary
 
-This document describes the authenticated Vehicle, Maintenance Record, custom ReminderType, and Inspection offline-first rollout. Vehicle, Maintenance Record, custom ReminderType, and Inspection UI reads/mutations are local-first through Dexie; the App-owned account runtime mirrors owner-scoped Inspection snapshots into Dexie and replays Inspection checklist/log outbox operations. Vehicle Document adapter remains dormant.
+This document describes the authenticated Vehicle, Maintenance Record, custom ReminderType, Inspection, and Vehicle Document offline-first rollout. Vehicle, Maintenance Record, custom ReminderType, and Inspection UI reads/mutations are local-first through Dexie. Vehicle Document writes made through its IndexedDB provider are journaled atomically and its outbox adapter is now enabled in account replay; the UI repository and cloud-to-Dexie snapshot path are still pending migration.
 
 No Firestore Rules, indexes, Storage, Hosting, production data, or Firebase deployment
 changes are part of this architecture.
@@ -26,10 +26,11 @@ changes are part of this architecture.
    Maintenance Record, Inspection checklist-state, and Inspection log work. It may
    requeue an expired out-of-scope lease, but it must never call the Vehicle Document
    adapter. Work is processed in bounded batches.
-5. **Remote reconciliation** — Vehicle and Maintenance Record adapters use Firestore
-   transactions, stable operation IDs, owner checks, revision checks, and deletion
-   tombstones. Inspection checklist/log adapters use owner/parent checks, stable operation
-   receipts, and timestamp ordering for checklist upserts/deletes. Inspection cloud snapshots
+5. **Remote reconciliation** — Vehicle, Maintenance Record, and Vehicle Document adapters use Firestore
+   transactions or owner/parent-validated mutation receipts; Vehicle and Maintenance
+   Record use revision checks and deletion tombstones. Inspection checklist/log adapters
+   use owner/parent checks, stable operation receipts, and timestamp ordering for
+   checklist upserts/deletes. Inspection cloud snapshots
    are materialized into Dexie only after account/parent validation and only when no pending
    local operation would be overwritten. A retry of an operation
    whose remote outcome is unknown must be idempotent.
@@ -70,7 +71,7 @@ changes are part of this architecture.
 - **S5 — Single-flight fencing:** at most one live account lease may own delivery.
   A stale token, expired lease, or changed owner cannot acknowledge or release a newer
   claim.
-- **S6 — Adapter isolation:** the account worker dispatches only Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state, and Inspection log adapters. Vehicle Document work remains dormant; releasing an expired out-of-scope lease only returns it to pending.
+- **S6 — Adapter isolation:** the account worker dispatches only the enabled Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state/log, and Vehicle Document adapters. Fuel, Parts, and legacy oil-change work remain out of scope until their providers, adapters, snapshot reconciliation, and rules are complete; releasing an expired out-of-scope lease only returns it to pending.
 - **S12 — Inspection snapshot safety:** Inspection cloud snapshots are owner- and parent-validated, translated through the Vehicle identity map, and cannot overwrite non-acknowledged local intent. A checklist tombstone cannot be reversed by an older active snapshot; a malformed log document is never interpreted as remote absence.
 - **S7 — Ordering:** earlier unresolved operations for the same entity block later
   operations. Cross-entity ordering is represented by explicit operation dependencies,
