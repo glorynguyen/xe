@@ -19,22 +19,33 @@ export function useVehicles() {
   // one-way snapshot source and the outbox delivery target, never the UI CRUD path.
   const vehicleProvider = useMemo(() => getVehicleProvider(user, false), [user]);
 
+  // Readiness belongs to the current AuthContext session, not merely its UID.
+  // Reset before AppContent starts the next session's migration effect.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSyncReadyUserId(null);
+  }, [user]);
+
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
-    const handleSyncReady = (event: Event) => {
-      const detail = (event as VehicleSyncReadyEvent).detail;
-      if (detail?.userId) setSyncReadyUserId(detail.userId);
-    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('vehicle-sync-ready', handleSyncReady);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('vehicle-sync-ready', handleSyncReady);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const handleSyncReady = (event: Event) => {
+      const detail = (event as VehicleSyncReadyEvent).detail;
+      if (detail?.userId === user.uid) setSyncReadyUserId(user.uid);
+    };
+    window.addEventListener('vehicle-sync-ready', handleSyncReady);
+    return () => window.removeEventListener('vehicle-sync-ready', handleSyncReady);
+  }, [user]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
