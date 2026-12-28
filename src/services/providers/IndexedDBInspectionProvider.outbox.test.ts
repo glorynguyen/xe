@@ -29,6 +29,41 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     });
   }
 
+  test('creates a first account checklist upsert without an existing checklist identity', async () => {
+    await vehiclesTable.add({
+      id: 7, userId: 'user-1', nickname: 'Car', createdAt: new Date(), updatedAt: new Date(),
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    const provider = new IndexedDBInspectionProvider('user-1');
+
+    await provider.saveChecklistState('7', { brakes: true });
+    const operations = await syncOutboxTable.where('entityType')
+      .equals('inspectionChecklistState')
+      .filter((operation) => operation.userId === 'user-1' && operation.localId === '7')
+      .toArray();
+    expect(operations).toHaveLength(1);
+    expect(operations[0].operationType).toBe('create');
+    expect(operations[0].payload).toMatchObject({
+      userId: 'user-1', vehicleId: 'vehicle-cloud', checkedItems: { brakes: true },
+    });
+    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals(['user-1', 'inspectionChecklistState', '7']).first())
+      .toMatchObject({ remoteSource: 'canonical', remoteDeleted: false });
+  });
+
+  test('clears guest checklist state without creating account outbox work', async () => {
+    await inspectionChecklistStatesTable.put({
+      vehicleId: 'guest-7', checkedItems: { brakes: true }, updatedAt: new Date(),
+    });
+    const provider = new IndexedDBInspectionProvider();
+    await provider.clearChecklistState('guest-7');
+    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('guest-7').first()).toBeUndefined();
+    expect(await syncOutboxTable.count()).toBe(0);
+  });
+
   test('delete intent is newer than prior cloud revision and its own remote tombstone remains applicable', async () => {
     await seed();
     const provider = new IndexedDBInspectionProvider('user-1');

@@ -223,6 +223,32 @@ describe('Inspection snapshot reconciliation', () => {
     });
   });
 
+  test('does not overwrite an Inspection log row owned by another account', async () => {
+    await seedVehicle();
+    await inspectionLogsTable.put({
+      id: 'log-cloud', userId: 'other', vehicleId: '7', vehicleName: 'Foreign',
+      date: new Date('2026-01-01T00:00:00.000Z'), itemCount: 1, totalItems: 2,
+    });
+    expect((await materializeInspectionLogSnapshot('user-1', log())).skippedInvalid).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toMatchObject({ userId: 'other', vehicleName: 'Foreign' });
+  });
+
+  test('does not delete another account row during full Inspection log reconciliation', async () => {
+    await seedVehicle();
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionLog', localId: 'foreign-log',
+      remoteId: 'foreign-log', remoteDeleted: false,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await inspectionLogsTable.put({
+      id: 'foreign-log', userId: 'other', vehicleId: '7', vehicleName: 'Foreign',
+      date: new Date('2026-01-01T00:00:00.000Z'), itemCount: 1, totalItems: 2,
+    });
+    const result = await reconcileInspectionLogsSnapshot('user-1', []);
+    expect(result.skippedInvalid).toBe(1);
+    expect(await inspectionLogsTable.get('foreign-log')).toMatchObject({ userId: 'other' });
+  });
+
   test('rejects invalid log counts, identity conflicts and invalid account arguments', async () => {
     await seedVehicle();
     await expect(materializeInspectionLogSnapshot('', log())).rejects.toThrow();
