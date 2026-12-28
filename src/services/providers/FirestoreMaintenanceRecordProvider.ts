@@ -21,6 +21,7 @@ import {
 } from './types';
 import { cleanData } from '../../utils/cleanData';
 import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
+import { syncIdentityMapTable } from '../localDb';
 import { materializeMaintenanceRecordSnapshot } from '../maintenanceRecordSnapshotReconciliation';
 
 function createOperationId(): string {
@@ -119,7 +120,16 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         if (cancelled) return;
         const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
         if (identity) constraints.push(where('vehicleId', '==', identity.remoteId));
-        if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
+        if (reminderTypeId) {
+          const reminderIdentity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'reminderType', reminderTypeId])
+            .first();
+          // Built-in IDs are stable across local and remote stores. Custom IDs
+          // must cross the boundary through the durable identity map.
+          const remoteReminderTypeId = reminderIdentity?.remoteId ?? reminderTypeId;
+          constraints.push(where('reminderTypeId', '==', remoteReminderTypeId));
+        }
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
