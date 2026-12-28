@@ -170,7 +170,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   const legacyMaintenanceResponse = await request.patch(
     `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/maintenanceRecords/${legacyMaintenanceId}`,
     {
-      headers: { Authorization: `Bearer ${signedIn.idToken}` },
+      headers: { Authorization: 'Bearer owner' },
       data: {
         fields: {
           userId: { stringValue: user.localId },
