@@ -113,7 +113,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           userId: this.userId,
           entityType: 'inspectionChecklistState',
           localId: localVehicleId,
-          remoteId: this.stateDocId(vehicleId),
+          remoteId: this.stateDocId(remoteVehicleId),
           createdAt: updatedAt,
           updatedAt,
         });
