@@ -62,6 +62,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       };
       const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
         doc(db, 'inspectionChecklistStates', documentId),
+        { includeMetadataChanges: true },
         (snapshot) => {
           if (cancelled || snapshot.metadata?.fromCache) return;
           if (!snapshot.exists()) {
@@ -205,6 +206,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     let cancelled = false;
     const unsubscribe = onSnapshot(
       logsQuery,
+      { includeMetadataChanges: true },
       (snapshot) => {
         if (cancelled || snapshot.metadata?.fromCache) return;
         const documents = snapshot.docs.map((logDoc) => ({
