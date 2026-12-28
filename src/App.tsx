@@ -145,7 +145,7 @@ function AppContent() {
           setShowSyncModal(true);
         } else {
           // Do not replay durable local intent until ownership/migration checks finish.
-          markVehicleSyncReady(user.uid);
+          markVehicleSyncReady(user);
           window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
           // Sync completed automatically
           console.log('Sync completed automatically:', result);
