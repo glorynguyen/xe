@@ -157,34 +157,39 @@ vi.mock('dexie', () => {
   }
   class MemoryTable {
     private rows: Row[] = [];
-    private nextId = 1;
-    constructor(_name: string) {}
-    __reset() { this.rows = []; this.nextId = 1; }
+    private nextKey = 1;
+    private readonly primaryKey: string;
+    constructor(name: string) {
+      // Mirror the real Dexie schema: syncOutbox uses ++sequence, while the
+      // other auto-increment and string-keyed tables use their declared id key.
+      this.primaryKey = name === 'syncOutbox' ? 'sequence' : 'id';
+    }
+    __reset() { this.rows = []; this.nextKey = 1; }
     async add(value: Row, key?: string | number) {
       const row = { ...value };
-      if (key !== undefined) row.id = key;
-      if (row.id === undefined) row.id = this.nextId++;
+      if (key !== undefined) row[this.primaryKey] = key;
+      if (row[this.primaryKey] === undefined) row[this.primaryKey] = this.nextKey++;
       this.rows.push(row);
-      return row.id;
+      return row[this.primaryKey];
     }
     async put(value: Row, key?: string | number) {
       const row = { ...value };
-      if (key !== undefined) row.id = key;
-      const index = this.rows.findIndex((item) => item.id === row.id);
+      if (key !== undefined) row[this.primaryKey] = key;
+      const index = this.rows.findIndex((item) => item[this.primaryKey] === row[this.primaryKey]);
       if (index >= 0) this.rows[index] = row; else this.rows.push(row);
-      return row.id;
+      return row[this.primaryKey];
     }
-    async get(key: string | number) { return this.rows.find((row) => row.id === key); }
+    async get(key: string | number) { return this.rows.find((row) => row[this.primaryKey] === key); }
     async update(key: string | number, changes: Row) {
-      const row = this.rows.find((item) => item.id === key);
+      const row = this.rows.find((item) => item[this.primaryKey] === key);
       if (!row) return 0;
       Object.assign(row, changes);
       return 1;
     }
     async delete(key: string | number) {
-      this.rows = this.rows.filter((row) => row.id !== key);
+      this.rows = this.rows.filter((row) => row[this.primaryKey] !== key);
     }
-    async clear() { this.rows = []; this.nextId = 1; }
+    async clear() { this.rows = []; this.nextKey = 1; }
     async toArray() { return this.rows.slice(); }
     where(index: string) { return new MemoryQuery(() => this.rows, index); }
     orderBy(index: string) {
