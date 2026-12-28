@@ -136,14 +136,29 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(identity?.localId).toBe(String(localId));
   });
 
-  test('rejects invalid dates and odometer values instead of fabricating defaults', async () => {
+  test('skips invalid snapshots without blocking valid records in the same batch', async () => {
     await seedIdentities();
-    await expect(materializeMaintenanceRecordSnapshot('user-1', [
-      snapshot({ date: 'not-a-date' }),
-    ])).rejects.toThrow('invalid date');
-    await expect(materializeMaintenanceRecordSnapshot('user-1', [
-      snapshot({ odometer: Number.NaN }),
-    ])).rejects.toThrow('invalid odometer');
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ id: 'bad-date', date: 'not-a-date' }),
+      snapshot({ id: 'bad-odometer', odometer: Number.NaN }),
+      snapshot({ id: 'foreign-record', userId: 'other' }),
+      snapshot({ id: 'bad-warranty', warrantyUntilDate: 'not-a-date' }),
+      snapshot({ id: 'valid-record' }),
+    ]);
+    expect(result.skippedInvalid).toBe(4);
+    expect(result.inserted).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(1);
+    expect((await maintenanceRecordsTable.toArray())[0].id).toBeDefined();
+  });
+
+  test('skips every occurrence of a duplicate remote ID', async () => {
+    await seedIdentities();
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ odometer: 50000 }),
+      snapshot({ odometer: 51000 }),
+    ]);
+    expect(result.skippedInvalid).toBe(2);
+    expect(result.inserted).toBe(0);
     expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
 
@@ -168,11 +183,12 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect((await maintenanceRecordsTable.toArray())[0].reminderTypeId).toBe('custom-local-id');
   });
 
-  test('fails closed for cross-account or unmapped parent snapshots', async () => {
+  test('skips cross-account snapshots and unmapped parent snapshots', async () => {
     await seedIdentities();
-    await expect(materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]))
-      .rejects.toThrow('not owned');
-    const result = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ vehicleId: 'unknown' })]);
-    expect(result.skippedUnmapped).toBe(1);
+    const foreign = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]);
+    expect(foreign.skippedInvalid).toBe(1);
+    const unmapped = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ vehicleId: 'unknown' })]);
+    expect(unmapped.skippedUnmapped).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
 });
