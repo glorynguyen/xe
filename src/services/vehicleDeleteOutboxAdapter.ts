@@ -26,6 +26,7 @@ const DELETE_CHILD_COLLECTIONS = [
   'inspectionChecklistStates',
   'inspectionLogs',
   'vehicleDocuments',
+  'fuelRecords',
 ] as const;
 
 export type VehicleDeleteOutboxOperation = Pick<
