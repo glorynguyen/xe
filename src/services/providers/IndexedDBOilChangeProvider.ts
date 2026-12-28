@@ -52,10 +52,16 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
       return rows
         .filter((row) => !vehicleId || row.vehicleId === localVehicleId(vehicleId))
         .sort((a, b) => b.date.getTime() - a.date.getTime())
-        .map((row) => ({
-          ...row, id: String(row.id), vehicleId: String(row.vehicleId),
-          userId: row.userId ?? 'local',
-        }) as OilChange);
+        .map((record) => {
+          const { syncRevision: _syncRevision, ...row } = record;
+          void _syncRevision;
+          return {
+            ...row,
+            id: String(row.id),
+            vehicleId: String(row.vehicleId),
+            userId: row.userId ?? 'local',
+          } as OilChange;
+        });
     }).subscribe({
       next: onUpdate,
       error: (error) => { console.error('Error observing legacy Oil Changes:', error); onUpdate([]); },
@@ -223,9 +229,14 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
       .toArray();
     rows.sort((a, b) => b.date.getTime() - a.date.getTime());
     const row = rows[0];
-    return row ? ({
-      ...row, id: String(row.id), vehicleId: String(row.vehicleId),
-      userId: row.userId ?? 'local',
-    } as OilChange) : null;
+    if (!row) return null;
+    const { syncRevision: _syncRevision, ...record } = row;
+    void _syncRevision;
+    return {
+      ...record,
+      id: String(record.id),
+      vehicleId: String(record.vehicleId),
+      userId: record.userId ?? 'local',
+    } as OilChange;
   }
 }
