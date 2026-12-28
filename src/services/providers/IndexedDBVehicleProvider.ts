@@ -36,6 +36,11 @@ async function mapReminderIntervalsToRemote(
       .filter((entry) => entry.entityType === 'reminderType')
       .map((entry) => [entry.localId, entry.remoteId]),
   );
+  const localIdByRemoteId = new Map(
+    identities
+      .filter((entry) => entry.entityType === 'reminderType')
+      .map((entry) => [entry.remoteId, entry.localId]),
+  );
   // Normalize built-in and account-owned rows before combining them: the
   // built-in definitions intentionally have no userId field.
   const localTypes = new Map<string, { isCustom: boolean; userId?: string }>();
@@ -51,29 +56,59 @@ async function mapReminderIntervalsToRemote(
 
   const dependencies = new Set<string>();
   const mappedEntries = await Promise.all(
-    Object.entries(intervals).map(async ([localId, value]) => {
-      const localType = localTypes.get(localId);
-      if (!localType) {
-        throw new Error(`Vehicle reminder interval references unknown reminder type ${localId}`);
+    Object.entries(intervals).map(async ([typeId, value]) => {
+      // Firestore snapshots and online UI already use the canonical remote ID.
+      // Keep it unchanged; the localId branch below handles offline-created types.
+      const mappedLocalId = localIdByRemoteId.get(typeId);
+      if (mappedLocalId) {
+        const localType = localTypes.get(mappedLocalId);
+        if (localType && (localType.userId ?? 'local') !== userId) {
+          throw new Error(`Vehicle reminder interval references a custom type outside account ${userId}`);
+        }
+        if (localType) {
+          const previousOperations = await syncOutboxTable
+            .where('[userId+entityType+localId+sequence]')
+            .between(
+              [userId, 'reminderType', mappedLocalId, 0],
+              [userId, 'reminderType', mappedLocalId, Number.MAX_SAFE_INTEGER],
+            )
+            .toArray();
+          const pendingOperations = previousOperations.filter(
+            (operation) => operation.status !== 'acknowledged',
+          );
+          if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
+            throw new Error(`Vehicle reminder interval references custom reminder type ${typeId} pending deletion`);
+          }
+          pendingOperations.forEach((operation) => dependencies.add(operation.operationId));
+        }
+        return [typeId, value] as const;
       }
-      if (!localType.isCustom) return [localId, value] as const;
+
+      const localType = localTypes.get(typeId);
+      if (!localType) {
+        // A cloud-created custom type may not have a local identity-map row yet.
+        // Treat its opaque document ID as canonical rather than blocking unrelated
+        // Vehicle edits (e.g. odometer-only updates).
+        return [typeId, value] as const;
+      }
+      if (!localType.isCustom) return [typeId, value] as const;
       if ((localType.userId ?? 'local') !== userId) {
         throw new Error(
           `Vehicle reminder interval references a custom type outside account ${userId}`,
         );
       }
-      const remoteId = reminderTypeIds.get(localId);
+      const remoteId = reminderTypeIds.get(typeId);
       if (!remoteId) {
         throw new Error(
-          `Custom reminder type ${localId} has no remote identity; refusing to enqueue Vehicle mutation`,
+          `Custom reminder type ${typeId} has no remote identity; refusing to enqueue Vehicle mutation`,
         );
       }
 
       const previousOperations = await syncOutboxTable
         .where('[userId+entityType+localId+sequence]')
         .between(
-          [userId, 'reminderType', localId, 0],
-          [userId, 'reminderType', localId, Number.MAX_SAFE_INTEGER],
+          [userId, 'reminderType', typeId, 0],
+          [userId, 'reminderType', typeId, Number.MAX_SAFE_INTEGER],
         )
         .toArray();
       const pendingOperations = previousOperations.filter(
@@ -81,7 +116,7 @@ async function mapReminderIntervalsToRemote(
       );
       if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
         throw new Error(
-          `Vehicle reminder interval references custom reminder type ${localId} pending deletion`,
+          `Vehicle reminder interval references custom reminder type ${typeId} pending deletion`,
         );
       }
       pendingOperations.forEach((operation) => dependencies.add(operation.operationId));
