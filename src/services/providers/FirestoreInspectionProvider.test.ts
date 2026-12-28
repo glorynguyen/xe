@@ -111,7 +111,7 @@ describe('FirestoreInspectionProvider', () => {
   });
 
   test('emits null when checklist state is missing or observation fails', async () => {
-    mockOnSnapshot.mockImplementationOnce((_ref, next) => {
+    mockOnSnapshot.mockImplementationOnce((_ref, _options, next) => {
       next({ exists: () => false });
       return vi.fn();
     });
