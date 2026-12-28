@@ -155,8 +155,9 @@ test('offline Maintenance Record receipt photos upload and delete through the Ap
     return Boolean(cloudRecord);
   }).toBe(true);
   expect(cloudRecord).toBeTruthy();
-  const remoteRecordId = cloudRecord.name.split('/').pop()!;
-  expect(cloudRecord.fields.receiptPhotos.arrayValue.values[0].mapValue.fields.id.stringValue).toBe(local.photoId);
+  const confirmedCloudRecord = cloudRecord!;
+  const remoteRecordId = confirmedCloudRecord.name.split('/').pop()!;
+  expect(confirmedCloudRecord.fields.receiptPhotos.arrayValue.values[0].mapValue.fields.id.stringValue).toBe(local.photoId);
 
   await expect.poll(async () => {
     const job = await readCloudDocument(request, signedIn.idToken, 'receiptPhotoJobs', local.uploadJobId);
