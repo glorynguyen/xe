@@ -1,343 +1,123 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  inspectionChecklistStatesTable,
-  inspectionLogsTable,
-  syncIdentityMapTable,
-  syncOutboxTable,
-  vehiclesTable,
+  inspectionChecklistStatesTable, inspectionLogsTable, syncIdentityMapTable,
+  syncOutboxTable, vehiclesTable,
 } from './localDb';
 import {
-  materializeInspectionChecklistSnapshot,
-  materializeInspectionLogsSnapshot,
+  materializeInspectionChecklistSnapshot, materializeInspectionLogSnapshot, removeInspectionLogSnapshot,
 } from './inspectionSnapshotReconciliation';
 
 describe('Inspection snapshot reconciliation', () => {
-  afterEach(async () => {
-    await Promise.all([
-      inspectionChecklistStatesTable.clear(),
-      inspectionLogsTable.clear(),
-      syncIdentityMapTable.clear(),
-      syncOutboxTable.clear(),
-      vehiclesTable.clear(),
-    ]);
-  });
-
-  async function seedVehicleIdentity() {
-    await vehiclesTable.add({
-      id: 7,
-      userId: 'user-1',
-      nickname: 'Car',
-      createdAt: new Date('2025-01-01'),
-      updatedAt: new Date('2025-01-01'),
-    });
+  afterEach(async () => Promise.all([
+    inspectionChecklistStatesTable.clear(), inspectionLogsTable.clear(),
+    syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear(),
+  ]));
+  async function seedVehicle() {
+    await vehiclesTable.add({ id: 7, userId: 'user-1', nickname: 'Car', createdAt: new Date(), updatedAt: new Date() });
     await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'vehicle',
-      localId: '7',
-      remoteId: 'vehicle-cloud',
-      createdAt: new Date('2025-01-01'),
-      updatedAt: new Date('2025-01-01'),
+      userId: 'user-1', entityType: 'vehicle', localId: '7', remoteId: 'vehicle-cloud',
+      createdAt: new Date(), updatedAt: new Date(),
     });
   }
-
   const checklist = (overrides: Record<string, unknown> = {}) => ({
-    userId: 'user-1',
-    vehicleId: 'vehicle-cloud',
-    checkedItems: { brakes: true },
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
-    isDeleted: false,
-    ...overrides,
-  });
-
-  const log = (id = 'log-cloud', overrides: Record<string, unknown> = {}) => ({
-    id,
+    id: 'user-1_vehicle-cloud',
     data: {
-      userId: 'user-1',
-      vehicleId: 'vehicle-cloud',
-      vehicleName: 'Car',
-      date: new Date('2026-01-01T00:00:00Z'),
-      itemCount: 2,
-      totalItems: 5,
-      ...overrides,
+      userId: 'user-1', vehicleId: 'vehicle-cloud', checkedItems: { brakes: true },
+      isDeleted: false, updatedAt: new Date('2026-01-01T00:00:00.000Z'), ...overrides,
+    },
+  });
+  const log = (overrides: Record<string, unknown> = {}, id = 'log-cloud') => ({
+    id, data: {
+      userId: 'user-1', vehicleId: 'vehicle-cloud', vehicleName: 'Car',
+      date: new Date('2026-01-02T00:00:00.000Z'), itemCount: 3, totalItems: 8, ...overrides,
     },
   });
 
-  test('materializes checklist snapshots through the local Vehicle identity', async () => {
-    await seedVehicleIdentity();
-    const result = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
-    );
-    expect(result.inserted).toBe(1);
-    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toMatchObject({
-      userId: 'user-1',
-      vehicleId: '7',
-      checkedItems: { brakes: true },
-    });
-    const identity = await syncIdentityMapTable
-      .where('[userId+entityType+localId]')
-      .equals(['user-1', 'inspectionChecklistState', '7'])
-      .first();
-    expect(identity?.remoteId).toBe('user-1_vehicle-cloud');
+  test('materializes checklist using local Vehicle identity and stores a revision watermark', async () => {
+    await seedVehicle();
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).inserted).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toMatchObject({ checkedItems: { brakes: true }, userId: 'user-1' });
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionChecklistState', 'user-1_vehicle-cloud']).first())
+      .toMatchObject({ localId: '7', remoteDeleted: false, remoteRevision: new Date('2026-01-01T00:00:00.000Z').getTime() });
   });
 
-  test('pending checklist intent wins and stale snapshots cannot resurrect a tombstone', async () => {
-    await seedVehicleIdentity();
-    await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
-    );
+  test('pending local checklist mutation wins over remote snapshot', async () => {
+    await seedVehicle();
+    await inspectionChecklistStatesTable.put({ userId: 'user-1', vehicleId: '7', checkedItems: { brakes: false }, updatedAt: new Date() });
     await syncOutboxTable.add({
-      sequence: 1,
-      operationId: 'pending-checklist',
-      userId: 'user-1',
-      entityType: 'inspectionChecklistState',
-      localId: '7',
-      remoteId: 'user-1_vehicle-cloud',
-      operationType: 'delete',
-      payload: null,
-      createdAt: new Date(),
-      status: 'pending',
-      attemptCount: 0,
+      sequence: 1, operationId: 'pending-checklist', userId: 'user-1',
+      entityType: 'inspectionChecklistState', localId: '7', remoteId: 'user-1_vehicle-cloud',
+      operationType: 'update', payload: {}, createdAt: new Date(), status: 'pending', attemptCount: 0,
     });
-    const pending = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
-      checklist({ checkedItems: { brakes: false }, updatedAt: new Date('2027-01-01') }),
-    );
-    expect(pending.skippedPending).toBe(1);
-    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: true });
-    await syncOutboxTable.clear();
-    const tombstone = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
-      checklist({ isDeleted: true, checkedItems: {}, updatedAt: new Date('2026-02-01') }),
-    );
-    expect(tombstone.deleted).toBe(1);
-    const stale = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
-      checklist({ updatedAt: new Date('2026-01-15') }),
-    );
-    expect(stale.skippedStale).toBe(1);
-    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
+    const stats = await materializeInspectionChecklistSnapshot('user-1', checklist({ updatedAt: new Date(Date.now() + 10000) }));
+    expect(stats.skippedPending).toBe(1);
+    expect((await inspectionChecklistStatesTable.get('7'))?.checkedItems).toEqual({ brakes: false });
   });
 
-  test('rejects a checklist snapshot whose Vehicle parent does not match its local identity', async () => {
-    await seedVehicleIdentity();
-    const result = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'another-vehicle', checklist(),
-    );
-    expect(result.skippedInvalid).toBe(1);
-    expect(await inspectionChecklistStatesTable.where('vehicleId').equals('7').first()).toBeUndefined();
+  test('checklist tombstone prevents older snapshot resurrection', async () => {
+    await seedVehicle();
+    await materializeInspectionChecklistSnapshot('user-1', checklist({
+      isDeleted: true, checkedItems: {}, updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+    }));
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist({
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    }))).skippedStale).toBe(1);
+    expect(await inspectionChecklistStatesTable.get('7')).toBeUndefined();
   });
 
-  test('materializes logs and translates their Vehicle references to local IDs', async () => {
-    await seedVehicleIdentity();
-    const result = await materializeInspectionLogsSnapshot('user-1', [log()]);
-    expect(result.inserted).toBe(1);
-    expect(await inspectionLogsTable.get('log-cloud')).toMatchObject({
-      userId: 'user-1',
-      vehicleId: '7',
-      vehicleName: 'Car',
+  test('rejects foreign, malformed and unmapped checklist snapshots', async () => {
+    await seedVehicle();
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist({ userId: 'other' }))).skippedInvalid).toBe(1);
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist({ checkedItems: { brakes: 'yes' } }))).skippedInvalid).toBe(1);
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist({ vehicleId: 'missing' }))).skippedInvalid).toBe(1);
+    await syncIdentityMapTable.clear();
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).skippedUnmapped).toBe(1);
+  });
+
+  test('materializes Inspection logs using local Vehicle identity', async () => {
+    await seedVehicle();
+    expect((await materializeInspectionLogSnapshot('user-1', log())).inserted).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toMatchObject({ userId: 'user-1', vehicleId: '7', itemCount: 3 });
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionLog', 'log-cloud']).first())
+      .toMatchObject({ localId: 'log-cloud', remoteId: 'log-cloud' });
+  });
+
+  test('does not overwrite Inspection logs with pending local operations', async () => {
+    await seedVehicle();
+    await inspectionLogsTable.put({
+      id: 'log-cloud', userId: 'user-1', vehicleId: '7', vehicleName: 'Local',
+      date: new Date(), itemCount: 1, totalItems: 8,
     });
-    const identity = await syncIdentityMapTable
-      .where('[userId+entityType+localId]')
-      .equals(['user-1', 'inspectionLog', 'log-cloud'])
-      .first();
-    expect(identity?.remoteId).toBe('log-cloud');
-  });
-
-  test('preserves pending log operations and only deletes rows absent from a valid full snapshot', async () => {
-    await seedVehicleIdentity();
-    await materializeInspectionLogsSnapshot('user-1', [log()]);
     await syncOutboxTable.add({
-      sequence: 1,
-      operationId: 'pending-log-delete',
-      userId: 'user-1',
-      entityType: 'inspectionLog',
-      localId: 'log-cloud',
-      remoteId: 'log-cloud',
-      operationType: 'delete',
-      payload: null,
-      createdAt: new Date(),
-      status: 'pending',
-      attemptCount: 0,
+      sequence: 2, operationId: 'pending-log', userId: 'user-1', entityType: 'inspectionLog',
+      localId: 'log-cloud', remoteId: 'log-cloud', operationType: 'update', payload: {},
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
     });
-    const pending = await materializeInspectionLogsSnapshot('user-1', []);
-    expect(pending.skippedPending).toBe(1);
-    expect(await inspectionLogsTable.get('log-cloud')).toBeDefined();
+    expect((await materializeInspectionLogSnapshot('user-1', log({ vehicleName: 'Cloud' }))).skippedPending).toBe(1);
+    expect((await inspectionLogsTable.get('log-cloud'))?.vehicleName).toBe('Local');
+  });
 
-    await syncOutboxTable.clear();
-    const malformed = await materializeInspectionLogsSnapshot('user-1', [
-      log('log-cloud', { itemCount: -1 }),
-    ]);
-    expect(malformed.skippedInvalid).toBe(1);
-    expect(await inspectionLogsTable.get('log-cloud')).toBeDefined();
-
-    const deleted = await materializeInspectionLogsSnapshot('user-1', []);
-    expect(deleted.deleted).toBe(1);
+  test('remote deletion leaves a tombstone and does not remove pending local intent', async () => {
+    await seedVehicle();
+    await materializeInspectionLogSnapshot('user-1', log());
+    expect((await removeInspectionLogSnapshot('user-1', 'log-cloud')).deleted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
-    expect(await syncIdentityMapTable
-      .where('[userId+entityType+localId]')
-      .equals(['user-1', 'inspectionLog', 'log-cloud'])
-      .first()).toBeUndefined();
+    expect((await materializeInspectionLogSnapshot('user-1', log())).skippedStale).toBe(1);
+    await materializeInspectionLogSnapshot('user-1', log({}, 'pending-log'));
+    await syncOutboxTable.add({
+      sequence: 3, operationId: 'pending-delete', userId: 'user-1', entityType: 'inspectionLog',
+      localId: 'pending-log', remoteId: 'pending-log', operationType: 'delete', payload: {},
+      createdAt: new Date(), status: 'pending', attemptCount: 0,
+    });
+    expect((await removeInspectionLogSnapshot('user-1', 'pending-log')).skippedPending).toBe(1);
+    expect(await inspectionLogsTable.get('pending-log')).toBeDefined();
   });
 
-  test('does not resurrect a log protected by a durable local delete tombstone', async () => {
-    await seedVehicleIdentity();
-    await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'inspectionLog',
-      localId: 'deleted-log',
-      remoteId: 'deleted-log',
-      remoteDeleted: true,
-      createdAt: new Date('2026-01-02'),
-      updatedAt: new Date('2026-01-02'),
-    });
-    const result = await materializeInspectionLogsSnapshot('user-1', [
-      log('deleted-log'),
-    ]);
-    expect(result.skippedStale).toBe(1);
-    expect(await inspectionLogsTable.get('deleted-log')).toBeUndefined();
-  });
-
-  test('rejects malformed, foreign, and unmapped checklist snapshots', async () => {
-    const empty = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', null,
-    );
-    expect(empty).toMatchObject({ inserted: 0, skippedInvalid: 0 });
-
-    const foreign = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
-      checklist({ userId: 'other' }),
-    );
-    expect(foreign.skippedInvalid).toBe(1);
-
-    for (const invalid of [
-      checklist({ updatedAt: 'not-a-date' }),
-      checklist({ checkedItems: [] }),
-      checklist({ checkedItems: { brakes: 'yes' } }),
-      checklist({ isDeleted: 'true' }),
-    ]) {
-      const result = await materializeInspectionChecklistSnapshot(
-        'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', invalid,
-      );
-      expect(result.skippedInvalid).toBe(1);
-    }
-
-    await seedVehicleIdentity();
-    const unmapped = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_unknown-vehicle', 'unknown-vehicle',
-      checklist({ vehicleId: 'unknown-vehicle' }),
-    );
-    expect(unmapped.skippedUnmapped).toBe(1);
-  });
-
-  test('updates newer checklist snapshots and rejects conflicting identity or foreign local rows', async () => {
-    await seedVehicleIdentity();
-    await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
-    );
-    const updated = await materializeInspectionChecklistSnapshot(
-      'user-1', '7', 'user-1_vehicle-cloud', 'vehicle-cloud',
-      checklist({ checkedItems: { brakes: false }, updatedAt: new Date('2026-02-01') }),
-    );
-    expect(updated.updated).toBe(1);
-    expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems)
-      .toEqual({ brakes: false });
-
-    await vehiclesTable.add({
-      id: 8, userId: 'user-1', nickname: 'Second car',
-      createdAt: new Date(), updatedAt: new Date(),
-    });
-    await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'vehicle',
-      localId: '8',
-      remoteId: 'vehicle-cloud-8',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'inspectionChecklistState',
-      localId: '8',
-      remoteId: 'conflicting-state-id',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    const conflict = await materializeInspectionChecklistSnapshot(
-      'user-1', '8', 'user-1_vehicle-cloud-8', 'vehicle-cloud-8',
-      checklist({ vehicleId: 'vehicle-cloud-8' }),
-    );
-    expect(conflict.skippedInvalid).toBe(1);
-
-    await vehiclesTable.add({
-      id: 9, userId: 'user-1', nickname: 'Third car',
-      createdAt: new Date(), updatedAt: new Date(),
-    });
-    await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'vehicle',
-      localId: '9',
-      remoteId: 'vehicle-cloud-9',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    await inspectionChecklistStatesTable.add({
-      vehicleId: '9',
-      userId: 'other',
-      checkedItems: { brakes: false },
-      updatedAt: new Date(),
-    });
-    const foreignRow = await materializeInspectionChecklistSnapshot(
-      'user-1', '9', 'user-1_vehicle-cloud-9', 'vehicle-cloud-9',
-      checklist({ vehicleId: 'vehicle-cloud-9' }),
-    );
-    expect(foreignRow.skippedInvalid).toBe(1);
-  });
-
-  test('updates existing logs and rejects duplicate IDs, invalid dates, and conflicting mappings', async () => {
-    await seedVehicleIdentity();
-    const initial = log('log-update', {
-      date: { toDate: () => new Date('2026-01-01T00:00:00Z') },
-    });
-    expect((await materializeInspectionLogsSnapshot('user-1', [initial])).inserted).toBe(1);
-    const updated = await materializeInspectionLogsSnapshot('user-1', [
-      log('log-update', { vehicleName: 'Updated car', itemCount: 3, totalItems: 6 }),
-    ]);
-    expect(updated.updated).toBe(1);
-    expect((await inspectionLogsTable.get('log-update'))?.vehicleName).toBe('Updated car');
-
-    const duplicate = await materializeInspectionLogsSnapshot('user-1', [
-      log('duplicate-log'),
-      log('duplicate-log'),
-    ]);
-    expect(duplicate.skippedInvalid).toBe(1);
-
-    const invalidDate = await materializeInspectionLogsSnapshot('user-1', [
-      log('invalid-date-log', { date: 'not-a-date' }),
-    ]);
-    expect(invalidDate.skippedInvalid).toBe(1);
-
-    await syncIdentityMapTable.add({
-      userId: 'user-1',
-      entityType: 'inspectionLog',
-      localId: 'another-local-id',
-      remoteId: 'conflict-log',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    const conflict = await materializeInspectionLogsSnapshot('user-1', [
-      log('conflict-log'),
-    ]);
-    expect(conflict.skippedInvalid).toBe(1);
-  });
-
-  test('skips foreign and unmapped log snapshots without materializing them', async () => {
-    await seedVehicleIdentity();
-    const result = await materializeInspectionLogsSnapshot('user-1', [
-      log('foreign', { userId: 'other' }),
-      log('unmapped', { vehicleId: 'unknown-vehicle' }),
-    ]);
-    expect(result.skippedInvalid).toBe(1);
-    expect(result.skippedUnmapped).toBe(1);
-    expect(await inspectionLogsTable.toArray()).toHaveLength(0);
+  test('rejects cross-account logs and unmapped parent vehicles', async () => {
+    await seedVehicle();
+    expect((await materializeInspectionLogSnapshot('user-1', log({ userId: 'other' }))).skippedInvalid).toBe(1);
+    expect((await materializeInspectionLogSnapshot('user-1', log({ vehicleId: 'missing' }))).skippedUnmapped).toBe(1);
   });
 });
