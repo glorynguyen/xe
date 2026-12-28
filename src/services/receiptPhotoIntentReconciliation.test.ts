@@ -28,13 +28,14 @@ const state = vi.hoisted(() => {
   const db = {
     transaction: async (_mode: string, _tables: unknown[], callback: () => unknown) => callback(),
   };
-  return { table, photoTable, db };
+  return { table, photoTable, db, snapshotNext: undefined as ((snapshot: any) => void) | undefined };
 });
 
 const mocks = vi.hoisted(() => ({
   currentUser: { uid: 'u1' } as { uid: string } | null,
   docs: [] as Array<Record<string, any>>,
   getDoc: vi.fn(),
+  onSnapshot: vi.fn(),
   getDocs: vi.fn(),
   query: vi.fn((_collection: unknown, ...constraints: unknown[]) => constraints),
   collection: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('firebase/firestore', () => ({
   collection: mocks.collection,
   doc: mocks.doc,
   getDoc: mocks.getDoc,
+  onSnapshot: mocks.onSnapshot,
   getDocs: mocks.getDocs,
   limit: mocks.limit,
   query: mocks.query,
@@ -60,7 +62,7 @@ vi.mock('firebase/firestore', () => ({
   where: mocks.where,
 }));
 
-import { reconcileReceiptPhotoIntents } from './receiptPhotoIntentReconciliation';
+import { reconcileReceiptPhotoIntents, subscribeToReceiptPhotoIntentChanges } from './receiptPhotoIntentReconciliation';
 
 function cloudIntent(id: string, status: string, overrides: Record<string, unknown> = {}) {
   const createdAt = new Date('2026-12-27T00:00:00Z');
@@ -88,6 +90,8 @@ describe('receipt photo cloud/local reconciliation', () => {
     state.photoTable.get.mockResolvedValue(null);
     mocks.currentUser = { uid: 'u1' };
     mocks.docs = [];
+    state.snapshotNext = undefined;
+    mocks.onSnapshot.mockImplementation((_query: unknown, next: (snapshot: any) => void) => { state.snapshotNext = next; return vi.fn(); });
     mocks.collection.mockReturnValue('collection-ref');
     mocks.doc.mockReturnValue('document-ref');
     mocks.getDoc.mockResolvedValue({
@@ -204,4 +208,36 @@ describe('receipt photo cloud/local reconciliation', () => {
     });
     expect(mocks.limit).toHaveBeenCalledWith(3);
   });
+
+  test('wakes only for new actionable intents and terminal acknowledgements', () => {
+    const onChange = vi.fn();
+    const unsubscribe = vi.fn();
+    mocks.onSnapshot.mockImplementationOnce((_query: unknown, next: (snapshot: any) => void) => {
+      state.snapshotNext = next;
+      return unsubscribe;
+    });
+    const stop = subscribeToReceiptPhotoIntentChanges('u1', onChange);
+    const docSnapshot = (id: string, status: string) => ({ id, data: () => ({ status }) });
+    const snapshot = (changes: Array<{ type: string; doc: ReturnType<typeof docSnapshot> }>, docs: ReturnType<typeof docSnapshot>[] = []) => ({
+      docs, docChanges: () => changes,
+    });
+    state.snapshotNext?.(snapshot([], [docSnapshot('existing', 'pending')]));
+    expect(onChange).not.toHaveBeenCalled();
+    state.snapshotNext?.(snapshot([{ type: 'added', doc: docSnapshot('new', 'pending') }]));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    state.snapshotNext?.(snapshot([{ type: 'modified', doc: docSnapshot('new', 'inFlight') }]));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    state.snapshotNext?.(snapshot([{ type: 'modified', doc: docSnapshot('new', 'completed') }]));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    stop();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  test('rejects cloud intent observation for a different authenticated account', () => {
+    mocks.currentUser = { uid: 'u2' };
+    expect(() => subscribeToReceiptPhotoIntentChanges('u1', vi.fn()))
+      .toThrow('matching authenticated account');
+    expect(mocks.onSnapshot).not.toHaveBeenCalled();
+  });
+
 });
