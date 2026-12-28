@@ -128,6 +128,37 @@ describe('useVehicles', () => {
     await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5));
   });
 
+  test('retries the account runtime after a transient receipt photo worker failure', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T10:00:00.000Z'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    (useAuth as any).mockReturnValue({ user: { uid: 'photo-worker-retry-user' } });
+    vi.mocked(processReceiptPhotoJobs).mockRejectedValueOnce(new Error('temporary Storage outage'));
+
+    try {
+      renderHook(() => useVehicles({ syncRuntime: true }));
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('vehicle-sync-ready', {
+          detail: { userId: 'photo-worker-retry-user' },
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(
+        'Account sync replay failed:', expect.any(Error),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_100);
+      });
+      expect(processReceiptPhotoJobs).toHaveBeenCalledTimes(2);
+    } finally {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   test('drains a queue beyond one ten-operation batch in bounded slices', async () => {
     (useAuth as any).mockReturnValue({ user: { uid: 'queue-user' } });
     localDbMocks.entries = Array.from({ length: 11 }, (_, index) => ({
