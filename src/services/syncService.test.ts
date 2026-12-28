@@ -682,6 +682,7 @@ describe('SyncService', () => {
         .mockResolvedValueOnce(mockVehiclesSnapshot)
         .mockResolvedValueOnce(mockRecordsSnapshot)
         .mockResolvedValueOnce({ docs: [] })
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce(mockTypesSnapshot)
         .mockResolvedValueOnce({
           docs: [
@@ -742,7 +743,7 @@ describe('SyncService', () => {
         const download = syncService.downloadCloudDataToLocal();
         await Promise.resolve();
 
-        expect(getDocs).toHaveBeenCalledTimes(7);
+        expect(getDocs).toHaveBeenCalledTimes(8);
         expect(lockRequest).not.toHaveBeenCalled();
 
         resolveFetch({ docs: [] });
