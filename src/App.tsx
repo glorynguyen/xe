@@ -165,7 +165,10 @@ function AppContent() {
           setCurrentPage('today');
         }
       } finally {
-        if (!cancelled) setSyncing(false);
+        if (!cancelled) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setSyncing(false);
+        }
       }
     };
 
