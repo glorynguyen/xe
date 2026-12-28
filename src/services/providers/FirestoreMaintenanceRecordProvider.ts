@@ -117,7 +117,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
           : null;
         if (cancelled) return;
         const constraints: QueryConstraint[] = [where('userId', '==', this.userId)];
-        if (identity) constraints.push(where('vehicleId', 'in', [identity.remoteId, identity.localId]));
+        if (identity) constraints.push(where('vehicleId', '==', identity.remoteId));
         if (reminderTypeId) constraints.push(where('reminderTypeId', '==', reminderTypeId));
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
