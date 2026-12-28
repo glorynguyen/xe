@@ -40,6 +40,34 @@ async function queryVehicles(request: APIRequestContext, idToken: string, uid: s
     : [];
 }
 
+async function queryMaintenanceRecords(request: APIRequestContext, idToken: string, uid: string) {
+  const response = await request.post(
+    FIRESTORE_EMULATOR_URL + '/v1/projects/' + PROJECT_ID + '/databases/(default)/documents:runQuery',
+    {
+      headers: { Authorization: 'Bearer ' + idToken },
+      data: {
+        structuredQuery: {
+          from: [{ collectionId: 'maintenanceRecords' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'userId' },
+              op: 'EQUAL',
+              value: { stringValue: uid },
+            },
+          },
+        },
+      },
+    },
+  );
+  expect(response.ok(), 'Firestore Emulator Maintenance Record query should succeed').toBe(true);
+  const data = await response.json();
+  return Array.isArray(data)
+    ? data.flatMap((entry: { document?: EmulatorVehicleDocument }) =>
+        entry.document ? [entry.document] : [],
+      )
+    : [];
+}
+
 async function openAuthenticatedDashboard(page: Page, email: string, password: string, uid: string) {
   await page.addInitScript((userId: string) => {
     window.localStorage.setItem('installPromptDismissed', 'permanent');
@@ -112,13 +140,37 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     doc.fields?.nickname?.stringValue === initialName || doc.fields?.nickname?.stringValue === updatedName,
   )).toBe(false);
 
-  // Keep a non-Vehicle operation pending to prove this rollout never dispatches it.
+  // Queue a real Maintenance Record while its Vehicle create/update dependencies
+  // are still offline. Reconnect must deliver the dependency chain in order.
+  await page.evaluate(async ({ uid, localVehicleId }) => {
+    const { IndexedDBMaintenanceRecordProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/IndexedDBMaintenanceRecordProvider.ts'
+    );
+    await new IndexedDBMaintenanceRecordProvider(uid).addMaintenanceRecord({
+      vehicleId: String(localVehicleId),
+      reminderTypeId: 'oil-change',
+      date: new Date('2026-12-27T00:00:00.000Z'),
+      odometer: 52000,
+      notes: 'Offline maintenance replay regression',
+    });
+  }, { uid: user.localId, localVehicleId: localCreate.id });
+
+  await expect.poll(async () => {
+    const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
+      entityType: string; operationType: string; status: string;
+    }>;
+    return outbox.filter((entry) =>
+      entry.entityType === 'maintenanceRecord' && entry.status === 'pending',
+    ).map((entry) => entry.operationType);
+  }).toEqual(['create']);
+
+  // Inspection remains out of scope and must not be dispatched by this rollout.
   await page.evaluate(async (uid) => {
     const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
     await syncOutboxTable.add({
-      operationId: `non-vehicle-sentinel-${uid}`,
+      operationId: `inspection-sentinel-${uid}`,
       userId: uid,
-      entityType: 'maintenanceRecord',
+      entityType: 'inspectionLog',
       localId: 'sentinel',
       remoteId: 'sentinel',
       operationType: 'create',
@@ -154,6 +206,22 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       revision: document.fields?.revision?.integerValue,
     } : null;
   }).toEqual({ nickname: updatedName, revision: '2' });
+
+  await expect.poll(async () => {
+    const cloud = await queryMaintenanceRecords(request, signedIn.idToken, user.localId);
+    const document = cloud.find((doc) =>
+      doc.fields?.notes?.stringValue === 'Offline maintenance replay regression',
+    );
+    return document ? {
+      vehicleId: document.fields?.vehicleId?.stringValue,
+      revision: document.fields?.revision?.integerValue,
+      isDeleted: document.fields?.isDeleted?.booleanValue,
+    } : null;
+  }).toEqual({
+    vehicleId: expect.any(String),
+    revision: '1',
+    isDeleted: false,
+  });
 
   // An older active Firestore snapshot must not regress the acknowledged local row.
   const updatedCloud = await queryVehicles(request, signedIn.idToken, user.localId);
@@ -259,15 +327,20 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       operationId: string; entityType: string; status: string; acknowledgedRevision?: number;
     }>;
     const vehicleOperations = outbox.filter((entry) => entry.entityType === 'vehicle');
-    const sentinel = outbox.find((entry) => entry.operationId === `non-vehicle-sentinel-${user.localId}`);
+    const maintenance = outbox.find((entry) => entry.entityType === 'maintenanceRecord');
+    const sentinel = outbox.find((entry) => entry.operationId === `inspection-sentinel-${user.localId}`);
     return {
       vehicleStatuses: vehicleOperations.map((entry) => entry.status).sort(),
       revisions: vehicleOperations.map((entry) => entry.acknowledgedRevision).sort(),
+      maintenanceStatus: maintenance?.status,
+      maintenanceRevision: maintenance?.acknowledgedRevision,
       sentinelStatus: sentinel?.status,
     };
   }).toEqual({
     vehicleStatuses: ['acknowledged', 'acknowledged'],
     revisions: [1, 2],
+    maintenanceStatus: 'acknowledged',
+    maintenanceRevision: 1,
     sentinelStatus: 'pending',
   });
   await expect.poll(async () => {
