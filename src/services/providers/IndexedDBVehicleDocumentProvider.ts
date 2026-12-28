@@ -232,11 +232,9 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
         }
         const reference = await this.getRemoteVehicleReference(existing.vehicleId);
         const previous = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [this.userId, 'vehicleDocument', id, 0],
-            [this.userId, 'vehicleDocument', id, Number.MAX_SAFE_INTEGER],
-          )
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) => operation.entityType === 'vehicleDocument' && operation.localId === id)
           .toArray();
         const dependencies = Array.from(new Set([
           ...previous.filter((op) => op.status !== 'acknowledged').map((op) => op.operationId),
