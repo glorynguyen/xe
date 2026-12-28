@@ -55,8 +55,9 @@ export interface SyncOutboxWorkerResult {
 /**
  * Runs one bounded, account-scoped outbox batch.
  *
- * Callers may restrict a batch to an allowlist. The Vehicle rollout uses the
- * Vehicle-only wrapper below; other entity adapters remain dormant.
+ * Callers may restrict a batch to an allowlist. The Vehicle-only wrapper below
+ * remains available for targeted recovery; account replay dispatches only the
+ * explicitly enabled adapters listed by processAccountSyncOutbox.
  */
 export async function processSyncOutbox(
   userId: string,
