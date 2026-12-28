@@ -49,9 +49,9 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           ? { ...selected.visible, vehicleId: identity.localId }
           : null);
         if (!selected) return;
-        materializationQueue = materializationQueue.then(() => {
+        materializationQueue = materializationQueue.then(async () => {
           if (cancelled) return;
-          return materializeInspectionChecklistSnapshot(
+          await materializeInspectionChecklistSnapshot(
             this.userId,
             identity.localId,
             this.stateDocId(identity.remoteId),
@@ -213,9 +213,9 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
           id: logDoc.id,
           data: logDoc.data() as Record<string, unknown>,
         }));
-        materializationQueue = materializationQueue.then(() => {
+        materializationQueue = materializationQueue.then(async () => {
           if (cancelled) return;
-          return materializeInspectionLogsSnapshot(this.userId, documents);
+          await materializeInspectionLogsSnapshot(this.userId, documents);
         }).catch((error) => {
           console.error('Unable to materialize Inspection log snapshots:', error);
         });
