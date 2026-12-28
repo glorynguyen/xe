@@ -146,6 +146,109 @@ test('claims outbox operations atomically across tabs and only recovers expired 
 });
 
 
+
+test('Vehicle-only claim requeues an expired foreign lease without bypassing dependencies', async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const localDb = await import('/src/services/localDb.ts');
+    const { claimOutboxOperation } = await import('/src/services/outboxLease.ts');
+    await localDb.default.open();
+    await localDb.syncOutboxTable.clear();
+
+    const now = new Date('2026-12-26T12:00:00.000Z');
+    const expiredMaintenanceSequence = await localDb.syncOutboxTable.add({
+      operationId: 'expired-maintenance-owner',
+      userId: 'account-a',
+      entityType: 'maintenanceRecord',
+      localId: 'record-1',
+      remoteId: 'remote-record-1',
+      operationType: 'create',
+      payload: {},
+      createdAt: now,
+      status: 'inFlight',
+      attemptCount: 1,
+      claimToken: 'expired-maintenance-claim',
+      claimedAt: new Date(now.getTime() - 60_000),
+      leaseExpiresAt: new Date(now.getTime() - 1),
+    });
+    const dependentVehicleSequence = await localDb.syncOutboxTable.add({
+      operationId: 'vehicle-waits-for-maintenance',
+      userId: 'account-a',
+      entityType: 'vehicle',
+      localId: 'vehicle-dependent',
+      remoteId: 'remote-dependent',
+      operationType: 'update',
+      payload: {},
+      dependsOnOperationIds: ['expired-maintenance-owner'],
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+    const independentVehicleSequence = await localDb.syncOutboxTable.add({
+      operationId: 'vehicle-independent-progress',
+      userId: 'account-a',
+      entityType: 'vehicle',
+      localId: 'vehicle-independent',
+      remoteId: 'remote-independent',
+      operationType: 'create',
+      payload: {},
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+
+    const claimOptions = {
+      userId: 'account-a',
+      claimToken: 'vehicle-worker-claim',
+      now,
+      leaseDurationMs: 30_000,
+      allowedEntityTypes: ['vehicle'] as const,
+    };
+    const dependentClaim = await claimOutboxOperation({
+      ...claimOptions,
+      sequence: dependentVehicleSequence,
+    });
+    const independentClaim = await claimOutboxOperation({
+      ...claimOptions,
+      sequence: independentVehicleSequence,
+      claimToken: 'vehicle-independent-claim',
+    });
+    const rows = await localDb.syncOutboxTable.toArray();
+    return {
+      dependentClaim,
+      independentClaim,
+      maintenance: rows.find((row) => row.sequence === expiredMaintenanceSequence),
+      dependentVehicle: rows.find((row) => row.sequence === dependentVehicleSequence),
+      independentVehicle: rows.find((row) => row.sequence === independentVehicleSequence),
+    };
+  });
+
+  expect(result.dependentClaim).toBeNull();
+  expect(result.independentClaim).toMatchObject({
+    operationId: 'vehicle-independent-progress',
+    claimToken: 'vehicle-independent-claim',
+  });
+  expect(result.maintenance).toMatchObject({
+    status: 'pending',
+    claimToken: undefined,
+    leaseExpiresAt: undefined,
+  });
+  expect(result.dependentVehicle?.status).toBe('pending');
+  expect(result.independentVehicle?.status).toBe('inFlight');
+});
+
 test('enforces dependency ordering and one in-flight delivery per account', async ({ page }) => {
   await page.route('**/*', async (route) => {
     if (route.request().isNavigationRequest()) {
