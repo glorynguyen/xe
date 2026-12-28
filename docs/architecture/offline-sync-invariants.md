@@ -33,10 +33,19 @@ changes are part of this architecture.
    in a transaction. A snapshot may not overwrite a row with unresolved local intent or
    regress its revision. A deleting tombstone remains hidden and cannot be resurrected by
    an older active snapshot.
-7. **Lifecycle scheduler** — startup after migration, local mutations, reconnect, bounded
-   batch continuation, retry deadlines, and lease expiry are wake-up sources. The
-   scheduler must stop when ownership changes, the network is unavailable, or a remote
-   outcome is ambiguous; it must resume from durable IndexedDB state.
+7. **Lifecycle scheduler** — one App-owned Vehicle sync runtime is responsible for
+   snapshot mirroring, outbox observation, reconnect, bounded batch continuation, retry
+   deadlines, and lease expiry. Page-level `useVehicles()` hooks delegate replay requests
+   to that runtime; they must not create independent mirror subscriptions or schedulers.
+   The runtime stops when ownership changes or the network is unavailable and resumes
+   from durable IndexedDB state.
+8. **Identifier boundaries** — UI Vehicle and ReminderType references use stable local
+   keys. Firestore Vehicle and ReminderType references use remote document IDs. Snapshot
+   mapping and provider boundaries must translate in both directions without exposing a
+   remote reminder key to a UI that is looking up its local type ID.
+9. **Legacy reconciliation** — an unclaimed local Vehicle may be associated with a cloud
+   Vehicle only by a unique exact fingerprint; an unrelated legacy row cannot block other
+   cloud Vehicles or be silently overwritten.
 
 ## Correctness invariants
 
@@ -69,6 +78,10 @@ changes are part of this architecture.
 - **S10 — Ambiguous outcome:** if a request may have reached Firestore but the response
   was lost, retain the durable operation identity and do not falsely acknowledge it.
   Reclaim only after lease expiry and retry idempotently.
+- **S11 — Canonical reminder IDs:** a Vehicle interval key exposed to the UI must match
+  the corresponding ReminderType ID. The outbox serializes mapped local keys to Firestore
+  document IDs; a cloud-created type without a local mapping is preserved as an opaque
+  remote key rather than causing an unrelated Vehicle edit to fail.
 
 ### Liveness
 
@@ -104,6 +117,9 @@ and no unresolved fail-closed legacy lease remaining.
 | Old snapshot after newer local update | Pending intent wins; stale revision cannot overwrite local state | snapshot reconciliation tests |
 | Old active snapshot after delete tombstone | Vehicle remains hidden; tombstone cannot regress | snapshot reconciliation tests |
 | Retry deadline | Worker wakes at `nextAttemptAt` without a new user mutation | hook scheduler test |
+| Reminder type created online | Vehicle interval and ReminderType UI IDs agree; Firestore payload keeps remote ID | reminder provider + Vehicle provider tests |
+| One unclaimed local Vehicle | Unrelated cloud Vehicles still materialize; exact unique legacy matches reuse the local key | snapshot reconciliation tests |
+| Page mounts after App sync readiness | It delegates replay to the App-owned runtime; no second scheduler is created | `useVehicles.test.ts` |
 
 ## Known limitations
 
