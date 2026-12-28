@@ -132,7 +132,7 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
-  test('account replay dispatches enabled Vehicle, ReminderType, Maintenance Record, Inspection, and Vehicle Document work', async () => {
+  test('account replay dispatches enabled Vehicle, ReminderType, Maintenance Record, Inspection, Vehicle Document and Fuel Record work', async () => {
     mocks.entries = [
       entry({ sequence: 1, entityType: 'vehicle' }),
       entry({ sequence: 2, entityType: 'reminderType', localId: 'custom-type' }),
