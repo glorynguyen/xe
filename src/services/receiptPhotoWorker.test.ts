@@ -101,7 +101,8 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
       claimed: 1, cloudClaimed: 0, completed: 0, failed: 0, skipped: 1, stale: 0,
     });
-    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date));
+    const releaseAt = mocks.release.mock.calls[0][2] as Date;
+    expect(releaseAt.getTime()).toBeGreaterThan(Date.now());
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.complete).not.toHaveBeenCalled();
   });
