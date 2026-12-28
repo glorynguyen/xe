@@ -13,7 +13,7 @@ import { InspectionChecklistState, InspectionLog } from '../../types';
 import { cleanData } from '../../utils/cleanData';
 import localDb, { inspectionChecklistStatesTable, syncIdentityMapTable } from '../localDb';
 import { db } from '../firebase';
-import { resolveVehicleIdentity } from '../vehicleIdentity';
+import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
 import { IInspectionProvider, InspectionLogData } from './types';
 
 export class FirestoreInspectionProvider implements IInspectionProvider {
@@ -161,15 +161,18 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     return onSnapshot(
       logsQuery,
       (snapshot) => {
-        const logs = snapshot.docs.map((logDoc) => {
+        void Promise.all(snapshot.docs.map(async (logDoc) => {
           const data = logDoc.data();
-          return {
+          const mapped = {
             ...data,
             id: logDoc.id,
             date: data.date?.toDate() || new Date(),
           } as InspectionLog;
+          return toLocalVehicleId(this.userId, mapped);
+        })).then(onUpdate).catch((error) => {
+          console.error('Unable to normalize inspection log Vehicle references:', error);
+          onUpdate([]);
         });
-        onUpdate(logs);
       },
       (error) => {
         console.error('Error observing inspection logs:', error);
@@ -179,11 +182,13 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
   }
 
   public async addInspectionLog(log: InspectionLogData): Promise<void> {
+    const identity = await resolveVehicleIdentity(this.userId, log.vehicleId);
+    const remoteLog = { ...log, vehicleId: identity.remoteId };
     const logRef = doc(db, 'inspectionLogs', log.id);
     await setDoc(
       logRef,
       cleanData({
-        ...log,
+        ...remoteLog,
         userId: this.userId,
         date: Timestamp.fromDate(log.date),
       }),
