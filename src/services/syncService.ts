@@ -123,13 +123,16 @@ export class SyncService {
   }
 
   async hasUnclaimedLocalData(): Promise<boolean> {
-    // Only records supported by account sync require an ownership decision.
-    // Legacy oil changes, fuel records and parts are intentionally device-local
-    // and must not force returning users through the conflict screen.
+    // Every device-local domain row needs an explicit ownership decision before
+    // it can participate in account sync. Returning-account recovery still
+    // deliberately excludes these entities; only the explicit claim action owns them.
     const records = await Promise.all([
       vehiclesTable.toArray(),
+      oilChangesTable.toArray(),
       maintenanceRecordsTable.toArray(),
       reminderTypesTable.toArray().then((types) => types.filter((type) => type.isCustom)),
+      fuelRecordsTable.toArray(),
+      partsTable.toArray(),
       inspectionChecklistStatesTable.toArray(),
       inspectionLogsTable.toArray(),
       vehicleDocumentsTable.toArray(),
@@ -262,8 +265,11 @@ export class SyncService {
   async checkSyncStatus(): Promise<SyncStatus> {
     const [
       localVehicles,
+      localOilChanges,
       localRecords,
       allLocalTypes,
+      localFuelRecords,
+      localParts,
       localInspectionStates,
       localInspectionLogs,
       localDocs,
@@ -271,10 +277,19 @@ export class SyncService {
       vehiclesTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      oilChangesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       maintenanceRecordsTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       reminderTypesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      fuelRecordsTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      partsTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       inspectionChecklistStatesTable
@@ -318,8 +333,11 @@ export class SyncService {
       migrationCompleted,
       hasLocalData:
         localVehicles.length > 0 ||
+        localOilChanges.length > 0 ||
         localRecords.length > 0 ||
         localTypes.length > 0 ||
+        localFuelRecords.length > 0 ||
+        localParts.length > 0 ||
         localInspectionStates.length > 0 ||
         localInspectionLogs.length > 0 ||
         localDocs.length > 0,
