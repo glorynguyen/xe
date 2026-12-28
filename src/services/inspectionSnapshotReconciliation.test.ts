@@ -242,6 +242,18 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems)
       .toEqual({ brakes: false });
 
+    await vehiclesTable.add({
+      id: 8, userId: 'user-1', nickname: 'Second car',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1',
+      entityType: 'vehicle',
+      localId: '8',
+      remoteId: 'vehicle-cloud-8',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await syncIdentityMapTable.add({
       userId: 'user-1',
       entityType: 'inspectionChecklistState',
@@ -251,10 +263,23 @@ describe('Inspection snapshot reconciliation', () => {
       updatedAt: new Date(),
     });
     const conflict = await materializeInspectionChecklistSnapshot(
-      'user-1', '8', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
+      'user-1', '8', 'user-1_vehicle-cloud-8', 'vehicle-cloud-8',
+      checklist({ vehicleId: 'vehicle-cloud-8' }),
     );
-    expect(conflict.skippedUnmapped).toBe(1);
+    expect(conflict.skippedInvalid).toBe(1);
 
+    await vehiclesTable.add({
+      id: 9, userId: 'user-1', nickname: 'Third car',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1',
+      entityType: 'vehicle',
+      localId: '9',
+      remoteId: 'vehicle-cloud-9',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await inspectionChecklistStatesTable.add({
       vehicleId: '9',
       userId: 'other',
@@ -262,9 +287,10 @@ describe('Inspection snapshot reconciliation', () => {
       updatedAt: new Date(),
     });
     const foreignRow = await materializeInspectionChecklistSnapshot(
-      'user-1', '9', 'user-1_vehicle-cloud', 'vehicle-cloud', checklist(),
+      'user-1', '9', 'user-1_vehicle-cloud-9', 'vehicle-cloud-9',
+      checklist({ vehicleId: 'vehicle-cloud-9' }),
     );
-    expect(foreignRow.skippedUnmapped).toBe(1);
+    expect(foreignRow.skippedInvalid).toBe(1);
   });
 
   test('updates existing logs and rejects duplicate IDs, invalid dates, and conflicting mappings', async () => {
