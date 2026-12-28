@@ -109,9 +109,11 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     onUpdate: (data: MaintenanceRecord[]) => void,
     vehicleId?: string,
     reminderTypeId?: string,
+    materializeOnly = false,
   ): () => void {
     let unsubscribe = () => {};
     let cancelled = false;
+    let materializationQueue = Promise.resolve();
     void (async () => {
       try {
         const identity = vehicleId
@@ -135,18 +137,26 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         if (cancelled) return;
         unsubscribe = onSnapshot(q, (snapshot) => {
           const documents = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
-          void materializeMaintenanceRecordSnapshot(this.userId, documents)
-            .catch((error) => {
-              console.error('Unable to materialize Maintenance Record snapshots:', error);
-            });
-          void Promise.all(documents
-            .filter((item) => item.data.isDeleted !== true)
-            .map(async (item) => toLocalVehicleId(
-              this.userId,
-              mapRecord(item.id, item.data),
-            )))
-            .then(onUpdate)
-            .catch((error) => console.error('Unable to normalize maintenance Vehicle references:', error));
+          // Firestore may deliver a newer snapshot while an earlier IndexedDB
+          // transaction is still running. Serialize materialization so an older
+          // callback cannot finish last and overwrite newer local state.
+          materializationQueue = materializationQueue.then(async () => {
+            const result = await materializeMaintenanceRecordSnapshot(this.userId, documents);
+            if (result.skippedInvalid > 0) {
+              console.warn(`Skipped ${result.skippedInvalid} invalid Maintenance Record snapshot(s).`);
+            }
+            if (!materializeOnly) {
+              const visibleRecords = await Promise.all(documents
+                .filter((item) => item.data.isDeleted !== true)
+                .map(async (item) => toLocalVehicleId(
+                  this.userId,
+                  mapRecord(item.id, item.data),
+                )));
+              onUpdate(visibleRecords);
+            }
+          }).catch((error) => {
+            console.error('Unable to process Maintenance Record snapshots:', error);
+          });
         });
       } catch (error) {
         console.error('Unable to resolve maintenance Vehicle filter:', error);
