@@ -101,7 +101,8 @@ export function useVehicles() {
           if (
             entry.status === 'inFlight' &&
             entry.leaseExpiresAt instanceof Date &&
-            Number.isFinite(entry.leaseExpiresAt.getTime())
+            Number.isFinite(entry.leaseExpiresAt.getTime()) &&
+            entry.leaseExpiresAt.getTime() > Date.now()
           ) return [entry.leaseExpiresAt.getTime()];
           return [];
         });
