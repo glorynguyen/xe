@@ -92,6 +92,33 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: false });
   });
 
+  test('auto-incremented outbox sequence is found by pending reconciliation', async () => {
+    await seedVehicle();
+    await inspectionLogsTable.add({
+      id: 'auto-sequence-log', userId: 'user-1', vehicleId: '7', vehicleName: 'Car',
+      date: new Date('2026-01-02T00:00:00.000Z'), itemCount: 1, totalItems: 2,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'inspectionLog', localId: 'auto-sequence-log',
+      remoteId: 'auto-sequence-log', createdAt: new Date(), updatedAt: new Date(),
+    });
+    const sequence = await syncOutboxTable.add({
+      operationId: 'auto-sequence-pending-log', userId: 'user-1',
+      entityType: 'inspectionLog', localId: 'auto-sequence-log', remoteId: 'auto-sequence-log',
+      operationType: 'create', payload: {}, createdAt: new Date(),
+      status: 'pending', attemptCount: 0,
+    });
+    expect(sequence).toEqual(expect.any(Number));
+    expect((await syncOutboxTable.get(sequence))?.sequence).toBe(sequence);
+
+    const stats = await reconcileInspectionLogsSnapshot('user-1', []);
+    expect(stats.skippedPending).toBe(1);
+    expect(await inspectionLogsTable.get('auto-sequence-log')).toBeDefined();
+    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals(['user-1', 'inspectionLog', 'auto-sequence-log']).first())
+      .toMatchObject({ remoteDeleted: false });
+  });
+
   test('checklist tombstone prevents older snapshot resurrection', async () => {
     await seedVehicle();
     await materializeInspectionChecklistSnapshot('user-1', checklist({
