@@ -63,7 +63,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
         doc(db, 'inspectionChecklistStates', documentId),
         (snapshot) => {
-          if (cancelled) return;
+          if (cancelled || snapshot.metadata?.fromCache) return;
           if (!snapshot.exists()) {
             if (isCanonical) remoteSnapshot = undefined;
             else legacySnapshot = null;
@@ -206,7 +206,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     const unsubscribe = onSnapshot(
       logsQuery,
       (snapshot) => {
-        if (cancelled) return;
+        if (cancelled || snapshot.metadata?.fromCache) return;
         const documents = snapshot.docs.map((logDoc) => ({
           id: logDoc.id,
           data: logDoc.data() as Record<string, unknown>,
@@ -249,7 +249,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
       orderBy('date', 'desc'),
     );
     const snapshot = await getDocs(logsQuery);
-    if (!isActive()) return;
+    if (!isActive() || snapshot.metadata?.fromCache) return;
     await materializeInspectionLogsSnapshot(this.userId, snapshot.docs.map((logDoc) => ({
       id: logDoc.id,
       data: logDoc.data() as Record<string, unknown>,
