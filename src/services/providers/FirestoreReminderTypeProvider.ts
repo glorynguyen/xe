@@ -76,13 +76,6 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
           for (const vehicle of vehicles) {
             const intervals = vehicle.reminderIntervals;
             if (!vehicle.id || !intervals || !(remoteId in intervals)) continue;
-            await vehiclesTable.update(vehicle.id, {
-              reminderIntervals: {
-                ...intervals,
-                [localId]: intervals[remoteId],
-                [remoteId]: undefined,
-              },
-            });
             const normalized = { ...intervals, [localId]: intervals[remoteId] };
             delete normalized[remoteId];
             await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
