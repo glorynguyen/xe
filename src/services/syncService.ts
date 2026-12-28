@@ -32,6 +32,7 @@ import {
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
 import { reconcileFuelRecordSnapshots } from './fuelRecordSnapshotReconciliation';
+import { reconcilePartSnapshots } from './partSnapshotReconciliation';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 import { nextVehicleRevision, readVehicleRevision } from './vehicleRevision';
@@ -316,6 +317,7 @@ export class SyncService {
       cloudVehicles,
       cloudRecords,
       cloudFuelRecords,
+      cloudParts,
       cloudTypes,
       cloudInspectionStates,
       cloudInspectionLogs,
@@ -324,6 +326,7 @@ export class SyncService {
       hasCloudDocs('vehicles'),
       hasCloudDocs('maintenanceRecords'),
       hasCloudDocs('fuelRecords'),
+      hasCloudDocs('parts'),
       hasCloudDocs('reminderTypes'),
       hasCloudDocs('inspectionChecklistStates'),
       hasCloudDocs('inspectionLogs'),
@@ -352,6 +355,7 @@ export class SyncService {
         !cloudVehicles.empty ||
         !cloudRecords.empty ||
         !cloudFuelRecords.empty ||
+        !cloudParts.empty ||
         !cloudTypes.empty ||
         !cloudInspectionStates.empty ||
         !cloudInspectionLogs.empty ||
@@ -903,8 +907,9 @@ export class SyncService {
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
     await fuelRecordsTable.toCollection().filter(belongsToThisAccount).delete();
-    // Legacy oilChanges and Parts remain outside cache replacement until their
-    // own cloud snapshot contracts are enabled; preserve their rows meanwhile.
+    await partsTable.toCollection().filter(belongsToThisAccount).delete();
+    // Legacy oilChanges remain outside cache replacement until their own
+    // cloud snapshot contract is enabled; preserve their history meanwhile.
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -928,6 +933,7 @@ export class SyncService {
         vehiclesTable,
         maintenanceRecordsTable,
         fuelRecordsTable,
+        partsTable,
         reminderTypesTable,
         inspectionChecklistStatesTable,
         inspectionLogsTable,
@@ -963,6 +969,7 @@ export class SyncService {
         vehiclesSnapshot,
         recordsSnapshot,
         fuelRecordsSnapshot,
+        partsSnapshot,
         typesSnapshot,
         inspectionStatesSnapshot,
         inspectionLogsSnapshot,
@@ -971,6 +978,7 @@ export class SyncService {
         userDocs('vehicles'),
         userDocs('maintenanceRecords'),
         userDocs('fuelRecords'),
+        userDocs('parts'),
         userDocs('reminderTypes'),
         userDocs('inspectionChecklistStates'),
         userDocs('inspectionLogs'),
@@ -1216,6 +1224,13 @@ export class SyncService {
       await reconcileFuelRecordSnapshots(
         this.userId,
         fuelRecordsSnapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          data: docSnap.data(),
+        })),
+      );
+      await reconcilePartSnapshots(
+        this.userId,
+        partsSnapshot.docs.map((docSnap) => ({
           id: docSnap.id,
           data: docSnap.data(),
         })),
