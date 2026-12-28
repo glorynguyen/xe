@@ -166,6 +166,27 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
   // Existing child records keep the Firestore Vehicle document ID in cloud
   // storage, while UI callers use the local Dexie key. Verify both directions
   // through the real provider against the Firebase Emulator.
+  const legacyMaintenanceId = `legacy-vehicle-ref-${uniqueId}`;
+  const legacyMaintenanceResponse = await request.patch(
+    `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/maintenanceRecords/${legacyMaintenanceId}`,
+    {
+      headers: { Authorization: `Bearer ${signedIn.idToken}` },
+      data: {
+        fields: {
+          userId: { stringValue: user.localId },
+          vehicleId: { stringValue: String(localCreate.id) },
+          reminderTypeId: { stringValue: 'oil-change' },
+          date: { timestampValue: '2026-12-26T00:00:00.000Z' },
+          odometer: { integerValue: '11000' },
+          notes: { stringValue: 'Legacy local-ID maintenance reference' },
+          isDeleted: { booleanValue: false },
+          revision: { integerValue: '1' },
+        },
+      },
+    },
+  );
+  expect(legacyMaintenanceResponse.ok(), 'legacy child record should be seedable in Firestore Emulator').toBe(true);
+
   const maintenanceIdentityRoundTrip = await page.evaluate(async ({ uid, localVehicleId }) => {
     const { FirestoreMaintenanceRecordProvider } = await import(
       /* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'
@@ -189,7 +210,9 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       }, 5000);
       const unsubscribe = provider.getMaintenanceRecords((records) => {
         if (records.some((record) =>
-          record.notes === 'Vehicle identity round-trip regression' &&
+          record.vehicleId === String(localVehicleId),
+        ) && records.some((record) =>
+          record.notes === 'Legacy local-ID maintenance reference' &&
           record.vehicleId === String(localVehicleId),
         )) {
           if (settled) return;
