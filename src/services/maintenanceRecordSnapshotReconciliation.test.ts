@@ -106,6 +106,27 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
 
+
+  test('requires durable identity for custom Reminder Types', async () => {
+    await seedIdentities();
+    const unmapped = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ reminderTypeId: 'custom-cloud-id' }),
+    ]);
+    expect(unmapped.skippedUnmapped).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
+
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'reminderType',
+      localId: 'custom-local-id', remoteId: 'custom-cloud-id',
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    const mapped = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ reminderTypeId: 'custom-cloud-id' }),
+    ]);
+    expect(mapped.inserted).toBe(1);
+    expect((await maintenanceRecordsTable.toArray())[0].reminderTypeId).toBe('custom-local-id');
+  });
+
   test('fails closed for cross-account or unmapped parent snapshots', async () => {
     await seedIdentities();
     await expect(materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]))
