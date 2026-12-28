@@ -157,7 +157,7 @@ vi.mock('dexie', () => {
   class MemoryTable {
     private rows: Row[] = [];
     private nextId = 1;
-    constructor(private readonly name: string) {}
+    constructor(_name: string) {}
     __reset() { this.rows = []; this.nextId = 1; }
     async add(value: Row, key?: string | number) {
       const row = { ...value };
