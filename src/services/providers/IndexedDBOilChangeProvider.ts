@@ -47,7 +47,8 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
 
   getOilChanges(onUpdate: (data: OilChange[]) => void, vehicleId?: string): () => void {
     const subscription = liveQuery(async () => {
-      const rows = await oilChangesTable.where('userId').equals(this.userId).toArray();
+      const rows = (await oilChangesTable.toArray())
+        .filter((row) => (row.userId ?? 'local') === this.userId);
       return rows
         .filter((row) => !vehicleId || row.vehicleId === localVehicleId(vehicleId))
         .sort((a, b) => b.date.getTime() - a.date.getTime())
