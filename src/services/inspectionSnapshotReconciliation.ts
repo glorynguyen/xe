@@ -47,7 +47,7 @@ export async function materializeInspectionChecklistSnapshot(
   }
   await localDb.transaction('rw', [vehiclesTable, inspectionChecklistStatesTable, syncIdentityMapTable, syncOutboxTable], async () => {
     const vehicleIdentity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
-      .equals([userId, 'vehicle', data.vehicleId as string]).first();
+      .equals([userId, 'vehicle', vehicleId]).first();
     if (!vehicleIdentity) { stats.skippedUnmapped++; return; }
     const numericVehicleId = localVehicleId(vehicleIdentity.localId);
     if (numericVehicleId === null) { stats.skippedInvalid++; return; }
@@ -168,6 +168,12 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
       data.totalItems < data.itemCount || !date) {
     stats.skippedInvalid++; return stats;
   }
+  // The validation guard above establishes these runtime types. Capture them before
+  // entering the transaction callback so TypeScript does not widen the properties back to unknown.
+  const vehicleId = data.vehicleId as string;
+  const vehicleName = data.vehicleName as string;
+  const itemCount = data.itemCount as number;
+  const totalItems = data.totalItems as number;
   await localDb.transaction('rw', [vehiclesTable, inspectionLogsTable, syncIdentityMapTable, syncOutboxTable], async () => {
     const vehicleIdentity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'vehicle', data.vehicleId as string]).first();
@@ -192,7 +198,7 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
     }
     const row: LocalInspectionLog = {
       id: snapshot.id, userId, vehicleId: vehicleIdentity.localId,
-      vehicleName: data.vehicleName, date, itemCount: data.itemCount, totalItems: data.totalItems,
+      vehicleName, date, itemCount, totalItems,
     };
     await inspectionLogsTable.put(row);
     if (identity?.id === undefined) {
