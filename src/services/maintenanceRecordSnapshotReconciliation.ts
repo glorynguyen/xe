@@ -311,7 +311,12 @@ export async function materializeMaintenanceRecordSnapshot(
           ...(typeof snapshot.data.warrantyUntilOdometer === 'number'
             ? { warrantyUntilOdometer: snapshot.data.warrantyUntilOdometer } : {}),
           ...(typeof snapshot.data.notes === 'string' ? { notes: snapshot.data.notes } : {}),
-          receiptPhotos: mergeReceiptPhotoReferences(\n            existing?.receiptPhotos,\n            Array.isArray(snapshot.data.receiptPhotos)\n              ? snapshot.data.receiptPhotos as LocalMaintenanceRecord['receiptPhotos']\n              : [],\n          ),
+          receiptPhotos: mergeReceiptPhotoReferences(
+            existing?.receiptPhotos,
+            Array.isArray(snapshot.data.receiptPhotos)
+              ? snapshot.data.receiptPhotos as LocalMaintenanceRecord['receiptPhotos']
+              : [],
+          ),
           syncRevision: revision,
           createdAt: asDate(snapshot.data.createdAt, 'createdAt'),
         };
