@@ -380,14 +380,18 @@ export class SyncService {
     let typesMigrated = 0;
 
     try {
-      const pendingOperations = await syncOutboxTable
+      const blockingOperations = await syncOutboxTable
         .where('userId')
         .equals(this.userId)
-        .filter((operation) => operation.status !== 'acknowledged')
+        .filter((operation) =>
+          operation.status !== 'acknowledged' &&
+          !operation.operationId.startsWith(`migration_${this.userId}_fuelRecord_`) &&
+          !operation.operationId.startsWith(`migration_${this.userId}_part_`),
+        )
         .count();
-      if (pendingOperations > 0) {
+      if (blockingOperations > 0) {
         throw new Error(
-          `Cannot run the initial migration while ${pendingOperations} sync operation(s) are pending; replay or reconcile them first.`,
+          `Cannot run the initial migration while ${blockingOperations} non-migration sync operation(s) are pending; replay or reconcile them first.`,
         );
       }
 
@@ -836,6 +840,10 @@ export class SyncService {
                   [this.userId, 'fuelRecord', fuelRecord.id, Number.MAX_SAFE_INTEGER],
                 )
                 .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Fuel record ${fuelRecord.id} has a blocked migration outbox operation`);
+              }
               if (existingOperations.length > 0) return;
 
               await syncOutboxTable.add({
@@ -914,6 +922,10 @@ export class SyncService {
                   [this.userId, 'part', part.id, Number.MAX_SAFE_INTEGER],
                 )
                 .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Part ${part.id} has a blocked migration outbox operation`);
+              }
               if (existingOperations.length > 0) return;
               if (identity?.remoteRevision !== undefined) return;
               if (!identity) {
