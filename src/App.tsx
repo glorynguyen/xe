@@ -117,6 +117,7 @@ function AppContent() {
   useEffect(() => {
     if (!user) {
       clearVehicleSyncReady();
+      window.dispatchEvent(new CustomEvent('vehicle-sync-not-ready'));
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncing(false);
       return;
