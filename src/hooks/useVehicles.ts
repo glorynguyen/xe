@@ -184,12 +184,18 @@ export function useVehicles() {
   // and go, so every local write wakes the same replay path.
   useEffect(() => {
     if (!user || syncReadyUser !== user) return;
+    let initialized = false;
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
         .filter((entry) => entry.entityType === 'vehicle').toArray(),
     ).subscribe({
       next: (pendingEntries) => {
+        if (!initialized) {
+          initialized = true;
+          previousPendingIds = new Set(pendingEntries.map((entry) => entry.operationId));
+          return;
+        }
         const now = Date.now();
         const hasNewDueOperation = pendingEntries.some((entry) =>
           !previousPendingIds.has(entry.operationId) &&
@@ -202,6 +208,13 @@ export function useVehicles() {
     });
     return () => subscription.unsubscribe();
   }, [user, syncReadyUser, replayWhenOnline]);
+
+  // Startup/reconnect must inspect durable state once after readiness, including
+  // operations whose persisted retry deadline is still in the future.
+  useEffect(() => {
+    if (!user || syncReadyUser !== user || isOffline) return;
+    replayWhenOnline();
+  }, [user, syncReadyUser, isOffline, replayWhenOnline]);
 
   // Replay directly from the browser event as well as the online-state effect.
   // This avoids depending on React observing an offline→online state transition
