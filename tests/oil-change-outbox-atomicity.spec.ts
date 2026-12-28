@@ -112,7 +112,7 @@ test('atomically journals legacy Oil Change create/update/delete with numeric lo
   expect(result.identity).toEqual(expect.objectContaining({
     entityType: 'oilChange',
     localId: String(result.row.id),
-    remoteId: expect.stringContaining('legacy_legacy-oil-outbox-atomicity-account_oilChange_'),
+    remoteId: expect.stringMatching(/^legacy_legacy-oil-outbox-atomicity-account_oilChange_[0-9a-f-]{36}$/),
   }));
   expect(result.createOperation).toEqual(expect.objectContaining({
     operationType: 'create',
