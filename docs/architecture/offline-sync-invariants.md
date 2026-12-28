@@ -23,14 +23,17 @@ changes are part of this architecture.
    but does not imply ordering between unrelated entities; explicit dependencies express
    cross-entity ordering.
 4. **Worker** — `processAccountSyncOutbox` selects Vehicle, custom ReminderType,
-   Maintenance Record, Inspection checklist-state/log, and Vehicle Document work.
-   It may requeue an expired out-of-scope lease, but it must never call an adapter
-   outside this allowlist. Work is processed in bounded batches.
-5. **Remote reconciliation** — Vehicle, Maintenance Record, and Vehicle Document adapters use Firestore
-   transactions or owner/parent-validated mutation receipts; Vehicle and Maintenance
-   Record use revision checks and deletion tombstones. Inspection checklist/log adapters
-   use owner/parent checks, stable operation receipts, and timestamp ordering for
-   checklist upserts/deletes. Inspection and Vehicle Document cloud snapshots are materialized into Dexie only after
+   Maintenance Record, Inspection checklist-state/log, Vehicle Document, Fuel Record,
+   Parts, and legacy Oil Change work. It may requeue an expired out-of-scope lease,
+   but it must never call an adapter outside this allowlist. Work is processed in
+   bounded batches.
+5. **Remote reconciliation** — Vehicle, Maintenance Record, Vehicle Document, Fuel Record,
+   Parts, and legacy Oil Change adapters use Firestore transactions, owner/parent checks,
+   stable operation receipts, and revision checks where mutable history requires them.
+   Child deletes use durable tombstones; Vehicle cascade is the only physical child-delete
+   path. Inspection checklist/log adapters use owner/parent checks, stable operation receipts,
+   and timestamp ordering for checklist upserts/deletes. Inspection and all supported
+   vehicle-data snapshots are materialized into Dexie only after
    account/parent validation and only when no pending local operation would be overwritten.
    Vehicle Document reconciliation uses updatedAt as its monotonic watermark, preserves
    remote tombstones, and treats absence as deletion only from a complete server snapshot.
@@ -73,7 +76,7 @@ changes are part of this architecture.
 - **S5 — Single-flight fencing:** at most one live account lease may own delivery.
   A stale token, expired lease, or changed owner cannot acknowledge or release a newer
   claim.
-- **S6 — Adapter isolation:** the account worker dispatches only the enabled Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state/log, and Vehicle Document adapters. Fuel, Parts, and legacy oil-change work remain out of scope until their providers, adapters, snapshot reconciliation, and rules are complete; releasing an expired out-of-scope lease only returns it to pending.
+- **S6 — Adapter isolation:** the account worker dispatches only the enabled Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state/log, Vehicle Document, Fuel Record, Parts, and legacy Oil Change adapters. A future entity remains dormant until its provider, adapter, snapshot reconciliation, account lifecycle, and Rules are complete; releasing an expired out-of-scope lease only returns it to pending.
 - **S12 — Inspection snapshot safety:** Inspection cloud snapshots are owner- and parent-validated, translated through the Vehicle identity map, and cannot overwrite non-acknowledged local intent. A checklist tombstone cannot be reversed by an older active snapshot; a malformed log document is never interpreted as remote absence.
 - **S13 — Vehicle Document snapshot safety:** only complete server-confirmed owner-scoped snapshots are authoritative. Every active document must resolve to an owner-matched local Vehicle; non-acknowledged local intent wins; timestamp watermarks and durable tombstones prevent stale resurrection; unrelated legacy local rows are never overwritten on a remote-ID collision.
 - **S7 — Ordering:** earlier unresolved operations for the same entity block later
@@ -129,13 +132,20 @@ and no unresolved fail-closed legacy lease remaining.
 | One unclaimed local Vehicle | Unrelated cloud Vehicles still materialize; exact unique legacy matches reuse the local key | snapshot reconciliation tests |
 | Page mounts after App sync readiness | It delegates replay to the App-owned runtime; no second scheduler is created | `useVehicles.test.ts` |
 
+- **S14 — Fuel Record convergence:** Fuel mutations are Dexie-first and journaled atomically with identity/outbox state. The account runtime reconciles complete owner snapshots; deletes are revisioned tombstones; Vehicle deletion waits for pending child operations and drains remote Fuel documents only after the parent is reserved for deletion.
+- **S15 — Parts concurrency:** Parts may be Vehicle-scoped or account-wide. Quantity changes are absolute targets with baseRevision; stale writes are conflicts, never increments replayed twice. Snapshot reconciliation cannot overwrite pending local Part intent or resurrect a tombstone.
+- **S16 — Legacy Oil Change identity:** legacy Oil Changes remain in `oilChanges`, preserve numeric Dexie IDs through the identity map, and are never silently converted to Maintenance Records. Device-local history is claimed only after explicit account choice.
+- **S17 — Pending-intent query safety:** pending-operation checks and dependency collection must not rely on the compound `[userId+entityType+localId+sequence]` range. Query an indexed account/entity scope and filter the full operation identity/status so a missed compound-index row cannot let a cloud snapshot overwrite pending local intent.
+
 ## Known limitations
 
-- Inspection checklist/log outbox replay and Dexie-first UI reads/writes are enabled.
-  The App-owned mirror materializes owner-scoped Firestore snapshots into Dexie while
-  protecting pending local intent and checklist tombstones. Vehicle Document adapter
-  remains dormant. Vehicle and Maintenance Record operations
-  may depend on custom ReminderType operations, so that adapter is enabled with them.
+- Inspection checklist/log, Vehicle Documents, Fuel Records, Parts, and legacy Oil Changes
+  are enabled in account replay and have owner-scoped snapshot reconciliation. Fuel records
+  and Parts may be Vehicle-scoped; Parts may also be account-wide. Legacy Oil Changes keep
+  their numeric local primary keys and remain in the distinct `oilChanges` collection.
+  Parts quantity changes are absolute target updates guarded by base revisions, never
+  replayed increments. Vehicle and Maintenance Record operations may depend on custom
+  ReminderType operations, so that adapter remains enabled with them.
 - Receipt-photo binary content uses a separate durable queue and Firestore lease, not the
   Maintenance Record outbox. Each signed-in local photo job ID is derived from its owning
   Maintenance Record operation ID, photo ID, and action. The Maintenance Record Firestore
