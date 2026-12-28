@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { withIndexedDbMutationLock } from './indexedDbCoordination';
-import localDb, { receiptPhotoJobsTable, type LocalReceiptPhotoJob } from './localDb';
+import localDb, { receiptPhotoJobsTable, receiptPhotosTable, type LocalReceiptPhotoJob } from './localDb';
 
 const MAX_PAGE_SIZE = 100;
 
@@ -37,6 +37,7 @@ export interface ReceiptPhotoIntentReconciliationResult {
   alreadyCurrent: number;
   skippedInFlight: number;
   skippedInvalid: number;
+  skippedMissingBlob: number;
   hasMore: boolean;
   nextCursor?: string;
 }
@@ -138,11 +139,12 @@ export async function reconcileReceiptPhotoIntents(
     alreadyCurrent: 0,
     skippedInFlight: 0,
     skippedInvalid: 0,
+    skippedMissingBlob: 0,
     hasMore: cloudSnapshot.docs.length > pageSize,
   };
 
   await withIndexedDbMutationLock(() =>
-    localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+    localDb.transaction('rw', [receiptPhotoJobsTable, receiptPhotosTable], async () => {
       assertCurrentAccount(userId);
       for (const cloudDocument of page) {
         assertCurrentAccount(userId);
@@ -164,6 +166,16 @@ export async function reconcileReceiptPhotoIntents(
         if (intent.status === 'inFlight') {
           result.skippedInFlight += 1;
           continue;
+        }
+
+        if (!existing && intent.action === 'upload') {
+          const localPhoto = await receiptPhotosTable.get(intent.photoId);
+          if (!localPhoto?.blob) {
+            // Upload bytes belong to the device that captured the photo. A different
+            // device may reconcile the intent but must not claim an upload it cannot fulfill.
+            result.skippedMissingBlob += 1;
+            continue;
+          }
         }
 
         if (!existing) {
