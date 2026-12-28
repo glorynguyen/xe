@@ -30,38 +30,58 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     vehicleId: string,
     onUpdate: (state: InspectionChecklistState | null) => void,
   ): () => void {
-    let unsubscribe = () => {};
+    let unsubscribeRemote = () => {};
+    let unsubscribeLegacy = () => {};
     let cancelled = false;
     void resolveVehicleIdentity(this.userId, vehicleId).then((identity) => {
       if (cancelled) return;
-      const stateRef = doc(db, 'inspectionChecklistStates', this.stateDocId(identity.remoteId));
-      unsubscribe = onSnapshot(
-        stateRef,
+      let remoteSnapshot: InspectionChecklistState | null | undefined;
+      let legacySnapshot: InspectionChecklistState | null | undefined;
+      const emit = () => {
+        // The canonical remote-ID document wins, including its tombstone. Only
+        // fall back to the local-ID document when no canonical document exists.
+        const selected = remoteSnapshot !== undefined ? remoteSnapshot : legacySnapshot;
+        onUpdate(selected ? { ...selected, vehicleId: identity.localId } : null);
+      };
+      const subscribe = (documentId: string, isCanonical: boolean) => onSnapshot(
+        doc(db, 'inspectionChecklistStates', documentId),
         (snapshot) => {
-          if (!snapshot.exists() || snapshot.data().isDeleted === true) {
-            onUpdate(null);
+          if (!snapshot.exists()) {
+            if (isCanonical) remoteSnapshot = undefined;
+            else legacySnapshot = null;
+            emit();
             return;
           }
           const data = snapshot.data();
-          onUpdate({
+          const mapped = data.isDeleted === true ? null : {
             ...data,
             id: snapshot.id,
             vehicleId: identity.localId,
             updatedAt: data.updatedAt?.toDate() || new Date(),
-          } as InspectionChecklistState);
+          } as InspectionChecklistState;
+          if (isCanonical) remoteSnapshot = mapped;
+          else legacySnapshot = mapped;
+          emit();
         },
         (error) => {
           console.error('Error observing inspection checklist state:', error);
-          onUpdate(null);
+          if (isCanonical) remoteSnapshot = null;
+          else legacySnapshot = null;
+          emit();
         },
       );
+      unsubscribeRemote = subscribe(this.stateDocId(identity.remoteId), true);
+      if (identity.localId !== identity.remoteId) {
+        unsubscribeLegacy = subscribe(this.stateDocId(identity.localId), false);
+      }
     }).catch((error) => {
       console.error('Unable to resolve inspection Vehicle identity:', error);
       onUpdate(null);
     });
     return () => {
       cancelled = true;
-      unsubscribe();
+      unsubscribeRemote();
+      unsubscribeLegacy();
     };
   }
 
