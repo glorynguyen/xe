@@ -112,6 +112,14 @@ describe('useVehicles', () => {
     await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
   });
 
+  test('runs startup reconciliation for a ready account even with no local pending rows', async () => {
+    const user = { uid: 'startup-reconcile-user' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+  });
+
   test('wakes the App-owned runtime for pending receipt photo jobs after readiness', async () => {
     (useAuth as any).mockReturnValue({ user: { uid: 'photo-user' } });
     localDbMocks.photoJobs = [{ jobId: 'photo-op_photo-1_upload', status: 'pending' }];
