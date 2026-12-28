@@ -28,6 +28,10 @@ import {
   type FuelRecordOutboxOperation,
 } from './fuelRecordOutboxAdapter';
 import {
+  deliverPartMutation,
+  type PartOutboxOperation,
+} from './partOutboxAdapter';
+import {
   blockPendingOutboxOperation,
   claimOutboxOperation,
   finishOutboxClaim,
@@ -283,7 +287,7 @@ export async function processSyncOutbox(
  * because Maintenance Record operations may depend on a pending custom type.
  * Inspection, Vehicle Documents, and Fuel Records are enabled because their
  * IndexedDB providers journal mutations atomically and their Firestore adapters
- * are covered by owner/dependency validation. Parts and legacy oil changes remain dormant.
+ * are covered by owner/dependency validation. Legacy oil changes remain dormant.
  */
 export function processAccountSyncOutbox(
   userId: string,
@@ -298,6 +302,7 @@ export function processAccountSyncOutbox(
     'inspectionLog',
     'vehicleDocument',
     'fuelRecord',
+    'part',
   ]);
 }
 
@@ -351,6 +356,8 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
       return {};
     case 'fuelRecord':
       return deliverFuelRecordMutation(db, entry as FuelRecordOutboxOperation);
+    case 'part':
+      return deliverPartMutation(db, entry as PartOutboxOperation);
   }
   throw new UnsupportedOutboxOperationError(
     `Unsupported outbox operation: ${entry.entityType}/${entry.operationType}.`,
