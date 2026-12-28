@@ -9,6 +9,7 @@ export type { PartData, PartUpdateData };
 
 const toPart = (record: LocalPart): Part => {
   const { syncRevision: _syncRevision, ...part } = record;
+  void _syncRevision;
   return { ...part, userId: record.userId ?? 'local' };
 };
 
