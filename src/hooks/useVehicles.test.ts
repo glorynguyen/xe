@@ -1,9 +1,18 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useVehicles } from './useVehicles';
+import { useVehicles, clearVehicleSyncReady } from './useVehicles';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('dexie', () => ({
+  liveQuery: (query: () => Promise<number>) => ({
+    subscribe: (observer: { next: (value: number) => void; error?: (error: unknown) => void }) => {
+      void query().then(observer.next).catch((error) => observer.error?.(error));
+      return { unsubscribe: vi.fn() };
+    },
+  }),
+}));
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: vi.fn(),
@@ -21,7 +30,10 @@ const localDbMocks = vi.hoisted(() => ({
 vi.mock('../services/localDb', () => ({
   syncOutboxTable: {
     where: () => ({
-      equals: () => ({ toArray: vi.fn().mockImplementation(async () => localDbMocks.entries) }),
+      equals: () => ({
+        toArray: vi.fn().mockImplementation(async () => localDbMocks.entries),
+        filter: () => ({ count: vi.fn().mockImplementation(async () => localDbMocks.entries.filter((entry) => entry.entityType === 'vehicle' && entry.status === 'pending').length) }),
+      }),
     }),
   },
 }));
@@ -44,6 +56,8 @@ describe('useVehicles', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearVehicleSyncReady();
+    localDbMocks.entries = [];
     (useAuth as any).mockReturnValue({ user: null });
     (getVehicleProvider as any).mockReturnValue(mockProvider);
   });
