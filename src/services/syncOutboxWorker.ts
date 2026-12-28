@@ -24,6 +24,10 @@ import {
   type VehicleDocumentOutboxOperation,
 } from './vehicleDocumentOutboxAdapter';
 import {
+  deliverFuelRecordMutation,
+  type FuelRecordOutboxOperation,
+} from './fuelRecordOutboxAdapter';
+import {
   blockPendingOutboxOperation,
   claimOutboxOperation,
   finishOutboxClaim,
@@ -276,9 +280,9 @@ export async function processSyncOutbox(
 /**
  * Replays the currently enabled account data slice. ReminderType is included
  * because Maintenance Record operations may depend on a pending custom type.
- * Inspection and Vehicle Documents are enabled because their IndexedDB providers
- * journal mutations atomically and their Firestore adapters are covered by
- * owner/dependency validation. Fuel, Parts, and legacy oil changes remain dormant.
+ * Inspection, Vehicle Documents, and Fuel Records are enabled because their
+ * IndexedDB providers journal mutations atomically and their Firestore adapters
+ * are covered by owner/dependency validation. Parts and legacy oil changes remain dormant.
  */
 export function processAccountSyncOutbox(
   userId: string,
@@ -292,6 +296,7 @@ export function processAccountSyncOutbox(
     'inspectionChecklistState',
     'inspectionLog',
     'vehicleDocument',
+    'fuelRecord',
   ]);
 }
 
@@ -343,6 +348,8 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
     case 'vehicleDocument':
       await deliverVehicleDocumentMutation(db, entry as VehicleDocumentOutboxOperation);
       return {};
+    case 'fuelRecord':
+      return deliverFuelRecordMutation(db, entry as FuelRecordOutboxOperation);
   }
   throw new UnsupportedOutboxOperationError(
     `Unsupported outbox operation: ${entry.entityType}/${entry.operationType}.`,
