@@ -49,7 +49,10 @@ export function useVehicles() {
       setSyncReadyUser(null);
       return;
     }
-    if (readyUserId === user.uid) setSyncReadyUser(user);
+    if (readyUserId === user.uid) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSyncReadyUser(user);
+    }
   }, [user]);
 
   useEffect(() => {
