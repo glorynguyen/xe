@@ -75,6 +75,11 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ isDeleted: true, revision: 4 })]);
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
+    const lateStaleSnapshot = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ revision: 3, odometer: 51000 }),
+    ]);
+    expect(lateStaleSnapshot.skippedStale).toBe(1);
+    expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
   });
 
 
