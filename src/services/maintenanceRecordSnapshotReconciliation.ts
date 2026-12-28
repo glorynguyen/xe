@@ -211,6 +211,14 @@ export async function materializeMaintenanceRecordSnapshot(
             continue;
           }
           const localId = validLocalId(identity.localId);
+          const localRecord = await maintenanceRecordsTable.get(localId);
+          if (localRecord && (localRecord.userId ?? 'local') !== userId) {
+            throw new Error(`Maintenance Record identity ${snapshot.id} points to a row owned by another account.`);
+          }
+          if (localRecord && tombstoneRevision < (localRecord.syncRevision ?? 0)) {
+            result.skippedStale += 1;
+            continue;
+          }
           const pending = await syncOutboxTable
             .where('[userId+entityType+localId+sequence]')
             .between(
