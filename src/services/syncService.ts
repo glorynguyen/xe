@@ -846,10 +846,9 @@ export class SyncService {
               }
 
               const existingOperations = await syncOutboxTable
-                .where('[userId+entityType+localId+sequence]')
-                .between(
-                  [this.userId, 'fuelRecord', fuelRecord.id, 0],
-                  [this.userId, 'fuelRecord', fuelRecord.id, Number.MAX_SAFE_INTEGER],
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'fuelRecord' && operation.localId === fuelRecord.id,
                 )
                 .toArray();
               const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
@@ -932,10 +931,9 @@ export class SyncService {
                 throw new Error(`Part ${part.id} has a conflicting remote identity`);
               }
               const existingOperations = await syncOutboxTable
-                .where('[userId+entityType+localId+sequence]')
-                .between(
-                  [this.userId, 'part', part.id, 0],
-                  [this.userId, 'part', part.id, Number.MAX_SAFE_INTEGER],
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'part' && operation.localId === part.id,
                 )
                 .toArray();
               const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
@@ -1029,10 +1027,9 @@ export class SyncService {
                 throw new Error(`Legacy Oil Change ${localId} has a conflicting remote identity`);
               }
               const existingOperations = await syncOutboxTable
-                .where('[userId+entityType+localId+sequence]')
-                .between(
-                  [this.userId, 'oilChange', localId, 0],
-                  [this.userId, 'oilChange', localId, Number.MAX_SAFE_INTEGER],
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'oilChange' && operation.localId === localId,
                 )
                 .toArray();
               const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
