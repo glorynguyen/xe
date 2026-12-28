@@ -8,20 +8,7 @@ export function useOilChanges(vehicleId?: string) {
   const [oilChanges, setOilChanges] = useState<OilChange[]>([]);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
-
-  const oilChangeProvider = useMemo(() => getOilChangeProvider(user, isOffline), [user, isOffline]);
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
+  const oilChangeProvider = useMemo(() => getOilChangeProvider(user), [user]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
