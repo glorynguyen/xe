@@ -1014,7 +1014,6 @@ export class SyncService {
           }
 
           const localId = String(oilChange.id);
-          const remoteId = `legacy_${this.userId}_oilChange_${oilChange.id}`;
           await localDb.transaction(
             'rw',
             [oilChangesTable, syncIdentityMapTable, syncOutboxTable],
@@ -1023,8 +1022,8 @@ export class SyncService {
                 .where('[userId+entityType+localId]')
                 .equals([this.userId, 'oilChange', localId])
                 .first();
-              if (identity && identity.remoteId !== remoteId) {
-                throw new Error(`Legacy Oil Change ${localId} has a conflicting remote identity`);
+              if (identity && (!identity.remoteId || !identity.remoteId.trim())) {
+                throw new Error(`Legacy Oil Change ${localId} has an invalid remote identity`);
               }
               const existingOperations = await syncOutboxTable
                 .where('userId').equals(this.userId)
@@ -1036,9 +1035,16 @@ export class SyncService {
               if (blockedOperation) {
                 throw new Error(`Legacy Oil Change ${localId} has a blocked migration outbox operation`);
               }
-              if (existingOperations.length > 0 || identity?.remoteRevision !== undefined) return;
+              if (existingOperations.length > 0) {
+                if (!identity) {
+                  throw new Error(`Legacy Oil Change ${localId} has outbox history but no identity-map entry`);
+                }
+                return;
+              }
+              if (identity?.remoteRevision !== undefined) return;
+              const timestamp = new Date();
+              const remoteId = identity?.remoteId ?? `legacy_${this.userId}_oilChange_${crypto.randomUUID()}`;
               if (!identity) {
-                const timestamp = new Date();
                 await syncIdentityMapTable.add({
                   userId: this.userId,
                   entityType: 'oilChange',
