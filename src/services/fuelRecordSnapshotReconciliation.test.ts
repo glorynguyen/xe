@@ -216,6 +216,36 @@ describe('Fuel Record snapshot reconciliation', () => {
     expect(await fuelRecordsTable.get('duplicate-fuel')).toBeUndefined();
   });
 
+  test('supports Firestore Timestamp, string and numeric date representations and exact legacy matches', async () => {
+    const vehicleId = await seedVehicle();
+    const timestampLike = { toDate: () => createdAt };
+    const mixed = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({ date: date.toISOString(), createdAt: timestampLike }, 'timestamp-fuel'),
+      snapshot({ date: date.getTime(), createdAt: createdAt.getTime() }, 'numeric-fuel'),
+    ]);
+    expect(mixed.inserted).toBe(2);
+
+    await fuelRecordsTable.add({
+      id: 'exact-legacy-fuel',
+      userId,
+      vehicleId: String(vehicleId),
+      date,
+      odometer: 10000,
+      liters: 35,
+      totalCost: 60,
+      fullTank: true,
+      createdAt,
+    });
+    const adopted = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({}, 'exact-legacy-fuel'),
+    ]);
+    expect(adopted.updated).toBe(1);
+    expect((await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'fuelRecord', 'exact-legacy-fuel'])
+      .first())?.localId).toBe('exact-legacy-fuel');
+  });
+
   test('rejects stale revisions and local identity collisions', async () => {
     await seedVehicle();
     await reconcileFuelRecordSnapshots(userId, [snapshot()]);
