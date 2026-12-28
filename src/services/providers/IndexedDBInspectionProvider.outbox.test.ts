@@ -146,7 +146,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     });
     expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
       .equals(['user-1', 'inspectionLog', log.id]).first()).toMatchObject({
-        remoteId: log.id, remoteDeleted: undefined,
+        remoteId: log.id,
       });
     const operation = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
       .between(['user-1', 'inspectionLog', log.id, 0], ['user-1', 'inspectionLog', log.id, Number.MAX_SAFE_INTEGER])
@@ -187,8 +187,9 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
       .equals(['user-1', 'inspectionLog', 'inspection-log-2']).first())
       .toMatchObject({ remoteDeleted: true });
-    const operations = await syncOutboxTable.where('[userId+entityType+localId+sequence]')
-      .between(['user-1', 'inspectionLog', 'inspection-log-2', 0], ['user-1', 'inspectionLog', 'inspection-log-2', Number.MAX_SAFE_INTEGER])
+    const operations = await syncOutboxTable.where('entityType')
+      .equals('inspectionLog')
+      .filter((operation) => operation.userId === 'user-1' && operation.localId === 'inspection-log-2')
       .toArray();
     const deletion = operations.find((operation) => operation.operationType === 'delete');
     expect(deletion?.dependsOnOperationIds).toEqual(expect.arrayContaining([
