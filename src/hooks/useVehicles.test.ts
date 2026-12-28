@@ -6,7 +6,7 @@ import { processVehicleSyncOutbox } from '../services/syncOutboxWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('dexie', () => ({
-  liveQuery: (query: () => Promise<number>) => ({
+  liveQuery: (query: () => Promise<Array<{ operationId: string; nextAttemptAt?: Date }>>) => ({
     subscribe: (observer: { next: (value: number) => void; error?: (error: unknown) => void }) => {
       void query().then(observer.next).catch((error) => observer.error?.(error));
       return { unsubscribe: vi.fn() };
@@ -32,7 +32,9 @@ vi.mock('../services/localDb', () => ({
     where: () => ({
       equals: () => ({
         toArray: vi.fn().mockImplementation(async () => localDbMocks.entries),
-        filter: () => ({ count: vi.fn().mockImplementation(async () => localDbMocks.entries.filter((entry) => entry.entityType === 'vehicle' && entry.status === 'pending').length) }),
+        filter: (predicate: (entry: Record<string, unknown>) => boolean) => ({
+          toArray: vi.fn().mockImplementation(async () => localDbMocks.entries.filter(predicate)),
+        }),
       }),
     }),
   },
@@ -117,6 +119,7 @@ describe('useVehicles', () => {
       userId: 'retry-user',
       entityType: 'vehicle',
       status: 'pending',
+      operationId: 'retry-op',
       nextAttemptAt: new Date('2026-12-27T10:00:01.000Z'),
     }];
     vi.mocked(processVehicleSyncOutbox)
