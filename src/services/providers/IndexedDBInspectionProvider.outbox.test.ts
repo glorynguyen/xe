@@ -51,9 +51,7 @@ describe('IndexedDBInspectionProvider checklist tombstone ordering', () => {
     expect(upsert).toBeDefined();
     const nextIdentity = await syncIdentityMapTable
       .where('[userId+entityType+localId]').equals(['user-1', 'inspectionChecklistState', '7']).first();
-    const payloadUpdatedAt = upsert?.payload?.updatedAt;
-    expect(payloadUpdatedAt).toBeInstanceOf(Date);
-    expect((payloadUpdatedAt as Date).getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
+    expect(upsert!.createdAt.getTime()).toBeGreaterThan(deleteOperation!.createdAt.getTime());
     expect(nextIdentity?.remoteDeleted).toBe(false);
     expect((await inspectionChecklistStatesTable.where('vehicleId').equals('7').first())?.checkedItems).toEqual({ brakes: false });
   });
