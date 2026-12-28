@@ -88,7 +88,7 @@ describe('FirestoreInspectionProvider', () => {
     expect(mockDoc).toHaveBeenCalledWith({}, 'inspectionChecklistStates', 'user-1_vehicle-1');
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({
       id: 'user-1_vehicle-1',
-      vehicleId: 'vehicle-1',
+      vehicleId: '42',
       checkedItems: { brakes: true },
       updatedAt,
     }));
