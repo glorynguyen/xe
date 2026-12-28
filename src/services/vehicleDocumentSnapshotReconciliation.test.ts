@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehicleDocumentsTable,
+  vehiclesTable,
+} from './localDb';
+import { reconcileVehicleDocumentSnapshots } from './vehicleDocumentSnapshotReconciliation';
+
+const userId = 'vehicle-document-owner';
+const createdAt = new Date('2026-01-01T00:00:00.000Z');
+const updatedAt = new Date('2026-01-02T00:00:00.000Z');
+
+async function seedVehicle() {
+  const localId = await vehiclesTable.add({
+    userId,
+    nickname: 'Snapshot test car',
+    createdAt,
+    updatedAt,
+  });
+  await syncIdentityMapTable.add({
+    userId,
+    entityType: 'vehicle',
+    localId: String(localId),
+    remoteId: 'vehicle-remote-id',
+    createdAt,
+    updatedAt,
+  });
+  return localId;
+}
+
+function snapshot(overrides: Record<string, unknown> = {}, id = 'document-remote-id') {
+  return {
+    id,
+    data: {
+      userId,
+      vehicleId: 'vehicle-remote-id',
+      type: 'insurance',
+      title: 'Insurance policy',
+      expiryDate: new Date('2027-01-01T00:00:00.000Z'),
+      createdAt,
+      updatedAt,
+      ...overrides,
+    },
+  };
+}
+
+afterEach(async () => {
+  await Promise.all([
+    syncIdentityMapTable.clear(),
+    syncOutboxTable.clear(),
+    vehicleDocumentsTable.clear(),
+    vehiclesTable.clear(),
+  ]);
+});
+
+describe('Vehicle Document snapshot reconciliation', () => {
+  test('materializes owner-scoped cloud documents using the local Vehicle identity', async () => {
+    const vehicleId = await seedVehicle();
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+
+    const row = await vehicleDocumentsTable.get('document-remote-id');
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first();
+
+    expect(result.inserted).toBe(1);
+    expect(row).toMatchObject({
+      id: 'document-remote-id',
+      userId,
+      vehicleId: String(vehicleId),
+      title: 'Insurance policy',
+    });
+    expect(identity?.localId).toBe('document-remote-id');
+    expect(identity?.remoteRevision).toBe(updatedAt.getTime());
+  });
+
+  test('does not overwrite local intent while an outbox operation is pending', async () => {
+    const vehicleId = await seedVehicle();
+    await vehicleDocumentsTable.add({
+      id: 'document-local-id',
+      userId,
+      vehicleId: String(vehicleId),
+      type: 'insurance',
+      title: 'Local pending title',
+      expiryDate: new Date('2027-01-01T00:00:00.000Z'),
+      createdAt,
+      updatedAt,
+    });
+    await syncIdentityMapTable.add({
+      userId,
+      entityType: 'vehicleDocument',
+      localId: 'document-local-id',
+      remoteId: 'document-remote-id',
+      createdAt,
+      updatedAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-document-update',
+      userId,
+      entityType: 'vehicleDocument',
+      localId: 'document-local-id',
+      remoteId: 'document-remote-id',
+      operationType: 'update',
+      payload: { title: 'Local pending title' },
+      createdAt: updatedAt,
+      status: 'pending',
+      attemptCount: 0,
+    });
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ title: 'Stale cloud title' }),
+    ]);
+
+    expect(result.skippedPending).toBe(1);
+    expect((await vehicleDocumentsTable.get('document-local-id'))?.title).toBe('Local pending title');
+  });
+
+  test('applies remote tombstones and refuses stale active snapshots afterward', async () => {
+    const vehicleId = await seedVehicle();
+    await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+    const tombstoneAt = new Date('2026-02-01T00:00:00.000Z');
+
+    const deleted = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ isDeleted: true, updatedAt: tombstoneAt }),
+    ]);
+    const stale = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ updatedAt }),
+    ]);
+
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first();
+    expect(deleted.deleted).toBe(1);
+    expect(stale.skippedStale).toBe(1);
+    expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
+    expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteRevision).toBe(tombstoneAt.getTime());
+    expect(vehicleId).toBeGreaterThan(0);
+  });
+
+  test('treats absence from a complete server snapshot as a remote deletion', async () => {
+    await seedVehicle();
+    await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, []);
+
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first();
+    expect(result.deleted).toBe(1);
+    expect(identity?.remoteDeleted).toBe(true);
+    expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
+  });
+
+  test('rejects foreign owners and documents whose Vehicle identity is unmapped', async () => {
+    await seedVehicle();
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ userId: 'another-account' }, 'foreign-document'),
+      snapshot({ vehicleId: 'unknown-vehicle' }, 'orphan-document'),
+    ]);
+
+    expect(result.skippedInvalid).toBe(1);
+    expect(result.skippedUnmapped).toBe(1);
+    expect(await vehicleDocumentsTable.count()).toBe(0);
+  });
+});
