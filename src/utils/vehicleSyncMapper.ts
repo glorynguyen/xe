@@ -44,7 +44,7 @@ export function mapFirestoreVehicleToLocal(
           ? interval.days
           : undefined;
       if (km !== undefined || days !== undefined) {
-        reminderIntervals[typeId] = {
+        reminderIntervals[_reminderTypeIdMap?.get(typeId) || typeId] = {
           ...(km !== undefined ? { km } : {}),
           ...(days !== undefined ? { days } : {}),
         };
