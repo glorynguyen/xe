@@ -8,12 +8,12 @@ const mockIdentityTable = vi.hoisted(() => ({
   where: vi.fn(() => ({ equals: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })) })),
 }));
 
-vi.mock('dexie', () => ({ liveQuery: (...args: unknown[]) => mockLiveQuery(...args) }));
+vi.mock('dexie', () => ({ liveQuery: mockLiveQuery }));
 vi.mock('../services/localDb', () => ({ syncIdentityMapTable: mockIdentityTable }));
 vi.mock('../services/inspectionSnapshotSync', () => ({
-  subscribeInspectionSnapshots: (...args: unknown[]) => mockSubscribeInspectionSnapshots(...args),
+  subscribeInspectionSnapshots: mockSubscribeInspectionSnapshots,
 }));
-vi.mock('./useVehicles', () => ({ isVehicleSyncReady: (...args: unknown[]) => mockIsVehicleSyncReady(...args) }));
+vi.mock('./useVehicles', () => ({ isVehicleSyncReady: mockIsVehicleSyncReady }));
 
 import { useInspectionSyncRuntime } from './useInspectionSyncRuntime';
 
