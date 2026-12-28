@@ -137,6 +137,7 @@ describe('account-scoped sync outbox worker', () => {
       entry({ sequence: 4, entityType: 'inspectionChecklistState', localId: 'inspection-checklist-4' }),
       entry({ sequence: 5, entityType: 'inspectionLog', localId: 'inspection-log-5' }),
       entry({ sequence: 6, entityType: 'vehicleDocument', localId: 'document-6' }),
+      entry({ sequence: 7, entityType: 'fuelRecord', localId: 'fuel-7' }),
     ];
     mocks.get.mockImplementation(async (sequence: number) => {
       const source = mocks.entries.find((item) => item.sequence === sequence)!;
@@ -156,6 +157,7 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.inspection).toHaveBeenCalledTimes(2);
     expect(mocks.vehicleDocument).toHaveBeenCalledTimes(1);
     expect(mocks.claim).toHaveBeenCalledTimes(6);
+    expect(mocks.entries.find((item) => item.entityType === 'fuelRecord')?.status).toBe('pending');
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
