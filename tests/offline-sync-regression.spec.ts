@@ -174,11 +174,13 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
       data: {
         fields: {
           userId: { stringValue: user.localId },
-          vehicleId: { stringValue: String(localCreate.id) },
+          // Firestore child queries are intentionally scoped to the canonical
+          // remote Vehicle ID; the provider must normalize it back to the local key.
+          vehicleId: { stringValue: remoteVehicleId },
           reminderTypeId: { stringValue: 'oil-change' },
           date: { timestampValue: '2026-12-26T00:00:00.000Z' },
           odometer: { integerValue: '11000' },
-          notes: { stringValue: 'Legacy local-ID maintenance reference' },
+          notes: { stringValue: 'Remote-ID maintenance reference' },
           isDeleted: { booleanValue: false },
           revision: { integerValue: '1' },
         },
@@ -213,7 +215,7 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
           record.notes === 'Vehicle identity round-trip regression' &&
           record.vehicleId === String(localVehicleId),
         ) && records.some((record) =>
-          record.notes === 'Legacy local-ID maintenance reference' &&
+          record.notes === 'Remote-ID maintenance reference' &&
           record.vehicleId === String(localVehicleId),
         )) {
           if (settled) return;
