@@ -58,6 +58,8 @@ describe('Maintenance Record snapshot reconciliation', () => {
       operationId: 'pending-update', userId: 'user-1', entityType: 'maintenanceRecord',
       localId: String(row!.id), remoteId: 'record-cloud', operationType: 'update',
       payload: { odometer: 52000 }, createdAt: new Date(), status: 'pending', attemptCount: 0,
+      // The unit-test Dexie shim does not model ++sequence auto-increment keys.
+      sequence: 1,
     });
     const next = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ odometer: 53000, revision: 3 })]);
     expect(next.skippedPending).toBe(1);
