@@ -113,6 +113,7 @@ describe('Vehicle Document outbox adapter', () => {
 
     await expect(deliverVehicleDocumentMutation({} as never, deletion)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: false,
     });
   });
@@ -166,6 +167,7 @@ describe('Vehicle Document outbox adapter', () => {
 
     await expect(deliverVehicleDocumentMutation({} as never, update)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: false,
     });
     expect(mocks.documents.get('vehicleDocuments/document-1')).toEqual(expect.objectContaining({
@@ -180,6 +182,7 @@ describe('Vehicle Document outbox adapter', () => {
 
     await expect(deliverVehicleDocumentMutation({} as never, update)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: true,
     });
   });
@@ -195,11 +198,13 @@ describe('Vehicle Document outbox adapter', () => {
       ...baseOperation,
       operationId: 'document-delete-1',
       operationType: 'delete',
+      baseRevision: 0,
       payload: { vehicleId: 'vehicle-1' },
     };
 
     await expect(deliverVehicleDocumentMutation({} as never, deletion)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: false,
     });
     expect(mocks.documents.get('vehicleDocuments/document-1')).toEqual(expect.objectContaining({
@@ -212,6 +217,7 @@ describe('Vehicle Document outbox adapter', () => {
     mocks.transaction.update.mockClear();
     await expect(deliverVehicleDocumentMutation({} as never, deletion)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: true,
     });
     expect(mocks.transaction.update).not.toHaveBeenCalled();
@@ -256,11 +262,13 @@ describe('Vehicle Document outbox adapter', () => {
       ...baseOperation,
       operationId: 'document-delete-parent-cascade',
       operationType: 'delete',
+      baseRevision: 0,
       payload: { vehicleId: 'vehicle-1' },
     };
 
     await expect(deliverVehicleDocumentMutation({} as never, deletion)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 0,
       alreadyApplied: true,
     });
     expect(mocks.transaction.update).not.toHaveBeenCalled();
