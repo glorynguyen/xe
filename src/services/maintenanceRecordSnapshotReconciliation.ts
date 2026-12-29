@@ -45,14 +45,13 @@ function readRevision(value: unknown): number {
 
 function mergeReceiptPhotoReferences(
   existing: LocalMaintenanceRecord['receiptPhotos'],
-  remote: LocalMaintenanceRecord['receiptPhotos'],
+  remote: LocalMaintenanceRecord['receiptPhotos'] | undefined,
 ): LocalMaintenanceRecord['receiptPhotos'] {
-  // Receipt-photo upload/delete replay is not enabled yet. A cloud snapshot is
-  // therefore not authoritative for locally-created photo references: retain
-  // every local reference and merge in any references already known by cloud.
-  const merged = new Map((existing ?? []).map((photo) => [photo.id, photo]));
-  for (const photo of remote ?? []) merged.set(photo.id, photo);
-  return Array.from(merged.values());
+  // Preserve legacy local-only references only when an older cloud document
+  // has no receiptPhotos field. An explicit remote array (including []) is
+  // authoritative because the record transaction journals photo upload/delete
+  // intents atomically with its revision.
+  return remote === undefined ? (existing ?? []) : remote;
 }
 
 function validLocalId(value: string): number {
@@ -346,7 +345,7 @@ export async function materializeMaintenanceRecordSnapshot(
             existing?.receiptPhotos,
             Array.isArray(snapshot.data.receiptPhotos)
               ? snapshot.data.receiptPhotos as LocalMaintenanceRecord['receiptPhotos']
-              : [],
+              : undefined,
           ),
           syncRevision: revision,
           createdAt: asDate(snapshot.data.createdAt, 'createdAt'),
