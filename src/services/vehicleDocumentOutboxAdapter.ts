@@ -272,7 +272,7 @@ export async function deliverVehicleDocumentMutation(
       if (lifecycle === 'deleting') {
         // Never race the parent cascade or create/update a child after reservation.
         if (operation.operationType === 'delete') {
-          return { status: 'acknowledged', alreadyApplied: true };
+          return { status: 'acknowledged', revision: currentRevision, alreadyApplied: true };
         }
         throw new VehicleDocumentOutboxOperationError(
           'Cannot update a Vehicle Document while its parent is deleting.',
