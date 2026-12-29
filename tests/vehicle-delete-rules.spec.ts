@@ -119,6 +119,13 @@ test('active parent permits valid child writes; deleting parent still permits ow
       data: { fields: {
         userId: { stringValue: owner.localId },
         vehicleId: { stringValue: vehicleId },
+        ...(collection === 'oilChanges' ? {
+          revision: { integerValue: '1' },
+          createOperationId: { stringValue: `create-${childId}` },
+          lastMutationOperationId: { stringValue: `create-${childId}` },
+          lastMutationRevision: { integerValue: '1' },
+          isDeleted: { booleanValue: false },
+        } : {}),
       } },
     });
     expect(create.ok(), collection).toBe(true);
