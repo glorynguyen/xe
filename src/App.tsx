@@ -122,21 +122,28 @@ function AppContent() {
     // started it. Never let a late result from an earlier session announce
     // readiness after logout or an account switch.
     let cancelled = false;
+    let inFlight = false;
+    let awaitingUserInput = false;
+    let retryOnReconnect = false;
     const handleSignInSync = async () => {
+      if (inFlight || awaitingUserInput) return;
+      inFlight = true;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncing(true);
       try {
         const result = await performUserSignInSync(user);
         if (cancelled) return;
+        retryOnReconnect = false;
 
         if (result.needsUserInput) {
-          // Both local and cloud data exist - show modal for user choice
+          // Both local and cloud data exist - show modal for user choice.
+          // Do not retry the sign-in flow behind the user's explicit choice.
+          awaitingUserInput = true;
           setShowSyncModal(true);
         } else {
           // Do not replay durable local intent until account ownership checks finish.
           markVehicleSyncReady(user);
           window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: user.uid } }));
-          // Sync completed automatically
           console.log('Sync completed automatically:', result);
           if (result.migrationResult) {
             console.log(
@@ -144,16 +151,19 @@ function AppContent() {
                 `${result.migrationResult.recordsMigrated} maintenance records`,
             );
           }
-          // Navigate to Today after sync
           setCurrentPage('today');
         }
       } catch (error) {
         if (!cancelled) {
+          // Server-confirmed cloud checks deliberately fail closed while offline.
+          // Retry the ownership check after connectivity returns; never mark the
+          // account ready based on an incomplete cached cloud snapshot.
+          retryOnReconnect = true;
           console.error('Sync error:', error);
-          // Even if sync fails, let user proceed
           setCurrentPage('today');
         }
       } finally {
+        inFlight = false;
         if (!cancelled) {
           // eslint-disable-next-line react-hooks/set-state-in-effect
           setSyncing(false);
@@ -161,9 +171,14 @@ function AppContent() {
       }
     };
 
-    handleSignInSync();
+    const retryAfterReconnect = () => {
+      if (retryOnReconnect) void handleSignInSync();
+    };
+    window.addEventListener('online', retryAfterReconnect);
+    void handleSignInSync();
     return () => {
       cancelled = true;
+      window.removeEventListener('online', retryAfterReconnect);
     };
   }, [user]);
 

@@ -592,7 +592,7 @@ db.version(17).upgrade(async (tx) => {
   await tx.table('syncIdentityMap')
     .where('entityType')
     .equals('vehicleDocument')
-    .modify((identity: { remoteRevision?: number }) => {
+    .modify((identity) => {
       if (typeof identity.remoteRevision === 'number' && identity.remoteRevision >= 1_000_000_000_000) {
         identity.remoteRevision = 0;
       }

@@ -437,10 +437,21 @@ describe('SyncService', () => {
         },
       ];
       const localTypes = [{ id: 'custom-1', userId, name: 'Custom', isCustom: true }];
+      const localDocuments = [{
+        id: 'document-local-1',
+        userId,
+        vehicleId: '1',
+        type: 'insurance',
+        title: 'Policy',
+        expiryDate: new Date('2027-12-31T00:00:00.000Z'),
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+      }];
 
       (vehiclesTable.toArray as any).mockResolvedValue(localVehicles);
       (maintenanceRecordsTable.toArray as any).mockResolvedValue(localRecords);
       (reminderTypesTable.toArray as any).mockResolvedValue(localTypes);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue(localDocuments);
       (getDocs as any).mockResolvedValue({ docs: [] }); // for types second pass
 
       const batchCommitMock = vi.fn();
@@ -456,13 +467,28 @@ describe('SyncService', () => {
       expect(result.vehiclesMigrated).toBe(1);
       expect(result.recordsMigrated).toBe(1);
       expect(result.typesMigrated).toBe(1);
+      expect(result.docsMigrated).toBe(1);
       expect(mockRunTransaction).toHaveBeenCalled();
       expect(mockVehicleTransaction.set).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ userId, revision: 1 }),
       );
       expect(vehiclesTable.update).toHaveBeenCalledWith(1, { syncRevision: 1 });
-      expect(setDoc).toHaveBeenCalled();
+      expect(setDoc).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          revision: 1,
+          createOperationId: `migration_${userId}_vehicleDocument_document-local-1`,
+          lastMutationOperationId: `migration_${userId}_vehicleDocument_document-local-1`,
+          lastMutationRevision: 1,
+          isDeleted: false,
+        }),
+      );
+      expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        entityType: 'vehicleDocument',
+        localId: 'document-local-1',
+        remoteRevision: 1,
+      }));
       expect(batchCommitMock).toHaveBeenCalled();
       expect(batchSetMock).toHaveBeenCalledWith(
         expect.anything(),

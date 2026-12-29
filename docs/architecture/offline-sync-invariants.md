@@ -38,6 +38,9 @@ changes are part of this architecture.
    Vehicle Document reconciliation uses a server-assigned monotonic revision as its
    watermark, preserves remote tombstones, and treats absence as deletion only from a
    complete server-confirmed snapshot. Client timestamps remain display metadata only.
+   Mutations carry baseRevision; a stale offline write is blocked as a conflict instead
+   of overwriting a newer server revision. The local intent remains available for explicit
+   conflict resolution.
    A retry of an operation
    whose remote outcome is unknown must be idempotent.
 6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie
