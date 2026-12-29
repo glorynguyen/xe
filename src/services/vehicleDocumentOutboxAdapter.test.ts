@@ -291,6 +291,7 @@ describe('Vehicle Document outbox adapter', () => {
       ...baseOperation,
       operationId: 'document-update-parent-mismatch',
       operationType: 'update',
+      baseRevision: 0,
     };
     await expect(deliverVehicleDocumentMutation({} as never, update)).rejects.toMatchObject({
       kind: 'conflict',

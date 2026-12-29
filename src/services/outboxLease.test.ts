@@ -320,7 +320,7 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
     }));
   });
 
-  test('persists the Vehicle Document timestamp watermark on update ACK', async () => {
+  test('persists the server-acknowledged Vehicle Document revision on update ACK', async () => {
     const updatedAt = new Date('2026-12-27T10:01:00.000Z');
     mocks.target = operation({
       entityType: 'vehicleDocument',
@@ -338,10 +338,11 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       sequence: 2,
       claimToken: 'document-update-lease',
       status: 'acknowledged',
+      updates: { acknowledgedRevision: 5 },
     })).resolves.toBe(true);
 
     expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
-      remoteRevision: updatedAt.getTime(),
+      remoteRevision: 5,
     }));
   });
 
