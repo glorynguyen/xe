@@ -565,26 +565,6 @@ export interface SyncOutboxEntry {
   blockedReason?: string;
 }
 
-export const vehiclesTable = db.table<LocalVehicle>('vehicles');
-export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
-export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
-export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
-export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
-export const receiptPhotoJobsTable = db.table<LocalReceiptPhotoJob>('receiptPhotoJobs');
-export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>(
-  'inspectionChecklistStates',
-);
-export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
-export const fuelRecordsTable = db.table<LocalFuelRecord>('fuelRecords');
-export const partsTable = db.table<LocalPart>('parts');
-export const vehicleDocumentsTable = db.table<LocalVehicleDocument>('vehicleDocuments');
-
-export default db;
-
-export const syncIdentityMapTable = db.table<SyncIdentityMapEntry>('syncIdentityMap');
-export const syncOutboxTable = db.table<SyncOutboxEntry>('syncOutbox');
-
-
 // Version 17: Vehicle Document identity watermarks now store server revisions,
 // not client timestamps. Reset legacy epoch-millisecond watermarks so the next
 // complete server snapshot can establish the canonical revision.
@@ -610,12 +590,34 @@ db.version(17)
       '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
   })
   .upgrade(async (tx) => {
-  await tx.table('syncIdentityMap')
-    .where('entityType')
-    .equals('vehicleDocument')
-    .modify((identity) => {
-      if (typeof identity.remoteRevision === 'number' && identity.remoteRevision >= 1_000_000_000_000) {
-        identity.remoteRevision = 0;
-      }
-    });
-});
+    await tx.table('syncIdentityMap')
+      .where('entityType')
+      .equals('vehicleDocument')
+      .modify((identity) => {
+        if (
+          typeof identity.remoteRevision === 'number' &&
+          identity.remoteRevision >= 1_000_000_000_000
+        ) {
+          identity.remoteRevision = 0;
+        }
+      });
+  });
+
+export const vehiclesTable = db.table<LocalVehicle>('vehicles');
+export const oilChangesTable = db.table<LocalOilChange>('oilChanges');
+export const maintenanceRecordsTable = db.table<LocalMaintenanceRecord>('maintenanceRecords');
+export const reminderTypesTable = db.table<LocalReminderType>('reminderTypes');
+export const receiptPhotosTable = db.table<LocalReceiptPhoto>('receiptPhotos');
+export const receiptPhotoJobsTable = db.table<LocalReceiptPhotoJob>('receiptPhotoJobs');
+export const inspectionChecklistStatesTable = db.table<LocalInspectionChecklistState>(
+  'inspectionChecklistStates',
+);
+export const inspectionLogsTable = db.table<LocalInspectionLog>('inspectionLogs');
+export const fuelRecordsTable = db.table<LocalFuelRecord>('fuelRecords');
+export const partsTable = db.table<LocalPart>('parts');
+export const vehicleDocumentsTable = db.table<LocalVehicleDocument>('vehicleDocuments');
+
+export default db;
+
+export const syncIdentityMapTable = db.table<SyncIdentityMapEntry>('syncIdentityMap');
+export const syncOutboxTable = db.table<SyncOutboxEntry>('syncOutbox');
