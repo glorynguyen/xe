@@ -16,6 +16,16 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
   await page.goto('/');
   await ensureOnDashboard(page);
 
+  // Unmount the app's automatic sync runtime before constructing deterministic
+  // outbox rows, preventing a background worker from consuming the injected work.
+  await page.goto('/robots.txt');
+  const authenticatedUid = await page.evaluate(async () => {
+    const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+    await auth.authStateReady();
+    return auth.currentUser?.uid ?? null;
+  });
+  expect(authenticatedUid).toBe(user.localId);
+
   const result = await page.evaluate(async ({ uid, uniqueId }) => {
     const [
       { db },
