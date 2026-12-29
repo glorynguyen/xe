@@ -180,3 +180,78 @@ describe('Parts snapshot reconciliation', () => {
     expect((await partsTable.get('part-remote-id'))?.quantity).toBe(99);
   });
 });
+
+
+describe('Parts snapshot validation and dependency guards', () => {
+  test('rejects malformed snapshot fields without aborting the rest of the complete batch', async () => {
+    await seedVehicle();
+    const invalidSnapshots = [
+      snapshot({ name: '   ' }, 'empty-name'),
+      snapshot({ quantity: Number.NaN }, 'nan-quantity'),
+      snapshot({ quantity: -1 }, 'negative-quantity'),
+      snapshot({ minQuantity: -1 }, 'negative-minimum'),
+      snapshot({ cost: Number.POSITIVE_INFINITY }, 'infinite-cost'),
+      snapshot({ partNumber: 42 }, 'invalid-part-number'),
+      snapshot({ notes: false }, 'invalid-notes'),
+      snapshot({ createdAt: 'bad-date' }, 'invalid-created-date'),
+      snapshot({ purchaseDate: 'bad-date' }, 'invalid-purchase-date'),
+      snapshot({ isDeleted: 'yes' }, 'invalid-delete-marker'),
+      snapshot({ revision: -1 }, 'negative-revision'),
+      snapshot({ vehicleId: 42 }, 'invalid-parent-reference'),
+      { id: '', data: {} },
+      { id: 'bad-data', data: [] as unknown as Record<string, unknown> },
+      snapshot({ userId: 'another-account' }, 'foreign-owner'),
+    ];
+    const result = await reconcilePartSnapshots(userId, [
+      ...invalidSnapshots,
+      snapshot({}, 'valid-after-invalid'),
+    ]);
+    expect(result.skippedInvalid).toBe(invalidSnapshots.length);
+    expect(result.inserted).toBe(1);
+    expect(await partsTable.get('valid-after-invalid')).toBeDefined();
+  });
+
+  test('does not materialize a child beneath a deleting Vehicle parent', async () => {
+    const vehicleId = await seedVehicle();
+    await vehiclesTable.update(vehicleId, { lifecycle: 'deleting' });
+    const result = await reconcilePartSnapshots(userId, [snapshot()]);
+    expect(result.skippedUnmapped).toBe(1);
+    expect(await partsTable.get('part-remote-id')).toBeUndefined();
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'part', 'part-remote-id'])
+      .first()).toBeUndefined();
+  });
+
+  test('does not delete a local Part when its identity has pending work and cloud omits it', async () => {
+    const vehicleId = await seedVehicle();
+    await partsTable.add({
+      id: 'pending-part',
+      userId,
+      vehicleId: String(vehicleId),
+      name: 'Pending local part',
+      quantity: 8,
+      createdAt,
+      updatedAt,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'part', localId: 'pending-part',
+      remoteId: 'pending-part-remote', remoteRevision: 1,
+      createdAt, updatedAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-part-delete', userId, entityType: 'part',
+      localId: 'pending-part', remoteId: 'pending-part-remote',
+      operationType: 'delete', payload: {}, baseRevision: 1,
+      createdAt, status: 'pending', attemptCount: 0,
+    });
+
+    const result = await reconcilePartSnapshots(userId, []);
+    expect(result.skippedPending).toBe(1);
+    expect(await partsTable.get('pending-part')).toBeDefined();
+    expect((await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'part', 'pending-part-remote'])
+      .first())?.remoteDeleted).not.toBe(true);
+  });
+});
