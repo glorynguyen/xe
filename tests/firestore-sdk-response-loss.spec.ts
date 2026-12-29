@@ -43,11 +43,11 @@ test('Firestore SDK retries safely when committed write responses are lost at th
     // avoids assuming the Emulator uses the production WebChannel URL shape.
     let decodedBody = body;
     try {
-      decodedBody = decodeURIComponent(body.replace(/\\+/g, ' '));
+      decodedBody = decodeURIComponent(body.replace(/\+/g, ' '));
     } catch {
       // Keep the original body when it is not URL-encoded.
     }
-    if (!/"writes"\\s*:|writes%22%3A/i.test(decodedBody)) {
+    if (!/"writes"\s*:|writes%22%3A/i.test(decodedBody)) {
       await route.continue();
       return;
     }
