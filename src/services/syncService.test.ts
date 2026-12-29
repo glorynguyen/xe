@@ -521,7 +521,7 @@ describe('SyncService', () => {
         expect.objectContaining({ userId, revision: 1 }),
       );
       expect(vehiclesTable.update).toHaveBeenCalledWith(1, { syncRevision: 1 });
-      expect(setDoc).toHaveBeenCalledWith(
+      expect(mockVehicleTransaction.set).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
           revision: 1,

@@ -775,9 +775,26 @@ export class SyncService {
             docsMigrated++;
             continue;
           }
-          await setDoc(
-            docRef,
-            cleanData({
+          const createOperationId = `migration_${this.userId}_vehicleDocument_${docObj.id}`;
+          const remoteRevision = await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(docRef);
+            if (existing.exists()) {
+              const existingData = existing.data();
+              if (
+                existingData.userId !== this.userId ||
+                existingData.createOperationId !== createOperationId ||
+                existingData.isDeleted === true
+              ) {
+                throw new Error(`Vehicle Document ${docObj.id} already exists without this migration receipt`);
+              }
+              const revision = existingData.revision ?? 0;
+              if (!Number.isSafeInteger(revision) || revision < 0) {
+                throw new Error(`Vehicle Document ${docObj.id} has an invalid remote revision`);
+              }
+              return revision;
+            }
+
+            transaction.set(docRef, cleanData({
               userId: this.userId,
               vehicleId: newVehicleId,
               type: docObj.type,
@@ -797,18 +814,19 @@ export class SyncService {
                 : Timestamp.now(),
               updatedAt: Timestamp.now(),
               revision: 1,
-              createOperationId: `migration_${this.userId}_vehicleDocument_${docObj.id}`,
-              lastMutationOperationId: `migration_${this.userId}_vehicleDocument_${docObj.id}`,
+              createOperationId,
+              lastMutationOperationId: createOperationId,
               lastMutationRevision: 1,
               isDeleted: false,
-            }),
-          );
+            }));
+            return 1;
+          });
           await persistSyncIdentity(
             this.userId,
             'vehicleDocument',
             docObj.id,
             docRef.id,
-            1,
+            remoteRevision,
           );
           docsMigrated++;
         } catch (error) {
