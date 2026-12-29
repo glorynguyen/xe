@@ -138,7 +138,7 @@ describe('FirestoreReminderTypeProvider', () => {
         updatedAt: new Date(),
         reminderIntervals: { 'cloud-custom-brakes': { km: 12000 } },
       });
-      mockOnSnapshot.mockImplementation((_q, callback) => {
+      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
         callback({
           metadata: { fromCache: false },
           docs: [{
@@ -160,8 +160,9 @@ describe('FirestoreReminderTypeProvider', () => {
     });
 
     test('filters by vehicleId when provided', async () => {
-      mockOnSnapshot.mockImplementation((_q, callback) => {
+      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
         callback({
+          metadata: { fromCache: false },
           docs: [
             { id: 't1', data: () => ({ name: 'Type 1', icon: '🔧', vehicleId: 'v1' }) },
             { id: 't2', data: () => ({ name: 'Type 2', icon: '🔋', vehicleId: 'v2' }) },
