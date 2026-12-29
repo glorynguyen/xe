@@ -80,6 +80,33 @@ service cloud.firestore {
         && request.resource.data.get('isDeleted', false) in [false, true]
       );
     }
+    function vehicleDocumentCreateReceiptValid() {
+      return request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+    }
+    function vehicleDocumentCreateReceiptUnchanged() {
+      return ('createOperationId' in request.resource.data)
+          == ('createOperationId' in resource.data)
+        && request.resource.data.get('createOperationId', null)
+          == resource.data.get('createOperationId', null);
+    }
+    function vehicleDocumentMutationReceiptValid() {
+      return request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.get('revision', 0) + 1
+        && request.resource.data.lastMutationOperationId is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && request.resource.data.lastMutationRevision == request.resource.data.revision
+        && vehicleDocumentCreateReceiptUnchanged()
+        && resource.data.get('isDeleted', false) == false
+        && request.resource.data.get('isDeleted', false) in [false, true];
+    }
     function inspectionCreateReceiptUnchanged() {
       return ('createOperationId' in request.resource.data)
           == ('createOperationId' in resource.data)
@@ -461,15 +488,16 @@ service cloud.firestore {
       allow list: if isOwnerExisting() || isAdmin();
     }
     match /vehicleDocuments/{docId} {
-      allow create: if canCreateVehicleChild(false);
+      allow create: if canCreateVehicleChild(false) && vehicleDocumentCreateReceiptValid();
       // Missing document IDs reveal no document data. Permit authenticated get()
       // so idempotent outbox transactions can distinguish first create from retry.
       // Existing documents remain owner/admin-only; existing list permissions are unchanged.
       allow get: if resource == null
         ? isAuthenticated()
         : isOwnerExisting() || isAdmin();
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false) && vehicleDocumentMutationReceiptValid();
       allow list: if isOwnerExisting() || isAdmin();
     }
     match /feedback/{feedbackId} {

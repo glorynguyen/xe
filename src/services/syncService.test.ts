@@ -112,6 +112,7 @@ vi.mock('./firebase', () => ({
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
   getDocs: vi.fn(),
+  getDocsFromServer: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
   limit: vi.fn(),
@@ -141,7 +142,7 @@ import {
   inspectionLogsTable,
   vehicleDocumentsTable,
 } from './localDb';
-import { getDocs, setDoc, writeBatch } from 'firebase/firestore';
+import { getDocs, getDocsFromServer, setDoc, writeBatch } from 'firebase/firestore';
 
 describe('SyncService', () => {
   const userId = 'user123';
@@ -728,7 +729,7 @@ describe('SyncService', () => {
         docs: [{ id: 'ct1', data: () => ({ name: 'Custom', isCustom: true }) }],
       };
 
-      (getDocs as any)
+      (getDocsFromServer as any)
         .mockResolvedValueOnce(mockVehiclesSnapshot)
         .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce(mockRecordsSnapshot)
@@ -817,7 +818,7 @@ describe('SyncService', () => {
       vi.stubGlobal('navigator', { locks: { request: lockRequest } });
 
       let resolveFetch!: (snapshot: { docs: never[] }) => void;
-      (getDocs as any).mockReturnValue(
+      (getDocsFromServer as any).mockReturnValue(
         new Promise<{ docs: never[] }>((resolve) => {
           resolveFetch = resolve;
         }),
@@ -827,7 +828,7 @@ describe('SyncService', () => {
         const download = syncService.downloadCloudDataToLocal();
         await Promise.resolve();
 
-        expect(getDocs).toHaveBeenCalledTimes(9);
+        expect(getDocsFromServer).toHaveBeenCalledTimes(9);
         expect(lockRequest).not.toHaveBeenCalled();
 
         resolveFetch({ docs: [] });
@@ -845,7 +846,7 @@ describe('SyncService', () => {
     });
 
     test('should handle download error', async () => {
-      (getDocs as any).mockRejectedValue(new Error('Cloud Fail'));
+      (getDocsFromServer as any).mockRejectedValue(new Error('Cloud Fail'));
       await expect(syncService.downloadCloudDataToLocal()).rejects.toThrow('Cloud Fail');
     });
   });

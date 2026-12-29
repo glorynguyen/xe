@@ -20,6 +20,7 @@ import {
 import {
   collection,
   getDocs,
+  getDocsFromServer,
   writeBatch,
   doc,
   setDoc,
@@ -821,7 +822,6 @@ export class SyncService {
             continue;
           }
 
-          const remoteId = migrationDocumentId(this.userId, 'fuelRecord', fuelRecord.id);
           await localDb.transaction(
             'rw',
             [fuelRecordsTable, syncIdentityMapTable, syncOutboxTable],
@@ -830,9 +830,10 @@ export class SyncService {
                 .where('[userId+entityType+localId]')
                 .equals([this.userId, 'fuelRecord', fuelRecord.id])
                 .first();
-              if (identity && identity.remoteId !== remoteId) {
-                throw new Error(`Fuel record ${fuelRecord.id} has a conflicting remote identity`);
+              if (identity && (typeof identity.remoteId !== 'string' || !identity.remoteId.trim())) {
+                throw new Error(`Fuel record ${fuelRecord.id} has an invalid remote identity`);
               }
+              const remoteId = identity?.remoteId ?? migrationDocumentId(this.userId, 'fuelRecord', fuelRecord.id);
               if (!identity) {
                 const timestamp = new Date();
                 await syncIdentityMapTable.add({
@@ -855,7 +856,7 @@ export class SyncService {
               if (blockedOperation) {
                 throw new Error(`Fuel record ${fuelRecord.id} has a blocked migration outbox operation`);
               }
-              if (existingOperations.length > 0) return;
+              if (existingOperations.length > 0 || identity?.remoteRevision !== undefined) return;
 
               await syncOutboxTable.add({
                 operationId: `migration_${this.userId}_fuelRecord_${fuelRecord.id}`,
@@ -918,7 +919,6 @@ export class SyncService {
             }
           }
 
-          const remoteId = migrationDocumentId(this.userId, 'part', part.id);
           await localDb.transaction(
             'rw',
             [partsTable, syncIdentityMapTable, syncOutboxTable],
@@ -927,9 +927,10 @@ export class SyncService {
                 .where('[userId+entityType+localId]')
                 .equals([this.userId, 'part', part.id])
                 .first();
-              if (identity && identity.remoteId !== remoteId) {
-                throw new Error(`Part ${part.id} has a conflicting remote identity`);
+              if (identity && (typeof identity.remoteId !== 'string' || !identity.remoteId.trim())) {
+                throw new Error(`Part ${part.id} has an invalid remote identity`);
               }
+              const remoteId = identity?.remoteId ?? migrationDocumentId(this.userId, 'part', part.id);
               const existingOperations = await syncOutboxTable
                 .where('userId').equals(this.userId)
                 .filter((operation) =>
@@ -1182,7 +1183,7 @@ export class SyncService {
   async downloadCloudDataToLocal(): Promise<void> {
     try {
       const userDocs = (collectionName: string) =>
-        getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
+        getDocsFromServer(query(collection(db, collectionName), where('userId', '==', this.userId)));
       const [
         vehiclesSnapshot,
         oilChangesSnapshot,
@@ -1460,31 +1461,35 @@ export class SyncService {
               updatedAt,
             });
           }
+
+          // Reconcile all entity snapshots inside the same outer Dexie transaction.
+          // The reconcilers use nested transactions over subsets of these tables;
+          // Dexie joins them to this transaction so any failure rolls back the
+          // complete cache replacement instead of publishing a partial account view.
+          await reconcileFuelRecordSnapshots(
+            this.userId,
+            fuelRecordsSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
+          await reconcilePartSnapshots(
+            this.userId,
+            partsSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
+          await reconcileOilChangeSnapshots(
+            this.userId,
+            oilChangesSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
         },
       );
       });
-
-      await reconcileFuelRecordSnapshots(
-        this.userId,
-        fuelRecordsSnapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          data: docSnap.data(),
-        })),
-      );
-      await reconcilePartSnapshots(
-        this.userId,
-        partsSnapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          data: docSnap.data(),
-        })),
-      );
-      await reconcileOilChangeSnapshots(
-        this.userId,
-        oilChangesSnapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          data: docSnap.data(),
-        })),
-      );
 
       localStorage.setItem(`last_sync_${this.userId}`, Date.now().toString());
       console.log('Cloud data downloaded to local cache');

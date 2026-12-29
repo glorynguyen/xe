@@ -1,4 +1,3 @@
-import Dexie from 'dexie';
 import db, { syncOutboxTable, syncIdentityMapTable, vehiclesTable, partsTable, oilChangesTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
@@ -117,12 +116,13 @@ export async function claimOutboxOperation({
 
     if (pendingAndDue) {
       const relatedEntityEntries = await syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(
-          [userId, entry.entityType, entry.localId, Dexie.minKey],
-          [userId, entry.entityType, entry.localId, sequence],
-          true,
-          false,
+        .where('userId')
+        .equals(userId)
+        .filter((candidate) =>
+          candidate.entityType === entry.entityType &&
+          candidate.localId === entry.localId &&
+          typeof candidate.sequence === 'number' &&
+          candidate.sequence < sequence,
         )
         .toArray();
       const dependencyEntries = await Promise.all(
@@ -419,12 +419,13 @@ export async function blockPendingOutboxOperation({
     }
 
     const relatedEntityEntries = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [userId, entry.entityType, entry.localId, Dexie.minKey],
-        [userId, entry.entityType, entry.localId, sequence],
-        true,
-        false,
+      .where('userId')
+      .equals(userId)
+      .filter((candidate) =>
+        candidate.entityType === entry.entityType &&
+        candidate.localId === entry.localId &&
+        typeof candidate.sequence === 'number' &&
+        candidate.sequence < sequence,
       )
       .toArray();
     const dependencyEntries = await Promise.all(
