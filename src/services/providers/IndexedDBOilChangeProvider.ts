@@ -18,6 +18,12 @@ function localRecordId(value: string): number {
   if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) throw new Error('Invalid legacy Oil Change ID.');
   return id;
 }
+function requireNumericOilChangeKey(key: number | string | Date | ArrayBuffer | readonly (string | number)[]): number {
+  if (typeof key !== 'number' || !Number.isSafeInteger(key) || key <= 0) {
+    throw new Error('Dexie returned a non-numeric key for a legacy Oil Change.');
+  }
+  return key;
+}
 function remoteId(userId: string) {
   // Numeric Dexie IDs are device-local; never derive a global Firestore ID from them.
   return `legacy_${userId}_oilChange_${crypto.randomUUID()}`;
@@ -120,7 +126,7 @@ export class IndexedDBOilChangeProvider implements IOilChangeProvider {
         [oilChangesTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
         async () => {
           const parent = await this.parentDependency(vehicleId);
-          const id = await oilChangesTable.add(record);
+          const id = requireNumericOilChangeKey(await oilChangesTable.add(record));
           const localId = String(id);
           const remote = remoteId(this.userId);
           await syncIdentityMapTable.add({
