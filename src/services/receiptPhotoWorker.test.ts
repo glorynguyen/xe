@@ -226,4 +226,42 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(result).toMatchObject({ stale: 1, completed: 0 });
     expect(mocks.complete).not.toHaveBeenCalled();
   });
+
+  test('does not acknowledge an upload when the authenticated account changes while Storage is in flight', async () => {
+    let finishUpload!: () => void;
+    mocks.upload.mockImplementationOnce(() => new Promise<void>((resolve) => { finishUpload = resolve; }));
+
+    const processing = processReceiptPhotoJobs('u1');
+    await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-1', expect.any(Blob)));
+
+    // Storage path is fixed to the original owner, but a stale session must not
+    // acknowledge either queue after the app has switched accounts.
+    mocks.currentUser = { uid: 'u2' };
+    finishUpload();
+
+    await expect(processing).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.cloudComplete).not.toHaveBeenCalled();
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).not.toHaveBeenCalled();
+  });
+
+  test('replays the same upload identity after Storage succeeds but cloud acknowledgement is ambiguous', async () => {
+    mocks.cloudComplete.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    const first = await processReceiptPhotoJobs('u1');
+    expect(first).toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.complete).not.toHaveBeenCalled();
+
+    const second = await processReceiptPhotoJobs('u1');
+    expect(second).toMatchObject({ completed: 1, stale: 0 });
+    expect(mocks.cloudClaim).toHaveBeenCalledTimes(2);
+    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(1, 'u1', 'job-1', expect.any(Date));
+    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(2, 'u1', 'job-1', expect.any(Date));
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
+    expect(mocks.upload.mock.calls[0]).toEqual(mocks.upload.mock.calls[1]);
+    expect(mocks.cloudComplete).toHaveBeenCalledTimes(2);
+    expect(mocks.complete).toHaveBeenCalledTimes(1);
+  });
 });
