@@ -345,7 +345,7 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
     }));
   });
 
-  test('persists a Vehicle Document delete tombstone when its adapter has no numeric revision', async () => {
+  test('persists the server-acknowledged Vehicle Document revision and delete tombstone', async () => {
     mocks.target = operation({
       entityType: 'vehicleDocument',
       localId: 'document-1',
@@ -361,9 +361,11 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       sequence: 2,
       claimToken: 'document-lease',
       status: 'acknowledged',
+      updates: { acknowledgedRevision: 7 },
     })).resolves.toBe(true);
 
     expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 7,
       remoteDeleted: true,
     }));
   });

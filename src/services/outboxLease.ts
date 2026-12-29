@@ -270,18 +270,10 @@ export async function finishOutboxClaim({
         .equals([userId, entry.entityType, entry.localId])
         .first();
 
-      const payloadUpdatedAt = entry.payload?.updatedAt;
-      const timestampRevision = payloadUpdatedAt instanceof Date && Number.isFinite(payloadUpdatedAt.getTime())
-        ? payloadUpdatedAt.getTime()
-        : undefined;
       const acknowledgedRevision =
         typeof updates.acknowledgedRevision === 'number'
           ? updates.acknowledgedRevision
-          : entry.entityType === 'vehicleDocument' && entry.operationType === 'delete'
-            ? entry.createdAt.getTime()
-            : entry.entityType === 'vehicleDocument'
-              ? timestampRevision
-              : undefined;
+          : undefined;
 
       if (identity?.id !== undefined) {
         await syncIdentityMapTable.update(identity.id, {

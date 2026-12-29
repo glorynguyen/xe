@@ -58,7 +58,7 @@ describe('Vehicle Document snapshot reconciliation', () => {
   test('materializes owner-scoped cloud documents using the local Vehicle identity', async () => {
     const vehicleId = await seedVehicle();
 
-    const result = await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+    const result = await reconcileVehicleDocumentSnapshots(userId, [snapshot({ revision: 4 })]);
 
     const row = await vehicleDocumentsTable.get('document-remote-id');
     const identity = await syncIdentityMapTable
@@ -74,7 +74,7 @@ describe('Vehicle Document snapshot reconciliation', () => {
       title: 'Insurance policy',
     });
     expect(identity?.localId).toBe('document-remote-id');
-    expect(identity?.remoteRevision).toBe(updatedAt.getTime());
+    expect(identity?.remoteRevision).toBe(4);
   });
 
   test('does not overwrite an unrelated legacy local row on a remote-ID collision', async () => {
@@ -144,14 +144,14 @@ describe('Vehicle Document snapshot reconciliation', () => {
 
   test('applies remote tombstones and refuses stale active snapshots afterward', async () => {
     const vehicleId = await seedVehicle();
-    await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+    await reconcileVehicleDocumentSnapshots(userId, [snapshot({ revision: 1 })]);
     const tombstoneAt = new Date('2026-02-01T00:00:00.000Z');
 
     const deleted = await reconcileVehicleDocumentSnapshots(userId, [
-      snapshot({ isDeleted: true, updatedAt: tombstoneAt }),
+      snapshot({ revision: 2, isDeleted: true, updatedAt: tombstoneAt }),
     ]);
     const stale = await reconcileVehicleDocumentSnapshots(userId, [
-      snapshot({ updatedAt }),
+      snapshot({ revision: 1, updatedAt }),
     ]);
 
     const identity = await syncIdentityMapTable
@@ -162,7 +162,7 @@ describe('Vehicle Document snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
-    expect(identity?.remoteRevision).toBe(tombstoneAt.getTime());
+    expect(identity?.remoteRevision).toBe(2);
     expect(vehicleId).toBeGreaterThan(0);
   });
 

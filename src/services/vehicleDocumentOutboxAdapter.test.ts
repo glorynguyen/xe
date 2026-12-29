@@ -77,18 +77,21 @@ describe('Vehicle Document outbox adapter', () => {
   test('creates with the persisted ID and immutable operation receipt; exact retry is acknowledged', async () => {
     await expect(deliverVehicleDocumentMutation({} as never, baseOperation)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: false,
     });
     expect(mocks.documents.get('vehicleDocuments/document-1')).toEqual(expect.objectContaining({
       userId: 'account-1',
       vehicleId: 'vehicle-1',
+      revision: 1,
       createOperationId: 'document-create-1',
       lastMutationOperationId: 'document-create-1',
-      isDeleted: false,
+      lastMutationRevision: 1,
     }));
 
     await expect(deliverVehicleDocumentMutation({} as never, baseOperation)).resolves.toEqual({
       status: 'acknowledged',
+      revision: 1,
       alreadyApplied: true,
     });
   });
@@ -104,6 +107,7 @@ describe('Vehicle Document outbox adapter', () => {
       ...baseOperation,
       operationId: 'document-delete-minimal-payload',
       operationType: 'delete',
+      baseRevision: 0,
       payload: { vehicleId: 'vehicle-1' },
     };
 
@@ -153,6 +157,7 @@ describe('Vehicle Document outbox adapter', () => {
       ...baseOperation,
       operationId: 'document-update-1',
       operationType: 'update',
+      baseRevision: 0,
       payload: {
         ...baseOperation.payload as Record<string, unknown>,
         title: 'Renewed policy',
@@ -168,7 +173,9 @@ describe('Vehicle Document outbox adapter', () => {
       userId: 'account-1',
       vehicleId: 'vehicle-1',
       createdAt,
+      revision: 1,
       lastMutationOperationId: 'document-update-1',
+      lastMutationRevision: 1,
     }));
 
     await expect(deliverVehicleDocumentMutation({} as never, update)).resolves.toEqual({
@@ -196,8 +203,10 @@ describe('Vehicle Document outbox adapter', () => {
       alreadyApplied: false,
     });
     expect(mocks.documents.get('vehicleDocuments/document-1')).toEqual(expect.objectContaining({
+      revision: 1,
       isDeleted: true,
       lastMutationOperationId: 'document-delete-1',
+      lastMutationRevision: 1,
     }));
 
     mocks.transaction.update.mockClear();
@@ -206,6 +215,33 @@ describe('Vehicle Document outbox adapter', () => {
       alreadyApplied: true,
     });
     expect(mocks.transaction.update).not.toHaveBeenCalled();
+  });
+
+  test('rejects an offline update whose base revision is stale on another device', async () => {
+    const remote = {
+      userId: 'account-1',
+      vehicleId: 'vehicle-1',
+      title: 'Newer remote title',
+      revision: 3,
+      createOperationId: 'document-create-1',
+      lastMutationOperationId: 'remote-device-update',
+      lastMutationRevision: 3,
+      isDeleted: false,
+    };
+    mocks.documents.set('vehicleDocuments/document-1', remote);
+    const staleUpdate: VehicleDocumentOutboxOperation = {
+      ...baseOperation,
+      operationId: 'offline-device-update',
+      operationType: 'update',
+      baseRevision: 2,
+      payload: { ...baseOperation.payload as Record<string, unknown>, title: 'Stale offline title' },
+    };
+
+    await expect(deliverVehicleDocumentMutation({} as never, staleUpdate)).rejects.toMatchObject({
+      kind: 'conflict',
+      message: 'Vehicle Document revision conflict: expected 2, found 3.',
+    });
+    expect(mocks.documents.get('vehicleDocuments/document-1')).toEqual(remote);
   });
 
   test('does not race parent deletion and lets the cascade own child cleanup', async () => {
