@@ -184,7 +184,7 @@ describe('Fuel Record snapshot reconciliation', () => {
     ];
     const result = await reconcileFuelRecordSnapshots(userId, invalid);
     expect(result.skippedInvalid).toBe(invalid.length);
-    expect(await fuelRecordsTable.count()).toBe(0);
+    expect(await fuelRecordsTable.toArray()).toHaveLength(0);
     await expect(reconcileFuelRecordSnapshots(' ', [])).rejects.toThrow();
     await expect(reconcileFuelRecordSnapshots(userId, [], new Date(Number.NaN))).rejects.toThrow();
   });
