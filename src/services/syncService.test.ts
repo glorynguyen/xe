@@ -277,7 +277,7 @@ describe('SyncService', () => {
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
       (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
-      (getDocs as any).mockResolvedValue({ empty: true });
+      (getDocsFromServer as any).mockResolvedValue({ empty: true });
 
       const status = await syncService.checkSyncStatus();
 
@@ -963,7 +963,7 @@ describe('performUserSignInSync', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    (getDocsFromServer as any).mockReset().mockResolvedValue({ docs: [] });
+    (getDocsFromServer as any).mockReset().mockResolvedValue({ empty: true, docs: [] });
     localStorage.clear();
     mockOutboxQuery.count.mockResolvedValue(0);
     (vehiclesTable.toArray as any).mockResolvedValue([]);
@@ -1007,7 +1007,7 @@ describe('performUserSignInSync', () => {
     // account-owned; pending outbox intent must remain eligible for replay.
     expect(mockOutboxQuery.count).not.toHaveBeenCalled();
     expect(mockScopedCollection.modify).not.toHaveBeenCalled();
-    expect(getDocs).not.toHaveBeenCalled();
+    expect(getDocsFromServer).not.toHaveBeenCalled();
   });
 
   test('should download if no local data but has cloud data', async () => {
@@ -1023,7 +1023,7 @@ describe('performUserSignInSync', () => {
   test('should ask before claiming legacy local data even when cloud is empty', async () => {
     (vehiclesTable.toArray as any).mockResolvedValue([{ nickname: 'Car', userId: 'local' }]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
-    (getDocs as any).mockResolvedValue({ empty: true });
+    (getDocsFromServer as any).mockResolvedValue({ empty: true });
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(true);
