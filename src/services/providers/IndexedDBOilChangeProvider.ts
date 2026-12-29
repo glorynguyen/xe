@@ -18,7 +18,7 @@ function localRecordId(value: string): number {
   if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== value) throw new Error('Invalid legacy Oil Change ID.');
   return id;
 }
-function requireNumericOilChangeKey(key: number | string | Date | ArrayBuffer | readonly (string | number)[]): number {
+function requireNumericOilChangeKey(key: unknown): number {
   if (typeof key !== 'number' || !Number.isSafeInteger(key) || key <= 0) {
     throw new Error('Dexie returned a non-numeric key for a legacy Oil Change.');
   }
