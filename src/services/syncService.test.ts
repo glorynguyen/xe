@@ -150,7 +150,7 @@ describe('SyncService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    (getDocsFromServer as any).mockReset().mockResolvedValue({ docs: [] });
+    (getDocsFromServer as any).mockReset().mockResolvedValue({ empty: true, docs: [] });
     mockIdentityQuery.first.mockResolvedValue(undefined);
     mockIdentityQuery.toArray.mockResolvedValue([]);
     mockIdentityQuery.delete.mockResolvedValue(0);
@@ -239,7 +239,7 @@ describe('SyncService', () => {
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
       (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
-      (getDocs as any).mockResolvedValue({ empty: true });
+      (getDocsFromServer as any).mockResolvedValue({ empty: true });
 
       const status = await syncService.checkSyncStatus();
 
@@ -258,7 +258,7 @@ describe('SyncService', () => {
       (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
       (inspectionLogsTable.toArray as any).mockResolvedValue([]);
       (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
-      (getDocs as any).mockResolvedValue({ empty: false });
+      (getDocsFromServer as any).mockResolvedValue({ empty: false });
 
       const status = await syncService.checkSyncStatus();
       expect(status.migrationCompleted).toBe(true);
@@ -654,7 +654,7 @@ describe('SyncService', () => {
     (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
     (inspectionLogsTable.toArray as any).mockResolvedValue([]);
     (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
-    (getDocs as any).mockResolvedValue({ empty: true });
+    (getDocsFromServer as any).mockResolvedValue({ empty: true });
 
     const status = await syncService.checkSyncStatus();
 
@@ -955,11 +955,11 @@ describe('performUserSignInSync', () => {
   test('should return needsUserInput: false if migration completed', async () => {
     localStorage.setItem(`migration_completed_${mockUser.uid}`, 'true');
     (vehiclesTable.toArray as any).mockResolvedValue([]);
-    (getDocs as any).mockResolvedValue({ empty: true });
+    (getDocsFromServer as any).mockResolvedValue({ empty: true });
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(false);
-    expect(getDocs).not.toHaveBeenCalled();
+    expect(getDocsFromServer).not.toHaveBeenCalled();
     // Check for unclaimed legacy rows before trusting the old completion flag.
     expect(vehiclesTable.toArray).toHaveBeenCalled();
   });
@@ -987,7 +987,7 @@ describe('performUserSignInSync', () => {
   test('should download if no local data but has cloud data', async () => {
     (vehiclesTable.toArray as any).mockResolvedValue([]);
     (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
-    (getDocs as any).mockResolvedValue({ empty: false, docs: [] });
+    (getDocsFromServer as any).mockResolvedValue({ empty: false, docs: [] });
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(false);
@@ -1008,7 +1008,7 @@ describe('performUserSignInSync', () => {
 
   test('should return needsUserInput: true if both exist', async () => {
     (vehiclesTable.toArray as any).mockResolvedValue([{ nickname: 'Car' }]);
-    (getDocs as any).mockResolvedValue({ empty: false });
+    (getDocsFromServer as any).mockResolvedValue({ empty: false });
 
     const result = await performUserSignInSync(mockUser);
     expect(result.needsUserInput).toBe(true);

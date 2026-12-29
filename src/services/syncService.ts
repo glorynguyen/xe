@@ -323,7 +323,7 @@ export class SyncService {
 
     // Only existence matters here, so fetch at most one doc per collection, in parallel.
     const hasCloudDocs = (collectionName: string) =>
-      getDocs(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
+      getDocsFromServer(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
     const [
       cloudVehicles,
       cloudOilChanges,
