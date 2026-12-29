@@ -248,10 +248,10 @@ export async function finishOutboxClaim({
     // Snapshot listeners may observe a Firestore write before this worker ACKs it.
     // They correctly skip the still-pending local intent, so persist the acknowledged
     // cloud revision/tombstone here; otherwise a later stale snapshot could resurrect
-    // a deleted Fuel/Part/Oil Change or overwrite a newer Part/Oil Change revision.
+    // a deleted child or overwrite a newer revision.
     if (
       status === 'acknowledged' &&
-      ['fuelRecord', 'part', 'oilChange'].includes(entry.entityType)
+      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument'].includes(entry.entityType)
     ) {
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
