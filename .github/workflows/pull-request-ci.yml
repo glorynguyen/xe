@@ -164,6 +164,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/oil-change-snapshot-materialization.spec.ts --project=chromium"
 
+      - name: Verify production outbox fault injection against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/production-fault-injection.spec.ts --project=chromium"
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
