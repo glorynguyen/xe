@@ -353,55 +353,6 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
     }));
   });
 
-  test('persists Inspection checklist tombstone watermark on delete ACK', async () => {
-    const createdAt = new Date('2026-12-27T10:01:00.000Z');
-    mocks.target = operation({
-      entityType: 'inspectionChecklistState',
-      localId: '42',
-      operationType: 'delete',
-      createdAt,
-      status: 'inFlight',
-      claimToken: 'checklist-delete-lease',
-      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
-    });
-    mocks.get.mockResolvedValue(mocks.target);
-
-    await expect(finishOutboxClaim({
-      userId: 'account-a',
-      sequence: 2,
-      claimToken: 'checklist-delete-lease',
-      status: 'acknowledged',
-    })).resolves.toBe(true);
-
-    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
-      remoteRevision: createdAt.getTime(),
-      remoteDeleted: true,
-    }));
-  });
-
-  test('persists Inspection log deletion identity so stale snapshots cannot restore it', async () => {
-    mocks.target = operation({
-      entityType: 'inspectionLog',
-      localId: 'log-1',
-      operationType: 'delete',
-      status: 'inFlight',
-      claimToken: 'inspection-log-delete-lease',
-      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
-    });
-    mocks.get.mockResolvedValue(mocks.target);
-
-    await expect(finishOutboxClaim({
-      userId: 'account-a',
-      sequence: 2,
-      claimToken: 'inspection-log-delete-lease',
-      status: 'acknowledged',
-    })).resolves.toBe(true);
-
-    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
-      remoteDeleted: true,
-    }));
-  });
-
   test('persists a Vehicle Document delete tombstone when its adapter has no numeric revision', async () => {
     mocks.target = operation({
       entityType: 'vehicleDocument',

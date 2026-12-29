@@ -263,7 +263,7 @@ export async function finishOutboxClaim({
     // a deleted child or overwrite a newer revision.
     if (
       status === 'acknowledged' &&
-      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType)
+      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument'].includes(entry.entityType)
     ) {
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
@@ -277,10 +277,9 @@ export async function finishOutboxClaim({
       const acknowledgedRevision =
         typeof updates.acknowledgedRevision === 'number'
           ? updates.acknowledgedRevision
-          : entry.operationType === 'delete' &&
-              (entry.entityType === 'vehicleDocument' || entry.entityType === 'inspectionChecklistState')
+          : entry.entityType === 'vehicleDocument' && entry.operationType === 'delete'
             ? entry.createdAt.getTime()
-            : (entry.entityType === 'vehicleDocument' || entry.entityType === 'inspectionChecklistState')
+            : entry.entityType === 'vehicleDocument'
               ? timestampRevision
               : undefined;
 
