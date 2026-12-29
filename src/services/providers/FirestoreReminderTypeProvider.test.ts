@@ -67,9 +67,32 @@ describe('FirestoreReminderTypeProvider', () => {
       unsub();
     });
 
-    test('maps snapshot docs to ReminderType objects', async () => {
-      mockOnSnapshot.mockImplementation((_q, callback) => {
+    test('ignores cache-only snapshots before persisting remote identities', async () => {
+      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
         callback({
+          metadata: { fromCache: true },
+          docs: [{
+            id: 'stale-custom-type',
+            data: () => ({ name: 'Stale Type', icon: '⚙️', userId: 'user123' }),
+          }],
+        });
+        return vi.fn();
+      });
+
+      const onUpdate = vi.fn();
+      provider.getReminderTypes(onUpdate);
+      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+      await Promise.resolve();
+
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+        .equals(['user123', 'reminderType', 'stale-custom-type']).first()).toBeUndefined();
+    });
+
+    test('maps snapshot docs to ReminderType objects', async () => {
+      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
+        callback({
+          metadata: { fromCache: false },
           docs: [
             {
               id: 'custom-1',
@@ -117,6 +140,7 @@ describe('FirestoreReminderTypeProvider', () => {
       });
       mockOnSnapshot.mockImplementation((_q, callback) => {
         callback({
+          metadata: { fromCache: false },
           docs: [{
             id: 'cloud-custom-brakes',
             data: () => ({ name: 'Brake Pads', userId: 'user123' }),
