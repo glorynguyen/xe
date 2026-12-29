@@ -19,7 +19,6 @@ import {
 } from './localDb';
 import {
   collection,
-  getDocs,
   getDocsFromServer,
   writeBatch,
   doc,
