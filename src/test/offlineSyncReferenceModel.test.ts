@@ -147,10 +147,17 @@ describe('OfflineSyncReferenceModel', () => {
       expect(model.commitRequest(request, 102 + index)).toBe('committed');
       expect(model.acknowledge(id, request, token, 103 + index)).toBe(true);
     });
+    const second = model.drainableOperationIds(10);
+    expect(second).toEqual(Array.from({ length: 10 }, (_, index) => `op-${index + 11}`));
+    second.forEach((id, index) => {
+      const token = `token-${id}`;
+      const request = `request-${id}`;
+      expect(model.claim(id, token, 200 + index, 100)).toBe(true);
+      expect(model.beginRequest(id, request, token, 201 + index)).toBe(true);
+      expect(model.commitRequest(request, 202 + index)).toBe('committed');
+      expect(model.acknowledge(id, request, token, 203 + index)).toBe(true);
+    });
     expect(model.drainableOperationIds(10)).toEqual(
-      Array.from({ length: 10 }, (_, index) => `op-${index + 11}`),
-    );
-    expect(model.drainableOperationIds(50)).toEqual(
       Array.from({ length: 7 }, (_, index) => `op-${index + 21}`),
     );
     expect(() => model.assertInvariants()).not.toThrow();
