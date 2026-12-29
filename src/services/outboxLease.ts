@@ -234,6 +234,18 @@ export async function finishOutboxClaim({
     // was therefore correctly ignored by the materializer.
     if (status === 'acknowledged' && entry.entityType === 'vehicle' &&
       typeof updates.acknowledgedRevision === 'number') {
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([userId, 'vehicle', entry.localId])
+        .first();
+      if (identity?.id !== undefined) {
+        await syncIdentityMapTable.update(identity.id, {
+          remoteRevision: Math.max(identity.remoteRevision ?? 0, updates.acknowledgedRevision),
+          remoteDeleted: entry.operationType === 'delete',
+          updatedAt: new Date(transactionNow.getTime()),
+        });
+      }
+
       const localId = Number(entry.localId);
       if (Number.isSafeInteger(localId) && localId > 0) {
         const vehicle = await vehiclesTable.get(localId);

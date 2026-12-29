@@ -112,8 +112,9 @@ describe('FirestoreVehicleProvider', () => {
   });
 
   test('maps active Vehicles and hides tombstones from normal reads', () => {
-    mockOnSnapshot.mockImplementation((_query, callback) => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
+        metadata: { fromCache: false },
         docs: [
           {
             id: 'active-v1',
@@ -153,6 +154,19 @@ describe('FirestoreVehicleProvider', () => {
         expect.objectContaining({ id: 'deleting-v2', data: expect.objectContaining({ lifecycle: 'deleting' }) }),
       ]),
     );
+  });
+
+  test('ignores cache-only snapshots until a complete server snapshot is available', () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({ metadata: { fromCache: true }, docs: [] });
+      return vi.fn();
+    });
+
+    const onUpdate = vi.fn();
+    provider.getVehicles(onUpdate);
+
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(mockMaterializeVehicleSnapshot).not.toHaveBeenCalled();
   });
 
   test('creates Vehicles with the initial revision and active lifecycle', async () => {

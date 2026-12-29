@@ -165,7 +165,25 @@ export async function materializeVehicleSnapshot(
               syncRevision: tombstoneRevision,
             });
           }
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'vehicle', snapshot.id])
+            .modify({
+              remoteRevision: Math.max(identity.remoteRevision ?? 0, tombstoneRevision),
+              remoteDeleted: true,
+              updatedAt: new Date(now.getTime()),
+            });
           result.ignoredDeleting += 1;
+          continue;
+        }
+
+        const snapshotRevision = readVehicleRevision(snapshot.data.revision);
+        if (identity?.remoteDeleted === true) {
+          result.skippedStale += 1;
+          continue;
+        }
+        if (identity?.remoteRevision !== undefined && snapshotRevision < identity.remoteRevision) {
+          result.skippedStale += 1;
           continue;
         }
 
@@ -219,6 +237,8 @@ export async function materializeVehicleSnapshot(
               entityType: 'vehicle',
               localId: String(localId),
               remoteId: snapshot.id,
+              remoteRevision: snapshotRevision,
+              remoteDeleted: false,
               createdAt: timestamp,
               updatedAt: timestamp,
             });
@@ -247,6 +267,8 @@ export async function materializeVehicleSnapshot(
             entityType: 'vehicle',
             localId: String(localId),
             remoteId: snapshot.id,
+            remoteRevision: snapshotRevision,
+            remoteDeleted: false,
             createdAt: timestamp,
             updatedAt: timestamp,
           });
@@ -282,6 +304,14 @@ export async function materializeVehicleSnapshot(
           // Identity survives cache eviction. Recreate the same local key instead
           // of allocating a new key and leaving the identity pointing nowhere.
           await vehiclesTable.add(remoteVehicle, localId);
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'vehicle', snapshot.id])
+            .modify({
+              remoteRevision: snapshotRevision,
+              remoteDeleted: false,
+              updatedAt: new Date(now.getTime()),
+            });
           result.inserted += 1;
           continue;
         }
@@ -296,6 +326,14 @@ export async function materializeVehicleSnapshot(
         }
 
         await vehiclesTable.update(localId, remoteVehicle as Partial<LocalVehicle>);
+        await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([userId, 'vehicle', snapshot.id])
+          .modify({
+            remoteRevision: snapshotRevision,
+            remoteDeleted: false,
+            updatedAt: new Date(now.getTime()),
+          });
         result.updated += 1;
       }
     },

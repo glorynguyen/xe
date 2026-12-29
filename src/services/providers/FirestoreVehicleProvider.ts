@@ -52,7 +52,8 @@ export class FirestoreVehicleProvider implements IVehicleProvider {
       orderBy('createdAt', 'desc'),
     );
 
-    return onSnapshot(q, (snapshot) => {
+    return onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+      if (snapshot.metadata.fromCache) return;
       const allVehicles: Vehicle[] = snapshot.docs.map((snapshotDoc) => {
         const data = snapshotDoc.data();
         return {

@@ -175,6 +175,33 @@ describe('Vehicle snapshot reconciliation safety branches', () => {
     expect(applied.ignoredDeleting).toBe(1);
     expect((await vehiclesTable.get(localId))?.lifecycle).toBe('deleting');
     expect((await vehiclesTable.get(localId))?.syncRevision).toBe(3);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([userId, 'vehicle', String(localId)])
+      .first();
+    expect(identity?.remoteRevision).toBe(3);
+    expect(identity?.remoteDeleted).toBe(true);
+  });
+
+  test('does not recreate a deleted Vehicle from a stale active server snapshot', async () => {
+    const localId = 42;
+    await syncIdentityMapTable.add({
+      userId,
+      entityType: 'vehicle',
+      localId: String(localId),
+      remoteId: 'deleted-cloud-vehicle',
+      remoteRevision: 3,
+      remoteDeleted: true,
+      createdAt,
+      updatedAt: createdAt,
+    });
+
+    const result = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ revision: 2, lifecycle: 'active' }, 'deleted-cloud-vehicle'),
+    ]);
+
+    expect(result.skippedStale).toBe(1);
+    expect(await vehiclesTable.get(localId)).toBeUndefined();
   });
 
   test('pending local Vehicle mutation wins over active snapshot and deleting tombstone', async () => {

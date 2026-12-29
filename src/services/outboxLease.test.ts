@@ -221,6 +221,35 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       acknowledgedRevision: 2,
     }));
     expect(mocks.vehicleUpdate).toHaveBeenCalledWith(7, { syncRevision: 2 });
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 2,
+      remoteDeleted: false,
+    }));
+  });
+
+  test('persists the Vehicle delete tombstone before a later snapshot can recreate the row', async () => {
+    mocks.target = operation({
+      entityType: 'vehicle',
+      localId: '7',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'vehicle-delete-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-delete-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 3 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 3,
+      remoteDeleted: true,
+    }));
   });
 
   test('persists the acknowledged Part revision so a skipped in-flight snapshot cannot roll back local state', async () => {
