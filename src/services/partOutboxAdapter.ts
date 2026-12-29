@@ -184,7 +184,8 @@ export async function deliverPartMutation(
         const lifecycle = await readParentLifecycle(
           transaction, firestore, operation, payload.vehicleId as string,
         );
-        if (lifecycle === 'deleting') return { revision: baseRevision + 1, alreadyApplied: true };
+        // The parent cascade removed the child; no child revision was committed.
+        if (lifecycle === 'deleting') return { revision: baseRevision, alreadyApplied: true };
       }
       throw new PartOutboxOperationError('Remote Part is missing; refusing an unproven mutation.', 'conflict');
     }
