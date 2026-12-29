@@ -245,7 +245,7 @@ test('Fuel, Parts, Vehicle Documents and legacy Oil Changes replay offline CRUD 
     { collection: 'fuelRecords', marker: `offline-fuel-${uniqueId}`, revision: '2' },
     { collection: 'parts', marker: `offline-part-${uniqueId}`, revision: '3' },
     { collection: 'oilChanges', marker: `offline-oil-${uniqueId}`, revision: '3' },
-    { collection: 'vehicleDocuments', marker: `offline-document-${uniqueId}`, revision: null },
+    { collection: 'vehicleDocuments', marker: `offline-document-${uniqueId}`, revision: '3' },
   ];
 
   for (const expected of expectedCollections) {
