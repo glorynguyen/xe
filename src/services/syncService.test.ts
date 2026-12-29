@@ -742,7 +742,30 @@ describe('SyncService', () => {
           ],
         })
         .mockResolvedValueOnce({ docs: [] })
-        .mockResolvedValueOnce({ docs: [] });
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              id: 'active-document',
+              data: () => ({
+                vehicleId: 'cv1', type: 'insurance', title: 'Active policy',
+                expiryDate: { toDate: () => new Date('2027-01-01T00:00:00Z') },
+                createdAt: { toDate: () => new Date('2026-01-01T00:00:00Z') },
+                updatedAt: { toDate: () => new Date('2026-06-01T00:00:00Z') },
+                isDeleted: false,
+              }),
+            },
+            {
+              id: 'deleted-document',
+              data: () => ({
+                vehicleId: 'cv1', type: 'insurance', title: 'Deleted policy',
+                expiryDate: { toDate: () => new Date('2027-01-01T00:00:00Z') },
+                createdAt: { toDate: () => new Date('2026-01-01T00:00:00Z') },
+                updatedAt: { toDate: () => new Date('2026-07-01T00:00:00Z') },
+                isDeleted: true,
+              }),
+            },
+          ],
+        });
 
       await syncService.downloadCloudDataToLocal();
 
@@ -771,6 +794,16 @@ describe('SyncService', () => {
       expect(inspectionChecklistStatesTable.put).toHaveBeenCalledWith(
         expect.objectContaining({ checkedItems: { current: true } }),
       );
+      expect(vehicleDocumentsTable.put).toHaveBeenCalledTimes(1);
+      expect(vehicleDocumentsTable.put).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'active-document', title: 'Active policy' }),
+      );
+      expect(mockIdentityTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        entityType: 'vehicleDocument',
+        localId: 'deleted-document',
+        remoteId: 'deleted-document',
+        remoteDeleted: true,
+      }));
     });
 
     test('fetches cloud snapshots before acquiring the exclusive IndexedDB lock', async () => {

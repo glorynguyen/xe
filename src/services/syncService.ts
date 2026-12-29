@@ -1405,6 +1405,27 @@ export class SyncService {
 
           for (const docSnap of docsSnapshot.docs) {
             const data = docSnap.data();
+            const createdAt = data.createdAt?.toDate() || new Date();
+            const updatedAt = data.updatedAt?.toDate() || new Date();
+
+            // Vehicle Documents use soft-delete tombstones. Never materialize a
+            // tombstone as an active local row during full-cache replacement.
+            // Keep its identity watermark so an older active snapshot cannot
+            // resurrect the document before the live snapshot listener runs.
+            if (data.isDeleted === true) {
+              await syncIdentityMapTable.add({
+                userId: this.userId,
+                entityType: 'vehicleDocument',
+                localId: docSnap.id,
+                remoteId: docSnap.id,
+                remoteRevision: updatedAt.getTime(),
+                remoteDeleted: true,
+                createdAt,
+                updatedAt,
+              });
+              continue;
+            }
+
             const localVehicleId = vehicleIdMap.get(data.vehicleId);
             if (!localVehicleId) {
               throw new Error(
@@ -1425,16 +1446,18 @@ export class SyncService {
               currency: data.currency,
               notes: data.notes,
               receiptPhotos: data.receiptPhotos || [],
-              createdAt: data.createdAt?.toDate() || new Date(),
-              updatedAt: data.updatedAt?.toDate() || new Date(),
+              createdAt,
+              updatedAt,
             });
             await syncIdentityMapTable.add({
               userId: this.userId,
               entityType: 'vehicleDocument',
               localId: docSnap.id,
               remoteId: docSnap.id,
-              createdAt: new Date(),
-              updatedAt: new Date(),
+              remoteRevision: updatedAt.getTime(),
+              remoteDeleted: false,
+              createdAt,
+              updatedAt,
             });
           }
         },
