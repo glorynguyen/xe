@@ -32,6 +32,8 @@ const DELETE_CHILD_COLLECTIONS = [
   'inspectionChecklistStates',
   'inspectionLogs',
   'vehicleDocuments',
+  'fuelRecords',
+  'parts',
 ] as const;
 
 export class FirestoreVehicleProvider implements IVehicleProvider {
