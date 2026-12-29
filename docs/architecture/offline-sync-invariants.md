@@ -134,11 +134,17 @@ and no unresolved fail-closed legacy lease remaining.
 | Reminder type created online | Vehicle interval and ReminderType UI IDs agree; Firestore payload keeps remote ID | reminder provider + Vehicle provider tests |
 | One unclaimed local Vehicle | Unrelated cloud Vehicles still materialize; exact unique legacy matches reuse the local key | snapshot reconciliation tests |
 | Page mounts after App sync readiness | It delegates replay to the App-owned runtime; no second scheduler is created | `useVehicles.test.ts` |
+| Vehicle delete races a delayed child create | Parent tombstone fences every child collection; cascade drains only matching-owner rows and preserves user-wide/foreign rows | `vehicle-delete-adversarial.spec.ts` |
+| Receipt upload completes after account switch | Original UID remains the only Storage path; neither cloud nor local job is acknowledged by the stale session | `receiptPhotoWorker.test.ts` |
+| Storage succeeds but cloud acknowledgement is ambiguous | Retry reuses the same owner, photo ID, and durable job ID; local job is not completed before cloud acknowledgement | `receiptPhotoWorker.test.ts` |
 
 - **S14 — Fuel Record convergence:** Fuel mutations are Dexie-first and journaled atomically with identity/outbox state. The account runtime reconciles complete owner snapshots; deletes are revisioned tombstones; Vehicle deletion waits for pending child operations and drains remote Fuel documents only after the parent is reserved for deletion.
 - **S15 — Parts concurrency:** Parts may be Vehicle-scoped or account-wide. Quantity changes are absolute targets with baseRevision; stale writes are conflicts, never increments replayed twice. Snapshot reconciliation cannot overwrite pending local Part intent or resurrect a tombstone.
 - **S16 — Legacy Oil Change identity:** legacy Oil Changes remain in `oilChanges`, preserve numeric Dexie IDs through the identity map, and are never silently converted to Maintenance Records. Device-local history is claimed only after explicit account choice.
 - **S17 — Pending-intent query safety:** pending-operation checks and dependency collection must not rely on the compound `[userId+entityType+localId+sequence]` range. Query an indexed account/entity scope and filter the full operation identity/status so a missed compound-index row cannot let a cloud snapshot overwrite pending local intent.
+
+- **S18 — Vehicle cascade ownership and late-write fencing:** remote cascade drains only children matching both the deleting Vehicle ID and authenticated owner. Once the parent is reserved as deleting, every Vehicle-scoped child collection rejects late creates; user-wide records and foreign-owner rows remain untouched.
+- **S19 — Receipt-photo session ownership and retry:** each Storage side effect is bound to the originating UID and photo ID. A session change prevents stale cloud/local acknowledgement and local-byte cleanup. If Storage succeeds but cloud acknowledgement is ambiguous, the durable job ID is reused and the upload remains idempotent.
 
 ## Known limitations
 
