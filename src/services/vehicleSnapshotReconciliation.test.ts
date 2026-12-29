@@ -117,3 +117,161 @@ describe('Vehicle snapshot reconciliation with legacy local rows', () => {
     expect(vehicles).toHaveLength(1);
   });
 });
+
+
+describe('Vehicle snapshot reconciliation safety branches', () => {
+  const userId = 'user-1';
+  const createdAt = new Date('2024-04-05T06:07:08.000Z');
+  const cloudSnapshot = (overrides: Record<string, unknown> = {}, id = 'cloud-vehicle') => ({
+    id,
+    data: {
+      userId,
+      nickname: 'Cloud vehicle',
+      model: 'Toyota Camry',
+      year: 2024,
+      revision: 2,
+      lifecycle: 'active',
+      createdAt,
+      updatedAt: new Date('2024-04-06T06:07:08.000Z'),
+      ...overrides,
+    },
+  });
+
+  afterEach(async () => {
+    await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
+  });
+
+  test('rejects invalid account, timestamp, duplicate IDs, foreign owners and unsupported lifecycle', async () => {
+    await expect(materializeVehicleSnapshot(' ', [])).rejects.toThrow(/account ID/);
+    await expect(materializeVehicleSnapshot(userId, [], new Date(Number.NaN))).rejects.toThrow(/valid timestamp/);
+    await expect(materializeVehicleSnapshot(userId, [
+      cloudSnapshot(), cloudSnapshot({}, 'cloud-vehicle'),
+    ])).rejects.toThrow(/duplicate remote ID/);
+    await expect(materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ userId: 'other' }),
+    ])).rejects.toThrow(/not owned/);
+    await expect(materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ lifecycle: 'archived' }),
+    ])).rejects.toThrow(/unsupported lifecycle/);
+  });
+
+  test('ignores an unknown deleting tombstone and marks a mapped vehicle deleting', async () => {
+    const ignored = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ lifecycle: 'deleting' }, 'unknown-deleting'),
+    ]);
+    expect(ignored.ignoredDeleting).toBe(1);
+
+    const localId = await vehiclesTable.add({
+      userId, nickname: 'Local', model: 'Toyota Camry', year: 2024,
+      createdAt, updatedAt: createdAt, syncRevision: 1,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: String(localId), remoteId: 'mapped-deleting',
+      createdAt, updatedAt: createdAt,
+    });
+    const applied = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ lifecycle: 'deleting', revision: 3 }, 'mapped-deleting'),
+    ]);
+    expect(applied.ignoredDeleting).toBe(1);
+    expect((await vehiclesTable.get(localId))?.lifecycle).toBe('deleting');
+    expect((await vehiclesTable.get(localId))?.syncRevision).toBe(3);
+  });
+
+  test('pending local Vehicle mutation wins over active snapshot and deleting tombstone', async () => {
+    const localId = await vehiclesTable.add({
+      userId, nickname: 'Pending local', model: 'Toyota Camry', year: 2024,
+      createdAt, updatedAt: createdAt, syncRevision: 1,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: String(localId), remoteId: 'pending-vehicle',
+      createdAt, updatedAt: createdAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'vehicle-pending', userId, entityType: 'vehicle',
+      localId: String(localId), remoteId: 'pending-vehicle', operationType: 'update',
+      payload: { nickname: 'Pending local' }, createdAt, status: 'pending', attemptCount: 0,
+    });
+
+    const active = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ nickname: 'Cloud overwrite' }, 'pending-vehicle'),
+    ]);
+    const deleting = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ lifecycle: 'deleting', revision: 3 }, 'pending-vehicle'),
+    ]);
+    expect(active.skippedPending).toBe(1);
+    expect(deleting.skippedPending).toBe(1);
+    expect((await vehiclesTable.get(localId))?.nickname).toBe('Pending local');
+    expect((await vehiclesTable.get(localId))?.lifecycle).not.toBe('deleting');
+  });
+
+  test('does not adopt an ambiguous legacy match or a legacy row with pending work', async () => {
+    for (let i = 0; i < 2; i++) {
+      await vehiclesTable.add({
+        userId, nickname: `Legacy ${i}`, model: 'Toyota Camry', year: 2024,
+        createdAt, updatedAt: createdAt,
+      });
+    }
+    const ambiguous = await materializeVehicleSnapshot(userId, [cloudSnapshot()]);
+    expect(ambiguous.skippedUnmapped).toBe(1);
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+
+    await vehiclesTable.clear();
+    const localId = await vehiclesTable.add({
+      userId, nickname: 'Legacy pending', model: 'Toyota Camry', year: 2024,
+      createdAt, updatedAt: createdAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'legacy-pending', userId, entityType: 'vehicle',
+      localId: String(localId), remoteId: 'cloud-vehicle', operationType: 'update',
+      payload: {}, createdAt, status: 'pending', attemptCount: 0,
+    });
+    const pending = await materializeVehicleSnapshot(userId, [cloudSnapshot()]);
+    expect(pending.skippedPending).toBe(1);
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+  });
+
+  test('recreates an evicted mapped row at the same local ID and skips stale revisions', async () => {
+    const localId = await vehiclesTable.add({
+      userId, nickname: 'Original', model: 'Toyota Camry', year: 2024,
+      createdAt, updatedAt: createdAt, syncRevision: 4,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: String(localId), remoteId: 'evicted-vehicle',
+      createdAt, updatedAt: createdAt,
+    });
+    await vehiclesTable.delete(localId);
+    const recreated = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ revision: 2 }, 'evicted-vehicle'),
+    ]);
+    expect(recreated.inserted).toBe(1);
+    expect((await vehiclesTable.get(localId))?.nickname).toBe('Cloud vehicle');
+
+    const stale = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ revision: 1, nickname: 'Stale cloud' }, 'evicted-vehicle'),
+    ]);
+    expect(stale.skippedStale).toBe(1);
+    expect((await vehiclesTable.get(localId))?.nickname).toBe('Cloud vehicle');
+  });
+
+  test('fails closed for malformed local identity and cross-account identity collision', async () => {
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: 'not-a-number', remoteId: 'bad-local-id',
+      createdAt, updatedAt: createdAt,
+    });
+    await expect(materializeVehicleSnapshot(userId, [
+      cloudSnapshot({}, 'bad-local-id'),
+    ])).rejects.toThrow(/invalid local ID/);
+
+    await syncIdentityMapTable.clear();
+    await vehiclesTable.add({
+      userId: 'other-account', nickname: 'Other account', createdAt, updatedAt: createdAt,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: '1', remoteId: 'cross-account',
+      createdAt, updatedAt: createdAt,
+    });
+    await expect(materializeVehicleSnapshot(userId, [
+      cloudSnapshot({}, 'cross-account'),
+    ])).rejects.toThrow(/another account/);
+  });
+});
