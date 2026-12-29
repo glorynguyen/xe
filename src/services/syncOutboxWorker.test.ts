@@ -340,6 +340,28 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.finish).not.toHaveBeenCalled();
   });
 
+  test('keeps a remotely committed operation inFlight when local acknowledgement persistence fails', async () => {
+    mocks.vehicle.mockResolvedValue({ status: 'acknowledged', revision: 1 });
+    mocks.finish.mockRejectedValueOnce(new Error('IndexedDB acknowledgement transaction aborted'));
+
+    await expect(processSyncOutbox('u1')).resolves.toMatchObject({
+      claimed: 1,
+      completed: 0,
+      ambiguous: 1,
+      retried: 0,
+      blocked: 0,
+    });
+
+    // The failed local ACK must not be reclassified as a permanent delivery
+    // error or followed by a second attempt to mark the row blocked.
+    expect(mocks.finish).toHaveBeenCalledTimes(1);
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'acknowledged',
+      sequence: 1,
+      claimToken: 'lease-1',
+    }));
+  });
+
   test('blocks unknown programming errors rather than retrying indefinitely', async () => {
     mocks.vehicle.mockRejectedValue(new TypeError('invalid adapter result'));
     await expect(processSyncOutbox('u1')).resolves.toMatchObject({ blocked: 1, retried: 0 });
