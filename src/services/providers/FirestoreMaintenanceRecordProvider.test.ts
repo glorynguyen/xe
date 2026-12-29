@@ -198,10 +198,26 @@ describe('FirestoreMaintenanceRecordProvider revision contract', () => {
     stop();
   });
 
+  test('ignores cache-only snapshots before materializing account data', async () => {
+    mocks.onSnapshot.mockImplementation((_query: unknown, _options: unknown, callback: (snapshot: unknown) => void) => {
+      callback({ metadata: { fromCache: true }, docs: [] });
+      return vi.fn();
+    });
+
+    const onUpdate = vi.fn();
+    const stop = provider.getMaintenanceRecords(onUpdate);
+    await vi.waitFor(() => expect(mocks.onSnapshot).toHaveBeenCalled());
+    await Promise.resolve();
+
+    expect(onUpdate).not.toHaveBeenCalled();
+    stop();
+  });
+
   test('hides tombstones from listeners and last-record lookup', async () => {
     const unsubscribe = vi.fn();
-    mocks.onSnapshot.mockImplementation((_query: unknown, callback: (snapshot: unknown) => void) => {
+    mocks.onSnapshot.mockImplementation((_query: unknown, _options: unknown, callback: (snapshot: unknown) => void) => {
       callback({
+        metadata: { fromCache: false },
         docs: [
           { id: 'deleted', data: () => ({ isDeleted: true }) },
           { id: 'active', data: () => ({ isDeleted: false, date: { toDate: () => new Date() } }) },

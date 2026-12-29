@@ -135,7 +135,8 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
-        unsubscribe = onSnapshot(q, (snapshot) => {
+        unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+          if (snapshot.metadata.fromCache) return;
           const documents = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
           // Firestore may deliver a newer snapshot while an earlier IndexedDB
           // transaction is still running. Serialize materialization so an older
