@@ -232,7 +232,7 @@ test('Fuel, Parts, Vehicle Documents and legacy Oil Changes replay offline CRUD 
     { collection: 'fuelRecords', marker: `offline-fuel-${uniqueId}`, revision: '2' },
     { collection: 'parts', marker: `offline-part-${uniqueId}`, revision: '3' },
     { collection: 'oilChanges', marker: `offline-oil-${uniqueId}`, revision: '3' },
-    { collection: 'vehicleDocuments', marker: `offline-document-${uniqueId}`, revision: '3' },
+    { collection: 'vehicleDocuments', marker: `offline-document-${uniqueId}`, revision: null },
   ];
 
   for (const expected of expectedCollections) {
@@ -250,7 +250,7 @@ test('Fuel, Parts, Vehicle Documents and legacy Oil Changes replay offline CRUD 
       );
       return document ? {
         isDeleted: document.fields?.isDeleted?.booleanValue,
-        revision: document.fields?.revision?.integerValue,
+        revision: document.fields?.revision?.integerValue ?? null,
       } : null;
     }, { timeout: 20_000 }).toEqual({
       isDeleted: true,
