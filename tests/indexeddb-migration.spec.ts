@@ -211,7 +211,7 @@ test('upgrades a real v10 IndexedDB database without losing data or account owne
     };
   });
 
-  expect(result.version).toBe(16);
+  expect(result.version).toBe(17);
   expect(result.migrationIdentityCount).toBe(0);
   expect(result.migrationOutboxCount).toBe(0);
   expect(result.receiptPhotoJobCount).toBe(0);
@@ -570,7 +570,7 @@ test('upgrades a real v11 database with account-scoped sync and lease schema', a
     };
   });
 
-  expect(result.version).toBe(16);
+  expect(result.version).toBe(17);
   expect(result.vehicles).toEqual(expect.arrayContaining([
     expect.objectContaining({ nickname: 'Local legacy vehicle', userId: 'local' }),
     expect.objectContaining({ id: 42, nickname: 'Account-owned vehicle', userId: 'account-a' }),
@@ -695,7 +695,7 @@ test('persists sync identity and outbox entries after closing and reopening Inde
     };
   });
 
-  expect(result.version).toBe(16);
+  expect(result.version).toBe(17);
   expect(result.identities).toHaveLength(1);
   expect(result.identities[0]).toEqual(expect.objectContaining({
     userId: 'persistence-account',
@@ -767,7 +767,7 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
       };
       request.onsuccess = () => {
         const database = request.result;
-        const transaction = database.transaction('syncOutbox', 'readwrite');
+        const transaction = database.transaction(['syncOutbox', 'syncIdentityMap'], 'readwrite');
         transaction.objectStore('syncOutbox').add({
           operationId: 'legacy-inflight-operation',
           userId: 'account-a',
@@ -779,6 +779,15 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
           status: 'inFlight',
           attemptCount: 2,
+        });
+        transaction.objectStore('syncIdentityMap').add({
+          userId: 'account-a',
+          entityType: 'vehicleDocument',
+          localId: 'document-1',
+          remoteId: 'remote-document-1',
+          remoteRevision: new Date('2026-01-01T00:00:00.000Z').getTime(),
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         });
         transaction.oncomplete = () => {
           database.close();
@@ -812,16 +821,21 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
     database.close();
     await database.open();
     const afterReopen = await localDb.syncOutboxTable.toArray();
+    const migratedVehicleDocumentIdentity = await localDb.syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals(['account-a', 'vehicleDocument', 'document-1'])
+      .first();
 
     return {
       version: database.verno,
       leaseIndex,
       beforeClaim: beforeClaim[0],
       afterReopen: afterReopen[0],
+      migratedVehicleDocumentIdentity,
     };
   });
 
-  expect(result.version).toBe(16);
+  expect(result.version).toBe(17);
   expect(result.leaseIndex).toBe(true);
   expect(result.beforeClaim).toEqual(expect.objectContaining({
     operationId: 'legacy-inflight-operation',
@@ -838,5 +852,8 @@ test('upgrades a real v12 outbox without rewriting inFlight operations and persi
     claimToken: 'claim-token-1',
     claimedAt: new Date('2026-01-01T00:01:00.000Z'),
     leaseExpiresAt: new Date('2026-01-01T00:02:00.000Z'),
+  }));
+  expect(result.migratedVehicleDocumentIdentity).toEqual(expect.objectContaining({
+    remoteRevision: 0,
   }));
 });
