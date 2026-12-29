@@ -161,3 +161,66 @@ The package name and final folder structure are not fixed. Avoid a premature mon
 ## Consequences
 
 This adds a deliberate architecture and verification phase before extraction. It may take more PRs than a direct file move, but it reduces the risk of exporting accidental coupling and gives Oil Reminder a stronger production correctness baseline. The reusable asset will be the protocol, ports, contract suite, and operational semantics—not the current Firebase/Dexie implementation details.
+
+
+## Long-term direction: composable reusable capability ecosystem
+
+Offline Sync Core is the first candidate reusable capability, not the entirety of the reuse strategy. The longer-term product direction is to build a catalog of independently verifiable software building blocks that can be composed into customer solutions. The goal is to reduce repeated implementation while keeping customer-specific business rules explicit.
+
+### Composition model
+
+Organize reusable assets into four broad categories. These are discovery and ownership categories, not a requirement that every item become a separate package:
+
+- **Foundation modules:** cross-cutting contracts and capabilities such as identity/session context, tenant and location context, authorization integration points, persistence ports, event contracts, observability, and test infrastructure.
+- **Business capabilities:** cohesive capabilities such as offline sync, inventory ledger, order/workflow orchestration, document management, audit trail, notifications, search, and reporting. Each capability owns its own domain contract; do not force unrelated domains into generic CRUD.
+- **Infrastructure integrations:** replaceable adapters for databases, remote APIs, authentication providers, object storage, messaging, email, and other external systems.
+- **Experience components:** reusable UI primitives and workflows such as forms, tables, search/filter patterns, dashboards, and accessible interaction components. UI components must not silently own business policy.
+
+A customer solution composes selected capabilities with compatible foundation modules and infrastructure adapters, then adds customer-specific domain policies, integrations, and experience. The composition must be explicit and inspectable; avoid hidden dependency injection, implicit global configuration, or a monolithic starter that obscures what is being reused.
+
+### Reusable module quality contract
+
+A module is considered a reusable building block only when it has:
+
+1. A clearly stated purpose, scope, non-goals, and ownership.
+2. Stable, documented public contracts with typed inputs, outputs, events, and failure semantics.
+3. Explicit dependencies and supported compatibility ranges; no undeclared imports from a consuming application.
+4. Configuration for legitimate variation and extension points for application-owned policy.
+5. Replaceable infrastructure adapters where external systems are involved.
+6. Independent unit, integration, contract, security, and relevant adversarial tests.
+7. Installation, composition, migration, troubleshooting, and operational documentation with a working example.
+8. Versioning and a compatibility/deprecation policy, including data/schema migration expectations where applicable.
+9. Observability that is useful to operators while redacting credentials, personal data, and sensitive payloads.
+
+Do not split code into packages solely to increase package count. A cohesive module may contain multiple internal folders; extraction is justified by a stable boundary and demonstrated reuse, not by file size or aesthetic preference.
+
+### Maturity levels
+
+Track reusable assets with explicit maturity so experimental code is not mistaken for a customer-ready component:
+
+- **Experimental:** useful prototype; contracts may change; not approved for production reuse.
+- **Validated:** documented contract, independent tests, and at least one real integration; known limitations are recorded. Suitable for controlled reuse with review.
+- **Production-ready:** supported versioning, compatibility policy, migration and rollback guidance, security review, observability, CI evidence, operational documentation, and demonstrated production use.
+
+A second implementation or materially different integration is strong evidence of portability, but not an automatic requirement for every module before any controlled reuse. The required evidence should match the risk and scope of the module.
+
+### Customer solution assembly workflow
+
+For each new customer request:
+
+1. Translate requirements into domain capabilities, constraints, security needs, scale, and integration requirements.
+2. Search the reusable catalog and select only modules whose maturity and compatibility meet the customer's risk profile.
+3. Compose the solution and make dependencies, adapters, configuration, and ownership visible.
+4. Implement only missing customer-specific policies, workflows, integrations, and experience.
+5. Verify the composed system end-to-end; individually validated modules do not guarantee that a new composition is correct.
+6. Feed genuinely reusable improvements back into the catalog without leaking one customer's confidential rules or data into shared modules.
+
+The success measure is not the percentage of code reused. It is reduced lead time and duplicated effort while preserving correctness, security, maintainability, and the ability to evolve customer-specific behavior independently.
+
+### Initial proving strategy
+
+Oil Reminder is the first proving ground for reusable infrastructure and capability contracts. Offline Sync is the first candidate module. A small restaurant-management vertical slice is the second-domain proof, not a commitment to build a complete restaurant product now.
+
+Use the restaurant slice to challenge assumptions around tenant/location scope, shared devices, employee actors, order transitions, and inventory event ledgers. Keep restaurant-specific concepts in that application. Promote only the genuinely generic contracts and mechanisms into shared modules.
+
+Do not create a large catalog or extract every apparent common utility up front. Build the catalog incrementally from repeated, verified needs, and prefer a small number of cohesive, well-supported building blocks over many thin packages.
