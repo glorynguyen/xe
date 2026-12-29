@@ -10,9 +10,9 @@ changes are part of this architecture.
 ## End-to-end architecture
 
 1. **Domain mutation** — authenticated Vehicle, Maintenance Record, custom
-   ReminderType, and Inspection providers perform supported mutations under the
-   IndexedDB mutation lock. They verify account ownership and stable remote identity
-   before changing an existing row.
+   ReminderType, Inspection, Vehicle Document, Fuel Record, Parts, and legacy Oil Change
+   providers perform supported mutations under the IndexedDB mutation lock. They verify
+   account ownership and stable remote identity before changing an existing row.
 2. **Atomic local intent** — a Dexie read/write transaction writes each local entity row,
    identity-map association where needed, and immutable outbox intent together. A failed
    transaction must leave none of those partial effects committed. Update/delete
@@ -43,13 +43,16 @@ changes are part of this architecture.
    in a transaction. A snapshot may not overwrite a row with unresolved local intent or
    regress its revision. A deleting tombstone remains hidden and cannot be resurrected by
    an older active snapshot.
-7. **Lifecycle scheduler** — one App-owned account sync runtime is responsible for
-   Vehicle and Inspection snapshot mirroring, outbox observation, reconnect, bounded batch continuation,
-   retry deadlines, and lease expiry for the enabled Vehicle/ReminderType/Maintenance
-   Record/Inspection slice. Page-level hooks delegate replay requests to that runtime;
-   they must not create independent mirror subscriptions or schedulers.
-   The runtime stops when ownership changes or the network is unavailable and resumes
-   from durable IndexedDB state.
+7. **Lifecycle runtime** — the App-owned account runtime gates replay on the exact
+   authenticated session's sync readiness. The account outbox worker dispatches the
+   enabled Vehicle, ReminderType, Maintenance Record, Inspection, Vehicle Document,
+   Fuel Record, Parts, and legacy Oil Change adapters. The Inspection sync runtime owns
+   the Inspection, Vehicle Document, Fuel Record, Parts, and Oil Change snapshot
+   subscriptions; it recreates them when the account's Vehicle identity map changes,
+   and removes them on logout/account change or while offline. Outbox observation,
+   reconnect, bounded batch continuation, retry deadlines, and lease expiry remain
+   owned by the account worker/runtime rather than page-level entity hooks. The runtime
+   resumes from durable IndexedDB state after reconnect or app restart.
 8. **Identifier boundaries** — UI Vehicle and ReminderType references use stable local
    keys. Firestore Vehicle and ReminderType references use remote document IDs. Snapshot
    mapping and provider boundaries must translate in both directions without exposing a
