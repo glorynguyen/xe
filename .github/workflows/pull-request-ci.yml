@@ -72,6 +72,14 @@ jobs:
       - name: Run real IndexedDB Vehicle document outbox atomicity tests
         run: yarn test:pw tests/vehicle-document-outbox-atomicity.spec.ts --project=chromium
 
+      - name: Run real IndexedDB legacy Oil Change outbox atomicity tests
+        run: yarn test:pw tests/oil-change-outbox-atomicity.spec.ts --project=chromium
+
+      - name: Run real IndexedDB Parts outbox atomicity tests
+        run: yarn test:pw tests/part-outbox-atomicity.spec.ts --project=chromium
+
+      - name: Run real IndexedDB Fuel Record outbox atomicity tests
+        run: yarn test:pw tests/fuel-record-outbox-atomicity.spec.ts --project=chromium
       - name: Verify Inspection outbox adapter against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
@@ -114,12 +122,61 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-document-outbox-adapter.spec.ts --project=chromium"
 
+      - name: Verify Fuel Record outbox adapter and Firestore Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/fuel-record-outbox-adapter.spec.ts --project=chromium"
+
+      - name: Verify Fuel Record cloud snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/fuel-record-snapshot-materialization.spec.ts --project=chromium"
+
+      - name: Verify Parts outbox adapter and Firestore Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/part-outbox-adapter.spec.ts --project=chromium"
+
+      - name: Verify Parts cloud snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/part-snapshot-materialization.spec.ts --project=chromium"
+
+      - name: Verify legacy Oil Change outbox adapter and Rules against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/oil-change-outbox-adapter.spec.ts --project=chromium"
+
+      - name: Verify legacy Oil Change snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/oil-change-snapshot-materialization.spec.ts --project=chromium"
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
           --project demo-test-project
           --only auth,firestore
           "yarn playwright test tests/offline-sync-regression.spec.ts --project=chromium"
+
+      - name: Verify expanded entity offline reconnect replay against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/offline-expansion-reconnect.spec.ts --project=chromium"
 
       - name: Verify Vehicle cloud snapshot materialization against Firebase Emulator
         run: >-
@@ -141,6 +198,13 @@ jobs:
           --project demo-test-project
           --only auth,firestore
           "yarn playwright test tests/vehicle-delete-client-tombstone.spec.ts tests/vehicle-delete-rules.spec.ts tests/vehicle-delete-migration.spec.ts tests/inspection-logs-rules.spec.ts --project=chromium"
+
+      - name: Verify adversarial Vehicle cascade ownership and late-write fencing against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-delete-adversarial.spec.ts --project=chromium"
 
       - name: Verify receipt photo intent lease Rules against Firebase Emulator
         run: >-

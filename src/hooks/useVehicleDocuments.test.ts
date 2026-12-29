@@ -1,5 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { useVehicleDocuments } from './useVehicleDocuments';
 import { useAuth } from '../contexts/AuthContext';
 import { getVehicleDocumentProvider } from '../services/providers/VehicleDocumentRepository';
@@ -25,20 +25,11 @@ describe('useVehicleDocuments', () => {
     updateVehicleDocument: vi.fn(),
     deleteVehicleDocument: vi.fn(),
   };
-  const originalOnLine = navigator.onLine;
-
-  const setOnline = (value: boolean) =>
-    Object.defineProperty(navigator, 'onLine', { configurable: true, value });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    setOnline(true);
     vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
     vi.mocked(getVehicleDocumentProvider).mockReturnValue(mockProvider as never);
-  });
-
-  afterEach(() => {
-    setOnline(originalOnLine);
   });
 
   test('subscribes to documents and stops loading', async () => {
@@ -55,27 +46,7 @@ describe('useVehicleDocuments', () => {
 
     renderHook(() => useVehicleDocuments());
 
-    expect(getVehicleDocumentProvider).toHaveBeenCalledWith(user, false);
-  });
-
-  test('starts in offline mode when the browser is offline', () => {
-    setOnline(false);
-    renderHook(() => useVehicleDocuments());
-    expect(getVehicleDocumentProvider).toHaveBeenCalledWith(null, true);
-  });
-
-  test('switches provider when connectivity changes', () => {
-    renderHook(() => useVehicleDocuments());
-
-    act(() => {
-      window.dispatchEvent(new Event('offline'));
-    });
-    expect(getVehicleDocumentProvider).toHaveBeenLastCalledWith(null, true);
-
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
-    expect(getVehicleDocumentProvider).toHaveBeenLastCalledWith(null, false);
+    expect(getVehicleDocumentProvider).toHaveBeenCalledWith(user);
   });
 
   test('resubscribes when vehicleId changes', () => {
@@ -89,16 +60,12 @@ describe('useVehicleDocuments', () => {
     expect(mockProvider.getVehicleDocuments).toHaveBeenLastCalledWith(expect.any(Function), 'v2');
   });
 
-  test('unsubscribes and removes connectivity listeners on unmount', () => {
-    const removeSpy = vi.spyOn(window, 'removeEventListener');
+  test('unsubscribes on unmount', () => {
     const { unmount } = renderHook(() => useVehicleDocuments());
 
     unmount();
 
     expect(mockUnsubscribe).toHaveBeenCalled();
-    expect(removeSpy).toHaveBeenCalledWith('online', expect.any(Function));
-    expect(removeSpy).toHaveBeenCalledWith('offline', expect.any(Function));
-    removeSpy.mockRestore();
   });
 
   test('delegates add, update and delete to the provider', async () => {

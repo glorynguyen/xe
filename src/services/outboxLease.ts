@@ -1,5 +1,4 @@
-import Dexie from 'dexie';
-import db, { syncOutboxTable, vehiclesTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
+import db, { syncOutboxTable, syncIdentityMapTable, vehiclesTable, partsTable, oilChangesTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
 import { evaluateOutboxEligibility } from './outboxEligibility';
 
 export interface OutboxClaimOptions {
@@ -117,12 +116,13 @@ export async function claimOutboxOperation({
 
     if (pendingAndDue) {
       const relatedEntityEntries = await syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(
-          [userId, entry.entityType, entry.localId, Dexie.minKey],
-          [userId, entry.entityType, entry.localId, sequence],
-          true,
-          false,
+        .where('userId')
+        .equals(userId)
+        .filter((candidate) =>
+          candidate.entityType === entry.entityType &&
+          candidate.localId === entry.localId &&
+          typeof candidate.sequence === 'number' &&
+          candidate.sequence < sequence,
         )
         .toArray();
       const dependencyEntries = await Promise.all(
@@ -205,7 +205,7 @@ export async function finishOutboxClaim({
   if (!claimToken.trim()) throw new Error('A claim token is required');
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid finish timestamp is required');
 
-  return db.transaction('rw', [syncOutboxTable, vehiclesTable], async () => {
+  return db.transaction('rw', [syncOutboxTable, vehiclesTable, syncIdentityMapTable, partsTable, oilChangesTable], async () => {
     const entry = await syncOutboxTable.get(sequence);
     // Check wall time after the transaction's row read, not before it waited.
     const transactionNow = new Date(now?.getTime() ?? Date.now());
@@ -234,6 +234,18 @@ export async function finishOutboxClaim({
     // was therefore correctly ignored by the materializer.
     if (status === 'acknowledged' && entry.entityType === 'vehicle' &&
       typeof updates.acknowledgedRevision === 'number') {
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([userId, 'vehicle', entry.localId])
+        .first();
+      if (identity?.id !== undefined) {
+        await syncIdentityMapTable.update(identity.id, {
+          remoteRevision: Math.max(identity.remoteRevision ?? 0, updates.acknowledgedRevision),
+          remoteDeleted: entry.operationType === 'delete',
+          updatedAt: new Date(transactionNow.getTime()),
+        });
+      }
+
       const localId = Number(entry.localId);
       if (Number.isSafeInteger(localId) && localId > 0) {
         const vehicle = await vehiclesTable.get(localId);
@@ -241,6 +253,56 @@ export async function finishOutboxClaim({
           await vehiclesTable.update(localId, {
             syncRevision: Math.max(vehicle.syncRevision ?? 0, updates.acknowledgedRevision),
           });
+        }
+      }
+    }
+
+    // Snapshot listeners may observe a Firestore write before this worker ACKs it.
+    // They correctly skip the still-pending local intent, so persist the acknowledged
+    // cloud revision/tombstone here; otherwise a later stale snapshot could resurrect
+    // a deleted child or overwrite a newer revision.
+    if (
+      status === 'acknowledged' &&
+      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument'].includes(entry.entityType)
+    ) {
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .equals([userId, entry.entityType, entry.localId])
+        .first();
+
+      const acknowledgedRevision =
+        typeof updates.acknowledgedRevision === 'number'
+          ? updates.acknowledgedRevision
+          : undefined;
+
+      if (identity?.id !== undefined) {
+        await syncIdentityMapTable.update(identity.id, {
+          ...(typeof acknowledgedRevision === 'number'
+            ? { remoteRevision: Math.max(identity.remoteRevision ?? 0, acknowledgedRevision) }
+            : {}),
+          ...(entry.operationType === 'delete' ? { remoteDeleted: true } : {}),
+          updatedAt: new Date(transactionNow.getTime()),
+        });
+      }
+
+      if (typeof updates.acknowledgedRevision === 'number' && entry.entityType === 'part') {
+        const part = await partsTable.get(entry.localId);
+        if (part && (part.userId ?? 'local') === userId) {
+          await partsTable.update(entry.localId, {
+            syncRevision: Math.max(part.syncRevision ?? 0, updates.acknowledgedRevision),
+          });
+        }
+      }
+
+      if (typeof updates.acknowledgedRevision === 'number' && entry.entityType === 'oilChange') {
+        const localId = Number(entry.localId);
+        if (Number.isSafeInteger(localId) && localId > 0) {
+          const oilChange = await oilChangesTable.get(localId);
+          if (oilChange && (oilChange.userId ?? 'local') === userId) {
+            await oilChangesTable.update(localId, {
+              syncRevision: Math.max(oilChange.syncRevision ?? 0, updates.acknowledgedRevision),
+            });
+          }
         }
       }
     }
@@ -349,12 +411,13 @@ export async function blockPendingOutboxOperation({
     }
 
     const relatedEntityEntries = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [userId, entry.entityType, entry.localId, Dexie.minKey],
-        [userId, entry.entityType, entry.localId, sequence],
-        true,
-        false,
+      .where('userId')
+      .equals(userId)
+      .filter((candidate) =>
+        candidate.entityType === entry.entityType &&
+        candidate.localId === entry.localId &&
+        typeof candidate.sequence === 'number' &&
+        candidate.sequence < sequence,
       )
       .toArray();
     const dependencyEntries = await Promise.all(

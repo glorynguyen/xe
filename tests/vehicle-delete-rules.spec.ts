@@ -112,6 +112,18 @@ test('active parent permits valid child writes; deleting parent still permits ow
     'vehicleDocuments',
   ];
   const childIds = new Map<string, string>();
+
+  const unreceiptedCreate = await request.patch(url('vehicleDocuments', `unreceipted-${Date.now()}`), {
+    headers: auth,
+    data: { fields: {
+      userId: { stringValue: owner.localId },
+      vehicleId: { stringValue: vehicleId },
+      type: { stringValue: 'insurance' },
+      title: { stringValue: 'Unreceipted document' },
+    } },
+  });
+  expect(unreceiptedCreate.status()).toBe(403);
+
   for (const collection of childCollections) {
     const childId = `child-${collection}-${Date.now()}`;
     const create = await request.patch(url(collection, childId), {
@@ -119,11 +131,27 @@ test('active parent permits valid child writes; deleting parent still permits ow
       data: { fields: {
         userId: { stringValue: owner.localId },
         vehicleId: { stringValue: vehicleId },
+        ...(['oilChanges', 'vehicleDocuments'].includes(collection) ? {
+          revision: { integerValue: '1' },
+          createOperationId: { stringValue: `create-${childId}` },
+          lastMutationOperationId: { stringValue: `create-${childId}` },
+          lastMutationRevision: { integerValue: '1' },
+          isDeleted: { booleanValue: false },
+        } : {}),
       } },
     });
     expect(create.ok(), collection).toBe(true);
     childIds.set(collection, childId);
   }
+
+  const activeDocumentId = childIds.get('vehicleDocuments')!;
+  const unreceiptedUpdate = await request.patch(url('vehicleDocuments', activeDocumentId), {
+    headers: auth,
+    data: { fields: { title: { stringValue: 'Bypass update' } } },
+  });
+  expect(unreceiptedUpdate.status()).toBe(403);
+  const activePhysicalDelete = await request.delete(url('vehicleDocuments', activeDocumentId), { headers: auth });
+  expect(activePhysicalDelete.status()).toBe(403);
 
   await seed(request, 'vehicles', vehicleId, {
     userId: owner.localId, revision: 2, lifecycle: 'deleting', deleteOperationId: 'delete-op',

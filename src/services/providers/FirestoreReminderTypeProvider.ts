@@ -116,7 +116,8 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
           : null;
         if (cancelled) return;
         const q = query(collection(db, 'reminderTypes'), where('userId', '==', this.userId));
-        unsubscribe = onSnapshot(q, (snapshot) => {
+        unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+          if (snapshot.metadata.fromCache) return;
           void Promise.all(snapshot.docs.map(async (item) => {
             const data = item.data();
             const mapped = {

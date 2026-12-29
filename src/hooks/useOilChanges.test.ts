@@ -44,4 +44,24 @@ describe('useOilChanges', () => {
     await result.current.addOilChange(oilChangeData as any);
     expect(mockProvider.addOilChange).toHaveBeenCalledWith(oilChangeData);
   });
+
+  test('should delegate update and delete operations to the provider', async () => {
+    const { result } = renderHook(() => useOilChanges('v1'));
+    const updates = { odometer: 1800 };
+
+    await result.current.updateOilChange('o1', updates as any);
+    await result.current.deleteOilChange('o1');
+
+    expect(mockProvider.updateOilChange).toHaveBeenCalledWith('o1', updates);
+    expect(mockProvider.deleteOilChange).toHaveBeenCalledWith('o1');
+  });
+
+  test('should return the last oil change from the provider', async () => {
+    const lastOilChange = { id: 'o1', odometer: 1000 };
+    mockProvider.getLastOilChange.mockResolvedValue(lastOilChange);
+    const { result } = renderHook(() => useOilChanges('v1'));
+
+    await expect(result.current.getLastOilChange('v1')).resolves.toEqual(lastOilChange);
+    expect(mockProvider.getLastOilChange).toHaveBeenCalledWith('v1');
+  });
 });

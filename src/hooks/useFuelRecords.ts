@@ -1,11 +1,11 @@
-import { withIndexedDbMutationLock } from '../services/indexedDbCoordination';
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
-import { fuelRecordsTable, LocalFuelRecord } from '../services/localDb';
-import { FuelRecord } from '../types';
+import { fuelRecordsTable, type LocalFuelRecord } from '../services/localDb';
+import { IndexedDBFuelRecordProvider, type FuelRecordData } from '../services/providers/IndexedDBFuelRecordProvider';
+import type { FuelRecord } from '../types';
 
-export type FuelRecordData = Omit<FuelRecord, 'id' | 'userId' | 'createdAt'>;
+export type { FuelRecordData };
 
 const toFuelRecord = (record: LocalFuelRecord): FuelRecord => ({
   ...record,
@@ -15,12 +15,14 @@ const toFuelRecord = (record: LocalFuelRecord): FuelRecord => ({
 export function useFuelRecords(vehicleId?: string) {
   const { user } = useAuth();
   const userId = user?.uid ?? 'local';
+  const provider = useMemo(() => new IndexedDBFuelRecordProvider(userId), [userId]);
   const [fuelRecords, setFuelRecords] = useState<FuelRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = await fuelRecordsTable.where('userId').equals(userId).toArray();
+      const records = (await fuelRecordsTable.toArray())
+        .filter((record) => (record.userId ?? 'local') === userId);
       const scopedRecords = vehicleId
         ? records.filter((record) => record.vehicleId === vehicleId)
         : records;
@@ -45,23 +47,13 @@ export function useFuelRecords(vehicleId?: string) {
   const actions = useMemo(
     () => ({
       addFuelRecord: async (data: FuelRecordData) => {
-        await withIndexedDbMutationLock(() => fuelRecordsTable.add({
-          ...data,
-          id: crypto.randomUUID(),
-          userId,
-          createdAt: new Date(),
-        }));
+        await provider.addFuelRecord(data);
       },
       deleteFuelRecord: async (id: string) => {
-        await withIndexedDbMutationLock(async () => {
-          const existing = await fuelRecordsTable.get(id);
-          if (existing?.userId === userId) {
-            await fuelRecordsTable.delete(id);
-          }
-        });
+        await provider.deleteFuelRecord(id);
       },
     }),
-    [userId],
+    [provider],
   );
 
   return {

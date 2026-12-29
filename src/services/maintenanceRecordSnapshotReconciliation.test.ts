@@ -48,7 +48,7 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(identity?.localId).toBe(String(rows[0].id));
   });
 
-  test('preserves local receipt photo references when cloud snapshots omit or empty the list', async () => {
+  test('honors explicit remote photo deletion while preserving references only when the cloud field is absent', async () => {
     await seedIdentities();
     const localId = await maintenanceRecordsTable.add({
       userId: 'user-1', vehicleId: 7, reminderTypeId: 'oil-change',
@@ -64,14 +64,16 @@ describe('Maintenance Record snapshot reconciliation', () => {
     });
 
     await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ receiptPhotos: [] })]);
-    expect((await maintenanceRecordsTable.get(localId))?.receiptPhotos)
-      .toEqual([{ id: 'local-photo-1', size: 1234 }]);
+    expect((await maintenanceRecordsTable.get(localId))?.receiptPhotos).toEqual([]);
 
+    await maintenanceRecordsTable.update(localId, {
+      receiptPhotos: [{ id: 'legacy-local-photo', size: 5678 }],
+    });
     await materializeMaintenanceRecordSnapshot('user-1', [
       snapshot({ revision: 2, receiptPhotos: undefined }),
     ]);
     expect((await maintenanceRecordsTable.get(localId))?.receiptPhotos)
-      .toEqual([{ id: 'local-photo-1', size: 1234 }]);
+      .toEqual([{ id: 'legacy-local-photo', size: 5678 }]);
   });
 
   test('does not overwrite a local record with pending outbox work', async () => {

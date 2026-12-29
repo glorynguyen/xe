@@ -19,7 +19,7 @@ import {
 } from './localDb';
 import {
   collection,
-  getDocs,
+  getDocsFromServer,
   writeBatch,
   doc,
   setDoc,
@@ -31,6 +31,9 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanData } from '../utils/cleanData';
+import { reconcileFuelRecordSnapshots } from './fuelRecordSnapshotReconciliation';
+import { reconcilePartSnapshots } from './partSnapshotReconciliation';
+import { reconcileOilChangeSnapshots } from './oilChangeSnapshotReconciliation';
 import { mapFirestoreVehicleToLocal, mapLocalVehicleToFirestore } from '../utils/vehicleSyncMapper';
 import localDb from './localDb';
 import { nextVehicleRevision, readVehicleRevision } from './vehicleRevision';
@@ -51,6 +54,7 @@ async function persistSyncIdentity(
     | 'vehicleDocument',
   localId: string | number,
   remoteId: string,
+  remoteRevision?: number,
 ): Promise<void> {
   const key = [userId, entityType, String(localId)];
   const existing = await syncIdentityMapTable
@@ -61,6 +65,13 @@ async function persistSyncIdentity(
     if (existing.remoteId !== remoteId) {
       throw new Error(`Conflicting remote identity for ${entityType} ${localId}`);
     }
+    if (remoteRevision !== undefined && existing.id !== undefined &&
+        existing.remoteRevision !== remoteRevision) {
+      await syncIdentityMapTable.update(existing.id, {
+        remoteRevision: Math.max(existing.remoteRevision ?? 0, remoteRevision),
+        updatedAt: new Date(),
+      });
+    }
     return;
   }
   const now = new Date();
@@ -69,6 +80,7 @@ async function persistSyncIdentity(
     entityType,
     localId: String(localId),
     remoteId,
+    ...(remoteRevision !== undefined ? { remoteRevision } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -123,13 +135,16 @@ export class SyncService {
   }
 
   async hasUnclaimedLocalData(): Promise<boolean> {
-    // Only records supported by account sync require an ownership decision.
-    // Legacy oil changes, fuel records and parts are intentionally device-local
-    // and must not force returning users through the conflict screen.
+    // Every device-local domain row needs an explicit ownership decision before
+    // it can participate in account sync. Returning-account recovery still
+    // deliberately excludes these entities; only the explicit claim action owns them.
     const records = await Promise.all([
       vehiclesTable.toArray(),
+      oilChangesTable.toArray(),
       maintenanceRecordsTable.toArray(),
       reminderTypesTable.toArray().then((types) => types.filter((type) => type.isCustom)),
+      fuelRecordsTable.toArray(),
+      partsTable.toArray(),
       inspectionChecklistStatesTable.toArray(),
       inspectionLogsTable.toArray(),
       vehicleDocumentsTable.toArray(),
@@ -227,7 +242,10 @@ export class SyncService {
       'rw',
       [
         vehiclesTable,
+        oilChangesTable,
         maintenanceRecordsTable,
+        fuelRecordsTable,
+        partsTable,
         reminderTypesTable,
         inspectionChecklistStatesTable,
         inspectionLogsTable,
@@ -262,8 +280,11 @@ export class SyncService {
   async checkSyncStatus(): Promise<SyncStatus> {
     const [
       localVehicles,
+      localOilChanges,
       localRecords,
       allLocalTypes,
+      localFuelRecords,
+      localParts,
       localInspectionStates,
       localInspectionLogs,
       localDocs,
@@ -271,10 +292,19 @@ export class SyncService {
       vehiclesTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      oilChangesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       maintenanceRecordsTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       reminderTypesTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      fuelRecordsTable
+        .toArray()
+        .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
+      partsTable
         .toArray()
         .then((records) => records.filter((record) => this.isOwnedLocalRecord(record))),
       inspectionChecklistStatesTable
@@ -292,17 +322,23 @@ export class SyncService {
 
     // Only existence matters here, so fetch at most one doc per collection, in parallel.
     const hasCloudDocs = (collectionName: string) =>
-      getDocs(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
+      getDocsFromServer(query(collection(db, collectionName), where('userId', '==', this.userId), limit(1)));
     const [
       cloudVehicles,
+      cloudOilChanges,
       cloudRecords,
+      cloudFuelRecords,
+      cloudParts,
       cloudTypes,
       cloudInspectionStates,
       cloudInspectionLogs,
       cloudDocs,
     ] = await Promise.all([
       hasCloudDocs('vehicles'),
+      hasCloudDocs('oilChanges'),
       hasCloudDocs('maintenanceRecords'),
+      hasCloudDocs('fuelRecords'),
+      hasCloudDocs('parts'),
       hasCloudDocs('reminderTypes'),
       hasCloudDocs('inspectionChecklistStates'),
       hasCloudDocs('inspectionLogs'),
@@ -318,15 +354,21 @@ export class SyncService {
       migrationCompleted,
       hasLocalData:
         localVehicles.length > 0 ||
+        localOilChanges.length > 0 ||
         localRecords.length > 0 ||
         localTypes.length > 0 ||
+        localFuelRecords.length > 0 ||
+        localParts.length > 0 ||
         localInspectionStates.length > 0 ||
         localInspectionLogs.length > 0 ||
         localDocs.length > 0,
       hasUnclaimedLocalData,
       hasCloudData:
         !cloudVehicles.empty ||
+        !cloudOilChanges.empty ||
         !cloudRecords.empty ||
+        !cloudFuelRecords.empty ||
+        !cloudParts.empty ||
         !cloudTypes.empty ||
         !cloudInspectionStates.empty ||
         !cloudInspectionLogs.empty ||
@@ -351,14 +393,19 @@ export class SyncService {
     let typesMigrated = 0;
 
     try {
-      const pendingOperations = await syncOutboxTable
+      const blockingOperations = await syncOutboxTable
         .where('userId')
         .equals(this.userId)
-        .filter((operation) => operation.status !== 'acknowledged')
+        .filter((operation) =>
+          operation.status !== 'acknowledged' &&
+          !operation.operationId.startsWith(`migration_${this.userId}_fuelRecord_`) &&
+          !operation.operationId.startsWith(`migration_${this.userId}_part_`) &&
+          !operation.operationId.startsWith(`migration_${this.userId}_oilChange_`),
+        )
         .count();
-      if (pendingOperations > 0) {
+      if (blockingOperations > 0) {
         throw new Error(
-          `Cannot run the initial migration while ${pendingOperations} sync operation(s) are pending; replay or reconcile them first.`,
+          `Cannot run the initial migration while ${blockingOperations} non-migration sync operation(s) are pending; replay or reconcile them first.`,
         );
       }
 
@@ -381,9 +428,18 @@ export class SyncService {
       const localDocs = (await vehicleDocumentsTable.toArray()).filter((record) =>
         this.isOwnedLocalRecord(record),
       );
+      const localOilChanges = (await oilChangesTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
+      const localFuelRecords = (await fuelRecordsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
+      const localParts = (await partsTable.toArray()).filter((record) =>
+        this.isOwnedLocalRecord(record),
+      );
 
       console.log(
-        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents`,
+        `Starting migration: ${localVehicles.length} vehicles, ${localRecords.length} maintenance records, ${localTypes.length} custom types, ${localDocs.length} documents, ${localOilChanges.length} legacy Oil Changes, ${localFuelRecords.length} Fuel records, ${localParts.length} Parts`,
       );
 
       // Create maps before writing so Vehicle reminderIntervals can reference
@@ -704,9 +760,40 @@ export class SyncService {
             'vehicleDocuments',
             migrationDocumentId(this.userId, 'vehicleDocument', docObj.id),
           );
-          await setDoc(
-            docRef,
-            cleanData({
+          const existingIdentity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'vehicleDocument', String(docObj.id)])
+            .first();
+          if (existingIdentity && existingIdentity.remoteId !== docRef.id) {
+            throw new Error(`Vehicle Document ${docObj.id} has a conflicting remote identity`);
+          }
+          // A previously acknowledged mapping is already cloud-owned. Do not
+          // overwrite a newer server revision when another entity forces the
+          // user through the keep-local migration path again.
+          if (existingIdentity?.remoteRevision !== undefined && existingIdentity.remoteRevision > 0) {
+            docsMigrated++;
+            continue;
+          }
+          const createOperationId = `migration_${this.userId}_vehicleDocument_${docObj.id}`;
+          const remoteRevision = await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(docRef);
+            if (existing.exists()) {
+              const existingData = existing.data();
+              if (
+                existingData.userId !== this.userId ||
+                existingData.createOperationId !== createOperationId ||
+                existingData.isDeleted === true
+              ) {
+                throw new Error(`Vehicle Document ${docObj.id} already exists without this migration receipt`);
+              }
+              const revision = existingData.revision ?? 0;
+              if (!Number.isSafeInteger(revision) || revision < 0) {
+                throw new Error(`Vehicle Document ${docObj.id} has an invalid remote revision`);
+              }
+              return revision;
+            }
+
+            transaction.set(docRef, cleanData({
               userId: this.userId,
               vehicleId: newVehicleId,
               type: docObj.type,
@@ -725,18 +812,322 @@ export class SyncService {
                 ? Timestamp.fromDate(new Date(docObj.createdAt))
                 : Timestamp.now(),
               updatedAt: Timestamp.now(),
-            }),
-          );
+              revision: 1,
+              createOperationId,
+              lastMutationOperationId: createOperationId,
+              lastMutationRevision: 1,
+              isDeleted: false,
+            }));
+            return 1;
+          });
           await persistSyncIdentity(
             this.userId,
             'vehicleDocument',
             docObj.id,
             docRef.id,
+            remoteRevision,
           );
           docsMigrated++;
         } catch (error) {
           console.error('Error migrating vehicle document:', docObj, error);
           errors.push(`Failed to migrate document: ${docObj.title}`);
+        }
+      }
+
+      // Existing device-local Fuel rows are claimed only after explicit user choice.
+      // Queue them with deterministic IDs after Vehicle identities have been persisted;
+      // the normal account worker owns all subsequent delivery and retry behavior.
+      for (const fuelRecord of localFuelRecords) {
+        try {
+          if (!fuelRecord.id) {
+            errors.push('Failed to migrate Fuel record without an ID');
+            continue;
+          }
+          const localVehicleId = Number(fuelRecord.vehicleId);
+          const remoteVehicleId =
+            vehicleIdMap.get(fuelRecord.vehicleId) ||
+            vehicleIdMap.get(localVehicleId) ||
+            (await syncIdentityMapTable
+              .where('[userId+entityType+localId]')
+              .equals([this.userId, 'vehicle', String(localVehicleId)])
+              .first())?.remoteId;
+          if (!remoteVehicleId) {
+            errors.push(`Failed to migrate Fuel record ${fuelRecord.id}: Vehicle identity not found`);
+            continue;
+          }
+          if (!(fuelRecord.date instanceof Date) ||
+              !Number.isFinite(fuelRecord.date.getTime()) ||
+              !(fuelRecord.createdAt instanceof Date) ||
+              !Number.isFinite(fuelRecord.createdAt.getTime()) ||
+              !Number.isSafeInteger(fuelRecord.odometer) || fuelRecord.odometer < 0 ||
+              !Number.isFinite(fuelRecord.liters) || fuelRecord.liters <= 0 || fuelRecord.liters > 10_000 ||
+              (fuelRecord.totalCost !== undefined && (!Number.isFinite(fuelRecord.totalCost) || fuelRecord.totalCost < 0)) ||
+              (fuelRecord.notes !== undefined && typeof fuelRecord.notes !== 'string') ||
+              typeof fuelRecord.fullTank !== 'boolean') {
+            errors.push(`Failed to migrate Fuel record ${fuelRecord.id}: invalid domain data`);
+            continue;
+          }
+
+          await localDb.transaction(
+            'rw',
+            [fuelRecordsTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'fuelRecord', fuelRecord.id])
+                .first();
+              if (identity && (typeof identity.remoteId !== 'string' || !identity.remoteId.trim())) {
+                throw new Error(`Fuel record ${fuelRecord.id} has an invalid remote identity`);
+              }
+              const remoteId = identity?.remoteId ?? migrationDocumentId(this.userId, 'fuelRecord', fuelRecord.id);
+              if (!identity) {
+                const timestamp = new Date();
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'fuelRecord',
+                  localId: fuelRecord.id,
+                  remoteId,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+
+              const existingOperations = await syncOutboxTable
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'fuelRecord' && operation.localId === fuelRecord.id,
+                )
+                .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Fuel record ${fuelRecord.id} has a blocked migration outbox operation`);
+              }
+              if (existingOperations.length > 0 || identity?.remoteRevision !== undefined) return;
+
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_fuelRecord_${fuelRecord.id}`,
+                userId: this.userId,
+                entityType: 'fuelRecord',
+                localId: fuelRecord.id,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  vehicleId: remoteVehicleId,
+                  date: fuelRecord.date,
+                  odometer: fuelRecord.odometer,
+                  liters: fuelRecord.liters,
+                  ...(fuelRecord.totalCost !== undefined ? { totalCost: fuelRecord.totalCost } : {}),
+                  fullTank: fuelRecord.fullTank,
+                  ...(fuelRecord.notes !== undefined ? { notes: fuelRecord.notes } : {}),
+                  createdAt: fuelRecord.createdAt,
+                },
+                dependsOnOperationIds: [],
+                createdAt: fuelRecord.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing Fuel record migration:', fuelRecord, error);
+          errors.push(`Failed to migrate Fuel record: ${fuelRecord.id}`);
+        }
+      }
+
+      // Queue explicitly claimed Parts only after parent Vehicle IDs are known.
+      // Quantity is migrated as an absolute initial value; subsequent changes use
+      // revision-checked absolute targets rather than replayed increments.
+      for (const part of localParts) {
+        try {
+          if (!part.id || typeof part.name !== 'string' || !part.name.trim() ||
+              !Number.isFinite(part.quantity) || part.quantity < 0 ||
+              (part.minQuantity !== undefined && (!Number.isFinite(part.minQuantity) || part.minQuantity < 0)) ||
+              (part.cost !== undefined && (!Number.isFinite(part.cost) || part.cost < 0)) ||
+              !(part.createdAt instanceof Date) || !Number.isFinite(part.createdAt.getTime()) ||
+              !(part.updatedAt instanceof Date) || !Number.isFinite(part.updatedAt.getTime())) {
+            errors.push(`Failed to migrate Part ${part.id}: invalid domain data`);
+            continue;
+          }
+          let remoteVehicleId: string | undefined;
+          if (part.vehicleId) {
+            const localVehicleId = Number(part.vehicleId);
+            remoteVehicleId =
+              vehicleIdMap.get(part.vehicleId) ||
+              vehicleIdMap.get(localVehicleId) ||
+              (await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'vehicle', String(localVehicleId)])
+                .first())?.remoteId;
+            if (!remoteVehicleId) {
+              errors.push(`Failed to migrate Part ${part.id}: Vehicle identity not found`);
+              continue;
+            }
+          }
+
+          await localDb.transaction(
+            'rw',
+            [partsTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'part', part.id])
+                .first();
+              if (identity && (typeof identity.remoteId !== 'string' || !identity.remoteId.trim())) {
+                throw new Error(`Part ${part.id} has an invalid remote identity`);
+              }
+              const remoteId = identity?.remoteId ?? migrationDocumentId(this.userId, 'part', part.id);
+              const existingOperations = await syncOutboxTable
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'part' && operation.localId === part.id,
+                )
+                .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Part ${part.id} has a blocked migration outbox operation`);
+              }
+              if (existingOperations.length > 0) return;
+              if (identity?.remoteRevision !== undefined) return;
+              if (!identity) {
+                const timestamp = new Date();
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'part',
+                  localId: part.id,
+                  remoteId,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+              await partsTable.update(part.id, { syncRevision: 1 });
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_part_${part.id}`,
+                userId: this.userId,
+                entityType: 'part',
+                localId: part.id,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  ...(remoteVehicleId ? { vehicleId: remoteVehicleId } : {}),
+                  name: part.name,
+                  ...(part.partNumber !== undefined ? { partNumber: part.partNumber } : {}),
+                  quantity: part.quantity,
+                  ...(part.minQuantity !== undefined ? { minQuantity: part.minQuantity } : {}),
+                  ...(part.purchaseDate !== undefined ? { purchaseDate: part.purchaseDate } : {}),
+                  ...(part.cost !== undefined ? { cost: part.cost } : {}),
+                  ...(part.notes !== undefined ? { notes: part.notes } : {}),
+                  createdAt: part.createdAt,
+                  updatedAt: part.updatedAt,
+                },
+                baseRevision: 0,
+                dependsOnOperationIds: [],
+                createdAt: part.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing Part migration:', part, error);
+          errors.push(`Failed to migrate Part: ${part.id}`);
+        }
+      }
+
+      // Explicitly claimed legacy oil changes retain their original collection and
+      // numeric Dexie IDs. They are queued, never converted into Maintenance Records.
+      for (const oilChange of localOilChanges) {
+        try {
+          if (!oilChange.id || !Number.isSafeInteger(oilChange.id) ||
+              !(oilChange.date instanceof Date) || !Number.isFinite(oilChange.date.getTime()) ||
+              !(oilChange.createdAt instanceof Date) || !Number.isFinite(oilChange.createdAt.getTime()) ||
+              !Number.isSafeInteger(oilChange.odometer) || oilChange.odometer < 0 ||
+              (oilChange.notes !== undefined && typeof oilChange.notes !== 'string')) {
+            errors.push(`Failed to migrate legacy Oil Change ${oilChange.id}: invalid domain data`);
+            continue;
+          }
+          const localVehicleId = oilChange.vehicleId;
+          const remoteVehicleId =
+            vehicleIdMap.get(String(localVehicleId)) ||
+            vehicleIdMap.get(localVehicleId) ||
+            (await syncIdentityMapTable
+              .where('[userId+entityType+localId]')
+              .equals([this.userId, 'vehicle', String(localVehicleId)])
+              .first())?.remoteId;
+          if (!remoteVehicleId) {
+            errors.push(`Failed to migrate legacy Oil Change ${oilChange.id}: Vehicle identity not found`);
+            continue;
+          }
+
+          const localId = String(oilChange.id);
+          await localDb.transaction(
+            'rw',
+            [oilChangesTable, syncIdentityMapTable, syncOutboxTable],
+            async () => {
+              const identity = await syncIdentityMapTable
+                .where('[userId+entityType+localId]')
+                .equals([this.userId, 'oilChange', localId])
+                .first();
+              if (identity && (!identity.remoteId || !identity.remoteId.trim())) {
+                throw new Error(`Legacy Oil Change ${localId} has an invalid remote identity`);
+              }
+              const existingOperations = await syncOutboxTable
+                .where('userId').equals(this.userId)
+                .filter((operation) =>
+                  operation.entityType === 'oilChange' && operation.localId === localId,
+                )
+                .toArray();
+              const blockedOperation = existingOperations.find((operation) => operation.status === 'blocked');
+              if (blockedOperation) {
+                throw new Error(`Legacy Oil Change ${localId} has a blocked migration outbox operation`);
+              }
+              if (existingOperations.length > 0) {
+                if (!identity) {
+                  throw new Error(`Legacy Oil Change ${localId} has outbox history but no identity-map entry`);
+                }
+                return;
+              }
+              if (identity?.remoteRevision !== undefined) return;
+              const timestamp = new Date();
+              const remoteId = identity?.remoteId ?? `legacy_${this.userId}_oilChange_${crypto.randomUUID()}`;
+              if (!identity) {
+                await syncIdentityMapTable.add({
+                  userId: this.userId,
+                  entityType: 'oilChange',
+                  localId,
+                  remoteId,
+                  createdAt: timestamp,
+                  updatedAt: timestamp,
+                });
+              }
+              await oilChangesTable.update(oilChange.id!, { syncRevision: 1 });
+              await syncOutboxTable.add({
+                operationId: `migration_${this.userId}_oilChange_${localId}`,
+                userId: this.userId,
+                entityType: 'oilChange',
+                localId,
+                remoteId,
+                operationType: 'create',
+                payload: {
+                  userId: this.userId,
+                  vehicleId: remoteVehicleId,
+                  date: oilChange.date,
+                  odometer: oilChange.odometer,
+                  ...(oilChange.notes !== undefined ? { notes: oilChange.notes } : {}),
+                  createdAt: oilChange.createdAt,
+                },
+                baseRevision: 0,
+                dependsOnOperationIds: [],
+                createdAt: oilChange.createdAt,
+                status: 'pending',
+                attemptCount: 0,
+              });
+            },
+          );
+        } catch (error) {
+          console.error('Error queuing legacy Oil Change migration:', oilChange, error);
+          errors.push(`Failed to migrate legacy Oil Change: ${oilChange.id}`);
         }
       }
 
@@ -779,7 +1170,10 @@ export class SyncService {
   private async clearLocalDataWithinTransaction(): Promise<void> {
     const belongsToThisAccount = (record: { userId?: string }) => this.isOwnedLocalRecord(record);
     await vehiclesTable.toCollection().filter(belongsToThisAccount).delete();
+    await oilChangesTable.toCollection().filter(belongsToThisAccount).delete();
     await maintenanceRecordsTable.toCollection().filter(belongsToThisAccount).delete();
+    await fuelRecordsTable.toCollection().filter(belongsToThisAccount).delete();
+    await partsTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionChecklistStatesTable.toCollection().filter(belongsToThisAccount).delete();
     await inspectionLogsTable.toCollection().filter(belongsToThisAccount).delete();
     await vehicleDocumentsTable.toCollection().filter(belongsToThisAccount).delete();
@@ -801,7 +1195,10 @@ export class SyncService {
       'rw',
       [
         vehiclesTable,
+        oilChangesTable,
         maintenanceRecordsTable,
+        fuelRecordsTable,
+        partsTable,
         reminderTypesTable,
         inspectionChecklistStatesTable,
         inspectionLogsTable,
@@ -832,17 +1229,23 @@ export class SyncService {
   async downloadCloudDataToLocal(): Promise<void> {
     try {
       const userDocs = (collectionName: string) =>
-        getDocs(query(collection(db, collectionName), where('userId', '==', this.userId)));
+        getDocsFromServer(query(collection(db, collectionName), where('userId', '==', this.userId)));
       const [
         vehiclesSnapshot,
+        oilChangesSnapshot,
         recordsSnapshot,
+        fuelRecordsSnapshot,
+        partsSnapshot,
         typesSnapshot,
         inspectionStatesSnapshot,
         inspectionLogsSnapshot,
         docsSnapshot,
       ] = await Promise.all([
         userDocs('vehicles'),
+        userDocs('oilChanges'),
         userDocs('maintenanceRecords'),
+        userDocs('fuelRecords'),
+        userDocs('parts'),
         userDocs('reminderTypes'),
         userDocs('inspectionChecklistStates'),
         userDocs('inspectionLogs'),
@@ -859,7 +1262,10 @@ export class SyncService {
         'rw',
         [
           vehiclesTable,
+          oilChangesTable,
           maintenanceRecordsTable,
+          fuelRecordsTable,
+          partsTable,
           reminderTypesTable,
           inspectionChecklistStatesTable,
           inspectionLogsTable,
@@ -1046,6 +1452,31 @@ export class SyncService {
 
           for (const docSnap of docsSnapshot.docs) {
             const data = docSnap.data();
+            const createdAt = data.createdAt?.toDate() || new Date();
+            const updatedAt = data.updatedAt?.toDate() || new Date();
+            const remoteRevision = data.revision ?? 0;
+            if (!Number.isSafeInteger(remoteRevision) || remoteRevision < 0) {
+              throw new Error(`Vehicle Document ${docSnap.id} has an invalid revision`);
+            }
+
+            // Vehicle Documents use soft-delete tombstones. Never materialize a
+            // tombstone as an active local row during full-cache replacement.
+            // Keep its identity watermark so an older active snapshot cannot
+            // resurrect the document before the live snapshot listener runs.
+            if (data.isDeleted === true) {
+              await syncIdentityMapTable.add({
+                userId: this.userId,
+                entityType: 'vehicleDocument',
+                localId: docSnap.id,
+                remoteId: docSnap.id,
+                remoteRevision,
+                remoteDeleted: true,
+                createdAt,
+                updatedAt,
+              });
+              continue;
+            }
+
             const localVehicleId = vehicleIdMap.get(data.vehicleId);
             if (!localVehicleId) {
               throw new Error(
@@ -1066,18 +1497,46 @@ export class SyncService {
               currency: data.currency,
               notes: data.notes,
               receiptPhotos: data.receiptPhotos || [],
-              createdAt: data.createdAt?.toDate() || new Date(),
-              updatedAt: data.updatedAt?.toDate() || new Date(),
+              createdAt,
+              updatedAt,
             });
             await syncIdentityMapTable.add({
               userId: this.userId,
               entityType: 'vehicleDocument',
               localId: docSnap.id,
               remoteId: docSnap.id,
-              createdAt: new Date(),
-              updatedAt: new Date(),
+              remoteRevision,
+              remoteDeleted: false,
+              createdAt,
+              updatedAt,
             });
           }
+
+          // Reconcile all entity snapshots inside the same outer Dexie transaction.
+          // The reconcilers use nested transactions over subsets of these tables;
+          // Dexie joins them to this transaction so any failure rolls back the
+          // complete cache replacement instead of publishing a partial account view.
+          await reconcileFuelRecordSnapshots(
+            this.userId,
+            fuelRecordsSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
+          await reconcilePartSnapshots(
+            this.userId,
+            partsSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
+          await reconcileOilChangeSnapshots(
+            this.userId,
+            oilChangesSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              data: docSnap.data(),
+            })),
+          );
         },
       );
       });

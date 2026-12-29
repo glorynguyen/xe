@@ -137,12 +137,12 @@ export async function materializeVehicleSnapshot(
           }
           const localId = isValidLocalId(identity.localId);
           const pendingOperations = await syncOutboxTable
-            .where('[userId+entityType+localId+sequence]')
-            .between(
-              [userId, 'vehicle', identity.localId, 0],
-              [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+            .where('userId').equals(userId)
+            .filter((operation) =>
+              operation.entityType === 'vehicle' &&
+              operation.localId === identity.localId &&
+              operation.status !== 'acknowledged',
             )
-            .filter((operation) => operation.status !== 'acknowledged')
             .count();
           if (pendingOperations > 0) {
             result.skippedPending += 1;
@@ -155,6 +155,10 @@ export async function materializeVehicleSnapshot(
             );
           }
           const tombstoneRevision = readVehicleRevision(snapshot.data.revision);
+          if (tombstoneRevision < (identity.remoteRevision ?? 0)) {
+            result.skippedStale += 1;
+            continue;
+          }
           if (localVehicle && tombstoneRevision < (localVehicle.syncRevision ?? 0)) {
             result.skippedStale += 1;
             continue;
@@ -165,7 +169,25 @@ export async function materializeVehicleSnapshot(
               syncRevision: tombstoneRevision,
             });
           }
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'vehicle', snapshot.id])
+            .modify({
+              remoteRevision: Math.max(identity.remoteRevision ?? 0, tombstoneRevision),
+              remoteDeleted: true,
+              updatedAt: new Date(now.getTime()),
+            });
           result.ignoredDeleting += 1;
+          continue;
+        }
+
+        const snapshotRevision = readVehicleRevision(snapshot.data.revision);
+        if (identity?.remoteDeleted === true) {
+          result.skippedStale += 1;
+          continue;
+        }
+        if (identity?.remoteRevision !== undefined && snapshotRevision < identity.remoteRevision) {
+          result.skippedStale += 1;
           continue;
         }
 
@@ -202,12 +224,12 @@ export async function materializeVehicleSnapshot(
             const candidate = candidates[0];
             const localId = candidate.id!;
             const pendingOperations = await syncOutboxTable
-              .where('[userId+entityType+localId+sequence]')
-              .between(
-                [userId, 'vehicle', String(localId), 0],
-                [userId, 'vehicle', String(localId), Number.MAX_SAFE_INTEGER],
+              .where('userId').equals(userId)
+              .filter((operation) =>
+                operation.entityType === 'vehicle' &&
+                operation.localId === String(localId) &&
+                operation.status !== 'acknowledged',
               )
-              .filter((operation) => operation.status !== 'acknowledged')
               .count();
             if (pendingOperations > 0) {
               result.skippedPending += 1;
@@ -219,6 +241,8 @@ export async function materializeVehicleSnapshot(
               entityType: 'vehicle',
               localId: String(localId),
               remoteId: snapshot.id,
+              remoteRevision: snapshotRevision,
+              remoteDeleted: false,
               createdAt: timestamp,
               updatedAt: timestamp,
             });
@@ -247,6 +271,8 @@ export async function materializeVehicleSnapshot(
             entityType: 'vehicle',
             localId: String(localId),
             remoteId: snapshot.id,
+            remoteRevision: snapshotRevision,
+            remoteDeleted: false,
             createdAt: timestamp,
             updatedAt: timestamp,
           });
@@ -258,12 +284,12 @@ export async function materializeVehicleSnapshot(
         const localId = isValidLocalId(identity.localId);
         const localVehicle = await vehiclesTable.get(localId);
         const pendingOperations = await syncOutboxTable
-          .where('[userId+entityType+localId+sequence]')
-          .between(
-            [userId, 'vehicle', identity.localId, 0],
-            [userId, 'vehicle', identity.localId, Number.MAX_SAFE_INTEGER],
+          .where('userId').equals(userId)
+          .filter((operation) =>
+            operation.entityType === 'vehicle' &&
+            operation.localId === identity.localId &&
+            operation.status !== 'acknowledged',
           )
-          .filter((operation) => operation.status !== 'acknowledged')
           .count();
 
         if (pendingOperations > 0) {
@@ -282,6 +308,14 @@ export async function materializeVehicleSnapshot(
           // Identity survives cache eviction. Recreate the same local key instead
           // of allocating a new key and leaving the identity pointing nowhere.
           await vehiclesTable.add(remoteVehicle, localId);
+          await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'vehicle', snapshot.id])
+            .modify({
+              remoteRevision: snapshotRevision,
+              remoteDeleted: false,
+              updatedAt: new Date(now.getTime()),
+            });
           result.inserted += 1;
           continue;
         }
@@ -296,6 +330,14 @@ export async function materializeVehicleSnapshot(
         }
 
         await vehiclesTable.update(localId, remoteVehicle as Partial<LocalVehicle>);
+        await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([userId, 'vehicle', snapshot.id])
+          .modify({
+            remoteRevision: snapshotRevision,
+            remoteDeleted: false,
+            updatedAt: new Date(now.getTime()),
+          });
         result.updated += 1;
       }
     },

@@ -1,24 +1,8 @@
-import { AuthUser } from '../../types';
-import { IOilChangeProvider } from './types';
+import type { AuthUser } from '../../types';
+import type { IOilChangeProvider } from './types';
 import { IndexedDBOilChangeProvider } from './IndexedDBOilChangeProvider';
-import { FirestoreOilChangeProvider } from './FirestoreOilChangeProvider';
 
-
-/**
- * Returns the appropriate oil change data provider based on user status and connectivity.
- * @param user The current authenticated user, or null.
- * @param isOffline The current network status.
- * @returns An implementation of IOilChangeProvider.
- */
-export function getOilChangeProvider(
-  user: AuthUser | null,
-  isOffline: boolean,
-): IOilChangeProvider {
-  if (user && !isOffline) {
-    // For online, authenticated users, use Firestore
-    return new FirestoreOilChangeProvider(user.uid);
-  }
-
-  // For offline users or users without an account, use IndexedDB
+/** Legacy Oil Changes remain a distinct Dexie-first entity regardless of connectivity. */
+export function getOilChangeProvider(user: AuthUser | null): IOilChangeProvider {
   return new IndexedDBOilChangeProvider(user?.uid ?? 'local');
 }

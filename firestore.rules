@@ -80,6 +80,33 @@ service cloud.firestore {
         && request.resource.data.get('isDeleted', false) in [false, true]
       );
     }
+    function vehicleDocumentCreateReceiptValid() {
+      return request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+    }
+    function vehicleDocumentCreateReceiptUnchanged() {
+      return ('createOperationId' in request.resource.data)
+          == ('createOperationId' in resource.data)
+        && request.resource.data.get('createOperationId', null)
+          == resource.data.get('createOperationId', null);
+    }
+    function vehicleDocumentMutationReceiptValid() {
+      return request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.get('revision', 0) + 1
+        && request.resource.data.lastMutationOperationId is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && request.resource.data.lastMutationRevision == request.resource.data.revision
+        && vehicleDocumentCreateReceiptUnchanged()
+        && resource.data.get('isDeleted', false) == false
+        && request.resource.data.get('isDeleted', false) in [false, true];
+    }
     function inspectionCreateReceiptUnchanged() {
       return ('createOperationId' in request.resource.data)
           == ('createOperationId' in resource.data)
@@ -227,10 +254,25 @@ service cloud.firestore {
       allow list: if isOwnerExisting() || isAdmin();
     }
     match /oilChanges/{changeId} {
-      allow create: if canCreateVehicleChild(false);
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
-      allow list: if isAdmin();
+      // Legacy oil changes remain a distinct collection but use the same durable
+      // revision/receipt contract as the other local-first child entities.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow create: if canCreateVehicleChild(false)
+        && request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false)
+        && maintenanceRecordMutationReceiptValid();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /maintenanceRecords/{recordId} {
       // Missing IDs reveal no record data; transaction gets can distinguish first create from retry.
@@ -247,7 +289,7 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
       allow update: if canUpdateVehicleChild(false)
         && maintenanceRecordMutationReceiptValid();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /receiptPhotoJobs/{jobId} {
       function hasMatchingMaintenanceRecordAfterWrite() {
@@ -378,7 +420,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /inspectionLogs/{logId} {
       // A missing persisted log ID reveals no data. Permit authenticated get()
@@ -389,7 +431,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /reminderTypes/{typeId} {
       allow create: if canCreateVehicleChild(true);
@@ -404,17 +446,59 @@ service cloud.firestore {
       // and unscoped collection queries denied by the owner predicate.
       allow list: if isOwnerExisting() || isAdmin();
     }
+    match /parts/{partId} {
+      // Parts may be Vehicle-scoped or account-wide. Missing IDs reveal no data;
+      // allow authenticated get() for idempotent transaction retries.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow create: if canCreateVehicleChild(true)
+        && request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(true)
+        && maintenanceRecordMutationReceiptValid();
+      allow list: if isOwnerExisting() || isAdmin();
+    }
+    match /fuelRecords/{fuelRecordId} {
+      // Missing IDs disclose no record data; permit transaction get() for idempotent create retries.
+      allow get: if resource == null
+        ? isAuthenticated()
+        : isOwnerExisting() || isAdmin();
+      allow create: if canCreateVehicleChild(false)
+        && request.resource.data.revision is int
+        && request.resource.data.revision == 1
+        && request.resource.data.createOperationId is string
+        && request.resource.data.createOperationId.size() > 0
+        && request.resource.data.createOperationId.size() <= 128
+        && request.resource.data.lastMutationOperationId == request.resource.data.createOperationId
+        && request.resource.data.lastMutationRevision == 1
+        && request.resource.data.get('isDeleted', false) == false;
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false)
+        && maintenanceRecordMutationReceiptValid();
+      allow list: if isOwnerExisting() || isAdmin();
+    }
     match /vehicleDocuments/{docId} {
-      allow create: if canCreateVehicleChild(false);
+      allow create: if canCreateVehicleChild(false) && vehicleDocumentCreateReceiptValid();
       // Missing document IDs reveal no document data. Permit authenticated get()
       // so idempotent outbox transactions can distinguish first create from retry.
       // Existing documents remain owner/admin-only; existing list permissions are unchanged.
       allow get: if resource == null
         ? isAuthenticated()
         : isOwnerExisting() || isAdmin();
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false);
-      allow list: if isAdmin();
+      allow read: if isOwnerExisting() || isAdmin();
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if canUpdateVehicleChild(false) && vehicleDocumentMutationReceiptValid();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /feedback/{feedbackId} {
       allow create: if isAuthenticated() && isValidFeedback();

@@ -175,23 +175,6 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     ).map((entry) => entry.operationType);
   }).toEqual(['create', 'update']);
 
-  // Inspection remains out of scope and must not be dispatched by this rollout.
-  await page.evaluate(async (uid) => {
-    const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-    await syncOutboxTable.add({
-      operationId: `vehicle-document-sentinel-${uid}`,
-      userId: uid,
-      entityType: 'vehicleDocument',
-      localId: 'sentinel',
-      remoteId: 'sentinel',
-      operationType: 'create',
-      payload: { userId: uid },
-      createdAt: new Date(),
-      status: 'pending',
-      attemptCount: 0,
-    });
-  }, user.localId);
-
   await expect.poll(async () => {
     const outbox = await readIndexedDB(page, DB_NAME, 'syncOutbox') as Array<{
       operationId: string; entityType: string; status: string;
@@ -347,20 +330,22 @@ test('Vehicle CRUD is local-first offline and replays create/update/delete to Fi
     }>;
     const vehicleOperations = outbox.filter((entry) => entry.entityType === 'vehicle');
     const maintenanceOperations = outbox.filter((entry) => entry.entityType === 'maintenanceRecord');
-    const sentinel = outbox.find((entry) => entry.operationId === `vehicle-document-sentinel-${user.localId}`);
+    const oilChangeOperations = outbox.filter((entry) => entry.entityType === 'oilChange');
     return {
       vehicleStatuses: vehicleOperations.map((entry) => entry.status).sort(),
       revisions: vehicleOperations.map((entry) => entry.acknowledgedRevision).sort(),
       maintenanceStatuses: maintenanceOperations.map((entry) => entry.status).sort(),
       maintenanceRevisions: maintenanceOperations.map((entry) => entry.acknowledgedRevision).sort(),
-      sentinelStatus: sentinel?.status,
+      oilChangeOperations: oilChangeOperations.map((entry) => entry.status),
     };
   }).toEqual({
     vehicleStatuses: ['acknowledged', 'acknowledged'],
     revisions: [1, 2],
     maintenanceStatuses: ['acknowledged', 'acknowledged'],
     maintenanceRevisions: [1, 2],
-    sentinelStatus: 'pending',
+    // This Vehicle/Maintenance-only scenario must not synthesize legacy
+    // Oil Change work as a side effect of sign-in or snapshot reconciliation.
+    oilChangeOperations: [],
   });
   await expect.poll(async () => {
     const vehicles = await readIndexedDB(page, DB_NAME, 'vehicles') as Array<{

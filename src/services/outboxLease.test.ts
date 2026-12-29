@@ -10,6 +10,12 @@ const mocks = vi.hoisted(() => ({
   where: vi.fn(),
   vehicleGet: vi.fn(),
   vehicleUpdate: vi.fn(),
+  identityFirst: vi.fn(),
+  identityUpdate: vi.fn(),
+  partGet: vi.fn(),
+  partUpdate: vi.fn(),
+  oilChangeGet: vi.fn(),
+  oilChangeUpdate: vi.fn(),
 }));
 
 vi.mock('./localDb', () => ({
@@ -23,6 +29,12 @@ vi.mock('./localDb', () => ({
     get: mocks.vehicleGet,
     update: mocks.vehicleUpdate,
   },
+  syncIdentityMapTable: {
+    where: () => ({ equals: () => ({ first: mocks.identityFirst }) }),
+    update: mocks.identityUpdate,
+  },
+  partsTable: { get: mocks.partGet, update: mocks.partUpdate },
+  oilChangesTable: { get: mocks.oilChangeGet, update: mocks.oilChangeUpdate },
 }));
 
 import { blockPendingOutboxOperation, claimOutboxOperation, finishOutboxClaim, renewOutboxClaim } from './outboxLease';
@@ -54,6 +66,12 @@ describe('blockPendingOutboxOperation', () => {
     mocks.update.mockResolvedValue(1);
     mocks.vehicleGet.mockResolvedValue(undefined);
     mocks.vehicleUpdate.mockResolvedValue(1);
+    mocks.identityFirst.mockResolvedValue({ id: 17, userId: 'account-a', remoteRevision: 1 });
+    mocks.identityUpdate.mockResolvedValue(1);
+    mocks.partGet.mockResolvedValue({ id: 'part-1', userId: 'account-a', syncRevision: 1 });
+    mocks.partUpdate.mockResolvedValue(1);
+    mocks.oilChangeGet.mockResolvedValue({ id: 7, userId: 'account-a', syncRevision: 1 });
+    mocks.oilChangeUpdate.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _table, callback) => callback());
     mocks.where.mockImplementation((index: string) => ({
       equals: (value: string | unknown[]) => ({
@@ -66,19 +84,11 @@ describe('blockPendingOutboxOperation', () => {
           return [];
         },
         first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
-      }),
-      between: (lower: unknown[], upper: unknown[], includeLower: boolean, includeUpper: boolean) => ({
-        toArray: async () => {
-          const [userId, entityType, localId, lowerSequence] = lower as [string, string, string, number];
-          const [, , , upperSequence] = upper as [string, string, string, number];
-          return mocks.accountEntries.filter((row) => {
-            if (row.userId !== userId || row.entityType !== entityType || row.localId !== localId) return false;
-            const sequence = row.sequence as number;
-            const aboveLower = includeLower ? sequence >= lowerSequence : sequence > lowerSequence;
-            const belowUpper = includeUpper ? sequence <= upperSequence : sequence < upperSequence;
-            return aboveLower && belowUpper;
-          });
-        },
+        filter: (predicate: (row: Record<string, unknown>) => boolean) => ({
+          toArray: async () => mocks.accountEntries.filter((row) =>
+            row.userId === value && predicate(row),
+          ),
+        }),
       }),
     }));
   });
@@ -178,6 +188,12 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       id: 7, userId: 'account-a', nickname: 'newer local edit', syncRevision: 1,
     });
     mocks.vehicleUpdate.mockResolvedValue(1);
+    mocks.identityFirst.mockResolvedValue({ id: 17, userId: 'account-a', remoteRevision: 1 });
+    mocks.identityUpdate.mockResolvedValue(1);
+    mocks.partGet.mockResolvedValue({ id: 'part-1', userId: 'account-a', syncRevision: 1 });
+    mocks.partUpdate.mockResolvedValue(1);
+    mocks.oilChangeGet.mockResolvedValue({ id: 7, userId: 'account-a', syncRevision: 1 });
+    mocks.oilChangeUpdate.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _tables, callback) => callback());
   });
 
@@ -197,6 +213,235 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       acknowledgedRevision: 2,
     }));
     expect(mocks.vehicleUpdate).toHaveBeenCalledWith(7, { syncRevision: 2 });
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 2,
+      remoteDeleted: false,
+    }));
+  });
+
+  test('persists the Vehicle delete tombstone before a later snapshot can recreate the row', async () => {
+    mocks.target = operation({
+      entityType: 'vehicle',
+      localId: '7',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'vehicle-delete-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'vehicle-delete-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 3 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 3,
+      remoteDeleted: true,
+    }));
+  });
+
+  test('persists the acknowledged Part revision so a skipped in-flight snapshot cannot roll back local state', async () => {
+    mocks.target = operation({
+      entityType: 'part',
+      localId: 'part-1',
+      operationType: 'update',
+      status: 'inFlight',
+      claimToken: 'part-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'part-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 2 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 2,
+      updatedAt: expect.any(Date),
+    }));
+    expect(mocks.partUpdate).toHaveBeenCalledWith('part-1', { syncRevision: 2 });
+  });
+
+  test('persists a Fuel tombstone on delete ACK even when parent cascade supplies no revision', async () => {
+    mocks.target = operation({
+      entityType: 'fuelRecord',
+      localId: 'fuel-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'fuel-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'fuel-lease',
+      status: 'acknowledged',
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteDeleted: true,
+      updatedAt: expect.any(Date),
+    }));
+    expect(mocks.identityUpdate.mock.calls[0][1]).not.toHaveProperty('remoteRevision');
+  });
+
+  test('persists a Maintenance Record delete tombstone with its acknowledged revision', async () => {
+    mocks.target = operation({
+      entityType: 'maintenanceRecord',
+      localId: 'record-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'maintenance-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'maintenance-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 4 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 4,
+      remoteDeleted: true,
+    }));
+  });
+
+  test('persists the server-acknowledged Vehicle Document revision on update ACK', async () => {
+    const updatedAt = new Date('2026-12-27T10:01:00.000Z');
+    mocks.target = operation({
+      entityType: 'vehicleDocument',
+      localId: 'document-1',
+      operationType: 'update',
+      payload: { updatedAt },
+      status: 'inFlight',
+      claimToken: 'document-update-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'document-update-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 5 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 5,
+    }));
+  });
+
+  test('persists the server-acknowledged Vehicle Document revision and delete tombstone', async () => {
+    mocks.target = operation({
+      entityType: 'vehicleDocument',
+      localId: 'document-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'document-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'document-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 7 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 7,
+      remoteDeleted: true,
+    }));
+  });
+
+  test('persists a Maintenance Record delete tombstone with its acknowledged revision', async () => {
+    mocks.target = operation({
+      entityType: 'maintenanceRecord',
+      localId: 'record-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'maintenance-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'maintenance-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 4 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 4,
+      remoteDeleted: true,
+    }));
+  });
+
+  test('persists a Vehicle Document delete tombstone when its adapter has no numeric revision', async () => {
+    mocks.target = operation({
+      entityType: 'vehicleDocument',
+      localId: 'document-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'document-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'document-lease',
+      status: 'acknowledged',
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteDeleted: true,
+    }));
+  });
+
+  test('advances the Legacy Oil Change revision and preserves its numeric local key', async () => {
+    mocks.target = operation({
+      entityType: 'oilChange',
+      localId: '7',
+      operationType: 'update',
+      status: 'inFlight',
+      claimToken: 'oil-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'oil-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 3 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 3,
+    }));
+    expect(mocks.oilChangeUpdate).toHaveBeenCalledWith(7, { syncRevision: 3 });
   });
 
   test('never updates a local row owned by another account', async () => {
@@ -236,19 +481,11 @@ describe('outbox lease transaction clock and fencing', () => {
           return [];
         },
         first: async () => index === 'operationId' ? mocks.dependencies.get(value as string) : undefined,
-      }),
-      between: (lower: unknown[], upper: unknown[], includeLower: boolean, includeUpper: boolean) => ({
-        toArray: async () => {
-          const [userId, entityType, localId, lowerSequence] = lower as [string, string, string, number];
-          const [, , , upperSequence] = upper as [string, string, string, number];
-          return mocks.accountEntries.filter((row) => {
-            if (row.userId !== userId || row.entityType !== entityType || row.localId !== localId) return false;
-            const sequence = row.sequence as number;
-            const aboveLower = includeLower ? sequence >= lowerSequence : sequence > lowerSequence;
-            const belowUpper = includeUpper ? sequence <= upperSequence : sequence < upperSequence;
-            return aboveLower && belowUpper;
-          });
-        },
+        filter: (predicate: (row: Record<string, unknown>) => boolean) => ({
+          toArray: async () => mocks.accountEntries.filter((row) =>
+            row.userId === value && predicate(row),
+          ),
+        }),
       }),
     }));
   });

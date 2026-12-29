@@ -78,6 +78,7 @@ test('Vehicle Document outbox adapter enforces ownership, parent lifecycle, rece
       ...create,
       operationId: `document-update-${uniqueId}`,
       operationType: 'update' as const,
+      baseRevision: 1,
       payload: { ...create.payload, title: 'Renewed insurance policy' },
     };
     const updated = await deliverVehicleDocumentMutation(db, update);
@@ -87,6 +88,7 @@ test('Vehicle Document outbox adapter enforces ownership, parent lifecycle, rece
       ...create,
       operationId: `document-delete-${uniqueId}`,
       operationType: 'delete' as const,
+      baseRevision: 2,
       payload: { vehicleId },
     };
     const deleted = await deliverVehicleDocumentMutation(db, deletion);
@@ -121,13 +123,14 @@ test('Vehicle Document outbox adapter enforces ownership, parent lifecycle, rece
   expect(response.ok()).toBe(true);
   const document = await response.json();
 
-  expect(result.created).toEqual({ status: 'acknowledged', alreadyApplied: false });
-  expect(result.createRetry).toEqual({ status: 'acknowledged', alreadyApplied: true });
-  expect(result.updated).toEqual({ status: 'acknowledged', alreadyApplied: false });
-  expect(result.updateRetry).toEqual({ status: 'acknowledged', alreadyApplied: true });
-  expect(result.deleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
-  expect(result.deleteRetry).toEqual({ status: 'acknowledged', alreadyApplied: true });
+  expect(result.created).toEqual({ status: 'acknowledged', revision: 1, alreadyApplied: false });
+  expect(result.createRetry).toEqual({ status: 'acknowledged', revision: 1, alreadyApplied: true });
+  expect(result.updated).toEqual({ status: 'acknowledged', revision: 2, alreadyApplied: false });
+  expect(result.updateRetry).toEqual({ status: 'acknowledged', revision: 2, alreadyApplied: true });
+  expect(result.deleted).toEqual({ status: 'acknowledged', revision: 3, alreadyApplied: false });
+  expect(result.deleteRetry).toEqual({ status: 'acknowledged', revision: 3, alreadyApplied: true });
   expect(result.occupiedIdConflict).toBe(true);
   expect(document.fields.isDeleted.booleanValue).toBe(true);
+  expect(document.fields.revision.integerValue).toBe('3');
   expect(document.fields.lastMutationOperationId.stringValue).toBe(`document-delete-${uniqueId}`);
 });

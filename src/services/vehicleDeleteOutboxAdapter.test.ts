@@ -90,7 +90,7 @@ describe('deliverVehicleDelete', () => {
         revision: 5,
       }),
     );
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
     expect(mockWhere).toHaveBeenCalledWith('userId', '==', 'account-1');
     expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 'remote-vehicle-1');
   });
@@ -112,7 +112,7 @@ describe('deliverVehicleDelete', () => {
       alreadyApplied: true,
     });
     expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('acknowledges a duplicate delete after another device reserved the tombstone and drains children', async () => {
@@ -132,7 +132,7 @@ describe('deliverVehicleDelete', () => {
       alreadyApplied: true,
     });
     expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('rejects stale base revisions before reserving deletion', async () => {
@@ -170,7 +170,7 @@ describe('deliverVehicleDelete', () => {
     expect(mockWhere).toHaveBeenCalledWith('vehicleId', '==', 123);
     expect(mockBatchCommit).toHaveBeenCalledTimes(2);
     expect(mockBatchDelete).toHaveBeenCalledTimes(451);
-    expect(mockGetDocs).toHaveBeenCalledTimes(14);
+    expect(mockGetDocs).toHaveBeenCalledTimes(18);
   });
 
   test('rejects malformed delete intents before remote access', async () => {

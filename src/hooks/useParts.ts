@@ -1,27 +1,29 @@
-import { withIndexedDbMutationLock } from '../services/indexedDbCoordination';
 import { useEffect, useMemo, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { useAuth } from '../contexts/AuthContext';
-import { LocalPart, partsTable } from '../services/localDb';
-import { Part } from '../types';
+import { partsTable, type LocalPart } from '../services/localDb';
+import { IndexedDBPartProvider, type PartData, type PartUpdateData } from '../services/providers/IndexedDBPartProvider';
+import type { Part } from '../types';
 
-export type PartData = Omit<Part, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
-export type PartUpdateData = Partial<PartData>;
+export type { PartData, PartUpdateData };
 
-const toPart = (part: LocalPart): Part => ({
-  ...part,
-  userId: part.userId ?? 'local',
-});
+const toPart = (record: LocalPart): Part => {
+  const { syncRevision: _syncRevision, ...part } = record;
+  void _syncRevision;
+  return { ...part, userId: record.userId ?? 'local' };
+};
 
 export function useParts(vehicleId?: string) {
   const { user } = useAuth();
   const userId = user?.uid ?? 'local';
+  const provider = useMemo(() => new IndexedDBPartProvider(userId), [userId]);
   const [parts, setParts] = useState<Part[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const subscription = liveQuery(async () => {
-      const records = await partsTable.where('userId').equals(userId).toArray();
+      const records = (await partsTable.toArray())
+        .filter((part) => (part.userId ?? 'local') === userId);
       const scopedRecords = vehicleId
         ? records.filter((part) => part.vehicleId === vehicleId)
         : records;
@@ -48,45 +50,19 @@ export function useParts(vehicleId?: string) {
   const actions = useMemo(
     () => ({
       addPart: async (data: PartData) => {
-        const now = new Date();
-        await withIndexedDbMutationLock(() => partsTable.add({
-          ...data,
-          id: crypto.randomUUID(),
-          userId,
-          createdAt: now,
-          updatedAt: now,
-        }));
+        await provider.addPart(data);
       },
       updatePart: async (id: string, updates: PartUpdateData) => {
-        await withIndexedDbMutationLock(async () => {
-          const existing = await partsTable.get(id);
-          if (existing?.userId !== userId) return;
-          await partsTable.update(id, {
-            ...updates,
-            updatedAt: new Date(),
-          });
-        });
+        await provider.updatePart(id, updates);
       },
       adjustPartQuantity: async (id: string, delta: number) => {
-        await withIndexedDbMutationLock(async () => {
-          const existing = await partsTable.get(id);
-          if (existing?.userId !== userId) return;
-          await partsTable.update(id, {
-            quantity: Math.max(0, existing.quantity + delta),
-            updatedAt: new Date(),
-          });
-        });
+        await provider.adjustPartQuantity(id, delta);
       },
       deletePart: async (id: string) => {
-        await withIndexedDbMutationLock(async () => {
-          const existing = await partsTable.get(id);
-          if (existing?.userId === userId) {
-            await partsTable.delete(id);
-          }
-        });
+        await provider.deletePart(id);
       },
     }),
-    [userId],
+    [provider],
   );
 
   return {

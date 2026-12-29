@@ -94,10 +94,9 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
     }
 
     const previousVehicleOperations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'vehicle', String(localVehicleId), 0],
-        [this.userId, 'vehicle', String(localVehicleId), Number.MAX_SAFE_INTEGER],
+      .where('userId').equals(this.userId)
+      .filter((operation) =>
+        operation.entityType === 'vehicle' && operation.localId === String(localVehicleId),
       )
       .toArray();
     const pendingVehicleOperations = previousVehicleOperations.filter(
@@ -115,11 +114,8 @@ export class IndexedDBReminderTypeProvider implements IReminderTypeProvider {
 
   private async getPendingTypeDependencies(localId: string): Promise<string[]> {
     const previousOperations = await syncOutboxTable
-      .where('[userId+entityType+localId+sequence]')
-      .between(
-        [this.userId, 'reminderType', localId, 0],
-        [this.userId, 'reminderType', localId, Number.MAX_SAFE_INTEGER],
-      )
+      .where('userId').equals(this.userId)
+      .filter((operation) => operation.entityType === 'reminderType' && operation.localId === localId)
       .toArray();
     return previousOperations
       .filter((operation) => operation.status !== 'acknowledged')

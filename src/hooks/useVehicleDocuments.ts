@@ -10,21 +10,7 @@ export function useVehicleDocuments(vehicleId?: string) {
   const { user } = useAuth();
   const [documents, setDocuments] = useState<VehicleDocument[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  const provider = useMemo(() => getVehicleDocumentProvider(user, isOffline), [user, isOffline]);
+  const provider = useMemo(() => getVehicleDocumentProvider(user), [user]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

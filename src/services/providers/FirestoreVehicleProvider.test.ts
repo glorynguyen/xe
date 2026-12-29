@@ -112,8 +112,9 @@ describe('FirestoreVehicleProvider', () => {
   });
 
   test('maps active Vehicles and hides tombstones from normal reads', () => {
-    mockOnSnapshot.mockImplementation((_query, callback) => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
+        metadata: { fromCache: false },
         docs: [
           {
             id: 'active-v1',
@@ -155,6 +156,19 @@ describe('FirestoreVehicleProvider', () => {
     );
   });
 
+  test('ignores cache-only snapshots until a complete server snapshot is available', () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({ metadata: { fromCache: true }, docs: [] });
+      return vi.fn();
+    });
+
+    const onUpdate = vi.fn();
+    provider.getVehicles(onUpdate);
+
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(mockMaterializeVehicleSnapshot).not.toHaveBeenCalled();
+  });
+
   test('creates Vehicles with the initial revision and active lifecycle', async () => {
     await provider.addVehicle({ nickname: 'Test Car', model: 'Honda Civic', year: 2022 });
 
@@ -194,7 +208,7 @@ describe('FirestoreVehicleProvider', () => {
         revision: 4,
       }),
     );
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
     expect(mockBatchDelete).not.toHaveBeenCalled();
   });
 
@@ -212,7 +226,7 @@ describe('FirestoreVehicleProvider', () => {
     await provider.deleteVehicle('v1');
 
     expect(mockTransactionUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('drains more than 450 children in bounded batches and re-queries', async () => {
@@ -226,7 +240,7 @@ describe('FirestoreVehicleProvider', () => {
 
     expect(mockBatchCommit).toHaveBeenCalledTimes(2);
     expect(mockBatchDelete).toHaveBeenCalledTimes(451);
-    expect(mockGetDocs).toHaveBeenCalledTimes(7);
+    expect(mockGetDocs).toHaveBeenCalledTimes(9);
   });
 
   test('drains both string and numeric legacy Vehicle IDs only for canonical numeric IDs', async () => {

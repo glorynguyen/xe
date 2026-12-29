@@ -376,6 +376,7 @@ export interface LocalOilChange {
   date: Date;
   odometer: number;
   notes?: string;
+  syncRevision?: number;
   createdAt: Date;
 }
 
@@ -480,6 +481,7 @@ export interface LocalPart {
   purchaseDate?: Date;
   cost?: number;
   notes?: string;
+  syncRevision?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -508,7 +510,10 @@ export type SyncEntityType =
   | 'reminderType'
   | 'inspectionChecklistState'
   | 'inspectionLog'
-  | 'vehicleDocument';
+  | 'vehicleDocument'
+  | 'fuelRecord'
+  | 'part'
+  | 'oilChange';
 
 export type SyncOperationType = 'create' | 'update' | 'delete';
 export type SyncOperationStatus = 'pending' | 'inFlight' | 'blocked' | 'acknowledged';
@@ -559,6 +564,44 @@ export interface SyncOutboxEntry {
   lastError?: string;
   blockedReason?: string;
 }
+
+// Version 17: Vehicle Document identity watermarks now store server revisions,
+// not client timestamps. Reset legacy epoch-millisecond watermarks so the next
+// complete server snapshot can establish the canonical revision.
+db.version(17)
+  .stores({
+    vehicles:
+      '++id, userId, nickname, model, year, oilChangeIntervalKm, oilChangeIntervalDays, createdAt, updatedAt',
+    oilChanges: '++id, userId, vehicleId, date, odometer, notes, createdAt',
+    maintenanceRecords:
+      '++id, userId, vehicleId, reminderTypeId, date, odometer, cost, currency, notes, createdAt',
+    reminderTypes: '++id, userId, name, isCustom, vehicleId, defaultIntervalKm, defaultIntervalDays',
+    receiptPhotos: 'id, size, createdAt',
+    inspectionChecklistStates: 'vehicleId, userId, updatedAt',
+    inspectionLogs: 'id, userId, vehicleId, date',
+    fuelRecords: 'id, userId, vehicleId, date, odometer, createdAt',
+    parts: 'id, userId, vehicleId, name, partNumber, quantity, updatedAt',
+    vehicleDocuments: 'id, userId, vehicleId, type, expiryDate, updatedAt',
+    syncIdentityMap:
+      '++id, &[userId+entityType+localId], &[userId+entityType+remoteId], userId, entityType, localId, remoteId, createdAt, updatedAt',
+    syncOutbox:
+      '++sequence, &operationId, userId, entityType, localId, remoteId, operationType, status, createdAt, nextAttemptAt, [userId+status], [userId+status+createdAt], [userId+entityType+localId+sequence], [userId+status+leaseExpiresAt]',
+    receiptPhotoJobs:
+      '++id, &jobId, userId, photoId, action, status, createdAt, nextAttemptAt, [userId+status+createdAt], [userId+photoId+action]',
+  })
+  .upgrade(async (tx) => {
+    await tx.table('syncIdentityMap')
+      .where('entityType')
+      .equals('vehicleDocument')
+      .modify((identity) => {
+        if (
+          typeof identity.remoteRevision === 'number' &&
+          identity.remoteRevision >= 1_000_000_000_000
+        ) {
+          identity.remoteRevision = 0;
+        }
+      });
+  });
 
 export const vehiclesTable = db.table<LocalVehicle>('vehicles');
 export const oilChangesTable = db.table<LocalOilChange>('oilChanges');

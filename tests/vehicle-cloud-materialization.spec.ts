@@ -163,6 +163,15 @@ test('remote snapshots never overwrite an account Vehicle with pending local out
     if (!operation || operation.operationType !== 'create' || !operation.payload) {
       throw new Error('Expected a durable local Vehicle create operation');
     }
+    // Keep the account worker from racing this focused reconciliation test.
+    // The test deliberately leaves the local intent pending while it applies
+    // a remote revision, so defer delivery without changing its pending status.
+    if (typeof operation.sequence !== 'number') {
+      throw new Error('Expected the local Vehicle outbox sequence');
+    }
+    await syncOutboxTable.update(operation.sequence, {
+      nextAttemptAt: new Date(Date.now() + 60_000),
+    });
 
     await deliverVehicleMutation(db, {
       operationId: operation.operationId,

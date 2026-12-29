@@ -20,7 +20,12 @@ const mocks = vi.hoisted(() => {
       ? { remoteId: 'remote-vehicle-7' }
       : { remoteId: 'remote-document-1' }),
   };
-  const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
+  const outboxQuery = {
+    between: vi.fn(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn().mockReturnThis(),
+    toArray: vi.fn(),
+  };
   syncIdentityMapTable.where.mockReturnValue(identityQuery);
   syncOutboxTable.where.mockReturnValue(outboxQuery);
   outboxQuery.between.mockReturnValue(outboxQuery);
@@ -60,7 +65,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
       const key = (mocks.identityQuery.equals.mock.calls.at(-1)?.[0] ?? []) as unknown[];
       return key[1] === 'vehicle'
         ? { remoteId: 'remote-vehicle-7' }
-        : { remoteId: 'remote-document-1' };
+        : { remoteId: 'remote-document-1', remoteRevision: 4 };
     });
     mocks.outboxQuery.toArray.mockResolvedValue([
       { operationId: 'vehicle-create', operationType: 'create', status: 'pending' },
@@ -113,6 +118,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'update',
       remoteId: 'remote-document-1',
+      baseRevision: 5,
       dependsOnOperationIds: ['prior-pending'],
       payload: expect.objectContaining({ title: 'Updated policy', vehicleId: 'remote-vehicle-7' }),
     }));
@@ -132,6 +138,7 @@ describe('IndexedDBVehicleDocumentProvider authenticated outbox writes', () => {
     expect(mocks.syncOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'vehicleDocument', operationType: 'delete',
       remoteId: 'remote-document-1',
+      baseRevision: 5,
       payload: { vehicleId: 'remote-vehicle-7' },
       dependsOnOperationIds: ['prior-pending'],
     }));

@@ -31,6 +31,8 @@ const mockIdentityTable = vi.hoisted(() => ({
 }));
 const mockOutboxQuery = vi.hoisted(() => ({
   between: vi.fn().mockReturnThis(),
+  equals: vi.fn().mockReturnThis(),
+  filter: vi.fn().mockReturnThis(),
   toArray: vi.fn().mockResolvedValue([]),
 }));
 const mockOutboxTable = vi.hoisted(() => ({

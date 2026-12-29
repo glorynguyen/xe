@@ -150,7 +150,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         const outboxWakeTimes = remaining.flatMap((entry) => {
           if (
             entry.status === 'pending' &&
-            ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType) &&
+            ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog', 'vehicleDocument', 'fuelRecord', 'part', 'oilChange'].includes(entry.entityType) &&
             entry.nextAttemptAt instanceof Date &&
             Number.isFinite(entry.nextAttemptAt.getTime()) &&
             entry.nextAttemptAt.getTime() > Date.now()
@@ -245,7 +245,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
     let previousPendingIds = new Set<string>();
     const subscription = liveQuery(() =>
       syncOutboxTable.where('[userId+status]').equals([user.uid, 'pending'])
-        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType)).toArray(),
+        .filter((entry) => ['vehicle', 'reminderType', 'maintenanceRecord', 'inspectionChecklistState', 'inspectionLog', 'vehicleDocument', 'fuelRecord', 'part', 'oilChange'].includes(entry.entityType)).toArray(),
     ).subscribe({
       next: (pendingEntries) => {
         if (!initialized) {

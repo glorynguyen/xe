@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   reminderType: vi.fn(),
   inspection: vi.fn(),
   vehicleDocument: vi.fn(),
+  fuelRecord: vi.fn(),
+  part: vi.fn(),
+  oilChange: vi.fn(),
 }));
 
 vi.mock('./firebase', () => ({
@@ -46,6 +49,9 @@ vi.mock('./maintenanceRecordOutboxAdapter', () => ({ deliverMaintenanceRecordMut
 vi.mock('./reminderTypeOutboxAdapter', () => ({ deliverReminderTypeMutation: mocks.reminderType }));
 vi.mock('./inspectionOutboxAdapter', () => ({ deliverInspectionMutation: mocks.inspection }));
 vi.mock('./vehicleDocumentOutboxAdapter', () => ({ deliverVehicleDocumentMutation: mocks.vehicleDocument }));
+vi.mock('./fuelRecordOutboxAdapter', () => ({ deliverFuelRecordMutation: mocks.fuelRecord }));
+vi.mock('./partOutboxAdapter', () => ({ deliverPartMutation: mocks.part }));
+vi.mock('./oilChangeOutboxAdapter', () => ({ deliverOilChangeMutation: mocks.oilChange }));
 
 import { processAccountSyncOutbox, processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
 
@@ -88,7 +94,10 @@ describe('account-scoped sync outbox worker', () => {
     mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
     mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
     mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
-    mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+    mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged', revision: 2 });
+    mocks.fuelRecord.mockResolvedValue({ revision: 1, alreadyApplied: false });
+    mocks.part.mockResolvedValue({ revision: 1, alreadyApplied: false });
+    mocks.oilChange.mockResolvedValue({ revision: 1, alreadyApplied: false });
   });
 
   test('respects the ten-operation batch limit when the queue is larger', async () => {
@@ -129,7 +138,7 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
-  test('account replay dispatches Vehicle, ReminderType, Maintenance Record, and Inspection work only', async () => {
+  test('account replay dispatches enabled Vehicle, ReminderType, Maintenance Record, Inspection, Vehicle Document, Fuel Record, Parts and legacy Oil Change work', async () => {
     mocks.entries = [
       entry({ sequence: 1, entityType: 'vehicle' }),
       entry({ sequence: 2, entityType: 'reminderType', localId: 'custom-type' }),
@@ -137,6 +146,9 @@ describe('account-scoped sync outbox worker', () => {
       entry({ sequence: 4, entityType: 'inspectionChecklistState', localId: 'inspection-checklist-4' }),
       entry({ sequence: 5, entityType: 'inspectionLog', localId: 'inspection-log-5' }),
       entry({ sequence: 6, entityType: 'vehicleDocument', localId: 'document-6' }),
+      entry({ sequence: 7, entityType: 'fuelRecord', localId: 'fuel-7' }),
+      entry({ sequence: 8, entityType: 'part', localId: 'part-8' }),
+      entry({ sequence: 9, entityType: 'oilChange', localId: 'oil-9' }),
     ];
     mocks.get.mockImplementation(async (sequence: number) => {
       const source = mocks.entries.find((item) => item.sequence === sequence)!;
@@ -148,14 +160,22 @@ describe('account-scoped sync outbox worker', () => {
     }));
 
     await expect(processAccountSyncOutbox('u1', 10)).resolves.toMatchObject({
-      claimed: 5, completed: 5, blocked: 0,
+      claimed: 9, completed: 9, blocked: 0,
     });
     expect(mocks.vehicle).toHaveBeenCalledTimes(1);
     expect(mocks.reminderType).toHaveBeenCalledTimes(1);
     expect(mocks.maintenance).toHaveBeenCalledTimes(1);
     expect(mocks.inspection).toHaveBeenCalledTimes(2);
-    expect(mocks.vehicleDocument).not.toHaveBeenCalled();
-    expect(mocks.claim).toHaveBeenCalledTimes(5);
+    expect(mocks.vehicleDocument).toHaveBeenCalledTimes(1);
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      sequence: 6,
+      status: 'acknowledged',
+      updates: expect.objectContaining({ acknowledgedRevision: 2 }),
+    }));
+    expect(mocks.fuelRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.part).toHaveBeenCalledTimes(1);
+    expect(mocks.oilChange).toHaveBeenCalledTimes(1);
+    expect(mocks.claim).toHaveBeenCalledTimes(9);
   });
 
   test('refuses to inspect or claim work for a different authenticated account', async () => {
@@ -266,7 +286,7 @@ describe('account-scoped sync outbox worker', () => {
       mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
       mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
       mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
-      mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+      mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged', revision: 2 });
       await processSyncOutbox('u1');
       expect(adapter).toHaveBeenCalled();
     }

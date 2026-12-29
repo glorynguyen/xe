@@ -16,7 +16,12 @@ const mocks = vi.hoisted(() => {
     return undefined;
   });
   const syncIdentityMapTable = { where: vi.fn(() => identityQuery), add: vi.fn().mockResolvedValue(undefined) };
-  const outboxQuery = { between: vi.fn(), toArray: vi.fn() };
+  const outboxQuery = {
+    between: vi.fn(),
+    equals: vi.fn().mockReturnThis(),
+    filter: vi.fn().mockReturnThis(),
+    toArray: vi.fn(),
+  };
   outboxQuery.between.mockReturnValue(outboxQuery);
   const syncOutboxTable = { where: vi.fn(() => outboxQuery), add: vi.fn().mockResolvedValue(undefined) };
   const receiptPhotoJobsTable = {};
