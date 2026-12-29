@@ -255,6 +255,8 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
       createOperationId: `fault-before-send-${uniqueId}`,
     },
   });
+  expect(result.beforeSend.final.operationId).toBe(result.beforeSend.afterFailure.operationId);
+  expect(result.beforeSend.final.payload).toEqual(result.beforeSend.afterFailure.payload);
 
   expect(result.afterCommit.first).toMatchObject({ claimed: 1, ambiguous: 1, completed: 0 });
   expect(result.afterCommit.afterFailure).toMatchObject({
@@ -280,6 +282,8 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
       createOperationId: `fault-after-commit-${uniqueId}`,
     },
   });
+  expect(result.afterCommit.final.operationId).toBe(result.afterCommit.afterFailure.operationId);
+  expect(result.afterCommit.final.payload).toEqual(result.afterCommit.afterFailure.payload);
 
   expect(result.ackFailure.injected).toBe(true);
   expect(result.ackFailure.first).toMatchObject({ claimed: 1, ambiguous: 1, completed: 0, blocked: 0 });
@@ -305,4 +309,6 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
       createOperationId: `fault-ack-failure-${uniqueId}`,
     },
   });
+  expect(result.ackFailure.final.operationId).toBe(result.ackFailure.afterFailure.operationId);
+  expect(result.ackFailure.final.payload).toEqual(result.ackFailure.afterFailure.payload);
 });
