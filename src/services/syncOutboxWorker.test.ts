@@ -94,7 +94,7 @@ describe('account-scoped sync outbox worker', () => {
     mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
     mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
     mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
-    mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+    mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged', revision: 2 });
     mocks.fuelRecord.mockResolvedValue({ revision: 1, alreadyApplied: false });
     mocks.part.mockResolvedValue({ revision: 1, alreadyApplied: false });
     mocks.oilChange.mockResolvedValue({ revision: 1, alreadyApplied: false });
@@ -167,6 +167,11 @@ describe('account-scoped sync outbox worker', () => {
     expect(mocks.maintenance).toHaveBeenCalledTimes(1);
     expect(mocks.inspection).toHaveBeenCalledTimes(2);
     expect(mocks.vehicleDocument).toHaveBeenCalledTimes(1);
+    expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({
+      sequence: 6,
+      status: 'acknowledged',
+      updates: expect.objectContaining({ acknowledgedRevision: 2 }),
+    }));
     expect(mocks.fuelRecord).toHaveBeenCalledTimes(1);
     expect(mocks.part).toHaveBeenCalledTimes(1);
     expect(mocks.oilChange).toHaveBeenCalledTimes(1);
@@ -281,7 +286,7 @@ describe('account-scoped sync outbox worker', () => {
       mocks.maintenance.mockResolvedValue({ status: 'acknowledged', revision: 2 });
       mocks.reminderType.mockResolvedValue({ status: 'acknowledged' });
       mocks.inspection.mockResolvedValue({ status: 'acknowledged' });
-      mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged' });
+      mocks.vehicleDocument.mockResolvedValue({ status: 'acknowledged', revision: 2 });
       await processSyncOutbox('u1');
       expect(adapter).toHaveBeenCalled();
     }
