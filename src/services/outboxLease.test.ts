@@ -196,6 +196,12 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
       id: 7, userId: 'account-a', nickname: 'newer local edit', syncRevision: 1,
     });
     mocks.vehicleUpdate.mockResolvedValue(1);
+    mocks.identityFirst.mockResolvedValue({ id: 17, userId: 'account-a', remoteRevision: 1 });
+    mocks.identityUpdate.mockResolvedValue(1);
+    mocks.partGet.mockResolvedValue({ id: 'part-1', userId: 'account-a', syncRevision: 1 });
+    mocks.partUpdate.mockResolvedValue(1);
+    mocks.oilChangeGet.mockResolvedValue({ id: 7, userId: 'account-a', syncRevision: 1 });
+    mocks.oilChangeUpdate.mockResolvedValue(1);
     mocks.transaction.mockImplementation(async (_mode, _tables, callback) => callback());
   });
 
