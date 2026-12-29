@@ -583,3 +583,18 @@ export default db;
 
 export const syncIdentityMapTable = db.table<SyncIdentityMapEntry>('syncIdentityMap');
 export const syncOutboxTable = db.table<SyncOutboxEntry>('syncOutbox');
+
+
+// Version 17: Vehicle Document identity watermarks now store server revisions,
+// not client timestamps. Reset legacy epoch-millisecond watermarks so the next
+// complete server snapshot can establish the canonical revision.
+db.version(17).upgrade(async (tx) => {
+  await tx.table('syncIdentityMap')
+    .where('entityType')
+    .equals('vehicleDocument')
+    .modify((identity: { remoteRevision?: number }) => {
+      if (typeof identity.remoteRevision === 'number' && identity.remoteRevision >= 1_000_000_000_000) {
+        identity.remoteRevision = 0;
+      }
+    });
+});

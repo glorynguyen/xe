@@ -359,8 +359,7 @@ async function deliver(entry: SyncOutboxEntry): Promise<{ revision?: number }> {
       await deliverInspectionMutation(db, entry as InspectionOutboxOperation);
       return {};
     case 'vehicleDocument':
-      await deliverVehicleDocumentMutation(db, entry as VehicleDocumentOutboxOperation);
-      return {};
+      return deliverVehicleDocumentMutation(db, entry as VehicleDocumentOutboxOperation);
     case 'fuelRecord':
       return deliverFuelRecordMutation(db, entry as FuelRecordOutboxOperation);
     case 'part':

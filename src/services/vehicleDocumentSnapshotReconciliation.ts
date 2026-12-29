@@ -90,6 +90,10 @@ function parseSnapshot(
   if (data.isDeleted !== undefined && typeof data.isDeleted !== 'boolean') {
     throw new Error('Vehicle Document deletion marker must be boolean.');
   }
+  const revision = data.revision === undefined ? 0 : data.revision;
+  if (!Number.isSafeInteger(revision) || (revision as number) < 0) {
+    throw new Error('Vehicle Document revision must be a non-negative safe integer.');
+  }
   if (data.cost !== undefined &&
       (typeof data.cost !== 'number' || !Number.isFinite(data.cost) || data.cost < 0)) {
     throw new Error('Vehicle Document cost must be a non-negative finite number.');
@@ -127,7 +131,7 @@ function parseSnapshot(
       updatedAt,
     },
     remoteDeleted: data.isDeleted === true,
-    watermark: updatedAt.getTime(),
+    watermark: revision as number,
   };
 }
 
@@ -236,11 +240,6 @@ export async function reconcileVehicleDocumentSnapshots(
               continue;
             }
           }
-          if (existing && existing.updatedAt > parsed.row.updatedAt) {
-            result.skippedStale++;
-            continue;
-          }
-
           if (parsed.remoteDeleted) {
             if (existing) {
               await vehicleDocumentsTable.delete(localId);

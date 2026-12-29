@@ -5,7 +5,7 @@ import { cleanData } from '../utils/cleanData';
 
 export type VehicleDocumentOutboxOperation = Pick<
   SyncOutboxEntry,
-  'operationId' | 'userId' | 'remoteId' | 'operationType' | 'payload' | 'createdAt'
+  'operationId' | 'userId' | 'remoteId' | 'operationType' | 'payload' | 'createdAt' | 'baseRevision'
 > & {
   entityType: 'vehicleDocument';
   operationType: 'create' | 'update' | 'delete';
@@ -13,6 +13,7 @@ export type VehicleDocumentOutboxOperation = Pick<
 
 export interface VehicleDocumentMutationAcknowledgement {
   status: 'acknowledged';
+  revision: number;
   alreadyApplied: boolean;
 }
 
@@ -32,6 +33,21 @@ type Payload = Record<string, unknown>;
 
 function isValidDate(value: unknown): value is Date {
   return value instanceof Date && Number.isFinite(value.getTime());
+}
+
+function readRevision(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new VehicleDocumentOutboxOperationError('Remote Vehicle Document revision is invalid.', 'conflict');
+  }
+  return value;
+}
+
+function nextRevision(value: number): number {
+  if (value >= Number.MAX_SAFE_INTEGER) {
+    throw new VehicleDocumentOutboxOperationError('Vehicle Document revision cannot be incremented safely.', 'conflict');
+  }
+  return value + 1;
 }
 
 function validateOperation(operation: VehicleDocumentOutboxOperation): Payload {
@@ -66,6 +82,10 @@ function validateOperation(operation: VehicleDocumentOutboxOperation): Payload {
   }
 
   const payload = operation.payload as Payload;
+  if (operation.operationType !== 'create' &&
+      (!Number.isSafeInteger(operation.baseRevision) || (operation.baseRevision ?? -1) < 0)) {
+    throw new VehicleDocumentOutboxOperationError('Vehicle Document mutation requires a valid base revision.');
+  }
   if (typeof payload.vehicleId !== 'string' || !payload.vehicleId.trim()) {
     throw new VehicleDocumentOutboxOperationError('Vehicle Document operation requires its persisted remote Vehicle ID.');
   }
@@ -93,7 +113,7 @@ function validateOperation(operation: VehicleDocumentOutboxOperation): Payload {
     if (payload.receiptPhotos !== undefined && !Array.isArray(payload.receiptPhotos)) {
       throw new VehicleDocumentOutboxOperationError('Vehicle Document receipt photo references must be an array.');
     }
-    const reserved = ['isDeleted', 'createOperationId', 'lastMutationOperationId'];
+    const reserved = ['revision', 'lastMutationRevision', 'isDeleted', 'createOperationId', 'lastMutationOperationId'];
     if (reserved.some((field) => field in payload)) {
       throw new VehicleDocumentOutboxOperationError('Vehicle Document payload contains reserved sync metadata.');
     }
@@ -177,7 +197,7 @@ export async function deliverVehicleDocumentMutation(
             existing.vehicleId === payload.vehicleId &&
             existing.createOperationId === operation.operationId
           ) {
-            return { status: 'acknowledged', alreadyApplied: true };
+            return { status: 'acknowledged', revision: readRevision(existing.revision), alreadyApplied: true };
           }
           throw new VehicleDocumentOutboxOperationError(
             'Remote Vehicle Document ID already exists without this operation’s create receipt.',
@@ -196,11 +216,13 @@ export async function deliverVehicleDocumentMutation(
         }
         transaction.set(reference, cleanData({
           ...payload,
+          revision: 1,
           createOperationId: operation.operationId,
           lastMutationOperationId: operation.operationId,
+          lastMutationRevision: 1,
           isDeleted: false,
         }));
-        return { status: 'acknowledged', alreadyApplied: false };
+        return { status: 'acknowledged', revision: 1, alreadyApplied: false };
       }
 
       if (!snapshot.exists()) {
@@ -213,7 +235,11 @@ export async function deliverVehicleDocumentMutation(
           );
           if (lifecycle === 'deleting') {
             // Parent cascade owns child cleanup once deletion is reserved.
-            return { status: 'acknowledged', alreadyApplied: true };
+            return {
+              status: 'acknowledged',
+              revision: operation.baseRevision as number,
+              alreadyApplied: true,
+            };
           }
         }
         throw new VehicleDocumentOutboxOperationError(
@@ -224,8 +250,17 @@ export async function deliverVehicleDocumentMutation(
 
       const existing = snapshot.data();
       assertRemoteOwnerAndParent(existing, operation, payload);
-      if (existing.lastMutationOperationId === operation.operationId) {
-        return { status: 'acknowledged', alreadyApplied: true };
+      const currentRevision = readRevision(existing.revision);
+      if (existing.lastMutationOperationId === operation.operationId &&
+          existing.lastMutationRevision === currentRevision) {
+        return { status: 'acknowledged', revision: currentRevision, alreadyApplied: true };
+      }
+      const expectedRevision = operation.baseRevision as number;
+      if (currentRevision !== expectedRevision) {
+        throw new VehicleDocumentOutboxOperationError(
+          `Vehicle Document revision conflict: expected ${expectedRevision}, found ${currentRevision}.`,
+          'conflict',
+        );
       }
 
       const lifecycle = await readVehicleParent(
@@ -254,20 +289,26 @@ export async function deliverVehicleDocumentMutation(
         delete updates.userId;
         delete updates.vehicleId;
         delete updates.createdAt;
+        const revision = nextRevision(currentRevision);
         transaction.update(reference, cleanData({
           ...updates,
           updatedAt: operation.createdAt,
+          revision,
           lastMutationOperationId: operation.operationId,
+          lastMutationRevision: revision,
         }));
-        return { status: 'acknowledged', alreadyApplied: false };
+        return { status: 'acknowledged', revision, alreadyApplied: false };
       }
 
+      const revision = nextRevision(currentRevision);
       transaction.update(reference, {
         isDeleted: true,
         updatedAt: operation.createdAt,
+        revision,
         lastMutationOperationId: operation.operationId,
+        lastMutationRevision: revision,
       });
-      return { status: 'acknowledged', alreadyApplied: false };
+      return { status: 'acknowledged', revision, alreadyApplied: false };
     });
   } catch (error) {
     throw classifyFirestoreError(error);

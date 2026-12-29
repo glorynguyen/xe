@@ -197,6 +197,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
           remoteId: identity.remoteId,
           operationType: 'update',
           payload: this.buildRemotePayload(updated, reference.remoteVehicleId),
+          baseRevision: (identity.remoteRevision ?? 0) +
+            previous.filter((op) => op.status !== 'acknowledged').length,
           dependsOnOperationIds: dependencies,
           createdAt: updated.updatedAt,
           status: 'pending',
@@ -248,6 +250,8 @@ export class IndexedDBVehicleDocumentProvider implements IVehicleDocumentProvide
           remoteId: identity.remoteId,
           operationType: 'delete',
           payload: { vehicleId: reference.remoteVehicleId },
+          baseRevision: (identity.remoteRevision ?? 0) +
+            previous.filter((op) => op.status !== 'acknowledged').length,
           dependsOnOperationIds: dependencies,
           createdAt: new Date(),
           status: 'pending',

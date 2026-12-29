@@ -1408,6 +1408,10 @@ export class SyncService {
             const data = docSnap.data();
             const createdAt = data.createdAt?.toDate() || new Date();
             const updatedAt = data.updatedAt?.toDate() || new Date();
+            const remoteRevision = data.revision ?? 0;
+            if (!Number.isSafeInteger(remoteRevision) || remoteRevision < 0) {
+              throw new Error(`Vehicle Document ${docSnap.id} has an invalid revision`);
+            }
 
             // Vehicle Documents use soft-delete tombstones. Never materialize a
             // tombstone as an active local row during full-cache replacement.
@@ -1419,7 +1423,7 @@ export class SyncService {
                 entityType: 'vehicleDocument',
                 localId: docSnap.id,
                 remoteId: docSnap.id,
-                remoteRevision: updatedAt.getTime(),
+                remoteRevision,
                 remoteDeleted: true,
                 createdAt,
                 updatedAt,
@@ -1455,7 +1459,7 @@ export class SyncService {
               entityType: 'vehicleDocument',
               localId: docSnap.id,
               remoteId: docSnap.id,
-              remoteRevision: updatedAt.getTime(),
+              remoteRevision,
               remoteDeleted: false,
               createdAt,
               updatedAt,
