@@ -24,6 +24,9 @@ async function seedVehicle() {
   const id = await vehiclesTable.add({
     userId, nickname: 'Oil history car', createdAt, updatedAt: createdAt,
   });
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('Expected Dexie to generate a numeric Vehicle ID.');
+  }
   await syncIdentityMapTable.add({
     userId, entityType: 'vehicle', localId: String(id),
     remoteId: 'oil-vehicle-remote', createdAt, updatedAt: createdAt,
