@@ -219,7 +219,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     ];
     const result = await reconcileOilChangeSnapshots(userId, invalid);
     expect(result.skippedInvalid).toBe(invalid.length);
-    expect(await oilChangesTable.count()).toBe(0);
+    expect(await oilChangesTable.toArray()).toHaveLength(0);
     const duplicate = snapshot({}, 'duplicate-oil');
     const duplicates = await reconcileOilChangeSnapshots(userId, [duplicate, duplicate]);
     expect(duplicates.skippedInvalid).toBe(2);
