@@ -316,6 +316,54 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
     }));
   });
 
+  test('persists a Maintenance Record delete tombstone with its acknowledged revision', async () => {
+    mocks.target = operation({
+      entityType: 'maintenanceRecord',
+      localId: 'record-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'maintenance-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'maintenance-lease',
+      status: 'acknowledged',
+      updates: { acknowledgedRevision: 4 },
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteRevision: 4,
+      remoteDeleted: true,
+    }));
+  });
+
+  test('persists a Vehicle Document delete tombstone when its adapter has no numeric revision', async () => {
+    mocks.target = operation({
+      entityType: 'vehicleDocument',
+      localId: 'document-1',
+      operationType: 'delete',
+      status: 'inFlight',
+      claimToken: 'document-lease',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+    mocks.get.mockResolvedValue(mocks.target);
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'document-lease',
+      status: 'acknowledged',
+    })).resolves.toBe(true);
+
+    expect(mocks.identityUpdate).toHaveBeenCalledWith(17, expect.objectContaining({
+      remoteDeleted: true,
+    }));
+  });
+
   test('advances the Legacy Oil Change revision and preserves its numeric local key', async () => {
     mocks.target = operation({
       entityType: 'oilChange',
