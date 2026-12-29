@@ -82,6 +82,13 @@ function parseSnapshot(userId: string, snapshot: OilChangeRemoteSnapshot) {
   };
 }
 
+function requireNumericOilChangeKey(key: number | string | Date | ArrayBuffer | readonly (string | number)[]): number {
+  if (typeof key !== 'number' || !Number.isSafeInteger(key) || key <= 0) {
+    throw new Error('Dexie returned a non-numeric key for a legacy Oil Change.');
+  }
+  return key;
+}
+
 async function hasPendingMutation(userId: string, localId: string): Promise<boolean> {
   return (await syncOutboxTable
     .where('userId')
@@ -220,10 +227,10 @@ export async function reconcileOilChangeSnapshots(
               continue;
             }
             if (numericId === null) {
-              numericId = await oilChangesTable.add({
+              numericId = requireNumericOilChangeKey(await oilChangesTable.add({
                 ...parsed.row,
                 vehicleId: localVehicleId,
-              });
+              }));
               localId = String(numericId);
               result.inserted++;
             } else {
