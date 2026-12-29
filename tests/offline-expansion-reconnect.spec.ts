@@ -110,6 +110,19 @@ test('Fuel, Parts, Vehicle Documents and legacy Oil Changes replay offline CRUD 
   await ensureOnDashboard(page);
 
   const parent = await seedOwnedVehicle(page, user.localId, uniqueId);
+
+  // Load every provider module while the browser is still online. The test then
+  // exercises IndexedDB writes offline, not Vite's first-time module transport.
+  await page.evaluate(async () => {
+    await Promise.all([
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBFuelRecordProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBPartProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBOilChangeProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/providers/IndexedDBVehicleDocumentProvider.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+  });
+
   await context.setOffline(true);
   await page.waitForFunction(() => navigator.onLine === false);
 
