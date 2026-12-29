@@ -214,21 +214,33 @@ export async function processSyncOutbox(
         break;
       }
 
-      const acknowledged = await finishOutboxClaim({
-        userId,
-        sequence: claim.sequence,
-        claimToken: claim.claimToken,
-        status: 'acknowledged',
-        updates: {
-          acknowledgedAt: new Date(),
-          ...(typeof acknowledgement.revision === 'number'
-            ? { acknowledgedRevision: acknowledgement.revision }
-            : {}),
-          lastError: undefined,
-          blockedReason: undefined,
-          nextAttemptAt: undefined,
-        },
-      });
+      let acknowledged: boolean;
+      try {
+        acknowledged = await finishOutboxClaim({
+          userId,
+          sequence: claim.sequence,
+          claimToken: claim.claimToken,
+          status: 'acknowledged',
+          updates: {
+            acknowledgedAt: new Date(),
+            ...(typeof acknowledgement.revision === 'number'
+              ? { acknowledgedRevision: acknowledgement.revision }
+              : {}),
+            lastError: undefined,
+            blockedReason: undefined,
+            nextAttemptAt: undefined,
+          },
+        });
+      } catch {
+        // The remote adapter already confirmed the write. If local ACK
+        // persistence fails, the remote outcome is no longer ambiguous but the
+        // durable outbox state is unresolved. Keep the inFlight lease intact:
+        // after expiry, replay the same immutable operationId/payload and let
+        // the remote adapter return its idempotent receipt. Do not route this
+        // local storage failure through delivery-error classification.
+        result.ambiguous += 1;
+        break;
+      }
       if (acknowledged) result.completed += 1;
       else {
         result.stale += 1;
