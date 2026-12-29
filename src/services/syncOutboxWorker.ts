@@ -67,11 +67,35 @@ export interface SyncOutboxWorkerResult {
  * remains available for targeted recovery; account replay dispatches only the
  * explicitly enabled adapters listed by processAccountSyncOutbox.
  */
-export async function processSyncOutbox(
+export function processSyncOutbox(
   userId: string,
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
   allowedEntityTypes?: readonly SyncEntityType[],
+): Promise<SyncOutboxWorkerResult> {
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, deliver);
+}
+
+/**
+ * @internal Deterministic delivery seam for integration fault-injection tests.
+ * Production callers should use processSyncOutbox/processAccountSyncOutbox.
+ */
+export function processSyncOutboxWithDeliveryForTesting(
+  userId: string,
+  limit: number,
+  now: Date,
+  delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
+  allowedEntityTypes?: readonly SyncEntityType[],
+): Promise<SyncOutboxWorkerResult> {
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, delivery);
+}
+
+async function processSyncOutboxInternal(
+  userId: string,
+  limit: number,
+  now: Date,
+  allowedEntityTypes: readonly SyncEntityType[] | undefined,
+  delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
 ): Promise<SyncOutboxWorkerResult> {
   assertCurrentOwner(userId);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
@@ -206,7 +230,7 @@ export async function processSyncOutbox(
     }, HEARTBEAT_INTERVAL_MS);
 
     try {
-      const acknowledgement = await deliver(claimedEntry);
+      const acknowledgement = await delivery(claimedEntry);
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
       if (!isCurrentOwner(userId) || leaseUncertain) {
@@ -214,21 +238,33 @@ export async function processSyncOutbox(
         break;
       }
 
-      const acknowledged = await finishOutboxClaim({
-        userId,
-        sequence: claim.sequence,
-        claimToken: claim.claimToken,
-        status: 'acknowledged',
-        updates: {
-          acknowledgedAt: new Date(),
-          ...(typeof acknowledgement.revision === 'number'
-            ? { acknowledgedRevision: acknowledgement.revision }
-            : {}),
-          lastError: undefined,
-          blockedReason: undefined,
-          nextAttemptAt: undefined,
-        },
-      });
+      let acknowledged: boolean;
+      try {
+        acknowledged = await finishOutboxClaim({
+          userId,
+          sequence: claim.sequence,
+          claimToken: claim.claimToken,
+          status: 'acknowledged',
+          updates: {
+            acknowledgedAt: new Date(),
+            ...(typeof acknowledgement.revision === 'number'
+              ? { acknowledgedRevision: acknowledgement.revision }
+              : {}),
+            lastError: undefined,
+            blockedReason: undefined,
+            nextAttemptAt: undefined,
+          },
+        });
+      } catch {
+        // The remote adapter already confirmed the write. If local ACK
+        // persistence fails, the remote outcome is no longer ambiguous but the
+        // durable outbox state is unresolved. Keep the inFlight lease intact:
+        // after expiry, replay the same immutable operationId/payload and let
+        // the remote adapter return its idempotent receipt. Do not route this
+        // local storage failure through delivery-error classification.
+        result.ambiguous += 1;
+        break;
+      }
       if (acknowledged) result.completed += 1;
       else {
         result.stale += 1;

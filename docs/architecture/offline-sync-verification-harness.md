@@ -16,7 +16,7 @@ The repository already has Firebase Auth/Firestore Emulator tests, real IndexedD
 2. **Real IndexedDB (every PR):** keep all existing atomicity, migration, lease concurrency and cross-tab tests. The reference model is not a substitute for these.
 3. **Firebase Emulator (every PR):** keep adapter, Rules, account-worker, snapshot materialization and receipt-photo tests. Assertions should inspect persisted cloud documents and receipts, not only provider callbacks.
 4. **Playwright lifecycle (every PR):** retain current offline/reconnect, restart and same-context multi-tab tests. A separate browser context is required to model a separate device; do not describe pages in one context as separate devices.
-5. **Fault injection:** exercise failures before request, after remote commit/before response, and after response/before local acknowledgement. For the ambiguous case, verify the same durable operation ID is retried and only one remote receipt/effect exists.
+5. **Fault injection:** exercise failures before delivery, after a real Emulator commit but before the worker receives the adapter result, and after remote acknowledgement but before local Dexie acknowledgement. The production fault-injection spec runs the real worker, Dexie outbox, and Vehicle Firestore transaction adapter; it verifies the same durable operation ID/payload is replayed and only one remote receipt/effect exists. The post-commit fault is injected at the adapter/worker boundary, not inside Firebase SDK's HTTP/WebChannel response path; raw SDK transport response dropping remains a separate verification gap.
 6. **Generated schedules:** deterministic seed + event trace, with failing seeds promoted to fixed regression cases. Keep the reference oracle independent from the production algorithm.
 
 ## Oracle invariants
@@ -51,6 +51,6 @@ Vehicles, Maintenance Records, custom Reminder Types, Inspections (checklist sta
 
 ## Scope boundaries and known gaps
 
-The reference model and deterministic schedules are test-only. They do not yet drive every production entity adapter through a common generated event interface. The current Playwright suite proves two tabs in one context, not a second device/browser context. Network-level response dropping for the Firebase SDK is not claimed unless a test explicitly demonstrates the remote commit followed by a lost response against the Emulator. Do not mark these gaps complete based solely on model tests.
+The reference model and deterministic schedules are test-only. They do not yet drive every production entity adapter through a common generated event interface. The current Playwright suite proves two tabs in one context, not a second device/browser context. The production fault-injection spec proves worker recovery after a real Emulator commit whose adapter acknowledgement is deliberately withheld from the worker, but it does not drop the raw Firebase SDK HTTP/WebChannel response. Do not describe this as network-level response-loss proof or mark the remaining SDK transport gap complete based solely on this adapter-boundary test.
 
 No production Rules/Indexes/Storage/Hosting deployment is authorized by this harness.
