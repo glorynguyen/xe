@@ -761,6 +761,20 @@ export class SyncService {
             'vehicleDocuments',
             migrationDocumentId(this.userId, 'vehicleDocument', docObj.id),
           );
+          const existingIdentity = await syncIdentityMapTable
+            .where('[userId+entityType+localId]')
+            .equals([this.userId, 'vehicleDocument', String(docObj.id)])
+            .first();
+          if (existingIdentity && existingIdentity.remoteId !== docRef.id) {
+            throw new Error(`Vehicle Document ${docObj.id} has a conflicting remote identity`);
+          }
+          // A previously acknowledged mapping is already cloud-owned. Do not
+          // overwrite a newer server revision when another entity forces the
+          // user through the keep-local migration path again.
+          if (existingIdentity?.remoteRevision !== undefined && existingIdentity.remoteRevision > 0) {
+            docsMigrated++;
+            continue;
+          }
           await setDoc(
             docRef,
             cleanData({
