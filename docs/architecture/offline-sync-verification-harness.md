@@ -2,65 +2,55 @@
 
 ## Goal
 
-Verify the deployed Offline-First contract independently of UI success indicators. The harness must compare the real application state (Dexie, durable outbox, worker/lease state, Firestore Emulator documents and operation receipts) against an independent expected-state model.
+Verify Offline-First behavior independently of UI success indicators. The oracle separates local intent, request-in-flight, remote operation receipt, and local acknowledgement. This distinction is mandatory: a Firestore commit can succeed while its response is lost, and the client must retry the same operation ID without creating a second logical effect.
 
-This is a verification layer, not a second sync implementation. It must never import production reconciliation/worker code into the oracle.
+The oracle must not import production reconciliation, providers, workers, Dexie, or Firebase code.
 
-## Existing foundation (main at `46f2418a1a6be0faa6582c6b4ed75cc2c8ac34d7`)
+## Existing production verification
 
-- Playwright is already configured for Chromium, Firefox, WebKit and mobile projects.
-- Firebase Auth/Firestore Emulator is configured at ports 9099/8081.
-- `tests/offline-sync-regression.spec.ts` already covers Vehicle + Maintenance Record offline CRUD, restart/reconnect, dependency ordering, stale snapshot protection, deletion and a same-account two-tab replay.
-- `tests/vehicle-delete-adversarial.spec.ts` covers owner-scoped cascade, foreign-owner preservation, user-wide reminder preservation and late-child-create fencing.
-- Vitest currently uses a mocked Dexie implementation for most unit tests; real IndexedDB coverage exists in dedicated workflows/jobs and must remain part of verification.
+The repository already has Firebase Auth/Firestore Emulator tests, real IndexedDB atomicity/lease tests, and Playwright regressions. The existing browser regression covers Vehicle + Maintenance Record offline CRUD, restart/reconnect, dependency ordering, stale snapshot protection, deletion and two tabs sharing one browser context. The Vehicle adversarial suite covers owner-scoped cascade and late child-write fencing.
 
-## Harness layers
+## Layers and acceptance criteria
 
-1. **Fast deterministic layer (every PR):** Vitest unit/integration tests for atomic local intent, identity mapping, outbox ordering, lease fencing, retry/idempotency and snapshot reconciliation. Never weaken existing coverage thresholds.
-2. **Emulator integration layer (every PR):** run actual Auth/Firestore Rules and each enabled entity adapter against the Emulator. Inspect cloud documents and durable operation receipts, not just provider callbacks.
-3. **Browser lifecycle layer (every PR):** Playwright for offline → mutation → reconnect, restart, multi-tab and account/session lifecycle. Use separate browser contexts when simulating separate devices; separate pages in one context only model tabs sharing browser storage.
-4. **Adversarial layer (PR + scheduled):** inject failures at request boundaries (before send, after remote commit/before response, after response/before local acknowledgement), lease expiry, account switch, stale snapshots and queue boundaries.
-5. **Generated sequence layer (scheduled initially):** deterministic seeded operation sequences compared against an independent reference model. Persist seed, event trace and emulator state summary for every failure so it can be replayed as a fixed regression.
+1. **Fast deterministic oracle tests (every PR):** session generations, ownership, revision monotonicity, dependencies, bounded batches, lease fencing, snapshot safety, remote receipt idempotency and ambiguous outcomes.
+2. **Real IndexedDB (every PR):** keep all existing atomicity, migration, lease concurrency and cross-tab tests. The reference model is not a substitute for these.
+3. **Firebase Emulator (every PR):** keep adapter, Rules, account-worker, snapshot materialization and receipt-photo tests. Assertions should inspect persisted cloud documents and receipts, not only provider callbacks.
+4. **Playwright lifecycle (every PR):** retain current offline/reconnect, restart and same-context multi-tab tests. A separate browser context is required to model a separate device; do not describe pages in one context as separate devices.
+5. **Fault injection:** exercise failures before request, after remote commit/before response, and after response/before local acknowledgement. For the ambiguous case, verify the same durable operation ID is retried and only one remote receipt/effect exists.
+6. **Generated schedules:** deterministic seed + event trace, with failing seeds promoted to fixed regression cases. Keep the reference oracle independent from the production algorithm.
 
-## Required oracle invariants
+## Oracle invariants
 
-- Account/session isolation: no operation, acknowledgement, snapshot or Storage side effect crosses UID or stale session generation.
-- Atomicity: entity row, identity mapping and outbox intent either all commit or none commit.
-- Idempotency: retrying one operation ID creates at most one logical remote effect.
-- Ordering: same-entity predecessors and explicit dependencies are acknowledged before dependents.
-- Lease fencing: expired/replaced claim tokens cannot acknowledge, release or renew a newer claim.
-- Snapshot safety: foreign, stale or incomplete snapshots cannot overwrite pending local intent or resurrect tombstones.
-- Liveness: eligible work beyond the batch limit, retry deadline, reconnect and restart eventually progress when prerequisites recover.
-- Ownership: child writes and Vehicle cascades are constrained by both authenticated owner and parent identity.
+- **Session isolation:** no stale session can claim or acknowledge after logout/account switch, including same-UID re-login.
+- **Atomicity:** entity row, identity mapping and outbox intent either all commit or none commit (proved by real IndexedDB tests).
+- **Idempotency:** one operation ID maps to one immutable remote receipt/payload; replay returns the same logical receipt.
+- **Ordering:** explicit dependencies must be acknowledged locally before dispatching dependent work; remote receipts are also checked before commit.
+- **Lease fencing:** expired/replaced claim tokens cannot acknowledge a newer claim. An already in-flight request may still commit remotely, but its stale worker cannot acknowledge it.
+- **Snapshot safety:** foreign, stale, incomplete snapshots cannot overwrite pending local intent or resurrect a tombstone.
+- **Liveness:** eligible work beyond the batch limit, retry deadline, reconnect and restart eventually progresses when prerequisites recover.
+- **Ownership:** child writes and Vehicle cascades are constrained by authenticated owner and parent identity.
 
-## Mandatory adversarial matrix
+## Adversarial matrix
 
 | Area | Failure schedule | Required proof |
 |---|---|---|
 | Session | logout/login same UID; A → B during pending request | old session cannot announce readiness or acknowledge |
-| Multi-tab/device | simultaneous claims from two tabs and two browser contexts | one valid lease; no duplicate logical effects |
-| Ambiguous outcome | Firestore commits, response is dropped | same operation ID is retried idempotently |
+| Multi-tab/device | two tabs and two independent browser contexts claim concurrently | one valid lease; no duplicate logical effects |
+| Ambiguous outcome | server commits, response is dropped | same operation ID retried; one receipt/effect |
 | Lease | expiry during request; stale worker resumes | stale token cannot mutate claim state |
 | Queue | more than one worker batch | bounded invocations continue without another user event |
 | Snapshot | old active snapshot after newer update/delete | local intent/revision/tombstone wins |
 | Parent lifecycle | child create races Vehicle deleting | late child rejected; foreign and user-wide rows survive |
-| Receipt photos | Storage succeeds, cloud acknowledgement is lost; account changes | owner/photo/job identity remains stable; bytes retained until acknowledgements |
+| Receipt photos | Storage succeeds, cloud acknowledgement is lost; account changes | bytes retained until all required acknowledgements |
 | Restart | browser closes with pending and in-flight work | durable state resumes after readiness |
 | Entity coverage | CRUD/retry/snapshot/delete for all enabled entity families | local and cloud state converge without ID conversion |
 
 ## Entity coverage
 
-The harness must explicitly include Vehicles, Maintenance Records, custom Reminder Types, Inspections (checklist state and logs), Vehicle Documents, Fuel Records, Parts (account-wide and Vehicle-scoped), legacy Oil Changes, and receipt-photo jobs. Legacy Oil Changes remain a distinct collection and preserve numeric local Dexie IDs. Receipt-photo binary payloads remain a separate queue and are not treated as ordinary outbox rows.
+Vehicles, Maintenance Records, custom Reminder Types, Inspections (checklist state and logs), Vehicle Documents, Fuel Records, Parts (account-wide and Vehicle-scoped), legacy Oil Changes, and receipt-photo jobs. Legacy Oil Changes remain a distinct collection and preserve numeric local Dexie IDs. Receipt-photo binary payloads remain a separate queue, not ordinary outbox rows.
 
-## Execution policy
+## Scope boundaries and known gaps
 
-- Every PR: deterministic tests + Emulator adapter/Rules tests + critical Playwright regressions.
-- After merge: full offline/reconnect suite on the exact main SHA.
-- Scheduled: randomized seeded sequences and longer soak runs; promote every discovered failure to a deterministic regression test.
-- Report the exact commit SHA, seed/trace for generated tests, test layer, and whether the assertion inspected Dexie, outbox, Firestore or Storage.
-- CI green is necessary but not sufficient: an untested invariant remains an explicit verification gap.
-- No production Rules/Indexes/Storage/Hosting deployment is authorized by this harness.
+The reference model and deterministic schedules are test-only. They do not yet drive every production entity adapter through a common generated event interface. The current Playwright suite proves two tabs in one context, not a second device/browser context. Network-level response dropping for the Firebase SDK is not claimed unless a test explicitly demonstrates the remote commit followed by a lost response against the Emulator. Do not mark these gaps complete based solely on model tests.
 
-## First implementation milestone
-
-Establish the independent state oracle and a repeatable failure trace format, then connect it to real IndexedDB + Emulator fixtures. Do not duplicate production sync algorithms in the oracle, and do not add a second scheduler or worker to the application.
+No production Rules/Indexes/Storage/Hosting deployment is authorized by this harness.
