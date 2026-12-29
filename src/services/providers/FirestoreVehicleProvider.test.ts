@@ -208,7 +208,7 @@ describe('FirestoreVehicleProvider', () => {
         revision: 4,
       }),
     );
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
     expect(mockBatchDelete).not.toHaveBeenCalled();
   });
 
@@ -226,7 +226,7 @@ describe('FirestoreVehicleProvider', () => {
     await provider.deleteVehicle('v1');
 
     expect(mockTransactionUpdate).not.toHaveBeenCalled();
-    expect(mockGetDocs).toHaveBeenCalledTimes(6);
+    expect(mockGetDocs).toHaveBeenCalledTimes(8);
   });
 
   test('drains more than 450 children in bounded batches and re-queries', async () => {
@@ -240,7 +240,7 @@ describe('FirestoreVehicleProvider', () => {
 
     expect(mockBatchCommit).toHaveBeenCalledTimes(2);
     expect(mockBatchDelete).toHaveBeenCalledTimes(451);
-    expect(mockGetDocs).toHaveBeenCalledTimes(7);
+    expect(mockGetDocs).toHaveBeenCalledTimes(9);
   });
 
   test('drains both string and numeric legacy Vehicle IDs only for canonical numeric IDs', async () => {
