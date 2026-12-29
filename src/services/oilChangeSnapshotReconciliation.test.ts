@@ -5,11 +5,20 @@ import {
   syncOutboxTable,
   vehiclesTable,
 } from './localDb';
+import type { LocalOilChange } from './localDb';
 import { reconcileOilChangeSnapshots } from './oilChangeSnapshotReconciliation';
 
 const userId = 'oil-owner';
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
 const date = new Date('2026-01-02T00:00:00.000Z');
+
+async function addOilChange(row: Omit<LocalOilChange, 'id'>): Promise<number> {
+  const key = await oilChangesTable.add(row);
+  if (typeof key !== 'number' || !Number.isSafeInteger(key) || key <= 0) {
+    throw new Error('Expected Dexie to generate a numeric legacy Oil Change ID.');
+  }
+  return key;
+}
 
 async function seedVehicle() {
   const id = await vehiclesTable.add({
@@ -70,7 +79,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
 
   test('adopts one exact legacy local row without duplicating history', async () => {
     const vehicleId = await seedVehicle();
-    const localId = await oilChangesTable.add({
+    const localId = await addOilChange({
       userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
     });
     const result = await reconcileOilChangeSnapshots(userId, [snapshot()]);
@@ -88,7 +97,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
 
   test('does not bind a second device cloud ID to an already-mapped numeric local row', async () => {
     const vehicleId = await seedVehicle();
-    const localId = await oilChangesTable.add({
+    const localId = await addOilChange({
       userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
     });
     await syncIdentityMapTable.add({
@@ -122,7 +131,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
 
   test('maps a cloud tombstone to one exact legacy row before deleting it', async () => {
     const vehicleId = await seedVehicle();
-    const localId = await oilChangesTable.add({
+    const localId = await addOilChange({
       userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
     });
     const result = await reconcileOilChangeSnapshots(userId, [
@@ -141,7 +150,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
 
   test('does not overwrite pending local legacy edits', async () => {
     const vehicleId = await seedVehicle();
-    const localId = await oilChangesTable.add({
+    const localId = await addOilChange({
       userId, vehicleId, date, odometer: 11000, notes: 'Local update', createdAt,
       syncRevision: 2,
     });
@@ -190,10 +199,10 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
 
   test('does not adopt ambiguous duplicate legacy rows', async () => {
     const vehicleId = await seedVehicle();
-    await oilChangesTable.add({
+    await addOilChange({
       userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
     });
-    await oilChangesTable.add({
+    await addOilChange({
       userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
     });
     const result = await reconcileOilChangeSnapshots(userId, [snapshot()]);
