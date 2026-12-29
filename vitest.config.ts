@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import path from 'path';
+import path from 'node:path';
 
 export default defineConfig({
   plugins: [react()],
@@ -26,8 +26,8 @@ export default defineConfig({
       },
       exclude: [
         'node_modules/',
-        'src/test/setup.ts',
-        'src/test/mocks/**',
+        // Test infrastructure and reference models are not production source.
+        'src/test/**',
         '**/*.d.ts',
         '**/*.test.ts',
         '**/*.test.tsx',
