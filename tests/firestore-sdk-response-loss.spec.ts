@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
+// Playwright cannot reliably route requests owned by a service worker. Keep
+// this transport-boundary test on the page network path so the injected reset
+// reaches the actual Firebase SDK request.
+test.use({ serviceWorkers: 'block' });
+
 test('Firestore SDK retries safely when committed write responses are lost at the browser transport boundary', async ({
   page,
 }) => {
@@ -23,7 +28,7 @@ test('Firestore SDK retries safely when committed write responses are lost at th
 
   let droppedCommittedResponses = 0;
   const committedResponseStatuses: number[] = [];
-  await page.route('**/google.firestore.v1.Firestore/Write/channel**', async (route) => {
+  await page.context().route(/\/google\.firestore\.v1\.Firestore\/Write\/channel(?:\?|$)/, async (route) => {
     if (route.request().method() !== 'POST') {
       await route.continue();
       return;
