@@ -378,6 +378,53 @@ describe('SyncService', () => {
       }));
     });
 
+    test('preserves existing Fuel and Part remote IDs when migration resumes', async () => {
+      const vehicle = {
+        id: 7, userId, nickname: 'Existing identity car',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+      const fuelRecord = {
+        id: 'fuel-existing-local', userId, vehicleId: '7',
+        date: new Date('2026-01-02T00:00:00.000Z'),
+        odometer: 14000, liters: 35, fullTank: true,
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      const part = {
+        id: 'part-existing-local', userId, vehicleId: '7', name: 'Air filter',
+        quantity: 2,
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      (vehiclesTable.toArray as any).mockResolvedValue([vehicle]);
+      (maintenanceRecordsTable.toArray as any).mockResolvedValue([]);
+      (reminderTypesTable.toArray as any).mockResolvedValue([]);
+      (fuelRecordsTable.toArray as any).mockResolvedValue([fuelRecord]);
+      (partsTable.toArray as any).mockResolvedValue([part]);
+      (inspectionChecklistStatesTable.toArray as any).mockResolvedValue([]);
+      (inspectionLogsTable.toArray as any).mockResolvedValue([]);
+      (vehicleDocumentsTable.toArray as any).mockResolvedValue([]);
+      mockOutboxQuery.toArray.mockResolvedValue([]);
+      mockIdentityQuery.first
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ id: 12, remoteId: 'fuel-existing-remote' })
+        .mockResolvedValueOnce({ id: 13, remoteId: 'part-existing-remote' });
+
+      const result = await syncService.performInitialMigration();
+
+      expect(result.success).toBe(true);
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        entityType: 'fuelRecord',
+        localId: 'fuel-existing-local',
+        remoteId: 'fuel-existing-remote',
+      }));
+      expect(mockOutboxTable.add).toHaveBeenCalledWith(expect.objectContaining({
+        entityType: 'part',
+        localId: 'part-existing-local',
+        remoteId: 'part-existing-remote',
+      }));
+    });
+
     test('queues explicitly claimed legacy Oil Changes without converting their entity type', async () => {
       const vehicle = {
         id: 7, userId, nickname: 'Legacy oil migration car',
