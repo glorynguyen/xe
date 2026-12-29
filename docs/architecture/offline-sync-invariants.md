@@ -35,8 +35,9 @@ changes are part of this architecture.
    and timestamp ordering for checklist upserts/deletes. Inspection and all supported
    vehicle-data snapshots are materialized into Dexie only after
    account/parent validation and only when no pending local operation would be overwritten.
-   Vehicle Document reconciliation uses updatedAt as its monotonic watermark, preserves
-   remote tombstones, and treats absence as deletion only from a complete server snapshot.
+   Vehicle Document reconciliation uses a server-assigned monotonic revision as its
+   watermark, preserves remote tombstones, and treats absence as deletion only from a
+   complete server-confirmed snapshot. Client timestamps remain display metadata only.
    A retry of an operation
    whose remote outcome is unknown must be idempotent.
 6. **Snapshot materialization** — owner-scoped Firestore snapshots are written to Dexie

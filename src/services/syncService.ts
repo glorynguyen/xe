@@ -55,6 +55,7 @@ async function persistSyncIdentity(
     | 'vehicleDocument',
   localId: string | number,
   remoteId: string,
+  remoteRevision?: number,
 ): Promise<void> {
   const key = [userId, entityType, String(localId)];
   const existing = await syncIdentityMapTable
@@ -65,6 +66,13 @@ async function persistSyncIdentity(
     if (existing.remoteId !== remoteId) {
       throw new Error(`Conflicting remote identity for ${entityType} ${localId}`);
     }
+    if (remoteRevision !== undefined && existing.id !== undefined &&
+        existing.remoteRevision !== remoteRevision) {
+      await syncIdentityMapTable.update(existing.id, {
+        remoteRevision: Math.max(existing.remoteRevision ?? 0, remoteRevision),
+        updatedAt: new Date(),
+      });
+    }
     return;
   }
   const now = new Date();
@@ -73,6 +81,7 @@ async function persistSyncIdentity(
     entityType,
     localId: String(localId),
     remoteId,
+    ...(remoteRevision !== undefined ? { remoteRevision } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -773,6 +782,11 @@ export class SyncService {
                 ? Timestamp.fromDate(new Date(docObj.createdAt))
                 : Timestamp.now(),
               updatedAt: Timestamp.now(),
+              revision: 1,
+              createOperationId: `migration_${this.userId}_vehicleDocument_${docObj.id}`,
+              lastMutationOperationId: `migration_${this.userId}_vehicleDocument_${docObj.id}`,
+              lastMutationRevision: 1,
+              isDeleted: false,
             }),
           );
           await persistSyncIdentity(
@@ -780,6 +794,7 @@ export class SyncService {
             'vehicleDocument',
             docObj.id,
             docRef.id,
+            1,
           );
           docsMigrated++;
         } catch (error) {
