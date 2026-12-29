@@ -263,17 +263,31 @@ export async function finishOutboxClaim({
     // a deleted child or overwrite a newer revision.
     if (
       status === 'acknowledged' &&
-      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument'].includes(entry.entityType)
+      ['maintenanceRecord', 'fuelRecord', 'part', 'oilChange', 'vehicleDocument', 'inspectionChecklistState', 'inspectionLog'].includes(entry.entityType)
     ) {
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+localId]')
         .equals([userId, entry.entityType, entry.localId])
         .first();
 
+      const payloadUpdatedAt = entry.payload?.updatedAt;
+      const timestampRevision = payloadUpdatedAt instanceof Date && Number.isFinite(payloadUpdatedAt.getTime())
+        ? payloadUpdatedAt.getTime()
+        : undefined;
+      const acknowledgedRevision =
+        typeof updates.acknowledgedRevision === 'number'
+          ? updates.acknowledgedRevision
+          : entry.operationType === 'delete' &&
+              (entry.entityType === 'vehicleDocument' || entry.entityType === 'inspectionChecklistState')
+            ? entry.createdAt.getTime()
+            : (entry.entityType === 'vehicleDocument' || entry.entityType === 'inspectionChecklistState')
+              ? timestampRevision
+              : undefined;
+
       if (identity?.id !== undefined) {
         await syncIdentityMapTable.update(identity.id, {
-          ...(typeof updates.acknowledgedRevision === 'number'
-            ? { remoteRevision: Math.max(identity.remoteRevision ?? 0, updates.acknowledgedRevision) }
+          ...(typeof acknowledgedRevision === 'number'
+            ? { remoteRevision: Math.max(identity.remoteRevision ?? 0, acknowledgedRevision) }
             : {}),
           ...(entry.operationType === 'delete' ? { remoteDeleted: true } : {}),
           updatedAt: new Date(transactionNow.getTime()),
