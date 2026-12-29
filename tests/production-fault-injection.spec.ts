@@ -103,7 +103,15 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
     const readState = async (operation: Operation) => {
       const row = await syncOutboxTable.get(operation.sequence);
       const snapshot = await getDoc(doc(db, 'vehicles', operation.remoteId));
-      const remote = snapshot.exists() ? snapshot.data() : null;
+      const data = snapshot.exists() ? snapshot.data() : null;
+      const remote = data
+        ? {
+            userId: data.userId,
+            nickname: data.nickname,
+            revision: data.revision,
+            createOperationId: data.createOperationId,
+          }
+        : null;
       return {
         status: row?.status,
         attemptCount: row?.attemptCount,
