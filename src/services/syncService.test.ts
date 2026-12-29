@@ -150,6 +150,7 @@ describe('SyncService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (getDocsFromServer as any).mockReset().mockResolvedValue({ docs: [] });
     mockIdentityQuery.first.mockResolvedValue(undefined);
     mockIdentityQuery.toArray.mockResolvedValue([]);
     mockIdentityQuery.delete.mockResolvedValue(0);
@@ -936,6 +937,7 @@ describe('performUserSignInSync', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (getDocsFromServer as any).mockReset().mockResolvedValue({ docs: [] });
     localStorage.clear();
     mockOutboxQuery.count.mockResolvedValue(0);
     (vehiclesTable.toArray as any).mockResolvedValue([]);
