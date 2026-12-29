@@ -137,6 +137,13 @@ test('Vehicle deletion drains every owner-scoped child, preserves foreign and us
           userId: { stringValue: signedIn.localId },
           vehicleId: { stringValue: vehicleId },
           name: { stringValue: 'late child must be rejected' },
+          ...(['oilChanges', 'fuelRecords', 'parts'].includes(collection) ? {
+            revision: { integerValue: '1' },
+            createOperationId: { stringValue: `late-create-${collection}-${suffix}` },
+            lastMutationOperationId: { stringValue: `late-create-${collection}-${suffix}` },
+            lastMutationRevision: { integerValue: '1' },
+            isDeleted: { booleanValue: false },
+          } : {}),
         },
       },
     });
