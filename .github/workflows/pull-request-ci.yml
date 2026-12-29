@@ -171,6 +171,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/production-fault-injection.spec.ts --project=chromium"
 
+      - name: Verify offline sync across independent browser devices against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/offline-sync-multi-device.spec.ts --project=chromium"
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
