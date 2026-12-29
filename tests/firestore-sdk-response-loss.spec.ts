@@ -28,14 +28,32 @@ test('Firestore SDK retries safely when committed write responses are lost at th
 
   let droppedCommittedResponses = 0;
   const committedResponseStatuses: number[] = [];
-  await page.context().route(/\/google\.firestore\.v1\.Firestore\/Write\/channel(?:\?|$)/, async (route) => {
-    if (route.request().method() !== 'POST') {
+  const firestorePostRequests: string[] = [];
+  await page.context().route('**/*', async (route) => {
+    const request = route.request();
+    const requestUrl = new URL(request.url());
+    if (requestUrl.hostname !== '127.0.0.1' || requestUrl.port !== '8081' || request.method() !== 'POST') {
       await route.continue();
       return;
     }
 
-    // Forward the real Firebase SDK request to Firestore Emulator and wait for
-    // its response, proving the server processed the request. Then reset the
+    const body = request.postData() ?? '';
+    firestorePostRequests.push(`${request.url()} body=${body.slice(0, 500)}`);
+    // Identify the transaction commit by its serialized writes payload. This
+    // avoids assuming the Emulator uses the production WebChannel URL shape.
+    let decodedBody = body;
+    try {
+      decodedBody = decodeURIComponent(body.replace(/\\+/g, ' '));
+    } catch {
+      // Keep the original body when it is not URL-encoded.
+    }
+    if (!/"writes"\\s*:|writes%22%3A/i.test(decodedBody)) {
+      await route.continue();
+      return;
+    }
+
+    // Forward the real Firebase SDK commit to Firestore Emulator and wait for
+    // its response, proving the server processed the write. Then reset the
     // browser-facing connection so the SDK cannot observe that acknowledgement.
     const response = await route.fetch();
     committedResponseStatuses.push(response.status());
@@ -131,7 +149,7 @@ test('Firestore SDK retries safely when committed write responses are lost at th
     };
   }, { uid: user.localId, uniqueId });
 
-  expect(droppedCommittedResponses).toBeGreaterThan(0);
+  expect(droppedCommittedResponses, `No committed Firestore write request was intercepted. Observed Emulator POSTs: ${firestorePostRequests.join(' | ')}`).toBeGreaterThan(0);
   expect(committedResponseStatuses.every((status) => status === 200)).toBe(true);
   expect(result.firstAttempt).toMatchObject({
     claimed: 1,
