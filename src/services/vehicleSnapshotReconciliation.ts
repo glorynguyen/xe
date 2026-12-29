@@ -155,6 +155,10 @@ export async function materializeVehicleSnapshot(
             );
           }
           const tombstoneRevision = readVehicleRevision(snapshot.data.revision);
+          if (tombstoneRevision < (identity.remoteRevision ?? 0)) {
+            result.skippedStale += 1;
+            continue;
+          }
           if (localVehicle && tombstoneRevision < (localVehicle.syncRevision ?? 0)) {
             result.skippedStale += 1;
             continue;
