@@ -38,7 +38,7 @@ test('production outbox recovers safely across pre-send, post-commit response-lo
       import(/* @vite-ignore */ '/src/services/localDb.ts'),
       import(/* @vite-ignore */ '/src/services/syncOutboxWorker.ts'),
       import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
-      import('firebase/firestore'),
+      import(/* @vite-ignore */ '/tests/fixtures/firebase-firestore-browser.ts'),
     ]);
 
     type Operation = {
