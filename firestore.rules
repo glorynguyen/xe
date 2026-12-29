@@ -262,7 +262,7 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
       allow update: if canUpdateVehicleChild(false)
         && maintenanceRecordMutationReceiptValid();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /receiptPhotoJobs/{jobId} {
       function hasMatchingMaintenanceRecordAfterWrite() {
@@ -393,7 +393,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /inspectionLogs/{logId} {
       // A missing persisted log ID reveals no data. Permit authenticated get()
@@ -404,7 +404,7 @@ service cloud.firestore {
       allow create: if canCreateVehicleChild(false);
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /reminderTypes/{typeId} {
       allow create: if canCreateVehicleChild(true);
@@ -470,7 +470,7 @@ service cloud.firestore {
         : isOwnerExisting() || isAdmin();
       allow read, delete: if isOwnerExisting() || isAdmin();
       allow update: if canUpdateVehicleChild(false);
-      allow list: if isAdmin();
+      allow list: if isOwnerExisting() || isAdmin();
     }
     match /feedback/{feedbackId} {
       allow create: if isAuthenticated() && isValidFeedback();
