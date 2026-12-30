@@ -5,6 +5,7 @@ import { getVehicleProvider } from '../services/providers/VehicleRepository';
 import { processAccountSyncOutbox } from '../services/syncOutboxWorker';
 import { processReceiptPhotoJobs } from '../services/receiptPhotoWorker';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { advanceAuthSessionGeneration, getAuthSessionGeneration } from '../services/authSession';
 
 vi.mock('dexie', () => ({
   liveQuery: (query: () => Promise<Array<{ operationId: string; nextAttemptAt?: Date }>>) => ({
@@ -112,13 +113,40 @@ describe('useVehicles', () => {
     renderHook(() => useVehicles({ syncRuntime: true }));
     const page = renderHook(() => useVehicles());
 
-    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid, 10, expect.any(Date), expect.any(Number)));
     vi.mocked(processAccountSyncOutbox).mockClear();
 
     await act(async () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
     await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+  });
+
+  test('keeps every bounded replay batch tied to the session that started it', async () => {
+    const user = { uid: 'same-session-batch-user' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+
+    vi.mocked(processAccountSyncOutbox)
+      .mockImplementationOnce(async () => {
+        advanceAuthSessionGeneration();
+        return {
+          considered: 10, claimed: 10, completed: 10, retried: 0,
+          blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+        };
+      })
+      .mockResolvedValueOnce({
+        considered: 0, claimed: 0, completed: 0, retried: 0,
+        blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      });
+
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(2));
+
+    const firstGeneration = vi.mocked(processAccountSyncOutbox).mock.calls[0][3];
+    const secondGeneration = vi.mocked(processAccountSyncOutbox).mock.calls[1][3];
+    expect(firstGeneration).toBe(secondGeneration);
+    expect(firstGeneration).not.toBe(getAuthSessionGeneration());
   });
 
   test('runs startup reconciliation for a ready account even with no local pending rows', async () => {
