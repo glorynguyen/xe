@@ -141,7 +141,7 @@ export async function materializeVehicleSnapshot(
             .filter((operation) =>
               operation.entityType === 'vehicle' &&
               operation.localId === identity.localId &&
-              operation.status !== 'acknowledged',
+              operation.status !== 'acknowledged' && operation.status !== 'superseded',
             )
             .count();
           if (pendingOperations > 0) {
