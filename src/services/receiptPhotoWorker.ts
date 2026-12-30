@@ -64,7 +64,7 @@ export async function processReceiptPhotoJobs(
       break;
     }
   }
-  assertCurrentOwner(userId);
+  assertCurrentOwner(userId, expectedSessionGeneration);
 
   const jobs = await claimReceiptPhotoJobs(userId, limit, now, isSessionCurrent);
   const result: ReceiptPhotoWorkerResult = {
@@ -113,7 +113,7 @@ export async function processReceiptPhotoJobs(
     const cloudClaim = claimResult.claim;
     result.cloudClaimed += 1;
 
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId, expectedSessionGeneration)) {
       result.stale += 1;
       continue;
     }
@@ -137,7 +137,7 @@ export async function processReceiptPhotoJobs(
       const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken, new Date(), isSessionCurrent);
       if (localCompleted) {
         result.completed += 1;
-        if (job.action === 'delete' && isCurrentOwner(userId)) {
+        if (job.action === 'delete' && isCurrentOwner(userId, expectedSessionGeneration)) {
           try {
             await deletePhotoLocal(job.photoId);
           } catch (cleanupError) {
