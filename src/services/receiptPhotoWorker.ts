@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { getAuthSessionGeneration } from './authSession';
 import { deletePhotoCloud, deletePhotoLocal, getPhotoBlob, uploadPhotoCloud } from './photoService';
 import {
   claimReceiptPhotoJobs,
@@ -45,13 +46,15 @@ export async function processReceiptPhotoJobs(
   userId: string,
   limit = 5,
   now = new Date(),
+  expectedSessionGeneration = getAuthSessionGeneration(),
 ): Promise<ReceiptPhotoWorkerResult> {
-  assertCurrentOwner(userId);
+  const isSessionCurrent = () => getAuthSessionGeneration() === expectedSessionGeneration;
+  assertCurrentOwner(userId, expectedSessionGeneration);
   let hasMoreReconciliation = false;
   for (let page = 0; page < MAX_RECONCILIATION_PAGES_PER_PASS; page += 1) {
     const cursor = reconciliationCursors.get(userId);
     const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, cursor);
-    assertCurrentOwner(userId);
+    assertCurrentOwner(userId, expectedSessionGeneration);
     if (reconciliation.hasMore && reconciliation.nextCursor) {
       reconciliationCursors.set(userId, reconciliation.nextCursor);
       hasMoreReconciliation = true;
@@ -63,7 +66,7 @@ export async function processReceiptPhotoJobs(
   }
   assertCurrentOwner(userId);
 
-  const jobs = await claimReceiptPhotoJobs(userId, limit, now);
+  const jobs = await claimReceiptPhotoJobs(userId, limit, now, isSessionCurrent);
   const result: ReceiptPhotoWorkerResult = {
     claimed: jobs.length,
     cloudClaimed: 0,
@@ -75,7 +78,7 @@ export async function processReceiptPhotoJobs(
   };
 
   for (const job of jobs) {
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId, expectedSessionGeneration)) {
       result.stale += 1;
       continue;
     }
@@ -116,7 +119,7 @@ export async function processReceiptPhotoJobs(
     }
 
     try {
-      await performJob(userId, job);
+      await performJob(userId, job, expectedSessionGeneration);
       if (!isCurrentOwner(userId)) {
         result.stale += 1;
         continue;
@@ -173,17 +176,17 @@ export async function processReceiptPhotoJobs(
   return result;
 }
 
-function assertCurrentOwner(userId: string): void {
-  if (!userId || auth.currentUser?.uid !== userId) {
+function assertCurrentOwner(userId: string, expectedSessionGeneration: number): void {
+  if (!userId || auth.currentUser?.uid !== userId || getAuthSessionGeneration() !== expectedSessionGeneration) {
     throw new Error('Receipt photo worker requires the matching authenticated account.');
   }
 }
 
-function isCurrentOwner(userId: string): boolean {
-  return auth.currentUser?.uid === userId;
+function isCurrentOwner(userId: string, expectedSessionGeneration: number): boolean {
+  return auth.currentUser?.uid === userId && getAuthSessionGeneration() === expectedSessionGeneration;
 }
 
-async function performJob(userId: string, job: ClaimedReceiptPhotoJob): Promise<void> {
+async function performJob(userId: string, job: ClaimedReceiptPhotoJob, expectedSessionGeneration: number): Promise<void> {
   if (job.userId !== userId) {
     throw new Error('Receipt photo job owner does not match the active account.');
   }
