@@ -75,8 +75,9 @@ changes are part of this architecture.
 - **S2 — Session readiness:** readiness belongs to the exact AuthContext sign-in session,
   not just a UID. No replay may begin until that session's ownership/migration checks
   complete. AuthContext advances an in-memory session generation on every auth-state
-  transition; an outbox worker captures it at start and rechecks it before delivery,
-  lease renewal, and claim completion (including inside the IndexedDB finish transaction).
+  transition; the App-owned replay runtime captures it once for the full bounded replay
+  cycle and passes it to every batch. Workers recheck it before delivery, lease renewal,
+  and claim completion (including inside the IndexedDB finish transaction).
   A late async result from an earlier session cannot announce readiness or acknowledge
   work in a newer session.
 - **S3 — Atomic mutation:** authenticated Vehicle local state, identity mapping, and
