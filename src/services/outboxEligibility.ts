@@ -56,7 +56,8 @@ export function evaluateOutboxEligibility(
     typeof candidate.sequence === 'number' &&
     typeof entry.sequence === 'number' &&
     candidate.sequence < entry.sequence &&
-    candidate.status !== 'acknowledged',
+    candidate.status !== 'acknowledged' &&
+    candidate.status !== 'superseded',
   );
 
   if (earlier) {
