@@ -120,7 +120,7 @@ export async function processReceiptPhotoJobs(
 
     try {
       await performJob(userId, job, expectedSessionGeneration);
-      if (!isCurrentOwner(userId)) {
+      if (!isCurrentOwner(userId, expectedSessionGeneration)) {
         result.stale += 1;
         continue;
       }
@@ -130,7 +130,7 @@ export async function processReceiptPhotoJobs(
       // Rules reject acknowledgements once the cloud lease expires, so a side
       // effect slower than the lease is replayed idempotently by the next holder.
       const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim, isSessionCurrent);
-      if (!cloudCompleted || !isCurrentOwner(userId)) {
+      if (!cloudCompleted || !isCurrentOwner(userId, expectedSessionGeneration)) {
         result.stale += 1;
         continue;
       }
@@ -146,7 +146,7 @@ export async function processReceiptPhotoJobs(
         }
       } else result.stale += 1;
     } catch (error) {
-      if (!isCurrentOwner(userId)) {
+      if (!isCurrentOwner(userId, expectedSessionGeneration)) {
         result.stale += 1;
         continue;
       }
@@ -194,7 +194,7 @@ async function performJob(userId: string, job: ClaimedReceiptPhotoJob, expectedS
   if (job.action === 'upload') {
     const blob = await getPhotoBlob(job.photoId);
     if (!blob) throw new MissingReceiptPhotoBlobError(job.photoId);
-    if (!isCurrentOwner(userId)) return;
+    if (!isCurrentOwner(userId, expectedSessionGeneration)) return;
     await uploadPhotoCloud(userId, job.photoId, blob);
     return;
   }
