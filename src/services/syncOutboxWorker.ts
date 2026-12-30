@@ -111,11 +111,6 @@ async function processSyncOutboxInternal(
     throw new Error('A valid outbox worker timestamp is required.');
   }
 
-  const [pendingEntries, inFlightEntries] = await Promise.all([
-    syncOutboxTable.where('[userId+status]').equals([userId, 'pending']).toArray(),
-    syncOutboxTable.where('[userId+status]').equals([userId, 'inFlight']).toArray(),
-  ]);
-
   const result: SyncOutboxWorkerResult = {
     considered: 0,
     claimed: 0,
@@ -126,6 +121,15 @@ async function processSyncOutboxInternal(
     stale: 0,
     ambiguous: 0,
   };
+  if (!isSessionCurrent()) {
+    result.stale = 1;
+    return result;
+  }
+
+  const [pendingEntries, inFlightEntries] = await Promise.all([
+    syncOutboxTable.where('[userId+status]').equals([userId, 'pending']).toArray(),
+    syncOutboxTable.where('[userId+status]').equals([userId, 'inFlight']).toArray(),
+  ]);
 
   // An active or legacy lease owns the account's single-flight slot. Avoid
   // touching pending rows while another tab may still be delivering remotely.
