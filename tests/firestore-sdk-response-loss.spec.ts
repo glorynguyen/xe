@@ -38,7 +38,7 @@ async function prepareAuthenticatedAccount(
 function isFirestoreCommit(body: string): boolean {
   let decodedBody = body;
   try {
-    decodedBody = decodeURIComponent(body.replace(/\\+/g, ' '));
+    decodedBody = decodeURIComponent(body.replace(/\+/g, ' '));
   } catch {
     // Keep the original body when it is not URL-encoded.
   }
@@ -47,7 +47,7 @@ function isFirestoreCommit(body: string): boolean {
 
 function decodeCommitBody(body: string): string {
   try {
-    return decodeURIComponent(body.replace(/\\+/g, ' '));
+    return decodeURIComponent(body.replace(/\+/g, ' '));
   } catch {
     return body;
   }
