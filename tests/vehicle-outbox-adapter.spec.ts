@@ -57,12 +57,30 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
     // A normal online client update may occur after the outbox write but before
     // its local acknowledgement is persisted. The outbox receipt must still prove
     // that its own revision was committed.
-    const { doc, getDoc, updateDoc } = await import('firebase/firestore');
+    const { deleteDoc, doc, getDoc, setDoc, updateDoc } = await import(/* @vite-ignore */ '/tests/fixtures/firebase-firestore-browser.ts');
     await updateDoc(doc(db, 'vehicles', remoteId), {
       nickname: 'Later online update',
       revision: 3,
     });
     const retriedUpdate = await deliverVehicleMutation(db, updateOperation);
+    let changedPayloadRetryDenied = false;
+    try {
+      await deliverVehicleMutation(db, { ...updateOperation, payload: { ...updateOperation.payload, nickname: 'Different immutable intent' } });
+    } catch (error) {
+      changedPayloadRetryDenied = error instanceof Error && error.name === 'VehicleOutboxOperationError' && error.message.includes('different immutable intent');
+    }
+    const receiptRef = doc(db, 'vehicles', remoteId, 'mutationReceipts', updateOperation.operationId);
+    const receiptSnapshot = await getDoc(receiptRef), receipt = receiptSnapshot.data();
+    let receiptUpdateDenied = false;
+    try { await updateDoc(receiptRef, { payloadFingerprint: '0'.repeat(64) }); } catch { receiptUpdateDenied = true; }
+    let receiptDeleteDenied = false;
+    try { await deleteDoc(receiptRef); } catch { receiptDeleteDenied = true; }
+    let orphanReceiptDenied = false;
+    try {
+      await setDoc(doc(db, 'vehicles', remoteId, 'mutationReceipts', 'orphan-' + uniqueId), {
+        userId: uid, operationId: 'orphan-' + uniqueId, operationType: 'update', baseRevision: 3, revision: 4, payloadFingerprint: '0'.repeat(64),
+      });
+    } catch { orphanReceiptDenied = true; }
 
     let staleConflict: { name: string; expectedRevision?: number; actualRevision?: number } | null = null;
     try {
@@ -107,6 +125,11 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
     return {
       createReceiptMutationDenied,
       malformedMutationReceiptDenied,
+      changedPayloadRetryDenied,
+      receipt: receipt ? { userId: receipt.userId, operationId: receipt.operationId, operationType: receipt.operationType, baseRevision: receipt.baseRevision, revision: receipt.revision, fingerprintLength: receipt.payloadFingerprint?.length } : null,
+      receiptUpdateDenied,
+      receiptDeleteDenied,
+      orphanReceiptDenied,
       created,
       retriedCreate,
       updated,
@@ -124,6 +147,11 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
 
   expect(result.createReceiptMutationDenied).toBe(true);
   expect(result.malformedMutationReceiptDenied).toBe(true);
+  expect(result.changedPayloadRetryDenied).toBe(true);
+  expect(result.receipt).toEqual({ userId: expect.any(String), operationId: 'vehicle-update-' + uniqueId, operationType: 'update', baseRevision: 1, revision: 2, fingerprintLength: 64 });
+  expect(result.receiptUpdateDenied).toBe(true);
+  expect(result.receiptDeleteDenied).toBe(true);
+  expect(result.orphanReceiptDenied).toBe(true);
   expect(result.created).toEqual({
     status: 'acknowledged',
     revision: 1,

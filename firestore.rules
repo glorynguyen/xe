@@ -151,7 +151,7 @@ service cloud.firestore {
         && request.resource.data.get('createOperationId', null)
           == resource.data.get('createOperationId', null);
     }
-    function vehicleMutationReceiptValid() {
+    function vehicleMutationReceiptValid(vehicleId) {
       return (
         ('lastMutationOperationId' in request.resource.data)
           == ('lastMutationOperationId' in resource.data)
@@ -165,8 +165,15 @@ service cloud.firestore {
         request.resource.data.get('lastMutationOperationId', null) is string
         && request.resource.data.lastMutationOperationId.size() > 0
         && request.resource.data.lastMutationOperationId.size() <= 128
-        && request.resource.data.get('lastMutationRevision', null)
-          == request.resource.data.revision
+        && request.resource.data.get('lastMutationRevision', null) == request.resource.data.revision
+        && existsAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId))
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.operationId == request.resource.data.lastMutationOperationId
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.operationType == 'update'
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.baseRevision == resource.data.get('revision', 0)
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.revision == request.resource.data.revision
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.payloadFingerprint is string
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)/mutationReceipts/$(request.resource.data.lastMutationOperationId)).data.payloadFingerprint.size() == 64
       );
     }
     function hasInitialVehicleRevision() {
@@ -246,12 +253,34 @@ service cloud.firestore {
             resource.data.get('lifecycle', 'active') == 'active'
             && reservationFieldsUnchanged()
             && vehicleCreateReceiptUnchanged()
-            && vehicleMutationReceiptValid()
+            && vehicleMutationReceiptValid(vehicleId)
             && hasNextVehicleRevision()
           )
           || (isOwnerExisting() && isVehicleDeleteReservation())
         );
       allow list: if isOwnerExisting() || isAdmin();
+    }
+    match /vehicles/{vehicleId}/mutationReceipts/{operationId} {
+      allow get: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwnerNew()
+        && request.resource.data.keys().hasOnly(['userId', 'operationId', 'operationType', 'baseRevision', 'revision', 'payloadFingerprint'])
+        && request.resource.data.keys().hasAll(['userId', 'operationId', 'operationType', 'baseRevision', 'revision', 'payloadFingerprint'])
+        && operationId is string && operationId.size() > 0 && operationId.size() <= 128
+        && request.resource.data.operationId == operationId
+        && request.resource.data.operationType == 'update'
+        && request.resource.data.baseRevision is int && request.resource.data.baseRevision >= 0
+        && request.resource.data.revision is int && request.resource.data.revision == request.resource.data.baseRevision + 1
+        && request.resource.data.payloadFingerprint is string && request.resource.data.payloadFingerprint.size() == 64
+        && exists(/databases/$(database)/documents/vehicles/$(vehicleId))
+        && get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.get('revision', 0) == request.resource.data.baseRevision
+        && existsAfter(/databases/$(database)/documents/vehicles/$(vehicleId))
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)).data.revision == request.resource.data.revision
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)).data.lastMutationOperationId == operationId
+        && getAfter(/databases/$(database)/documents/vehicles/$(vehicleId)).data.lastMutationRevision == request.resource.data.revision;
+      allow update, delete: if false;
     }
     match /oilChanges/{changeId} {
       // Legacy oil changes remain a distinct collection but use the same durable
