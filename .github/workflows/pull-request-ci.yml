@@ -178,6 +178,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/offline-sync-multi-device.spec.ts --project=chromium"
 
+      - name: Verify multi-device cloud-to-Dexie snapshot materialization against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/multi-device-snapshot-materialization.spec.ts --project=chromium"
+
       - name: Verify Firestore SDK response loss after remote commit against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
