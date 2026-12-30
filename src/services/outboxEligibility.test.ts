@@ -75,4 +75,23 @@ describe('evaluateOutboxEligibility', () => {
     const notDue = operation({ nextAttemptAt: new Date(now.getTime() + 1000) });
     expect(evaluateOutboxEligibility(notDue, [notDue], [], now).status).toBe('not-due');
   });
+
+  it('treats superseded earlier same-entity work as terminal for sequence ordering', () => {
+    const child = operation({ sequence: 3 });
+    const superseded = operation({ sequence: 1, operationId: 'old-conflict', status: 'superseded' });
+    const acknowledged = operation({ sequence: 2, operationId: 'acknowledged-op', status: 'acknowledged' });
+    expect(evaluateOutboxEligibility(child, [superseded, acknowledged, child], [], now)).toEqual({
+      status: 'eligible',
+    });
+  });
+
+  it('does not treat a superseded explicit dependency as successful delivery', () => {
+    const child = operation({ dependsOnOperationIds: ['old-conflict'] });
+    const superseded = operation({ sequence: 1, operationId: 'old-conflict', status: 'superseded' });
+    expect(evaluateOutboxEligibility(child, [superseded, child], [superseded], now)).toEqual({
+      status: 'waiting',
+      reason: 'Dependency is not acknowledged: old-conflict',
+    });
+  });
+
 });
