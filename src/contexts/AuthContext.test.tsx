@@ -254,6 +254,41 @@ describe('AuthProvider profile listener', () => {
     expect(screen.getByTestId('status').textContent).toBe('loading:none');
   });
 
+  test('ignores a queued profile snapshot after the same UID starts a new auth session', () => {
+    signIn('alice');
+    const staleListener = lastListener();
+    signIn('alice');
+
+    act(() => staleListener.next(snapshot({ role: 'admin', currency: 'EUR' }, false)));
+
+    expect(latest.user?.uid).toBe('alice');
+    expect(screen.getByTestId('status').textContent).toBe('loading:none');
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  test('ignores a queued profile snapshot after switching to another account', () => {
+    signIn('alice');
+    const staleListener = lastListener();
+    signIn('bob');
+
+    act(() => staleListener.next(snapshot({ role: 'admin' }, false)));
+
+    expect(latest.user?.uid).toBe('bob');
+    expect(screen.getByTestId('status').textContent).toBe('loading:none');
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  test('ignores a queued profile listener error after the auth session changes', () => {
+    signIn('alice');
+    const staleListener = lastListener();
+    signIn('bob');
+
+    act(() => staleListener.error(new Error('stale permission error')));
+
+    expect(latest.user?.uid).toBe('bob');
+    expect(screen.getByTestId('status').textContent).toBe('loading:none');
+  });
+
   test('clears the profile and unsubscribes on sign-out', () => {
     signIn('alice');
     act(() => lastListener().next(snapshot({ role: 'admin' }, false)));
