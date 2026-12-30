@@ -430,6 +430,7 @@ export async function blockPendingOutboxOperation({
       await syncOutboxTable.update(sequence, {
         status: 'blocked', blockedReason: reason, lastError: reason,
       });
+      if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox block was fenced by an auth session change.');
       return reason;
     }
 
