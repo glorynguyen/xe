@@ -91,6 +91,7 @@ export async function claimFirestoreReceiptPhotoIntent(
       nextAttemptAt: deleteField(),
       lastError: deleteField(),
     });
+    assertOwner(userId, isSessionCurrent);
 
     return {
       outcome: 'claimed',
@@ -129,6 +130,7 @@ export async function completeFirestoreReceiptPhotoIntent(
       nextAttemptAt: deleteField(),
       lastError: deleteField(),
     });
+    assertOwner(claim.userId, isSessionCurrent);
     return true;
   });
 }
@@ -167,6 +169,7 @@ export async function failFirestoreReceiptPhotoIntent(
       nextAttemptAt: blocked ? deleteField() : Timestamp.fromDate(new Date(now.getTime() + delayMs)),
       lastError: message,
     });
+    assertOwner(claim.userId, isSessionCurrent);
     return true;
   });
 }
