@@ -52,6 +52,14 @@ test('Firestore SDK retries safely when committed write responses are lost at th
       return;
     }
 
+    // Inject one lost acknowledgement only. Subsequent commit requests must
+    // reach the browser so the retry can observe the durable remote receipt
+    // and complete normally instead of being made ambiguous a second time.
+    if (droppedCommittedResponses > 0) {
+      await route.continue();
+      return;
+    }
+
     // Forward the real Firebase SDK commit to Firestore Emulator and wait for
     // its response, proving the server processed the write. Then reset the
     // browser-facing connection so the SDK cannot observe that acknowledgement.
@@ -149,8 +157,8 @@ test('Firestore SDK retries safely when committed write responses are lost at th
     };
   }, { uid: user.localId, uniqueId });
 
-  expect(droppedCommittedResponses, `No committed Firestore write request was intercepted. Observed Emulator POSTs: ${firestorePostRequests.join(' | ')}`).toBeGreaterThan(0);
-  expect(committedResponseStatuses.every((status) => status === 200)).toBe(true);
+  expect(droppedCommittedResponses, `No committed Firestore write request was intercepted. Observed Emulator POSTs: ${firestorePostRequests.join(' | ')}`).toBe(1);
+  expect(committedResponseStatuses).toEqual([200]);
   expect(result.firstAttempt).toMatchObject({
     claimed: 1,
     completed: 0,
