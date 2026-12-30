@@ -19,6 +19,9 @@ import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage';
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 
 vi.mock('./localDb', () => ({
+  default: {
+    transaction: vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<unknown>) => callback()),
+  },
   receiptPhotosTable: {
     put: vi.fn(),
     get: vi.fn(),
