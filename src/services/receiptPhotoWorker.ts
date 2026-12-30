@@ -53,7 +53,7 @@ export async function processReceiptPhotoJobs(
   let hasMoreReconciliation = false;
   for (let page = 0; page < MAX_RECONCILIATION_PAGES_PER_PASS; page += 1) {
     const cursor = reconciliationCursors.get(userId);
-    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, cursor);
+    const reconciliation = await reconcileReceiptPhotoIntents(userId, 100, cursor, isSessionCurrent);
     assertCurrentOwner(userId, expectedSessionGeneration);
     if (reconciliation.hasMore && reconciliation.nextCursor) {
       reconciliationCursors.set(userId, reconciliation.nextCursor);
@@ -200,6 +200,7 @@ async function performJob(userId: string, job: ClaimedReceiptPhotoJob, expectedS
   }
 
   if (job.action === 'delete') {
+    if (!isCurrentOwner(userId, expectedSessionGeneration)) return;
     await deletePhotoCloud(userId, job.photoId);
     return;
   }
