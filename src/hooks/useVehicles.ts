@@ -9,6 +9,7 @@ import { receiptPhotoJobsTable, syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 import { subscribeToReceiptPhotoIntentChanges } from '../services/receiptPhotoIntentReconciliation';
+import { getAuthSessionGeneration } from '../services/authSession';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
@@ -110,6 +111,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
 
     replayRunningRef.current = true;
     const replayGeneration = replayGenerationRef.current;
+    const replaySessionGeneration = getAuthSessionGeneration();
     void (async () => {
       let batchCount = 0;
       let lastBatchClaimed: number;
@@ -123,7 +125,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         // thread, but a queue larger than one batch still makes progress.
         do {
           replayRequestedRef.current = false;
-          const result = await processAccountSyncOutbox(user.uid);
+          const result = await processAccountSyncOutbox(user.uid, 10, new Date(), replaySessionGeneration);
           lastBatchClaimed = result.claimed;
           batchCount += 1;
           shouldDrainNextBatch =
