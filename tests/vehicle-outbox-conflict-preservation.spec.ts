@@ -77,6 +77,7 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
         const operation = operations.find((entry: { entityType: string; localId: string }) =>
           entry.entityType === 'vehicle' && entry.localId === String(localId),
         );
+        if (!operation) throw new Error('Expected local Vehicle update to create an outbox operation.');
         return { localId, operation };
       }, { uid: user.localId, remoteId, nickname });
 
@@ -115,6 +116,7 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
         .filter((entry) => entry.entityType === 'vehicle' && entry.localId === String(localId))
         .first();
       const vehicle = await vehiclesTable.get(Number(localId));
+      if (!operation || !vehicle) throw new Error('Expected blocked outbox operation and local Vehicle to remain persisted.');
       return { operation, vehicle };
     }, { uid: user.localId, localId: localB.localId });
 
@@ -139,10 +141,12 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
 
     const afterSecondReplay = await pageB.evaluate(async ({ uid, localId }) => {
       const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-      return syncOutboxTable
+      const operation = await syncOutboxTable
         .where('userId').equals(uid)
         .filter((entry) => entry.entityType === 'vehicle' && entry.localId === String(localId))
         .first();
+      if (!operation) throw new Error('Blocked Vehicle operation disappeared after the second worker pass.');
+      return operation;
     }, { uid: user.localId, localId: localB.localId });
     expect(afterSecondReplay).toMatchObject({
       operationId: localB.operation.operationId,
