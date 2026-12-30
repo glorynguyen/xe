@@ -60,6 +60,9 @@ jobs:
       - name: Run real IndexedDB Vehicle mutation atomicity tests
         run: yarn test:pw tests/vehicle-mutation-atomicity.spec.ts --project=chromium
 
+      - name: Verify Vehicle conflict supersede rollback and commit in real IndexedDB
+        run: yarn test:pw tests/vehicle-conflict-resolution-indexeddb.spec.ts --project=chromium
+
       - name: Run real IndexedDB reminder type outbox atomicity tests
         run: yarn test:pw tests/reminder-type-outbox-atomicity.spec.ts --project=chromium
 
