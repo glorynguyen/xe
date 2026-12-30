@@ -172,7 +172,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
-      expect.any(Date), true,
+      expect.any(Date), true, expect.any(Function),
     );
   });
 
@@ -181,8 +181,8 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await processReceiptPhotoJobs('u1');
     expect(mocks.deleteCloud).toHaveBeenCalledWith('u1', 'photo-1');
     expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1', expect.any(Function));
-    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
-    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease, expect.any(Function));
+    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date), expect.any(Function));
     expect(mocks.deleteLocal.mock.invocationCallOrder[0]).toBeGreaterThan(
       mocks.cloudComplete.mock.invocationCallOrder[0],
     );
@@ -218,7 +218,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ message: 'network unavailable' }),
-      expect.any(Date), false,
+      expect.any(Date), false, expect.any(Function),
     );
   });
 
