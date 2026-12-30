@@ -78,8 +78,8 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([]);
     const result = await processReceiptPhotoJobs('u1');
     expect(result.hasMoreReconciliation).toBe(false);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(1, 'u1', 100, undefined);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(2, 'u1', 100, 'page-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(1, 'u1', 100, undefined, expect.any(Function));
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(2, 'u1', 100, 'page-cursor', expect.any(Function));
   });
 
   test('retains a reconciliation cursor across bounded worker passes', async () => {
@@ -87,12 +87,12 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([]);
     const first = await processReceiptPhotoJobs('u1');
     expect(first.hasMoreReconciliation).toBe(true);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(5, 'u1', 100, 'resume-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(5, 'u1', 100, 'resume-cursor', expect.any(Function));
 
     mocks.reconcile.mockResolvedValueOnce({ imported: 0, hasMore: false });
     const second = await processReceiptPhotoJobs('u1');
     expect(second.hasMoreReconciliation).toBe(false);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(6, 'u1', 100, 'resume-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(6, 'u1', 100, 'resume-cursor', expect.any(Function));
   });
 
   test('refuses to claim jobs for a non-current account', async () => {
