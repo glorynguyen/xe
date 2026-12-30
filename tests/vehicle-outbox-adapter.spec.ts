@@ -57,7 +57,7 @@ test('Vehicle outbox create/update retries are idempotent under Firestore Rules'
     // A normal online client update may occur after the outbox write but before
     // its local acknowledgement is persisted. The outbox receipt must still prove
     // that its own revision was committed.
-    const { deleteDoc, doc, getDoc, setDoc, updateDoc } = await import('firebase/firestore');
+    const { deleteDoc, doc, getDoc, setDoc, updateDoc } = await import(/* @vite-ignore */ '/tests/fixtures/firebase-firestore-browser.ts');
     await updateDoc(doc(db, 'vehicles', remoteId), {
       nickname: 'Later online update',
       revision: 3,
