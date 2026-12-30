@@ -148,9 +148,9 @@ export async function failFirestoreReceiptPhotoIntent(
   const delayMs = Math.min(24 * 60 * 60 * 1000, 30_000 * 2 ** claim.attemptCount);
 
   return runTransaction(db, async (transaction) => {
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     if (!snapshot.exists()) return false;
     const data = snapshot.data();
     if (
