@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
-test('independent devices materialize Vehicle and child Maintenance Record snapshots into separate Dexie caches', async ({
+test('independent devices recover child snapshots that arrive before the parent Vehicle identity', async ({
   browser,
 }) => {
   const uniqueId = Date.now().toString();
@@ -183,6 +183,24 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
     }, { uid: user.localId, note: child.note, remoteVehicleId: source.remoteVehicleId });
     expect(beforeParent).toEqual({ recordExists: false, vehicleIdentityExists: false });
 
+    // Also cover the UI's Vehicle-filtered subscription path. It starts before
+    // this device has the parent mapping, so listener setup must be retried
+    // rather than permanently returning an empty result.
+    const stopFiltered = await pageB.evaluate(async ({ uid, remoteVehicleId }) => {
+      const { FirestoreMaintenanceRecordProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'
+      );
+      const stop = new FirestoreMaintenanceRecordProvider(uid)
+        .getMaintenanceRecords((records) => {
+          (window as unknown as { __filteredSnapshotNotes?: string[] })
+            .__filteredSnapshotNotes = records.map((record) => record.notes ?? '');
+        }, remoteVehicleId);
+      const state = window as unknown as { __snapshotStops: Array<() => void> };
+      state.__snapshotStops.push(stop);
+      return true;
+    }, { uid: user.localId, remoteVehicleId: source.remoteVehicleId });
+    expect(stopFiltered).toBe(true);
+
     // Parent arrives after the child. Its identity-map write must wake the
     // pending child snapshot and cause a second materialization attempt.
     const stopVehicle = await pageB.evaluate(async ({ uid }) => {
@@ -237,6 +255,12 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
     });
     expect(targetVehicle.localId).not.toBe(Number(source.vehicleId));
     expect(targetVehicle.mappedLocalId).toBe(String(targetVehicle.localId));
+
+    await expect.poll(async () => pageB.evaluate((note) => {
+      const notes = (window as unknown as { __filteredSnapshotNotes?: string[] })
+        .__filteredSnapshotNotes ?? [];
+      return notes.includes(note);
+    }, child.note)).toBe(true);
 
     await expect.poll(async () => pageB.evaluate(async ({ uid, note, remoteRecordId }) => {
       const { maintenanceRecordsTable, vehiclesTable, syncIdentityMapTable } =
