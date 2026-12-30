@@ -119,7 +119,7 @@ describe('useVehicles', () => {
     await act(async () => {
       await page.result.current.addVehicle({ nickname: 'Page-created vehicle' } as any);
     });
-    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledWith(user.uid, 10, expect.any(Date), expect.any(Number)));
   });
 
   test('keeps every bounded replay batch tied to the session that started it', async () => {
