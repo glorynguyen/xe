@@ -176,7 +176,7 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
       ]);
       return {
         recordExists: records.some((row) => row.notes === note),
-        vehicleIdentityExists: identities.some((row =>
+        vehicleIdentityExists: identities.some((row) =>
           row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
         )),
       };
