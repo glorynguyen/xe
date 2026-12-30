@@ -130,6 +130,30 @@ describe('blockPendingOutboxOperation', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  test('rejects an invalid sequence before opening a block transaction', async () => {
+    await expect(blockPendingOutboxOperation({
+      userId: 'account-a',
+      sequence: 0,
+    })).rejects.toThrow('valid outbox sequence');
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  test('blocks an operation with invalid retry timestamp metadata', async () => {
+    mocks.target = operation({ nextAttemptAt: 'not-a-date' });
+    mocks.accountEntries = [mocks.target];
+
+    await expect(blockPendingOutboxOperation({
+      userId: 'account-a',
+      sequence: 2,
+    })).resolves.toBe('Invalid nextAttemptAt timestamp.');
+
+    expect(mocks.update).toHaveBeenCalledWith(2, {
+      status: 'blocked',
+      blockedReason: 'Invalid nextAttemptAt timestamp.',
+      lastError: 'Invalid nextAttemptAt timestamp.',
+    });
+  });
+
   test('does not modify another account or a non-pending operation', async () => {
     mocks.target = operation({ userId: 'account-b', dependsOnOperationIds: ['missing-op'] });
 
@@ -549,6 +573,28 @@ describe('outbox lease transaction clock and fencing', () => {
       status: 'inFlight',
       claimToken: 'vehicle-claim',
     }));
+  });
+
+  test('orders multiple expired out-of-scope leases before releasing them', async () => {
+    const later = operation({
+      sequence: 2, operationId: 'maintenance-later', entityType: 'maintenanceRecord',
+      status: 'inFlight', leaseExpiresAt: new Date('2026-12-27T09:58:00.000Z'),
+    });
+    const earlier = operation({
+      sequence: 1, operationId: 'maintenance-earlier', entityType: 'maintenanceRecord',
+      status: 'inFlight', leaseExpiresAt: new Date('2026-12-27T09:59:00.000Z'),
+    });
+    const vehicle = operation({ sequence: 3, entityType: 'vehicle', localId: 'vehicle-3' });
+    mocks.target = vehicle;
+    mocks.accountEntries = [later, earlier, vehicle];
+    mocks.get.mockResolvedValue(vehicle);
+
+    await expect(claimOutboxOperation({
+      userId: 'account-a', sequence: 3, claimToken: 'vehicle-claim',
+      leaseDurationMs: 60_000, allowedEntityTypes: ['vehicle'],
+    })).resolves.toMatchObject({ sequence: 3, operationId: 'child-op' });
+
+    expect(mocks.update.mock.calls.slice(0, 2).map(([sequence]) => sequence)).toEqual([1, 2]);
   });
 
   test('claims using transaction time after waiting, not the stale caller timestamp', async () => {
