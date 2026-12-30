@@ -95,6 +95,7 @@ export async function claimOutboxOperation({
       ? expiredLeases.filter((candidate) => !allowedEntityTypes.includes(candidate.entityType))
       : [];
     for (const candidate of expiredOutOfScope) {
+      if (isSessionCurrent && !isSessionCurrent()) return null;
       if (typeof candidate.sequence === 'number') {
         await syncOutboxTable.update(candidate.sequence, {
           status: 'pending',
@@ -102,6 +103,7 @@ export async function claimOutboxOperation({
           claimedAt: undefined,
           leaseExpiresAt: undefined,
         });
+        if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox claim was fenced by an auth session change.');
       }
     }
     const releasedSequences = new Set(expiredOutOfScope.map((candidate) => candidate.sequence));
@@ -160,6 +162,7 @@ export async function claimOutboxOperation({
     });
 
     if (updated !== 1) return null;
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox claim was fenced by an auth session change.');
 
     return {
       sequence,
@@ -315,6 +318,7 @@ export async function finishOutboxClaim({
         }
       }
     }
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox completion was fenced by an auth session change.');
     return true;
   });
 }
@@ -379,6 +383,7 @@ export async function renewOutboxClaim({
     );
     if (isSessionCurrent && !isSessionCurrent()) return false;
     const updated = await syncOutboxTable.update(sequence, { leaseExpiresAt });
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox lease renewal was fenced by an auth session change.');
     return updated === 1;
   });
 }
@@ -459,6 +464,7 @@ export async function blockPendingOutboxOperation({
       claimedAt: undefined,
       leaseExpiresAt: undefined,
     });
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox block was fenced by an auth session change.');
     return eligibility.reason;
   });
 }
