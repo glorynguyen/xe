@@ -139,7 +139,7 @@ export async function processReceiptPhotoJobs(
         result.completed += 1;
         if (job.action === 'delete' && isCurrentOwner(userId, expectedSessionGeneration)) {
           try {
-            await deletePhotoLocal(job.photoId);
+            await deletePhotoLocal(job.photoId, () => isCurrentOwner(userId, expectedSessionGeneration));
           } catch (cleanupError) {
             console.warn('Receipt photo cloud delete completed but local cleanup failed:', cleanupError);
           }
