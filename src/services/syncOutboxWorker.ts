@@ -73,8 +73,9 @@ export function processSyncOutbox(
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
   allowedEntityTypes?: readonly SyncEntityType[],
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
-  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, deliver);
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, deliver, expectedSessionGeneration);
 }
 
 /**
@@ -87,8 +88,9 @@ export function processSyncOutboxWithDeliveryForTesting(
   now: Date,
   delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
   allowedEntityTypes?: readonly SyncEntityType[],
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
-  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, delivery);
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, delivery, expectedSessionGeneration);
 }
 
 async function processSyncOutboxInternal(
@@ -97,9 +99,10 @@ async function processSyncOutboxInternal(
   now: Date,
   allowedEntityTypes: readonly SyncEntityType[] | undefined,
   delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
   assertCurrentOwner(userId);
-  const sessionGeneration = getAuthSessionGeneration();
+  const sessionGeneration = expectedSessionGeneration ?? getAuthSessionGeneration();
   const isSessionCurrent = () => getAuthSessionGeneration() === sessionGeneration;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
     throw new Error(`Outbox batch size must be between 1 and ${MAX_BATCH_SIZE}.`);
@@ -340,6 +343,7 @@ export function processAccountSyncOutbox(
   userId: string,
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
   return processSyncOutbox(userId, limit, now, [
     'vehicle',
@@ -351,7 +355,7 @@ export function processAccountSyncOutbox(
     'fuelRecord',
     'part',
     'oilChange',
-  ]);
+  ], expectedSessionGeneration);
 }
 
 /** Replays only Vehicle operations; non-Vehicle work is never dispatched. */
