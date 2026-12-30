@@ -84,6 +84,14 @@ The portable contract must preserve these invariants:
 - **Liveness:** due eligible work resumes after restart/reconnect and continues across bounded batches without a new user mutation.
 - **Fail closed:** malformed, unknown-version, unsupported, foreign-scope, or unauthorized operations remain diagnosable and are not silently discarded.
 
+## Vehicle durable operation receipts (Oil Reminder integration)
+
+The Vehicle Firestore adapter stores one immutable receipt document per update operation under the Vehicle's mutationReceipts subcollection, keyed by operation ID. The aggregate revision update and receipt are created in the same Firestore transaction. A retry reads that exact receipt and validates owner, operation ID, operation kind, base revision, resulting revision, and a SHA-256 fingerprint of the canonical immutable payload. It returns the original logical acknowledgement even if later devices have advanced the Vehicle.
+
+Reusing an operation ID with a different payload or base revision fails closed. A stale operation without a matching receipt remains a genuine revision conflict; receipts do not implement last-write-wins or suppress conflicts. Firestore Rules make receipts owner-scoped and immutable, and require the corresponding parent revision update in the same atomic write. Ordinary online Vehicle updates that preserve existing outbox receipt metadata remain compatible.
+
+Receipts are retained durably. Do not add TTL or cleanup until a maximum retry/recovery horizon and safe archival protocol are explicitly defined; deleting a receipt too early would make an old ambiguous operation indistinguishable from an operation that never committed. This remains at-least-once delivery with durable idempotency, not exactly-once network delivery. The collection is an Oil Reminder transport detail and must not leak into the portable core contract.
+
 ## Restaurant-management portability constraints
 
 A restaurant product is a useful second domain, not a reason to bake restaurant concepts into the core. The following must remain application policies and receive their own domain tests:

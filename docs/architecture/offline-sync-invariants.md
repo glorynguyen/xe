@@ -155,6 +155,8 @@ and no unresolved fail-closed legacy lease remaining.
 - **S18 — Vehicle cascade ownership and late-write fencing:** remote cascade drains only children matching both the deleting Vehicle ID and authenticated owner. Once the parent is reserved as deleting, every Vehicle-scoped child collection rejects late creates; user-wide records and foreign-owner rows remain untouched.
 - **S19 — Receipt-photo session ownership and retry:** each Storage side effect is bound to the originating UID and photo ID. A session change prevents stale cloud/local acknowledgement and local-byte cleanup. If Storage succeeds but cloud acknowledgement is ambiguous, the durable job ID is reused and the upload remains idempotent.
 
+- **S20 — Vehicle per-operation receipt durability:** each Vehicle outbox update has an immutable owner-scoped receipt keyed by operation ID. The receipt and corresponding aggregate revision update commit atomically. A retry with the same operation ID and immutable intent returns its original logical acknowledgement even after later mutations; a reused ID with a different owner, base revision, operation kind, or payload fingerprint fails closed. A missing receipt never overrides a stale-base conflict. Receipt retention must cover the full retry/recovery horizon; no TTL is permitted until that horizon and an archival protocol are explicit.
+
 ## Known limitations
 
 - Inspection checklist/log, Vehicle Documents, Fuel Records, Parts, and legacy Oil Changes

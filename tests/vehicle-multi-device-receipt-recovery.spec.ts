@@ -118,9 +118,25 @@ test('independent devices can recover an already-committed Vehicle mutation afte
       alreadyApplied: false,
     });
 
-    // Device A retries the exact same operation ID, base revision and payload.
-    // It must recover its original receipt even though Device B has since
-    // committed a newer revision and replaced the document's latest receipt.
+    const operationC = {
+      operationId: 'vehicle-update-device-c-' + uniqueId,
+      userId: user.localId,
+      entityType: 'vehicle' as const,
+      remoteId,
+      operationType: 'update' as const,
+      baseRevision: 3,
+      payload: { userId: user.localId, nickname: 'Device C revision 4 ' + uniqueId, updatedAt: new Date('2026-12-30T10:02:00.000Z') },
+    };
+    const resultC = await pageB.evaluate(async (operation) => {
+      const [{ db }, { deliverVehicleMutation }] = await Promise.all([
+        import(/* @vite-ignore */ '/src/services/firebase.ts'),
+        import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
+      ]);
+      return deliverVehicleMutation(db, operation);
+    }, operationC);
+    expect(resultC).toMatchObject({ status: 'acknowledged', revision: 4, alreadyApplied: false });
+
+    // Device A recovers its original receipt after two later device mutations.
     const retryA = await pageA.evaluate(async (operation) => {
       const [{ db }, { deliverVehicleMutation }] = await Promise.all([
         import(/* @vite-ignore */ '/src/services/firebase.ts'),
@@ -164,10 +180,10 @@ test('independent devices can recover an already-committed Vehicle mutation afte
     });
     expect(finalRemote).toEqual({
       exists: true,
-      nickname: operationB.payload.nickname,
-      revision: 3,
-      lastMutationOperationId: operationB.operationId,
-      lastMutationRevision: 3,
+      nickname: operationC.payload.nickname,
+      revision: 4,
+      lastMutationOperationId: operationC.operationId,
+      lastMutationRevision: 4,
     });
   } finally {
     await Promise.all([deviceA.close(), deviceB.close()]);
