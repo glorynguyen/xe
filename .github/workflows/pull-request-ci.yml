@@ -234,6 +234,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-multi-device-concurrent-conflict.spec.ts --project=chromium"
 
+      - name: Verify production Vehicle outbox conflict preservation against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-outbox-conflict-preservation.spec.ts --project=chromium"
+
       - name: Verify multi-device Vehicle receipt recovery against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
