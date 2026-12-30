@@ -168,7 +168,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     });
     expect(mocks.cloudFail).toHaveBeenCalledWith(
       cloudLease, expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
-      expect.any(Date), true,
+      expect.any(Date), true, expect.any(Function),
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
@@ -214,7 +214,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ failed: 1, stale: 0 });
     expect(mocks.cloudFail).toHaveBeenCalledWith(
       cloudLease, expect.objectContaining({ message: 'network unavailable' }),
-      expect.any(Date), false,
+      expect.any(Date), false, expect.any(Function),
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ message: 'network unavailable' }),
