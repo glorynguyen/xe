@@ -42,6 +42,7 @@ import {
   renewOutboxClaim,
 } from './outboxLease';
 import { syncOutboxTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
+import { getAuthSessionGeneration } from './authSession';
 
 const DEFAULT_BATCH_SIZE = 10;
 const MAX_BATCH_SIZE = 50;
@@ -98,6 +99,8 @@ async function processSyncOutboxInternal(
   delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
 ): Promise<SyncOutboxWorkerResult> {
   assertCurrentOwner(userId);
+  const sessionGeneration = getAuthSessionGeneration();
+  const isSessionCurrent = () => getAuthSessionGeneration() === sessionGeneration;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
     throw new Error(`Outbox batch size must be between 1 and ${MAX_BATCH_SIZE}.`);
   }
@@ -158,7 +161,7 @@ async function processSyncOutboxInternal(
   for (const candidate of candidates) {
     if (result.claimed >= limit) break;
     result.considered += 1;
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId) && isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -202,7 +205,7 @@ async function processSyncOutboxInternal(
       result.stale += 1;
       break;
     }
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId) && isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -211,7 +214,7 @@ async function processSyncOutboxInternal(
     let heartbeatPromise: Promise<void> | null = null;
     const heartbeat = setInterval(() => {
       if (heartbeatPromise || leaseUncertain) return;
-      if (!isCurrentOwner(userId)) {
+      if (!isCurrentOwner(userId) && isSessionCurrent()) {
         leaseUncertain = true;
         return;
       }
@@ -233,7 +236,7 @@ async function processSyncOutboxInternal(
       const acknowledgement = await delivery(claimedEntry);
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) || leaseUncertain) {
+      if (!isCurrentOwner(userId) && isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
@@ -244,6 +247,7 @@ async function processSyncOutboxInternal(
           userId,
           sequence: claim.sequence,
           claimToken: claim.claimToken,
+          isSessionCurrent,
           status: 'acknowledged',
           updates: {
             acknowledgedAt: new Date(),
@@ -273,7 +277,7 @@ async function processSyncOutboxInternal(
     } catch (error) {
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) || leaseUncertain) {
+      if (!isCurrentOwner(userId) && isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
@@ -302,6 +306,7 @@ async function processSyncOutboxInternal(
         userId,
         sequence: claim.sequence,
         claimToken: claim.claimToken,
+        isSessionCurrent,
         status: failure.status,
         updates,
       });
