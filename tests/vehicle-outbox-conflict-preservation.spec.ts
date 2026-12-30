@@ -140,9 +140,8 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
     const afterSecondReplay = await pageB.evaluate(async ({ uid, localId }) => {
       const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       return syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(['', 'vehicle', '', 0], ['\\uffff', 'vehicle', '\\uffff', Number.MAX_SAFE_INTEGER])
-        .filter((entry) => entry.localId === String(localId))
+        .where('userId').equals(uid)
+        .filter((entry) => entry.entityType === 'vehicle' && entry.localId === String(localId))
         .first();
     }, { uid: user.localId, localId: localB.localId });
     expect(afterSecondReplay).toMatchObject({
