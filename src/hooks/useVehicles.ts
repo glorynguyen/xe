@@ -145,7 +145,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         // Maintenance Record outbox has had a chance to atomically publish its
         // Firestore intents; each invocation remains a bounded five-job batch.
         do {
-          const photoResult = await processReceiptPhotoJobs(user.uid, 5);
+          const photoResult = await processReceiptPhotoJobs(user.uid, 5, new Date(), replaySessionGeneration);
           lastPhotoBatchClaimed = photoResult.claimed;
           lastPhotoHasMoreReconciliation = photoResult.hasMoreReconciliation;
           photoBatchCount += 1;
