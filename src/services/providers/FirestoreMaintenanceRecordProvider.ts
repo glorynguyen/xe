@@ -1,3 +1,4 @@
+import Dexie, { liveQuery } from 'dexie';
 import {
   collection,
   doc,
@@ -112,9 +113,43 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     materializeOnly = false,
   ): () => void {
     let unsubscribe = () => {};
+    let stopVehicleIdentityObserver = () => {};
     let cancelled = false;
     let materializationQueue = Promise.resolve();
-    void (async () => {
+    let latestDocuments: Array<{ id: string; data: DocumentData }> = [];
+    let hasServerSnapshot = false;
+
+    // A child snapshot can arrive before this device has materialized its
+    // parent Vehicle identity. Keep the latest server-confirmed snapshot and
+    // retry it when a Vehicle identity is added to this Dexie account.
+    const scheduleMaterialization = () => {
+      if (cancelled || !hasServerSnapshot) return;
+      materializationQueue = materializationQueue.then(async () => {
+        if (cancelled) return;
+        const documents = latestDocuments;
+        const result = await materializeMaintenanceRecordSnapshot(this.userId, documents);
+        if (result.skippedInvalid > 0) {
+          console.warn(`Skipped ${result.skippedInvalid} invalid Maintenance Record snapshot(s).`);
+        }
+        if (!materializeOnly) {
+          const visibleRecords = await Promise.all(documents
+            .filter((item) => item.data.isDeleted !== true)
+            .map(async (item) => toLocalVehicleId(
+              this.userId,
+              mapRecord(item.id, item.data),
+            )));
+          if (!cancelled) onUpdate(visibleRecords);
+        }
+      }).catch((error) => {
+        console.error('Unable to process Maintenance Record snapshots:', error);
+      });
+    };
+
+    let listenerStarted = false;
+    let listenerStarting = false;
+    const startFirestoreListener = async () => {
+      if (cancelled || listenerStarted || listenerStarting) return;
+      listenerStarting = true;
       try {
         const identity = vehicleId
           ? await resolveVehicleIdentity(this.userId, vehicleId)
@@ -135,38 +170,54 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
+        listenerStarted = true;
         unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
           if (snapshot.metadata.fromCache) return;
-          const documents = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
+          latestDocuments = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
+          hasServerSnapshot = true;
           // Firestore may deliver a newer snapshot while an earlier IndexedDB
           // transaction is still running. Serialize materialization so an older
           // callback cannot finish last and overwrite newer local state.
-          materializationQueue = materializationQueue.then(async () => {
-            const result = await materializeMaintenanceRecordSnapshot(this.userId, documents);
-            if (result.skippedInvalid > 0) {
-              console.warn(`Skipped ${result.skippedInvalid} invalid Maintenance Record snapshot(s).`);
-            }
-            if (!materializeOnly) {
-              const visibleRecords = await Promise.all(documents
-                .filter((item) => item.data.isDeleted !== true)
-                .map(async (item) => toLocalVehicleId(
-                  this.userId,
-                  mapRecord(item.id, item.data),
-                )));
-              onUpdate(visibleRecords);
-            }
-          }).catch((error) => {
-            console.error('Unable to process Maintenance Record snapshots:', error);
-          });
+          scheduleMaterialization();
         });
       } catch (error) {
-        console.error('Unable to resolve maintenance Vehicle filter:', error);
+        if (cancelled) return;
+        if (vehicleId) {
+          // A filtered listener cannot be constructed until this device has a
+          // verified local/remote identity. The Dexie observer below retries
+          // setup when the parent Vehicle is materialized.
+          console.warn('Waiting for the Maintenance Record Vehicle identity:', error);
+          return;
+        }
+        console.error('Unable to initialize Maintenance Record snapshots:', error);
         onUpdate([]);
+      } finally {
+        listenerStarting = false;
       }
-    })();
+    };
+
+    const vehicleIdentitySubscription = liveQuery(() =>
+      syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .between(
+          [this.userId, 'vehicle', Dexie.minKey],
+          [this.userId, 'vehicle', Dexie.maxKey],
+        )
+        .toArray(),
+    ).subscribe({
+      next: () => {
+        scheduleMaterialization();
+        void startFirestoreListener();
+      },
+      error: (error) => console.error('Unable to observe Vehicle identity mappings:', error),
+    });
+    stopVehicleIdentityObserver = () => vehicleIdentitySubscription.unsubscribe();
+    void startFirestoreListener();
+
     return () => {
       cancelled = true;
       unsubscribe();
+      stopVehicleIdentityObserver();
     };
   }
 
