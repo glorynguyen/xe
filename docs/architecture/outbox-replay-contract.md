@@ -43,7 +43,8 @@ There is currently no replay worker consuming these operations. `SyncService` re
 | inFlight | Remote effect confirmed | acknowledged | Persist acknowledgement and revision |
 | inFlight | Definitive transient failure with confirmed no remote commit | pending | Increment attempt count and schedule bounded backoff |
 | inFlight | Permission/validation/conflict/unsupported error | blocked | Preserve operation and explain why |
-| inFlight | Request outcome is ambiguous or worker terminates | inFlight | Keep the durable operation and lease; do not guess whether the remote effect committed |\n| inFlight | Lease expires | inFlight (new claim token) | Reclaim the same operation only after expiry; retry with the same operationId and remoteId, relying on adapter idempotency |
+| inFlight | Request outcome is ambiguous or worker terminates | inFlight | Keep the durable operation and lease; do not guess whether the remote effect committed |
+| inFlight | Lease expires | inFlight (new claim token) | Reclaim the same operation only after expiry; retry with the same operationId and remoteId, relying on adapter idempotency |
 | blocked | No supported resolution action has run | blocked | Preserve the immutable operation and actionable reason; never auto-retry a definitive conflict |
 | blocked | Explicit user-mediated rebase/discard succeeds and the blocked operation has no unresolved descendants | superseded (proposed terminal state) | Preserve the original operation ID/payload; record resolution metadata; any rebased intent is a new operation with a new ID and the latest observed base revision |
 
@@ -62,7 +63,7 @@ The supported recovery contract should provide two explicit user-mediated choice
 
 The resolution must be one Dexie transaction covering the local Vehicle state, identity-map revision watermark, old operation resolution metadata/status, and any newly appended operation. Before applying it, re-read the target operation and verify account, entity, local/remote identity, blocked status, and absence of unresolved descendant operations. If descendants exist, fail closed; do not implicitly discard or rewrite them. The remote snapshot must be fetched outside the Dexie transaction, then its revision and identity revalidated inside the transaction against the current identity-map state. A concurrent newer snapshot or another resolution attempt must cause a retry/reload, not a stale rebase.
 
-The proposed terminal status is superseded; it is distinct from acknowledged because the original remote effect was not confirmed. It must not satisfy existing dependency edges as if the remote operation succeeded. New rebased work must not depend on the superseded operation. Retention/archival of superseded operation payloads remains a separate policy and must not be introduced as opportunistic cleanup.
+The proposed terminal status is superseded; it is distinct from acknowledged because the original remote effect was not confirmed. It is terminal for same-entity sequence ordering, but it must not satisfy existing dependency edges as if the remote operation succeeded. New rebased work must not depend on the superseded operation. Retention/archival of superseded operation payloads remains a separate policy and must not be introduced as opportunistic cleanup.
 
 Required adversarial coverage: duplicate resolution attempts, same-UID session change during refresh, remote revision advancing between refresh and local commit, an existing dependent operation, discard with no new operation, rebase with a fresh operation ID/base revision, and proof that the original operation payload is unchanged.
 
