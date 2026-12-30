@@ -227,6 +227,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-revision-contract.spec.ts --project=chromium"
 
+      - name: Verify multi-device Vehicle receipt recovery against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-multi-device-receipt-recovery.spec.ts --project=chromium"
+
       - name: Verify client Vehicle tombstone and Firestore Rules against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
