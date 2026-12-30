@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { auth, googleProvider, db, requestNotificationPermission } from '../services/firebase';
 import { AuthUser, ProfileStatus, UserProfile } from '../types';
+import { advanceAuthSessionGeneration } from '../services/authSession';
 
 interface AuthContextType {
   /** Auth identity only. Stays the same object for the whole sign-in session. */
@@ -88,6 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let unsubscribeProfile: (() => void) | undefined;
 
     const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      // Fence every auth transition, including sign-out/sign-in with the same UID.
+      advanceAuthSessionGeneration();
       // Drop the previous user's listener so a late snapshot can't overwrite the current profile.
       unsubscribeProfile?.();
       unsubscribeProfile = undefined;
