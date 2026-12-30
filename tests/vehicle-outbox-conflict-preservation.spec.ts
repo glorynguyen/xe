@@ -107,17 +107,16 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
     }, user.localId);
     expect(replayB).toMatchObject({ claimed: 1, completed: 0, blocked: 1, retried: 0, ambiguous: 0 });
 
-    const blockedState = await pageB.evaluate(async (localId) => {
-      const { default: database, syncOutboxTable, vehiclesTable } =
+    const blockedState = await pageB.evaluate(async ({ uid, localId }) => {
+      const { syncOutboxTable, vehiclesTable } =
         await import(/* @vite-ignore */ '/src/services/localDb.ts');
       const operation = await syncOutboxTable
-        .where('[userId+entityType+localId+sequence]')
-        .between(['', 'vehicle', '', 0], ['\\uffff', 'vehicle', '\\uffff', Number.MAX_SAFE_INTEGER])
-        .filter((entry) => entry.localId === String(localId))
+        .where('userId').equals(uid)
+        .filter((entry) => entry.entityType === 'vehicle' && entry.localId === String(localId))
         .first();
       const vehicle = await vehiclesTable.get(Number(localId));
       return { operation, vehicle };
-    }, localB.localId);
+    }, { uid: user.localId, localId: localB.localId });
 
     expect(blockedState.operation).toMatchObject({
       operationId: localB.operation.operationId,
@@ -138,14 +137,14 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
     }, user.localId);
     expect(secondReplayB).toMatchObject({ considered: 0, claimed: 0, completed: 0, blocked: 0, retried: 0 });
 
-    const afterSecondReplay = await pageB.evaluate(async (localId) => {
+    const afterSecondReplay = await pageB.evaluate(async ({ uid, localId }) => {
       const { syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       return syncOutboxTable
         .where('[userId+entityType+localId+sequence]')
         .between(['', 'vehicle', '', 0], ['\\uffff', 'vehicle', '\\uffff', Number.MAX_SAFE_INTEGER])
         .filter((entry) => entry.localId === String(localId))
         .first();
-    }, localB.localId);
+    }, { uid: user.localId, localId: localB.localId });
     expect(afterSecondReplay).toMatchObject({
       operationId: localB.operation.operationId,
       status: 'blocked',
