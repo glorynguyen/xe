@@ -88,6 +88,7 @@ export async function claimReceiptPhotoJobs(
   userId: string,
   limit = 5,
   now = new Date(),
+  isSessionCurrent?: () => boolean,
 ): Promise<ClaimedReceiptPhotoJob[]> {
   if (!userId || userId.includes('/')) throw new Error('Invalid receipt photo owner.');
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 25) {
@@ -96,10 +97,12 @@ export async function claimReceiptPhotoJobs(
 
   return withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      if (isSessionCurrent && !isSessionCurrent()) return [];
       const candidates = await receiptPhotoJobsTable
         .where('userId')
         .equals(userId)
         .toArray();
+      if (isSessionCurrent && !isSessionCurrent()) return [];
       const due = candidates
         .filter((job) =>
           (job.status === 'pending' && (!job.nextAttemptAt || job.nextAttemptAt <= now)) ||
@@ -110,6 +113,7 @@ export async function claimReceiptPhotoJobs(
 
       const claimed: ClaimedReceiptPhotoJob[] = [];
       for (const job of due) {
+        if (isSessionCurrent && !isSessionCurrent()) break;
         if (job.id === undefined) continue;
         const claimToken = crypto.randomUUID();
         const attemptCount = job.attemptCount + 1;
@@ -138,13 +142,16 @@ export async function releaseReceiptPhotoJob(
   jobId: string,
   claimToken: string,
   now = new Date(),
+  isSessionCurrent?: () => boolean,
 ): Promise<boolean> {
   return withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
-      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+      if ((isSessionCurrent && !isSessionCurrent()) || !job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
         return false;
       }
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       await receiptPhotoJobsTable.update(job.id, {
         status: 'pending',
         attemptCount: Math.max(0, job.attemptCount - 1),
@@ -162,13 +169,16 @@ export async function completeReceiptPhotoJob(
   jobId: string,
   claimToken: string,
   now = new Date(),
+  isSessionCurrent?: () => boolean,
 ): Promise<boolean> {
   return withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
-      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+      if ((isSessionCurrent && !isSessionCurrent()) || !job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
         return false;
       }
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       await receiptPhotoJobsTable.update(job.id, {
         status: 'completed',
         completedAt: now,
@@ -189,13 +199,16 @@ export async function failReceiptPhotoJob(
   error: unknown,
   now = new Date(),
   permanent = false,
+  isSessionCurrent?: () => boolean,
 ): Promise<boolean> {
   return withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable], async () => {
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       const job = await receiptPhotoJobsTable.where('jobId').equals(jobId).first();
-      if (!job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
+      if ((isSessionCurrent && !isSessionCurrent()) || !job || job.status !== 'inFlight' || job.claimToken !== claimToken || job.id === undefined) {
         return false;
       }
+      if (isSessionCurrent && !isSessionCurrent()) return false;
       const exhausted = permanent || job.attemptCount >= RECEIPT_PHOTO_JOB_MAX_ATTEMPTS;
       await receiptPhotoJobsTable.update(job.id, {
         status: exhausted ? 'blocked' : 'pending',
