@@ -87,8 +87,14 @@ export async function getPhotoBlob(id: string): Promise<Blob | null> {
   return row?.blob ?? null;
 }
 
-export async function deletePhotoLocal(id: string): Promise<void> {
-  await withIndexedDbMutationLock(() => receiptPhotosTable.delete(id));
+export async function deletePhotoLocal(id: string, isSessionCurrent?: () => boolean): Promise<void> {
+  await withIndexedDbMutationLock(async () => {
+    if (isSessionCurrent && !isSessionCurrent()) return;
+    await receiptPhotosTable.delete(id);
+    if (isSessionCurrent && !isSessionCurrent()) {
+      throw new Error('Receipt photo cleanup was fenced by an auth session change.');
+    }
+  });
 }
 
 /**
