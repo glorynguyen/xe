@@ -161,7 +161,7 @@ async function processSyncOutboxInternal(
   for (const candidate of candidates) {
     if (result.claimed >= limit) break;
     result.considered += 1;
-    if (!isCurrentOwner(userId) && isSessionCurrent()) {
+    if (!isCurrentOwner(userId) || !isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -205,7 +205,7 @@ async function processSyncOutboxInternal(
       result.stale += 1;
       break;
     }
-    if (!isCurrentOwner(userId) && isSessionCurrent()) {
+    if (!isCurrentOwner(userId) || !isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -214,7 +214,7 @@ async function processSyncOutboxInternal(
     let heartbeatPromise: Promise<void> | null = null;
     const heartbeat = setInterval(() => {
       if (heartbeatPromise || leaseUncertain) return;
-      if (!isCurrentOwner(userId) && isSessionCurrent()) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent()) {
         leaseUncertain = true;
         return;
       }
@@ -236,7 +236,7 @@ async function processSyncOutboxInternal(
       const acknowledgement = await delivery(claimedEntry);
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) && isSessionCurrent() || leaseUncertain) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
@@ -277,7 +277,7 @@ async function processSyncOutboxInternal(
     } catch (error) {
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) && isSessionCurrent() || leaseUncertain) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
