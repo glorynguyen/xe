@@ -51,7 +51,7 @@ export async function claimFirestoreReceiptPhotoIntent(
   return runTransaction(db, async (transaction) => {
     assertOwner(userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(userId);
+    assertOwner(userId, isSessionCurrent);
     if (!snapshot.exists()) return { outcome: 'skipped' };
 
     const data = snapshot.data();
@@ -80,6 +80,7 @@ export async function claimFirestoreReceiptPhotoIntent(
       return { outcome: 'skipped' };
     }
 
+    assertOwner(userId, isSessionCurrent);
     transaction.update(reference, {
       status: 'inFlight',
       attemptCount: attemptCount + 1,
@@ -109,7 +110,7 @@ export async function completeFirestoreReceiptPhotoIntent(
   return runTransaction(db, async (transaction) => {
     assertOwner(claim.userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     if (!snapshot.exists()) return false;
     const data = snapshot.data();
     if (
@@ -118,6 +119,7 @@ export async function completeFirestoreReceiptPhotoIntent(
       data.claimToken !== claim.claimToken
     ) return false;
 
+    assertOwner(claim.userId, isSessionCurrent);
     transaction.update(reference, {
       status: 'completed',
       completedAt: serverTimestamp(),
@@ -157,6 +159,7 @@ export async function failFirestoreReceiptPhotoIntent(
       data.claimToken !== claim.claimToken
     ) return false;
 
+    assertOwner(claim.userId, isSessionCurrent);
     transaction.update(reference, {
       status: blocked ? 'blocked' : 'pending',
       claimToken: claim.claimToken,
