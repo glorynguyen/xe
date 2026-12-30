@@ -252,10 +252,15 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
     });
     expect(isolated).toEqual({ outboxCount: 0, vehicleMappings: 1, recordMappings: 1 });
   } finally {
-    await pageB.evaluate(() => {
-      const stops = (window as unknown as { __snapshotStops?: Array<() => void> }).__snapshotStops ?? [];
-      stops.forEach((stop) => stop());
-    }).catch(() => {});
+    // Resolve the page from the BrowserContext here: pageB is scoped to the try
+    // block, while the context remains available to finally.
+    const cleanupPage = deviceB.pages()[0];
+    if (cleanupPage && !cleanupPage.isClosed()) {
+      await cleanupPage.evaluate(() => {
+        const stops = (window as unknown as { __snapshotStops?: Array<() => void> }).__snapshotStops ?? [];
+        stops.forEach((stop) => stop());
+      }).catch(() => {});
+    }
     await Promise.all([deviceA.close(), deviceB.close()]);
   }
 });
