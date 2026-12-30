@@ -54,6 +54,7 @@ vi.mock('./partOutboxAdapter', () => ({ deliverPartMutation: mocks.part }));
 vi.mock('./oilChangeOutboxAdapter', () => ({ deliverOilChangeMutation: mocks.oilChange }));
 
 import { processAccountSyncOutbox, processSyncOutbox, processVehicleSyncOutbox } from './syncOutboxWorker';
+import { advanceAuthSessionGeneration } from './authSession';
 
 function entry(overrides: Record<string, unknown> = {}) {
   return {
@@ -404,6 +405,24 @@ describe('account-scoped sync outbox worker', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('does not acknowledge when a new session signs into the same UID during delivery', async () => {
+    let resolveDelivery!: (value: { status: string; revision: number }) => void;
+    mocks.vehicle.mockImplementation(() => new Promise((resolve) => {
+      resolveDelivery = resolve;
+    }));
+
+    const promise = processSyncOutbox('u1');
+    await vi.waitFor(() => expect(mocks.vehicle).toHaveBeenCalledTimes(1));
+
+    // Simulate AuthContext receiving sign-out/sign-in for the same account.
+    mocks.currentUser = { uid: 'u1' };
+    advanceAuthSessionGeneration();
+    resolveDelivery({ status: 'acknowledged', revision: 1 });
+
+    await expect(promise).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.finish).not.toHaveBeenCalled();
   });
 
   test('does not acknowledge when the authenticated account changes during delivery', async () => {

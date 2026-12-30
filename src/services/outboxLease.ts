@@ -9,6 +9,7 @@ export interface OutboxClaimOptions {
   leaseDurationMs: number;
   /** Entity adapters this worker is permitted to execute. Omit for an unscoped worker. */
   allowedEntityTypes?: readonly SyncEntityType[];
+  isSessionCurrent?: () => boolean;
 }
 
 export interface OutboxClaim {
@@ -39,6 +40,7 @@ export async function claimOutboxOperation({
   now,
   leaseDurationMs,
   allowedEntityTypes,
+  isSessionCurrent,
 }: OutboxClaimOptions): Promise<OutboxClaim | null> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
@@ -51,6 +53,7 @@ export async function claimOutboxOperation({
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid claim timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
+    if (isSessionCurrent && !isSessionCurrent()) return null;
     const entry = await syncOutboxTable.get(sequence);
     if (!entry || entry.userId !== userId) return null;
 
@@ -61,6 +64,7 @@ export async function claimOutboxOperation({
     // An explicit timestamp is an injected deterministic clock. Otherwise sample
     // wall time after the transaction's reads so transaction lock wait is included.
     const transactionNow = new Date(now?.getTime() ?? Date.now());
+    if (isSessionCurrent && !isSessionCurrent()) return null;
     // The compound account/status index includes legacy inFlight rows even when
     // optional lease metadata is missing, preserving fail-closed recovery.
     const activeOrLegacyLease = inFlightEntries.some((candidate) => {
@@ -91,6 +95,7 @@ export async function claimOutboxOperation({
       ? expiredLeases.filter((candidate) => !allowedEntityTypes.includes(candidate.entityType))
       : [];
     for (const candidate of expiredOutOfScope) {
+      if (isSessionCurrent && !isSessionCurrent()) return null;
       if (typeof candidate.sequence === 'number') {
         await syncOutboxTable.update(candidate.sequence, {
           status: 'pending',
@@ -98,6 +103,7 @@ export async function claimOutboxOperation({
           claimedAt: undefined,
           leaseExpiresAt: undefined,
         });
+        if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox claim was fenced by an auth session change.');
       }
     }
     const releasedSequences = new Set(expiredOutOfScope.map((candidate) => candidate.sequence));
@@ -145,6 +151,7 @@ export async function claimOutboxOperation({
       throw new Error('Calculated lease expiry is outside the supported date range');
     }
     const leaseExpiresAt = new Date(expiry);
+    if (isSessionCurrent && !isSessionCurrent()) return null;
     const updated = await syncOutboxTable.update(sequence, {
       status: 'inFlight',
       claimToken,
@@ -155,6 +162,7 @@ export async function claimOutboxOperation({
     });
 
     if (updated !== 1) return null;
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox claim was fenced by an auth session change.');
 
     return {
       sequence,
@@ -174,6 +182,8 @@ export interface FinishOutboxClaimOptions {
   sequence: number;
   claimToken: string;
   now?: Date;
+  /** Reject completion when the AuthContext session that started delivery is no longer current. */
+  isSessionCurrent?: () => boolean;
   status: OutboxClaimResultStatus;
   updates?: Partial<
     Pick<
@@ -198,6 +208,7 @@ export async function finishOutboxClaim({
   sequence,
   claimToken,
   now,
+  isSessionCurrent,
   status,
   updates = {},
 }: FinishOutboxClaimOptions): Promise<boolean> {
@@ -216,7 +227,8 @@ export async function finishOutboxClaim({
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
       !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
-      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime() ||
+      (isSessionCurrent && !isSessionCurrent())
     ) {
       return false;
     }
@@ -306,6 +318,7 @@ export async function finishOutboxClaim({
         }
       }
     }
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox completion was fenced by an auth session change.');
     return true;
   });
 }
@@ -316,6 +329,7 @@ export interface RenewOutboxClaimOptions {
   claimToken: string;
   now?: Date;
   leaseDurationMs: number;
+  isSessionCurrent?: () => boolean;
 }
 
 /**
@@ -329,6 +343,7 @@ export async function renewOutboxClaim({
   claimToken,
   now,
   leaseDurationMs,
+  isSessionCurrent,
 }: RenewOutboxClaimOptions): Promise<boolean> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!claimToken.trim()) throw new Error('A claim token is required');
@@ -341,9 +356,11 @@ export async function renewOutboxClaim({
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid renewal timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
+    if (isSessionCurrent && !isSessionCurrent()) return false;
     const entry = await syncOutboxTable.get(sequence);
     // A delayed transaction must not resurrect a lease using a stale timestamp.
     const transactionNow = new Date(now?.getTime() ?? Date.now());
+    if (isSessionCurrent && !isSessionCurrent()) return false;
     if (
       !entry ||
       entry.userId !== userId ||
@@ -364,7 +381,9 @@ export async function renewOutboxClaim({
     const leaseExpiresAt = new Date(
       Math.max(entry.leaseExpiresAt.getTime(), proposedExpiry),
     );
+    if (isSessionCurrent && !isSessionCurrent()) return false;
     const updated = await syncOutboxTable.update(sequence, { leaseExpiresAt });
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox lease renewal was fenced by an auth session change.');
     return updated === 1;
   });
 }
@@ -374,6 +393,7 @@ export interface BlockPendingOutboxOptions {
   userId: string;
   sequence: number;
   now?: Date;
+  isSessionCurrent?: () => boolean;
 }
 
 /**
@@ -384,6 +404,7 @@ export async function blockPendingOutboxOperation({
   userId,
   sequence,
   now = new Date(),
+  isSessionCurrent,
 }: BlockPendingOutboxOptions): Promise<string | null> {
   if (!userId.trim()) throw new Error('An authenticated user ID is required');
   if (!Number.isSafeInteger(sequence) || sequence <= 0) {
@@ -392,8 +413,9 @@ export async function blockPendingOutboxOperation({
   if (now && !Number.isFinite(now.getTime())) throw new Error('A valid eligibility timestamp is required');
 
   return db.transaction('rw', syncOutboxTable, async () => {
+    if (isSessionCurrent && !isSessionCurrent()) return null;
     const entry = await syncOutboxTable.get(sequence);
-    if (!entry || entry.userId !== userId || entry.status !== 'pending') return null;
+    if ((isSessionCurrent && !isSessionCurrent()) || !entry || entry.userId !== userId || entry.status !== 'pending') return null;
 
     const inFlightEntries = await syncOutboxTable
       .where('[userId+status]')
@@ -404,9 +426,11 @@ export async function blockPendingOutboxOperation({
     if (entry.nextAttemptAt !== undefined && entry.nextAttemptAt !== null &&
       (!(entry.nextAttemptAt instanceof Date) || !Number.isFinite(entry.nextAttemptAt.getTime()))) {
       const reason = 'Invalid nextAttemptAt timestamp.';
+      if (isSessionCurrent && !isSessionCurrent()) return null;
       await syncOutboxTable.update(sequence, {
         status: 'blocked', blockedReason: reason, lastError: reason,
       });
+      if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox block was fenced by an auth session change.');
       return reason;
     }
 
@@ -431,7 +455,7 @@ export async function blockPendingOutboxOperation({
       dependencyEntries,
       now ?? new Date(),
     );
-    if (eligibility.status !== 'blocked') return null;
+    if (eligibility.status !== 'blocked' || (isSessionCurrent && !isSessionCurrent())) return null;
 
     await syncOutboxTable.update(sequence, {
       status: 'blocked',
@@ -441,6 +465,7 @@ export async function blockPendingOutboxOperation({
       claimedAt: undefined,
       leaseExpiresAt: undefined,
     });
+    if (isSessionCurrent && !isSessionCurrent()) throw new Error('Outbox block was fenced by an auth session change.');
     return eligibility.reason;
   });
 }

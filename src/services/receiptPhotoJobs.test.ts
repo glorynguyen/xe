@@ -63,10 +63,46 @@ describe('durable receipt photo jobs', () => {
       .mockReturnValueOnce('lease-2') });
   });
 
+  test('fences local receipt-photo claim and lease mutations when the session is stale', async () => {
+    await state.table.add({
+      jobId: 'job-stale',
+      userId: 'u1',
+      photoId: 'photo-1',
+      action: 'upload',
+      status: 'inFlight',
+      attemptCount: 1,
+      createdAt: new Date(),
+      claimToken: 'local-lease',
+      leaseExpiresAt: new Date(Date.now() + 60_000),
+    });
+    const isSessionCurrent = () => false;
+
+    await expect(claimReceiptPhotoJobs('u1', 5, new Date(), isSessionCurrent)).resolves.toEqual([]);
+    await expect(releaseReceiptPhotoJob('job-stale', 'local-lease', new Date(), isSessionCurrent)).resolves.toBe(false);
+    await expect(completeReceiptPhotoJob('job-stale', 'local-lease', new Date(), isSessionCurrent)).resolves.toBe(false);
+    await expect(failReceiptPhotoJob('job-stale', 'local-lease', new Error('stale'), new Date(), false, isSessionCurrent)).resolves.toBe(false);
+
+    expect(state.table.update).not.toHaveBeenCalled();
+    expect(state.table.__rows()[0]).toMatchObject({ status: 'inFlight', claimToken: 'local-lease' });
+  });
+
   test('derives stable cloud-compatible IDs from the owning record operation', () => {
     expect(createReceiptPhotoJobId('operation-1', 'photo-1', 'upload')).toBe('operation-1_photo-1_upload');
     expect(createReceiptPhotoJobId('operation-1', 'photo-1', 'delete')).toBe('operation-1_photo-1_delete');
     expect(() => createReceiptPhotoJobId('bad/id', 'photo-1', 'upload')).toThrow('operation ID');
+  });
+
+  test('rejects unsupported actions and malformed stable IDs at both enqueue boundaries', async () => {
+    expect(() => createReceiptPhotoJobId('operation-1', 'photo-1', 'archive' as any))
+      .toThrow('Unsupported receipt photo job action.');
+
+    await expect(enqueueReceiptPhotoJobInTransaction(
+      'u1', 'photo-1', 'archive' as any,
+    )).rejects.toThrow('Unsupported receipt photo job action.');
+
+    await expect(enqueueReceiptPhotoJobInTransaction(
+      'u1', 'photo-1', 'upload', new Date(), 'invalid/job-id',
+    )).rejects.toThrow('Invalid receipt photo job ID.');
   });
 
   test('supports adding a photo job inside an existing record transaction', async () => {
@@ -102,6 +138,22 @@ describe('durable receipt photo jobs', () => {
       jobId: 'job-1', userId: 'u1', status: 'inFlight',
       attemptCount: 1, claimToken: 'lease-1',
     });
+  });
+
+  test('claims multiple due jobs in creation order', async () => {
+    await state.table.add({
+      jobId: 'newer-job', userId: 'u1', photoId: 'photo-newer', action: 'upload',
+      status: 'pending', attemptCount: 0,
+      createdAt: new Date('2026-12-27T00:02:00.000Z'),
+    });
+    await state.table.add({
+      jobId: 'older-job', userId: 'u1', photoId: 'photo-older', action: 'delete',
+      status: 'pending', attemptCount: 0,
+      createdAt: new Date('2026-12-27T00:01:00.000Z'),
+    });
+
+    const claimed = await claimReceiptPhotoJobs('u1', 2, new Date('2026-12-27T00:03:00.000Z'));
+    expect(claimed.map((job) => job.jobId)).toEqual(['older-job', 'newer-job']);
   });
 
   test('releases a local lease without consuming a retry attempt', async () => {

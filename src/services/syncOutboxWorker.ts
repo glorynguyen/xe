@@ -42,6 +42,7 @@ import {
   renewOutboxClaim,
 } from './outboxLease';
 import { syncOutboxTable, type SyncEntityType, type SyncOutboxEntry } from './localDb';
+import { getAuthSessionGeneration } from './authSession';
 
 const DEFAULT_BATCH_SIZE = 10;
 const MAX_BATCH_SIZE = 50;
@@ -72,8 +73,9 @@ export function processSyncOutbox(
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
   allowedEntityTypes?: readonly SyncEntityType[],
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
-  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, deliver);
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, deliver, expectedSessionGeneration);
 }
 
 /**
@@ -86,8 +88,9 @@ export function processSyncOutboxWithDeliveryForTesting(
   now: Date,
   delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
   allowedEntityTypes?: readonly SyncEntityType[],
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
-  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, delivery);
+  return processSyncOutboxInternal(userId, limit, now, allowedEntityTypes, delivery, expectedSessionGeneration);
 }
 
 async function processSyncOutboxInternal(
@@ -96,19 +99,17 @@ async function processSyncOutboxInternal(
   now: Date,
   allowedEntityTypes: readonly SyncEntityType[] | undefined,
   delivery: (entry: SyncOutboxEntry) => Promise<{ revision?: number }>,
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
   assertCurrentOwner(userId);
+  const sessionGeneration = expectedSessionGeneration ?? getAuthSessionGeneration();
+  const isSessionCurrent = () => getAuthSessionGeneration() === sessionGeneration;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
     throw new Error(`Outbox batch size must be between 1 and ${MAX_BATCH_SIZE}.`);
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     throw new Error('A valid outbox worker timestamp is required.');
   }
-
-  const [pendingEntries, inFlightEntries] = await Promise.all([
-    syncOutboxTable.where('[userId+status]').equals([userId, 'pending']).toArray(),
-    syncOutboxTable.where('[userId+status]').equals([userId, 'inFlight']).toArray(),
-  ]);
 
   const result: SyncOutboxWorkerResult = {
     considered: 0,
@@ -120,6 +121,15 @@ async function processSyncOutboxInternal(
     stale: 0,
     ambiguous: 0,
   };
+  if (!isSessionCurrent()) {
+    result.stale = 1;
+    return result;
+  }
+
+  const [pendingEntries, inFlightEntries] = await Promise.all([
+    syncOutboxTable.where('[userId+status]').equals([userId, 'pending']).toArray(),
+    syncOutboxTable.where('[userId+status]').equals([userId, 'inFlight']).toArray(),
+  ]);
 
   // An active or legacy lease owns the account's single-flight slot. Avoid
   // touching pending rows while another tab may still be delivering remotely.
@@ -158,7 +168,7 @@ async function processSyncOutboxInternal(
   for (const candidate of candidates) {
     if (result.claimed >= limit) break;
     result.considered += 1;
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId) || !isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -171,6 +181,7 @@ async function processSyncOutboxInternal(
       const blockedReason = await blockPendingOutboxOperation({
         userId,
         sequence: candidate.sequence,
+        isSessionCurrent,
       });
       if (blockedReason) {
         result.blocked += 1;
@@ -185,6 +196,7 @@ async function processSyncOutboxInternal(
       claimToken,
       leaseDurationMs: LEASE_DURATION_MS,
       allowedEntityTypes,
+      isSessionCurrent,
     });
     if (!claim) {
       result.skipped += 1;
@@ -202,7 +214,7 @@ async function processSyncOutboxInternal(
       result.stale += 1;
       break;
     }
-    if (!isCurrentOwner(userId)) {
+    if (!isCurrentOwner(userId) || !isSessionCurrent()) {
       result.stale += 1;
       break;
     }
@@ -211,7 +223,7 @@ async function processSyncOutboxInternal(
     let heartbeatPromise: Promise<void> | null = null;
     const heartbeat = setInterval(() => {
       if (heartbeatPromise || leaseUncertain) return;
-      if (!isCurrentOwner(userId)) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent()) {
         leaseUncertain = true;
         return;
       }
@@ -220,6 +232,7 @@ async function processSyncOutboxInternal(
         sequence: claim.sequence,
         claimToken: claim.claimToken,
         leaseDurationMs: LEASE_DURATION_MS,
+        isSessionCurrent,
       }).then((renewed) => {
         if (!renewed) leaseUncertain = true;
       }).catch(() => {
@@ -233,7 +246,7 @@ async function processSyncOutboxInternal(
       const acknowledgement = await delivery(claimedEntry);
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) || leaseUncertain) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
@@ -244,6 +257,7 @@ async function processSyncOutboxInternal(
           userId,
           sequence: claim.sequence,
           claimToken: claim.claimToken,
+          isSessionCurrent,
           status: 'acknowledged',
           updates: {
             acknowledgedAt: new Date(),
@@ -273,7 +287,7 @@ async function processSyncOutboxInternal(
     } catch (error) {
       clearInterval(heartbeat);
       if (heartbeatPromise) await heartbeatPromise;
-      if (!isCurrentOwner(userId) || leaseUncertain) {
+      if (!isCurrentOwner(userId) || !isSessionCurrent() || leaseUncertain) {
         result.stale += 1;
         break;
       }
@@ -302,6 +316,7 @@ async function processSyncOutboxInternal(
         userId,
         sequence: claim.sequence,
         claimToken: claim.claimToken,
+        isSessionCurrent,
         status: failure.status,
         updates,
       });
@@ -335,6 +350,7 @@ export function processAccountSyncOutbox(
   userId: string,
   limit = DEFAULT_BATCH_SIZE,
   now = new Date(),
+  expectedSessionGeneration?: number,
 ): Promise<SyncOutboxWorkerResult> {
   return processSyncOutbox(userId, limit, now, [
     'vehicle',
@@ -346,7 +362,7 @@ export function processAccountSyncOutbox(
     'fuelRecord',
     'part',
     'oilChange',
-  ]);
+  ], expectedSessionGeneration);
 }
 
 /** Replays only Vehicle operations; non-Vehicle work is never dispatched. */

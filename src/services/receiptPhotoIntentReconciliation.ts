@@ -87,8 +87,8 @@ export interface ReceiptPhotoIntentReconciliationResult {
   nextCursor?: string;
 }
 
-function assertCurrentAccount(userId: string): void {
-  if (!userId || userId.includes('/') || auth.currentUser?.uid !== userId) {
+function assertCurrentAccount(userId: string, isSessionCurrent?: () => boolean): void {
+  if (!userId || userId.includes('/') || auth.currentUser?.uid !== userId || (isSessionCurrent && !isSessionCurrent())) {
     throw new Error('Receipt photo reconciliation requires the matching authenticated account.');
   }
 }
@@ -153,8 +153,9 @@ export async function reconcileReceiptPhotoIntents(
   userId: string,
   pageSize = 50,
   cursor?: string,
+  isSessionCurrent?: () => boolean,
 ): Promise<ReceiptPhotoIntentReconciliationResult> {
-  assertCurrentAccount(userId);
+  assertCurrentAccount(userId, isSessionCurrent);
   if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
     throw new Error(`Receipt photo reconciliation page size must be between 1 and ${MAX_PAGE_SIZE}.`);
   }
@@ -162,7 +163,7 @@ export async function reconcileReceiptPhotoIntents(
   let cursorSnapshot: DocumentSnapshot | undefined;
   if (cursor) {
     const snapshot = await getDoc(doc(db, 'receiptPhotoJobs', cursor));
-    assertCurrentAccount(userId);
+    assertCurrentAccount(userId, isSessionCurrent);
     if (!snapshot.exists() || snapshot.data().userId !== userId) {
       throw new Error('Receipt photo reconciliation cursor is invalid for the active account.');
     }
@@ -175,7 +176,7 @@ export async function reconcileReceiptPhotoIntents(
     limit(pageSize + 1),
   ];
   const cloudSnapshot = await getDocs(query(collection(db, 'receiptPhotoJobs'), ...constraints));
-  assertCurrentAccount(userId);
+  assertCurrentAccount(userId, isSessionCurrent);
   const page = cloudSnapshot.docs.slice(0, pageSize);
   const result: ReceiptPhotoIntentReconciliationResult = {
     imported: 0,
@@ -190,9 +191,9 @@ export async function reconcileReceiptPhotoIntents(
 
   await withIndexedDbMutationLock(() =>
     localDb.transaction('rw', [receiptPhotoJobsTable, receiptPhotosTable], async () => {
-      assertCurrentAccount(userId);
+      assertCurrentAccount(userId, isSessionCurrent);
       for (const cloudDocument of page) {
-        assertCurrentAccount(userId);
+        assertCurrentAccount(userId, isSessionCurrent);
         const intent = parseCloudIntent(cloudDocument.id, cloudDocument.data(), userId);
         if (!intent) {
           result.skippedInvalid += 1;
@@ -299,7 +300,7 @@ export async function reconcileReceiptPhotoIntents(
         // Cloud pending is not permission to reset local retries or an active local lease.
         result.alreadyCurrent += 1;
       }
-      assertCurrentAccount(userId);
+      assertCurrentAccount(userId, isSessionCurrent);
     }),
   );
 

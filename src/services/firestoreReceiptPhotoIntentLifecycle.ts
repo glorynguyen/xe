@@ -21,8 +21,8 @@ export type FirestoreReceiptPhotoIntentClaimResult =
   | { outcome: 'claimed'; claim: ClaimedFirestoreReceiptPhotoIntent }
   | { outcome: 'skipped'; notBefore?: Date };
 
-function assertOwner(userId: string): void {
-  if (!userId || userId.includes('/') || auth.currentUser?.uid !== userId) {
+function assertOwner(userId: string, isSessionCurrent?: () => boolean): void {
+  if (!userId || userId.includes('/') || auth.currentUser?.uid !== userId || (isSessionCurrent && !isSessionCurrent())) {
     throw new Error('Receipt photo intent lifecycle requires the matching authenticated account.');
   }
 }
@@ -40,17 +40,18 @@ export async function claimFirestoreReceiptPhotoIntent(
   userId: string,
   jobId: string,
   now = new Date(),
+  isSessionCurrent?: () => boolean,
 ): Promise<FirestoreReceiptPhotoIntentClaimResult> {
-  assertOwner(userId);
+  assertOwner(userId, isSessionCurrent);
   if (!jobId || jobId.includes('/')) throw new Error('Invalid receipt photo intent ID.');
 
   const reference = doc(db, 'receiptPhotoJobs', jobId);
   const claimToken = createClaimToken();
 
   return runTransaction(db, async (transaction) => {
-    assertOwner(userId);
+    assertOwner(userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(userId);
+    assertOwner(userId, isSessionCurrent);
     if (!snapshot.exists()) return { outcome: 'skipped' };
 
     const data = snapshot.data();
@@ -79,6 +80,7 @@ export async function claimFirestoreReceiptPhotoIntent(
       return { outcome: 'skipped' };
     }
 
+    assertOwner(userId, isSessionCurrent);
     transaction.update(reference, {
       status: 'inFlight',
       attemptCount: attemptCount + 1,
@@ -89,6 +91,7 @@ export async function claimFirestoreReceiptPhotoIntent(
       nextAttemptAt: deleteField(),
       lastError: deleteField(),
     });
+    assertOwner(userId, isSessionCurrent);
 
     return {
       outcome: 'claimed',
@@ -100,14 +103,15 @@ export async function claimFirestoreReceiptPhotoIntent(
 /** Acknowledge only the current lease holder; stale workers cannot complete a reclaimed intent. */
 export async function completeFirestoreReceiptPhotoIntent(
   claim: ClaimedFirestoreReceiptPhotoIntent,
+  isSessionCurrent?: () => boolean,
 ): Promise<boolean> {
-  assertOwner(claim.userId);
+  assertOwner(claim.userId, isSessionCurrent);
   const reference = doc(db, 'receiptPhotoJobs', claim.jobId);
 
   return runTransaction(db, async (transaction) => {
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     if (!snapshot.exists()) return false;
     const data = snapshot.data();
     if (
@@ -116,6 +120,7 @@ export async function completeFirestoreReceiptPhotoIntent(
       data.claimToken !== claim.claimToken
     ) return false;
 
+    assertOwner(claim.userId, isSessionCurrent);
     transaction.update(reference, {
       status: 'completed',
       completedAt: serverTimestamp(),
@@ -125,6 +130,7 @@ export async function completeFirestoreReceiptPhotoIntent(
       nextAttemptAt: deleteField(),
       lastError: deleteField(),
     });
+    assertOwner(claim.userId, isSessionCurrent);
     return true;
   });
 }
@@ -135,17 +141,18 @@ export async function failFirestoreReceiptPhotoIntent(
   error: unknown,
   now = new Date(),
   permanent = false,
+  isSessionCurrent?: () => boolean,
 ): Promise<boolean> {
-  assertOwner(claim.userId);
+  assertOwner(claim.userId, isSessionCurrent);
   const reference = doc(db, 'receiptPhotoJobs', claim.jobId);
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
   const blocked = permanent || claim.attemptCount >= FIRESTORE_RECEIPT_PHOTO_JOB_MAX_ATTEMPTS;
   const delayMs = Math.min(24 * 60 * 60 * 1000, 30_000 * 2 ** claim.attemptCount);
 
   return runTransaction(db, async (transaction) => {
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     const snapshot = await transaction.get(reference);
-    assertOwner(claim.userId);
+    assertOwner(claim.userId, isSessionCurrent);
     if (!snapshot.exists()) return false;
     const data = snapshot.data();
     if (
@@ -154,6 +161,7 @@ export async function failFirestoreReceiptPhotoIntent(
       data.claimToken !== claim.claimToken
     ) return false;
 
+    assertOwner(claim.userId, isSessionCurrent);
     transaction.update(reference, {
       status: blocked ? 'blocked' : 'pending',
       claimToken: claim.claimToken,
@@ -161,6 +169,7 @@ export async function failFirestoreReceiptPhotoIntent(
       nextAttemptAt: blocked ? deleteField() : Timestamp.fromDate(new Date(now.getTime() + delayMs)),
       lastError: message,
     });
+    assertOwner(claim.userId, isSessionCurrent);
     return true;
   });
 }

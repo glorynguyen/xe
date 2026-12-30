@@ -9,6 +9,7 @@ import { receiptPhotoJobsTable, syncOutboxTable } from '../services/localDb';
 import { liveQuery } from 'dexie';
 import { VehicleData, VehicleUpdateData } from '../services/providers/types';
 import { subscribeToReceiptPhotoIntentChanges } from '../services/receiptPhotoIntentReconciliation';
+import { getAuthSessionGeneration } from '../services/authSession';
 
 type VehicleSyncReadyEvent = CustomEvent<{ userId: string }>;
 
@@ -110,6 +111,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
 
     replayRunningRef.current = true;
     const replayGeneration = replayGenerationRef.current;
+    const replaySessionGeneration = getAuthSessionGeneration();
     void (async () => {
       let batchCount = 0;
       let lastBatchClaimed: number;
@@ -123,7 +125,7 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         // thread, but a queue larger than one batch still makes progress.
         do {
           replayRequestedRef.current = false;
-          const result = await processAccountSyncOutbox(user.uid);
+          const result = await processAccountSyncOutbox(user.uid, 10, new Date(), replaySessionGeneration);
           lastBatchClaimed = result.claimed;
           batchCount += 1;
           shouldDrainNextBatch =
@@ -133,11 +135,17 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
             result.ambiguous === 0;
         } while (shouldDrainNextBatch);
 
+        // A replay loop must not start another worker after its AuthContext
+        // session has been replaced, even when the UID is unchanged.
+        if (replayGenerationRef.current !== replayGeneration ||
+            getAuthSessionGeneration() !== replaySessionGeneration ||
+            readyUserSession !== user) return;
+
         // Receipt photos use their own cloud-fenced queue. Run only after the
         // Maintenance Record outbox has had a chance to atomically publish its
         // Firestore intents; each invocation remains a bounded five-job batch.
         do {
-          const photoResult = await processReceiptPhotoJobs(user.uid, 5);
+          const photoResult = await processReceiptPhotoJobs(user.uid, 5, new Date(), replaySessionGeneration);
           lastPhotoBatchClaimed = photoResult.claimed;
           lastPhotoHasMoreReconciliation = photoResult.hasMoreReconciliation;
           photoBatchCount += 1;
@@ -193,7 +201,9 @@ export function useVehicles(options: { syncRuntime?: boolean } = {}) {
         scheduleDelay = 30_000;
         console.error('Account sync replay failed:', error);
       } finally {
-        if (replayGenerationRef.current === replayGeneration) {
+        if (replayGenerationRef.current === replayGeneration &&
+            getAuthSessionGeneration() === replaySessionGeneration &&
+            readyUserSession === user) {
           replayRunningRef.current = false;
           if (scheduleDelay !== null && user && navigator.onLine) {
             replayTimerRef.current = window.setTimeout(() => {

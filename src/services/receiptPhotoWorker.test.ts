@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   currentUser: { uid: 'u1' } as { uid: string } | null,
+  sessionGeneration: 1,
   claim: vi.fn(),
   complete: vi.fn(),
   fail: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./firebase', () => ({ auth: { get currentUser() { return mocks.currentUser; } } }));
+vi.mock('./authSession', () => ({ getAuthSessionGeneration: () => mocks.sessionGeneration }));
 vi.mock('./photoService', () => ({
   getPhotoBlob: mocks.getBlob,
   uploadPhotoCloud: mocks.upload,
@@ -54,6 +56,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.currentUser = { uid: 'u1' };
+    mocks.sessionGeneration = 1;
     mocks.reconcile.mockResolvedValue({ imported: 0 });
     mocks.claim.mockResolvedValue([uploadJob]);
     mocks.cloudClaim.mockResolvedValue(cloudClaimed);
@@ -75,8 +78,8 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([]);
     const result = await processReceiptPhotoJobs('u1');
     expect(result.hasMoreReconciliation).toBe(false);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(1, 'u1', 100, undefined);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(2, 'u1', 100, 'page-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(1, 'u1', 100, undefined, expect.any(Function));
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(2, 'u1', 100, 'page-cursor', expect.any(Function));
   });
 
   test('retains a reconciliation cursor across bounded worker passes', async () => {
@@ -84,12 +87,12 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([]);
     const first = await processReceiptPhotoJobs('u1');
     expect(first.hasMoreReconciliation).toBe(true);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(5, 'u1', 100, 'resume-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(5, 'u1', 100, 'resume-cursor', expect.any(Function));
 
     mocks.reconcile.mockResolvedValueOnce({ imported: 0, hasMore: false });
     const second = await processReceiptPhotoJobs('u1');
     expect(second.hasMoreReconciliation).toBe(false);
-    expect(mocks.reconcile).toHaveBeenNthCalledWith(6, 'u1', 100, 'resume-cursor');
+    expect(mocks.reconcile).toHaveBeenNthCalledWith(6, 'u1', 100, 'resume-cursor', expect.any(Function));
   });
 
   test('refuses to claim jobs for a non-current account', async () => {
@@ -103,10 +106,10 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
       claimed: 1, cloudClaimed: 1, completed: 1, failed: 0, skipped: 0, stale: 0, hasMoreReconciliation: false,
     });
-    expect(mocks.cloudClaim).toHaveBeenCalledWith('u1', 'job-1', expect.any(Date));
+    expect(mocks.cloudClaim).toHaveBeenCalledWith('u1', 'job-1', expect.any(Date), expect.any(Function));
     expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-1', expect.any(Blob));
-    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
-    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease, expect.any(Function));
+    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date), expect.any(Function));
     expect(mocks.cloudComplete.mock.calls[0][0].claimToken).not.toBe('local-lease-token');
   });
 
@@ -125,7 +128,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     const notBefore = new Date('2026-12-27T02:00:00Z');
     mocks.cloudClaim.mockResolvedValue({ outcome: 'skipped', notBefore });
     await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ skipped: 1, stale: 0 });
-    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', notBefore);
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', notBefore, expect.any(Function));
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 
@@ -141,10 +144,10 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toEqual({
       claimed: 2, cloudClaimed: 1, completed: 1, failed: 0, skipped: 1, stale: 0, hasMoreReconciliation: false,
     });
-    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date));
+    expect(mocks.release).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date), expect.any(Function));
     expect(mocks.upload).toHaveBeenCalledTimes(1);
     expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-2', expect.any(Blob));
-    expect(mocks.complete).toHaveBeenCalledWith('job-2', 'local-lease-token');
+    expect(mocks.complete).toHaveBeenCalledWith('job-2', 'local-lease-token', expect.any(Date), expect.any(Function));
   });
 
   test('does not acknowledge or clean local data after an account switch during cloud acknowledgement', async () => {
@@ -165,11 +168,11 @@ describe('cloud-gated dormant receipt photo worker', () => {
     });
     expect(mocks.cloudFail).toHaveBeenCalledWith(
       cloudLease, expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
-      expect.any(Date), true,
+      expect.any(Date), true, expect.any(Function),
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ name: 'MissingReceiptPhotoBlobError' }),
-      expect.any(Date), true,
+      expect.any(Date), true, expect.any(Function),
     );
   });
 
@@ -177,9 +180,9 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'delete' }]);
     await processReceiptPhotoJobs('u1');
     expect(mocks.deleteCloud).toHaveBeenCalledWith('u1', 'photo-1');
-    expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1');
-    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
-    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
+    expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1', expect.any(Function));
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease, expect.any(Function));
+    expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token', expect.any(Date), expect.any(Function));
     expect(mocks.deleteLocal.mock.invocationCallOrder[0]).toBeGreaterThan(
       mocks.cloudComplete.mock.invocationCallOrder[0],
     );
@@ -211,18 +214,18 @@ describe('cloud-gated dormant receipt photo worker', () => {
     await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({ failed: 1, stale: 0 });
     expect(mocks.cloudFail).toHaveBeenCalledWith(
       cloudLease, expect.objectContaining({ message: 'network unavailable' }),
-      expect.any(Date), false,
+      expect.any(Date), false, expect.any(Function),
     );
     expect(mocks.fail).toHaveBeenCalledWith(
       'job-1', 'local-lease-token', expect.objectContaining({ message: 'network unavailable' }),
-      expect.any(Date), false,
+      expect.any(Date), false, expect.any(Function),
     );
   });
 
   test('does not locally acknowledge when cloud completion loses its lease', async () => {
     mocks.cloudComplete.mockImplementation(async () => false);
     const result = await processReceiptPhotoJobs('u1');
-    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
+    expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease, expect.any(Function));
     expect(result).toMatchObject({ stale: 1, completed: 0 });
     expect(mocks.complete).not.toHaveBeenCalled();
   });
@@ -246,6 +249,24 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(mocks.cloudFail).not.toHaveBeenCalled();
   });
 
+  test('does not acknowledge a photo upload when the same UID starts a new auth session', async () => {
+    let finishUpload!: () => void;
+    mocks.upload.mockImplementationOnce(() => new Promise<void>((resolve) => { finishUpload = resolve; }));
+
+    const processing = processReceiptPhotoJobs('u1');
+    await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-1', expect.any(Blob)));
+
+    // UID remains unchanged; only the AuthContext session generation advances.
+    mocks.sessionGeneration += 1;
+    finishUpload();
+
+    await expect(processing).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.cloudComplete).not.toHaveBeenCalled();
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).not.toHaveBeenCalled();
+    expect(mocks.fail).not.toHaveBeenCalled();
+  });
+
   test('replays the same upload identity after Storage succeeds but cloud acknowledgement is ambiguous', async () => {
     mocks.cloudComplete.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
@@ -257,11 +278,75 @@ describe('cloud-gated dormant receipt photo worker', () => {
     const second = await processReceiptPhotoJobs('u1');
     expect(second).toMatchObject({ completed: 1, stale: 0 });
     expect(mocks.cloudClaim).toHaveBeenCalledTimes(2);
-    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(1, 'u1', 'job-1', expect.any(Date));
-    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(2, 'u1', 'job-1', expect.any(Date));
+    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(1, 'u1', 'job-1', expect.any(Date), expect.any(Function));
+    expect(mocks.cloudClaim).toHaveBeenNthCalledWith(2, 'u1', 'job-1', expect.any(Date), expect.any(Function));
     expect(mocks.upload).toHaveBeenCalledTimes(2);
     expect(mocks.upload.mock.calls[0]).toEqual(mocks.upload.mock.calls[1]);
     expect(mocks.cloudComplete).toHaveBeenCalledTimes(2);
     expect(mocks.complete).toHaveBeenCalledTimes(1);
   });
+
+  test('fails closed when a persisted photo job belongs to another account', async () => {
+    mocks.claim.mockResolvedValue([{ ...uploadJob, userId: 'u2' }]);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      claimed: 1, cloudClaimed: 1, failed: 1, stale: 0,
+    });
+
+    expect(mocks.getBlob).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+  });
+
+  test('fails closed for an unsupported persisted photo job action', async () => {
+    mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'archive' as any }]);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      claimed: 1, cloudClaimed: 1, failed: 1, stale: 0,
+    });
+
+    expect(mocks.getBlob).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.deleteCloud).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.objectContaining({ message: 'Unsupported receipt photo job action.' }),
+      expect.any(Date), false, expect.any(Function),
+    );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.objectContaining({ message: 'Unsupported receipt photo job action.' }),
+      expect.any(Date), false, expect.any(Function),
+    );
+  });
+
+  test('does not update local retry state when the cloud failure acknowledgement is rejected', async () => {
+    mocks.upload.mockRejectedValue(new Error('temporary upload failure'));
+    mocks.cloudFail.mockResolvedValue(false);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      failed: 0, stale: 1,
+    });
+
+    expect(mocks.cloudFail).toHaveBeenCalledTimes(1);
+    expect(mocks.fail).not.toHaveBeenCalled();
+  });
+
+  test('counts a rejected local failure acknowledgement as stale after cloud failure is accepted', async () => {
+    mocks.upload.mockRejectedValue(new Error('temporary upload failure'));
+    mocks.fail.mockResolvedValue(false);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      failed: 0, stale: 1,
+    });
+
+    expect(mocks.cloudFail).toHaveBeenCalledTimes(1);
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+  });
+
 });
