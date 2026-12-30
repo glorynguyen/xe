@@ -42,7 +42,7 @@ function isFirestoreCommit(body: string): boolean {
   } catch {
     // Keep the original body when it is not URL-encoded.
   }
-  return /"writes"\\s*:|writes%22%3A/i.test(decodedBody);
+  return /"writes"\s*:|writes%22%3A/i.test(decodedBody);
 }
 
 function decodeCommitBody(body: string): string {
@@ -163,8 +163,8 @@ test('Firestore SDK retries a committed write after its first response is lost',
   ).toBe(1);
   expect(committedResponseStatuses).toEqual([200]);
   expect(commitBodies).toHaveLength(2);
-  expect(commitBodies[0]).toMatch(/"update"\\s*:/);
-  expect(commitBodies[1]).toMatch(/"verify"\\s*:/);
+  expect(commitBodies[0]).toMatch(/"update"\s*:/);
+  expect(commitBodies[1]).toMatch(/"verify"\s*:/);
   expect(result.workerResult).toMatchObject({
     claimed: 1,
     completed: 1,
@@ -308,9 +308,9 @@ test('outbox worker recovers after Firestore SDK exhausts transaction retries on
   ).toHaveLength(5);
   expect(committedResponseStatuses).toEqual([200, 200, 200, 200, 200]);
   expect(commitBodies).toHaveLength(5);
-  expect(commitBodies[0]).toMatch(/"update"\\s*:/);
+  expect(commitBodies[0]).toMatch(/"update"\s*:/);
   for (const retryCommitBody of commitBodies.slice(1)) {
-    expect(retryCommitBody).toMatch(/"verify"\\s*:/);
+    expect(retryCommitBody).toMatch(/"verify"\s*:/);
   }
   expect(first.workerResult).toMatchObject({
     claimed: 1,
@@ -391,5 +391,5 @@ test('outbox worker recovers after Firestore SDK exhausts transaction retries on
   expect(recovered.row.payload).toEqual(first.row.payload);
   expect(recovered.row.operationId).toBe(first.row.operationId);
   expect(commitBodies).toHaveLength(6);
-  expect(commitBodies[5]).toMatch(/"verify"\\s*:/);
+  expect(commitBodies[5]).toMatch(/"verify"\s*:/);
 });
