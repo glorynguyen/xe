@@ -199,6 +199,25 @@ describe('Vehicle acknowledgement revision reconciliation', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  test('refuses to finish a claim after the originating auth session changes', async () => {
+    mocks.target = operation({
+      status: 'inFlight',
+      sequence: 2,
+      claimToken: 'claim-a',
+      leaseExpiresAt: new Date('2026-12-27T10:02:00.000Z'),
+    });
+
+    await expect(finishOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'claim-a',
+      isSessionCurrent: () => false,
+      status: 'acknowledged',
+    })).resolves.toBe(false);
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   test('advances only the local acknowledged revision in the same transaction', async () => {
     await expect(finishOutboxClaim({
       userId: 'account-a',
