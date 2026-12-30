@@ -85,13 +85,13 @@ export async function processReceiptPhotoJobs(
 
     let claimResult: FirestoreReceiptPhotoIntentClaimResult;
     try {
-      claimResult = await claimFirestoreReceiptPhotoIntent(userId, job.jobId, now);
+      claimResult = await claimFirestoreReceiptPhotoIntent(userId, job.jobId, now, isSessionCurrent);
     } catch {
       // A failed cloud claim (e.g. offline Firestore) must not abort the batch
       // or burn retries: refund this lease and keep processing remaining jobs.
       const released = await releaseReceiptPhotoJob(
         job.jobId, job.claimToken,
-        new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
+        new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS), isSessionCurrent,
       );
       if (released) result.skipped += 1;
       else result.stale += 1;
@@ -104,7 +104,7 @@ export async function processReceiptPhotoJobs(
     if (claimResult.outcome === 'skipped') {
       const released = await releaseReceiptPhotoJob(
         job.jobId, job.claimToken,
-        claimResult.notBefore ?? new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS),
+        claimResult.notBefore ?? new Date(now.getTime() + MISSING_INTENT_RETRY_DELAY_MS), isSessionCurrent,
       );
       if (released) result.skipped += 1;
       else result.stale += 1;
@@ -129,12 +129,12 @@ export async function processReceiptPhotoJobs(
       // ambiguous/fails, leave the local lease untouched for later reconciliation.
       // Rules reject acknowledgements once the cloud lease expires, so a side
       // effect slower than the lease is replayed idempotently by the next holder.
-      const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim);
+      const cloudCompleted = await completeFirestoreReceiptPhotoIntent(cloudClaim, isSessionCurrent);
       if (!cloudCompleted || !isCurrentOwner(userId)) {
         result.stale += 1;
         continue;
       }
-      const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken);
+      const localCompleted = await completeReceiptPhotoJob(job.jobId, job.claimToken, new Date(), isSessionCurrent);
       if (localCompleted) {
         result.completed += 1;
         if (job.action === 'delete' && isCurrentOwner(userId)) {
@@ -154,14 +154,14 @@ export async function processReceiptPhotoJobs(
       const permanent = error instanceof MissingReceiptPhotoBlobError;
       try {
         const cloudFailed = await failFirestoreReceiptPhotoIntent(
-          cloudClaim, error, new Date(), permanent,
+          cloudClaim, error, new Date(), permanent, isSessionCurrent,
         );
         if (!cloudFailed) {
           result.stale += 1;
           continue;
         }
         const localFailed = await failReceiptPhotoJob(
-          job.jobId, job.claimToken, error, new Date(), permanent,
+          job.jobId, job.claimToken, error, new Date(), permanent, isSessionCurrent,
         );
         if (localFailed) result.failed += 1;
         else result.stale += 1;
