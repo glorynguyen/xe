@@ -26,5 +26,5 @@ export async function getPendingOutboxOperationsForEntity(
   localId: string,
 ): Promise<SyncOutboxEntry[]> {
   return (await getOutboxOperationsForEntity(userId, entityType, localId))
-    .filter((operation) => operation.status !== 'acknowledged');
+    .filter((operation) => operation.status !== 'acknowledged' && operation.status !== 'superseded');
 }
