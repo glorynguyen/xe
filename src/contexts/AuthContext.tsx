@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore';
 import { auth, googleProvider, db, requestNotificationPermission } from '../services/firebase';
 import { AuthUser, ProfileStatus, UserProfile } from '../types';
-import { advanceAuthSessionGeneration } from '../services/authSession';
+import { advanceAuthSessionGeneration, getAuthSessionGeneration } from '../services/authSession';
 
 interface AuthContextType {
   /** Auth identity only. Stays the same object for the whole sign-in session. */
@@ -90,8 +90,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
       // Fence every auth transition, including sign-out/sign-in with the same UID.
-      advanceAuthSessionGeneration();
-      // Drop the previous user's listener so a late snapshot can't overwrite the current profile.
+      const sessionGeneration = advanceAuthSessionGeneration();
+      const isCurrentSession = () => sessionGeneration === getAuthSessionGeneration();
+      // Drop the previous user's listener. The generation guard also rejects callbacks
+      // that were already queued by the SDK before unsubscribe took effect.
       unsubscribeProfile?.();
       unsubscribeProfile = undefined;
 
@@ -118,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // delivered after a cached "missing" snapshot, leaving the profile stuck in 'loading'.
         { includeMetadataChanges: true },
         (snapshot) => {
+          if (!isCurrentSession()) return;
+
           // Offline with nothing cached: absence isn't confirmed yet, so this isn't a new user.
           if (!snapshot.exists() && snapshot.metadata.fromCache) return;
 
@@ -138,6 +142,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         },
         (error) => {
+          if (!isCurrentSession()) return;
+
           // The listener is terminated after an error (e.g. permission-denied); it won't retry.
           console.error('Error loading user profile:', error);
           setProfileStatus('error');
