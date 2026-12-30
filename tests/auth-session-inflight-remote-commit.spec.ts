@@ -131,7 +131,7 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
     `No matching Firestore commit was intercepted. Observed Emulator POSTs: ${observedEmulatorPosts.join(' | ')}`,
   ).toEqual([200]);
   expect(commitBodies).toHaveLength(1);
-  expect(commitBodies[0]).toMatch(/"update"\\s*:/);
+  expect(commitBodies[0]).toMatch(/"update"\s*:/);
 
   // Sign out and back in as the exact same UID while the successful Firestore
   // response is still withheld from the old worker.
@@ -264,5 +264,5 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
   });
   expect(recovered.remote).toEqual(remoteAfterOldWorker);
   expect(commitBodies).toHaveLength(2);
-  expect(commitBodies[1]).toMatch(/"verify"\\s*:/);
+  expect(commitBodies[1]).toMatch(/"verify"\s*:/);
 });
