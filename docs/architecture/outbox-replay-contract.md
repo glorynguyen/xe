@@ -30,6 +30,7 @@ There is currently no replay worker consuming these operations. `SyncService` re
 8. **Fail closed:** Unknown entity types, malformed payloads, missing identity, invalid ownership, unresolved dependencies, and unsupported operation combinations must be blocked with a diagnostic reason, not silently skipped or rewritten.
 9. **No local data loss:** Replay failure, permission denial, account switching, app restart, and partial batch failure must not clear local records or pending intent.
 10. **No implicit rollout:** Implementing the worker must not switch UI reads/providers or deploy Firestore Rules/indexes. Those remain separate, explicitly reviewed rollout steps.
+11. **Conflict recovery is a new intent:** A definitive revision conflict must never be retried by changing the old operation's base revision or payload. Recovery must fetch/materialize the current remote revision and create a new operation with a new operationId and an immutable payload; the original operation remains auditable.
 
 ## 3. Operation state machine
 
@@ -42,12 +43,29 @@ There is currently no replay worker consuming these operations. `SyncService` re
 | inFlight | Remote effect confirmed | acknowledged | Persist acknowledgement and revision |
 | inFlight | Definitive transient failure with confirmed no remote commit | pending | Increment attempt count and schedule bounded backoff |
 | inFlight | Permission/validation/conflict/unsupported error | blocked | Preserve operation and explain why |
-| inFlight | Request outcome is ambiguous or worker terminates | inFlight | Keep the durable operation and lease; do not guess whether the remote effect committed |\n| inFlight | Lease expires | inFlight (new claim token) | Reclaim the same operation only after expiry; retry with the same operationId and remoteId, relying on adapter idempotency |
-| blocked | Explicitly resolved by a future supported recovery action | pending | Preserve operation ID and audit the resolution |
+| inFlight | Request outcome is ambiguous or worker terminates | inFlight | Keep the durable operation and lease; do not guess whether the remote effect committed |
+| inFlight | Lease expires | inFlight (new claim token) | Reclaim the same operation only after expiry; retry with the same operationId and remoteId, relying on adapter idempotency |
+| blocked | No supported resolution action has run | blocked | Preserve the immutable operation and actionable reason; never auto-retry a definitive conflict |
+| blocked | Explicit user-mediated rebase/discard succeeds and the blocked operation has no unresolved descendants | superseded (proposed terminal state) | Preserve the original operation ID/payload; record resolution metadata; any rebased intent is a new operation with a new ID and the latest observed base revision |
 
 Dexie v13 now provides schema fields for a durable claim: `claimToken` (fencing token), `claimedAt`, and `leaseExpiresAt`, plus an account/status/lease-expiry index. This migration is schema-only and deliberately does not rewrite existing rows. Existing `inFlight` rows therefore remain unchanged and have no lease metadata; because no replay worker has existed before this schema, they are legacy unleased work, but a future worker must handle that state explicitly rather than assuming every `inFlight` row is safe to reset.
 
 PR #123 implements atomic claims and fencing; PR #124 adds dependency eligibility and account-level single-flight. `renewOutboxClaim` extends only a still-live lease owned by the exact account and fencing token. It cannot resurrect an expired lease, and a delayed renewal cannot shorten an existing expiry. Claiming remains serialized per account in a Dexie read-write transaction; an expired operation must be reclaimed as the same operation before newer work proceeds. Separate accounts remain independent. A stale worker cannot renew or complete a claim after ownership changes.
+
+### 3.1 Explicit conflict resolution (required before reusable-core extraction)
+
+A blocked Vehicle revision conflict is durable user-action work, not a retry candidate. The worker must not silently change its baseRevision, payload, operation ID, or dependency list.
+
+The supported recovery contract should provide two explicit user-mediated choices:
+
+- **Discard local intent:** refresh/materialize the current remote Vehicle state locally, then mark the blocked operation as superseded. Do not delete its immutable payload or reuse its operation ID.
+- **Rebase local intent:** refresh/materialize the current remote Vehicle state, let the user confirm or edit the desired local result, then append a new Vehicle update using a new operation ID and the latest remote revision. The old blocked operation remains preserved as superseded.
+
+The resolution must be one Dexie transaction covering the local Vehicle state, identity-map revision watermark, old operation resolution metadata/status, and any newly appended operation. Before applying it, re-read the target operation and verify account, entity, local/remote identity, blocked status, and absence of unresolved descendant operations. If descendants exist, fail closed; do not implicitly discard or rewrite them. The remote snapshot must be fetched outside the Dexie transaction, then its revision and identity revalidated inside the transaction against the current identity-map state. A concurrent newer snapshot or another resolution attempt must cause a retry/reload, not a stale rebase.
+
+The proposed terminal status is superseded; it is distinct from acknowledged because the original remote effect was not confirmed. It is terminal for same-entity sequence ordering, but it must not satisfy existing dependency edges as if the remote operation succeeded. New rebased work must not depend on the superseded operation. Retention/archival of superseded operation payloads remains a separate policy and must not be introduced as opportunistic cleanup.
+
+Required adversarial coverage: duplicate resolution attempts, same-UID session change during refresh, remote revision advancing between refresh and local commit, an existing dependent operation, discard with no new operation, rebase with a fresh operation ID/base revision, and proof that the original operation payload is unchanged.
 
 ## 4. Scheduling and concurrency
 
