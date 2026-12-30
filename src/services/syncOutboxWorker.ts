@@ -181,6 +181,7 @@ async function processSyncOutboxInternal(
       const blockedReason = await blockPendingOutboxOperation({
         userId,
         sequence: candidate.sequence,
+        isSessionCurrent,
       });
       if (blockedReason) {
         result.blocked += 1;
@@ -195,6 +196,7 @@ async function processSyncOutboxInternal(
       claimToken,
       leaseDurationMs: LEASE_DURATION_MS,
       allowedEntityTypes,
+      isSessionCurrent,
     });
     if (!claim) {
       result.skipped += 1;
@@ -230,6 +232,7 @@ async function processSyncOutboxInternal(
         sequence: claim.sequence,
         claimToken: claim.claimToken,
         leaseDurationMs: LEASE_DURATION_MS,
+        isSessionCurrent,
       }).then((renewed) => {
         if (!renewed) leaseUncertain = true;
       }).catch(() => {
