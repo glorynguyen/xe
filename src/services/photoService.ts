@@ -1,5 +1,5 @@
 import { withIndexedDbMutationLock } from './indexedDbCoordination';
-import { receiptPhotosTable } from './localDb';
+import localDb, { receiptPhotosTable } from './localDb';
 import { MaintenanceRecord, ReceiptPhotoRef, AuthUser } from '../types';
 import { idsMatch } from '../utils/id';
 import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage';
@@ -90,10 +90,13 @@ export async function getPhotoBlob(id: string): Promise<Blob | null> {
 export async function deletePhotoLocal(id: string, isSessionCurrent?: () => boolean): Promise<void> {
   await withIndexedDbMutationLock(async () => {
     if (isSessionCurrent && !isSessionCurrent()) return;
-    await receiptPhotosTable.delete(id);
-    if (isSessionCurrent && !isSessionCurrent()) {
-      throw new Error('Receipt photo cleanup was fenced by an auth session change.');
-    }
+    await localDb.transaction('rw', [receiptPhotosTable], async () => {
+      if (isSessionCurrent && !isSessionCurrent()) return;
+      await receiptPhotosTable.delete(id);
+      if (isSessionCurrent && !isSessionCurrent()) {
+        throw new Error('Receipt photo cleanup was fenced by an auth session change.');
+      }
+    });
   });
 }
 
