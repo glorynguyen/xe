@@ -210,6 +210,12 @@ export async function rebaseBlockedVehicleOperation({
         existingReplacement.localId === previous.localId &&
         existingReplacement.remoteId === previous.remoteId
       ) {
+        if (
+          existingReplacement.baseRevision !== newBaseRevision ||
+          JSON.stringify(existingReplacement.payload) !== JSON.stringify(newPayload)
+        ) {
+          throw new Error('Vehicle rebase operation ID was already used with a different intent.');
+        }
         return {
           status: 'already-rebased',
           previousOperation: previous,
