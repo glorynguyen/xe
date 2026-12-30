@@ -285,4 +285,68 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(mocks.cloudComplete).toHaveBeenCalledTimes(2);
     expect(mocks.complete).toHaveBeenCalledTimes(1);
   });
+
+  test('fails closed when a persisted photo job belongs to another account', async () => {
+    mocks.claim.mockResolvedValue([{ ...uploadJob, userId: 'u2' }]);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      claimed: 1, cloudClaimed: 1, failed: 1, stale: 0,
+    });
+
+    expect(mocks.getBlob).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+  });
+
+  test('fails closed for an unsupported persisted photo job action', async () => {
+    mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'archive' as any }]);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      claimed: 1, cloudClaimed: 1, failed: 1, stale: 0,
+    });
+
+    expect(mocks.getBlob).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.deleteCloud).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).toHaveBeenCalledWith(
+      cloudLease, expect.objectContaining({ message: 'Unsupported receipt photo job action.' }),
+      expect.any(Date), false, expect.any(Function),
+    );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.objectContaining({ message: 'Unsupported receipt photo job action.' }),
+      expect.any(Date), false, expect.any(Function),
+    );
+  });
+
+  test('does not update local retry state when the cloud failure acknowledgement is rejected', async () => {
+    mocks.upload.mockRejectedValue(new Error('temporary upload failure'));
+    mocks.cloudFail.mockResolvedValue(false);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      failed: 0, stale: 1,
+    });
+
+    expect(mocks.cloudFail).toHaveBeenCalledTimes(1);
+    expect(mocks.fail).not.toHaveBeenCalled();
+  });
+
+  test('counts a rejected local failure acknowledgement as stale after cloud failure is accepted', async () => {
+    mocks.upload.mockRejectedValue(new Error('temporary upload failure'));
+    mocks.fail.mockResolvedValue(false);
+
+    await expect(processReceiptPhotoJobs('u1')).resolves.toMatchObject({
+      failed: 0, stale: 1,
+    });
+
+    expect(mocks.cloudFail).toHaveBeenCalledTimes(1);
+    expect(mocks.fail).toHaveBeenCalledWith(
+      'job-1', 'local-lease-token', expect.any(Error), expect.any(Date), false, expect.any(Function),
+    );
+  });
+
 });
