@@ -154,7 +154,7 @@ describe('useVehicles', () => {
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user as any);
     renderHook(() => useVehicles({ syncRuntime: true }));
-    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5, expect.any(Date), expect.any(Number)));
   });
 
   test('wakes the App-owned runtime for pending receipt photo jobs after readiness', async () => {
@@ -162,7 +162,7 @@ describe('useVehicles', () => {
     localDbMocks.photoJobs = [{ jobId: 'photo-op_photo-1_upload', status: 'pending' }];
     renderHook(() => useVehicles({ syncRuntime: true }));
     window.dispatchEvent(new CustomEvent('vehicle-sync-ready', { detail: { userId: 'photo-user' } }));
-    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith('photo-user', 5, expect.any(Date), expect.any(Number)));
   });
 
 
@@ -171,10 +171,10 @@ describe('useVehicles', () => {
     (useAuth as any).mockReturnValue({ user });
     markVehicleSyncReady(user as any);
     renderHook(() => useVehicles({ syncRuntime: true }));
-    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5, expect.any(Date), expect.any(Number)));
     vi.mocked(processReceiptPhotoJobs).mockClear();
     act(() => cloudIntentMocks.onChange?.());
-    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5));
+    await waitFor(() => expect(processReceiptPhotoJobs).toHaveBeenCalledWith(user.uid, 5, expect.any(Date), expect.any(Number)));
   });
 
   test('retries the account runtime after a transient receipt photo worker failure', async () => {
