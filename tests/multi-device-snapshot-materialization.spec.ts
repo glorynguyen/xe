@@ -178,7 +178,7 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
         recordExists: records.some((row) => row.notes === note),
         vehicleIdentityExists: identities.some((row) =>
           row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
-        )),
+        ),
       };
     }, { uid: user.localId, note: child.note, remoteVehicleId: source.remoteVehicleId });
     expect(beforeParent).toEqual({ recordExists: false, vehicleIdentityExists: false });
