@@ -22,6 +22,21 @@ test('the production Vehicle outbox worker blocks a stale device intent without 
     ]);
     await Promise.all([pageA.goto('/robots.txt'), pageB.goto('/robots.txt')]);
 
+    // Wait until Firebase has restored the injected auth session in each isolated browser context.
+    const authenticatedUids = await Promise.all([
+      pageA.evaluate(async () => {
+        const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+        await auth.authStateReady();
+        return auth.currentUser?.uid ?? null;
+      }),
+      pageB.evaluate(async () => {
+        const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+        await auth.authStateReady();
+        return auth.currentUser?.uid ?? null;
+      }),
+    ]);
+    expect(authenticatedUids).toEqual([user.localId, user.localId]);
+
     const remoteId = `vehicle-outbox-conflict-${uniqueId}`;
     const baseline = await pageA.evaluate(async ({ uid, remoteId, uniqueId }) => {
       const [{ db }, { deliverVehicleMutation }] = await Promise.all([
