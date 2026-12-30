@@ -83,22 +83,22 @@ describe('supersedeBlockedVehicleOperation', () => {
 
     expect(first.status).toBe('superseded');
     expect(second.status).toBe('already-superseded');
-    expect(await syncOutboxTable.count()).toBe(1);
+    expect(await syncOutboxTable.toArray()).toHaveLength(1);
   });
 
   it('refuses to supersede while any transitive dependent operation is unresolved', async () => {
-    await syncOutboxTable.bulkAdd([
-      entry(),
-      entry({
+    await Promise.all([
+      syncOutboxTable.add(entry()),
+      syncOutboxTable.add(entry({
         operationId: 'dependent-op',
         status: 'superseded',
         dependsOnOperationIds: ['vehicle-conflict-op'],
-      }),
-      entry({
+      })),
+      syncOutboxTable.add(entry({
         operationId: 'grandchild-op',
         status: 'pending',
         dependsOnOperationIds: ['dependent-op'],
-      }),
+      })),
     ]);
     const before = await syncOutboxTable.toArray();
 
@@ -113,10 +113,10 @@ describe('supersedeBlockedVehicleOperation', () => {
   });
 
   it('rejects cross-account, non-Vehicle, and non-blocked operations', async () => {
-    await syncOutboxTable.bulkAdd([
-      entry({ operationId: 'foreign-op', userId: 'account-b' }),
-      entry({ operationId: 'other-entity-op', entityType: 'part' }),
-      entry({ operationId: 'pending-op', status: 'pending' }),
+    await Promise.all([
+      syncOutboxTable.add(entry({ operationId: 'foreign-op', userId: 'account-b' })),
+      syncOutboxTable.add(entry({ operationId: 'other-entity-op', entityType: 'part' })),
+      syncOutboxTable.add(entry({ operationId: 'pending-op', status: 'pending' })),
     ]);
     const generation = getAuthSessionGeneration();
 
