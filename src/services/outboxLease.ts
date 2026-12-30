@@ -174,6 +174,8 @@ export interface FinishOutboxClaimOptions {
   sequence: number;
   claimToken: string;
   now?: Date;
+  /** Reject completion when the AuthContext session that started delivery is no longer current. */
+  isSessionCurrent?: () => boolean;
   status: OutboxClaimResultStatus;
   updates?: Partial<
     Pick<
@@ -198,6 +200,7 @@ export async function finishOutboxClaim({
   sequence,
   claimToken,
   now,
+  isSessionCurrent,
   status,
   updates = {},
 }: FinishOutboxClaimOptions): Promise<boolean> {
@@ -216,7 +219,8 @@ export async function finishOutboxClaim({
       entry.claimToken !== claimToken ||
       !(entry.leaseExpiresAt instanceof Date) ||
       !Number.isFinite(entry.leaseExpiresAt.getTime()) ||
-      entry.leaseExpiresAt.getTime() <= transactionNow.getTime()
+      entry.leaseExpiresAt.getTime() <= transactionNow.getTime() ||
+      (isSessionCurrent && !isSessionCurrent())
     ) {
       return false;
     }
