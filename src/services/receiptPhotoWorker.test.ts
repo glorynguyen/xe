@@ -180,7 +180,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
     mocks.claim.mockResolvedValue([{ ...uploadJob, action: 'delete' }]);
     await processReceiptPhotoJobs('u1');
     expect(mocks.deleteCloud).toHaveBeenCalledWith('u1', 'photo-1');
-    expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1');
+    expect(mocks.deleteLocal).toHaveBeenCalledWith('photo-1', expect.any(Function));
     expect(mocks.cloudComplete).toHaveBeenCalledWith(cloudLease);
     expect(mocks.complete).toHaveBeenCalledWith('job-1', 'local-lease-token');
     expect(mocks.deleteLocal.mock.invocationCallOrder[0]).toBeGreaterThan(
