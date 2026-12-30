@@ -192,6 +192,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/firestore-sdk-response-loss.spec.ts --project=chromium"
 
+      - name: Verify in-flight Firestore commit across same-UID auth session change
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/auth-session-inflight-remote-commit.spec.ts --project=chromium"
+
       - name: Run offline sync regression against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
