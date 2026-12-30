@@ -33,6 +33,7 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
   const responseRelease = new Promise<void>((resolve) => { releaseCommitResponse = resolve; });
   const remoteCommitObserved = new Promise<void>((resolve) => { signalRemoteCommit = resolve; });
   let delayedCommitResponse = false;
+  const expectedRemoteId = `auth-session-inflight-vehicle-${uniqueId}`;
   const committedStatuses: number[] = [];
   const commitBodies: string[] = [];
 
@@ -55,7 +56,7 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
     } catch {
       // Keep the original body if it is not URL-encoded.
     }
-    if (!/"writes"\\s*:|writes%22%3A/i.test(decoded)) {
+    if (!/"writes"\\s*:|writes%22%3A/i.test(decoded) || !decoded.includes(expectedRemoteId)) {
       await route.continue();
       return;
     }
