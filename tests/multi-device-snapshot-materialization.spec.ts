@@ -49,16 +49,20 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
         updatedAt: new Date(),
       });
 
-      const [{ FirestoreVehicleProvider }, { FirestoreMaintenanceRecordProvider }] =
-        await Promise.all([
-          import(/* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'),
-          import(/* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'),
-        ]);
-      const stopVehicle = new FirestoreVehicleProvider(uid).getVehicles(() => {});
+      const { FirestoreMaintenanceRecordProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreMaintenanceRecordProvider.ts'
+      );
+      // Deliberately subscribe to child snapshots before the parent Vehicle
+      // listener. The first child snapshot must remain recoverable while its
+      // Vehicle identity is not yet present in this device's Dexie database.
       const stopMaintenance = new FirestoreMaintenanceRecordProvider(uid)
-        .getMaintenanceRecords(() => {}, undefined, undefined, true);
+        .getMaintenanceRecords((records) => {
+          (window as unknown as {
+            __maintenanceSnapshotNotes?: string[];
+            __snapshotStops: Array<() => void>;
+          }).__maintenanceSnapshotNotes = records.map((record) => record.notes ?? '');
+        });
       (window as unknown as { __snapshotStops: Array<() => void> }).__snapshotStops = [
-        stopVehicle,
         stopMaintenance,
       ];
     }, { uid: user.localId });
@@ -103,48 +107,6 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
 
     expect(source.vehicleReplay).toMatchObject({ claimed: 1, completed: 1, blocked: 0 });
     expect(source.vehicleOutboxStatus).toBe('acknowledged');
-
-    await expect.poll(async () => pageB.evaluate(async ({ uid, nickname, remoteVehicleId }) => {
-      const { vehiclesTable, syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-      const [vehicles, identities] = await Promise.all([
-        vehiclesTable.where('userId').equals(uid).toArray(),
-        syncIdentityMapTable.where('userId').equals(uid).toArray(),
-      ]);
-      const vehicle = vehicles.find((row) => row.nickname === nickname);
-      const identity = identities.find((row) =>
-        row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
-      );
-      return vehicle && identity
-        ? { localId: vehicle.id, identityLocalId: identity.localId, revision: vehicle.syncRevision }
-        : null;
-    }, {
-      uid: user.localId,
-      nickname: `Cross-device Vehicle ${uniqueId}`,
-      remoteVehicleId: source.remoteVehicleId,
-    })).toEqual({
-      localId: expect.any(Number),
-      identityLocalId: expect.any(String),
-      revision: 1,
-    });
-
-    const targetVehicle = await pageB.evaluate(async ({ uid, nickname, remoteVehicleId }) => {
-      const { vehiclesTable, syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
-      const [vehicles, identities] = await Promise.all([
-        vehiclesTable.where('userId').equals(uid).toArray(),
-        syncIdentityMapTable.where('userId').equals(uid).toArray(),
-      ]);
-      const vehicle = vehicles.find((row) => row.nickname === nickname);
-      const identity = identities.find((row) =>
-        row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
-      );
-      return { localId: vehicle?.id, mappedLocalId: identity?.localId };
-    }, {
-      uid: user.localId,
-      nickname: `Cross-device Vehicle ${uniqueId}`,
-      remoteVehicleId: source.remoteVehicleId,
-    });
-    expect(targetVehicle.localId).not.toBe(Number(source.vehicleId));
-    expect(targetVehicle.mappedLocalId).toBe(String(targetVehicle.localId));
 
     const child = await pageA.evaluate(async ({ uid, vehicleId }) => {
       const [
@@ -196,6 +158,85 @@ test('independent devices materialize Vehicle and child Maintenance Record snaps
 
     expect(child.replay).toMatchObject({ claimed: 1, completed: 1, blocked: 0 });
     expect(child.outboxStatus).toBe('acknowledged');
+
+    // Prove Device B received the server-confirmed child while its parent
+    // identity was still absent, and that the child was not prematurely
+    // materialized with a remote Vehicle ID as a local Dexie foreign key.
+    await expect.poll(async () => pageB.evaluate((note) => {
+      const notes = (window as unknown as { __maintenanceSnapshotNotes?: string[] })
+        .__maintenanceSnapshotNotes ?? [];
+      return notes.includes(note);
+    }, child.note)).toBe(true);
+    const beforeParent = await pageB.evaluate(async ({ uid, note, remoteVehicleId }) => {
+      const { maintenanceRecordsTable, syncIdentityMapTable } =
+        await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      const [records, identities] = await Promise.all([
+        maintenanceRecordsTable.where('userId').equals(uid).toArray(),
+        syncIdentityMapTable.where('userId').equals(uid).toArray(),
+      ]);
+      return {
+        recordExists: records.some((row) => row.notes === note),
+        vehicleIdentityExists: identities.some((row =>
+          row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
+        )),
+      };
+    }, { uid: user.localId, note: child.note, remoteVehicleId: source.remoteVehicleId });
+    expect(beforeParent).toEqual({ recordExists: false, vehicleIdentityExists: false });
+
+    // Parent arrives after the child. Its identity-map write must wake the
+    // pending child snapshot and cause a second materialization attempt.
+    const stopVehicle = await pageB.evaluate(async ({ uid }) => {
+      const { FirestoreVehicleProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'
+      );
+      const stop = new FirestoreVehicleProvider(uid).getVehicles(() => {});
+      const state = window as unknown as { __snapshotStops: Array<() => void> };
+      state.__snapshotStops.push(stop);
+      return true;
+    }, { uid: user.localId });
+    expect(stopVehicle).toBe(true);
+
+    await expect.poll(async () => pageB.evaluate(async ({ uid, nickname, remoteVehicleId }) => {
+      const { vehiclesTable, syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      const [vehicles, identities] = await Promise.all([
+        vehiclesTable.where('userId').equals(uid).toArray(),
+        syncIdentityMapTable.where('userId').equals(uid).toArray(),
+      ]);
+      const vehicle = vehicles.find((row) => row.nickname === nickname);
+      const identity = identities.find((row) =>
+        row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
+      );
+      return vehicle && identity
+        ? { localId: vehicle.id, identityLocalId: identity.localId, revision: vehicle.syncRevision }
+        : null;
+    }, {
+      uid: user.localId,
+      nickname: `Cross-device Vehicle ${uniqueId}`,
+      remoteVehicleId: source.remoteVehicleId,
+    })).toEqual({
+      localId: expect.any(Number),
+      identityLocalId: expect.any(String),
+      revision: 1,
+    });
+
+    const targetVehicle = await pageB.evaluate(async ({ uid, nickname, remoteVehicleId }) => {
+      const { vehiclesTable, syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      const [vehicles, identities] = await Promise.all([
+        vehiclesTable.where('userId').equals(uid).toArray(),
+        syncIdentityMapTable.where('userId').equals(uid).toArray(),
+      ]);
+      const vehicle = vehicles.find((row) => row.nickname === nickname);
+      const identity = identities.find((row) =>
+        row.entityType === 'vehicle' && row.remoteId === remoteVehicleId,
+      );
+      return { localId: vehicle?.id, mappedLocalId: identity?.localId };
+    }, {
+      uid: user.localId,
+      nickname: `Cross-device Vehicle ${uniqueId}`,
+      remoteVehicleId: source.remoteVehicleId,
+    });
+    expect(targetVehicle.localId).not.toBe(Number(source.vehicleId));
+    expect(targetVehicle.mappedLocalId).toBe(String(targetVehicle.localId));
 
     await expect.poll(async () => pageB.evaluate(async ({ uid, note, remoteRecordId }) => {
       const { maintenanceRecordsTable, vehiclesTable, syncIdentityMapTable } =
