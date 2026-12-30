@@ -145,21 +145,9 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
       });
     };
 
-    const vehicleIdentitySubscription = liveQuery(() =>
-      syncIdentityMapTable
-        .where('[userId+entityType+localId]')
-        .between(
-          [this.userId, 'vehicle', Dexie.minKey],
-          [this.userId, 'vehicle', Dexie.maxKey],
-        )
-        .toArray(),
-    ).subscribe({
-      next: () => scheduleMaterialization(),
-      error: (error) => console.error('Unable to observe Vehicle identity mappings:', error),
-    });
-    stopVehicleIdentityObserver = () => vehicleIdentitySubscription.unsubscribe();
-
-    void (async () => {
+    let listenerStarted = false;
+    const startFirestoreListener = async () => {
+      if (cancelled || listenerStarted) return;
       try {
         const identity = vehicleId
           ? await resolveVehicleIdentity(this.userId, vehicleId)
@@ -180,6 +168,7 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         constraints.push(orderBy('date', 'desc'));
         const q = query(collection(db, 'maintenanceRecords'), ...constraints);
         if (cancelled) return;
+        listenerStarted = true;
         unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
           if (snapshot.metadata.fromCache) return;
           latestDocuments = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
@@ -190,10 +179,37 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
           scheduleMaterialization();
         });
       } catch (error) {
-        console.error('Unable to resolve maintenance Vehicle filter:', error);
+        if (cancelled) return;
+        if (vehicleId) {
+          // A filtered listener cannot be constructed until this device has a
+          // verified local/remote identity. The Dexie observer below retries
+          // setup when the parent Vehicle is materialized.
+          console.warn('Waiting for the Maintenance Record Vehicle identity:', error);
+          return;
+        }
+        console.error('Unable to initialize Maintenance Record snapshots:', error);
         onUpdate([]);
       }
-    })();
+    };
+
+    const vehicleIdentitySubscription = liveQuery(() =>
+      syncIdentityMapTable
+        .where('[userId+entityType+localId]')
+        .between(
+          [this.userId, 'vehicle', Dexie.minKey],
+          [this.userId, 'vehicle', Dexie.maxKey],
+        )
+        .toArray(),
+    ).subscribe({
+      next: () => {
+        scheduleMaterialization();
+        void startFirestoreListener();
+      },
+      error: (error) => console.error('Unable to observe Vehicle identity mappings:', error),
+    });
+    stopVehicleIdentityObserver = () => vehicleIdentitySubscription.unsubscribe();
+    void startFirestoreListener();
+
     return () => {
       cancelled = true;
       unsubscribe();
