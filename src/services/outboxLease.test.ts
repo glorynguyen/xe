@@ -611,4 +611,35 @@ describe('outbox lease transaction clock and fencing', () => {
     })).resolves.toBeNull();
     expect(mocks.update).not.toHaveBeenCalled();
   });
+  test('fences claim, renew, and block transactions when the originating session is stale', async () => {
+    mocks.target = operation({ status: 'pending', sequence: 2 });
+    mocks.accountEntries = [mocks.target];
+    mocks.get.mockResolvedValue(mocks.target);
+    mocks.transaction.mockImplementation(async (_mode, _tables, callback) => callback());
+
+    await expect(claimOutboxOperation({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'stale-claim',
+      leaseDurationMs: 60_000,
+      isSessionCurrent: () => false,
+    })).resolves.toBeNull();
+
+    await expect(renewOutboxClaim({
+      userId: 'account-a',
+      sequence: 2,
+      claimToken: 'stale-claim',
+      leaseDurationMs: 60_000,
+      isSessionCurrent: () => false,
+    })).resolves.toBe(false);
+
+    await expect(blockPendingOutboxOperation({
+      userId: 'account-a',
+      sequence: 2,
+      isSessionCurrent: () => false,
+    })).resolves.toBeNull();
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
 });
