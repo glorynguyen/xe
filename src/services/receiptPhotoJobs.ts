@@ -124,6 +124,7 @@ export async function claimReceiptPhotoJobs(
           leaseExpiresAt: new Date(now.getTime() + RECEIPT_PHOTO_JOB_LEASE_MS),
           lastError: undefined,
         });
+        if (isSessionCurrent && !isSessionCurrent()) throw new Error('Receipt photo claim was fenced by an auth session change.');
         claimed.push({
           ...job,
           status: 'inFlight',
@@ -159,6 +160,7 @@ export async function releaseReceiptPhotoJob(
         leaseExpiresAt: undefined,
         nextAttemptAt: now,
       });
+      if (isSessionCurrent && !isSessionCurrent()) throw new Error('Receipt photo release was fenced by an auth session change.');
       return true;
     }),
   );
@@ -187,6 +189,7 @@ export async function completeReceiptPhotoJob(
         nextAttemptAt: undefined,
         lastError: undefined,
       });
+      if (isSessionCurrent && !isSessionCurrent()) throw new Error('Receipt photo completion was fenced by an auth session change.');
       return true;
     }),
   );
@@ -219,6 +222,7 @@ export async function failReceiptPhotoJob(
         leaseExpiresAt: undefined,
         lastError: error instanceof Error ? error.message : String(error),
       });
+      if (isSessionCurrent && !isSessionCurrent()) throw new Error('Receipt photo failure update was fenced by an auth session change.');
       return true;
     }),
   );
