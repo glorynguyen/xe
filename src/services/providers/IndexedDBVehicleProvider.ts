@@ -73,7 +73,7 @@ async function mapReminderIntervalsToRemote(
             )
             .toArray();
           const pendingOperations = previousOperations.filter(
-            (operation) => operation.status !== 'acknowledged',
+            (operation) => operation.status !== 'acknowledged' && operation.status !== 'superseded',
           );
           if (pendingOperations.some((operation) => operation.operationType === 'delete')) {
             throw new Error(`Vehicle reminder interval references custom reminder type ${typeId} pending deletion`);
@@ -272,7 +272,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .filter((operation) => operation.entityType === 'vehicle' && operation.localId === String(id))
             .toArray();
           const pendingOperations = previousOperations.filter(
-            (operation) => operation.status !== 'acknowledged',
+            (operation) => operation.status !== 'acknowledged' && operation.status !== 'superseded',
           );
           const {
             intervals: reminderIntervals,
@@ -360,7 +360,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             .filter((operation) => operation.entityType === 'vehicle' && operation.localId === String(id))
             .toArray();
           const pendingOperations = previousOperations.filter(
-            (operation) => operation.status !== 'acknowledged',
+            (operation) => operation.status !== 'acknowledged' && operation.status !== 'superseded',
           );
 
           if (!identity?.remoteId) {

@@ -516,7 +516,7 @@ export type SyncEntityType =
   | 'oilChange';
 
 export type SyncOperationType = 'create' | 'update' | 'delete';
-export type SyncOperationStatus = 'pending' | 'inFlight' | 'blocked' | 'acknowledged';
+export type SyncOperationStatus = 'pending' | 'inFlight' | 'blocked' | 'acknowledged' | 'superseded';
 
 /** Durable association between an account-owned local row and its cloud document. */
 export interface SyncIdentityMapEntry {

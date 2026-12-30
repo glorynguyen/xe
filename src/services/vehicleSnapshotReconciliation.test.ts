@@ -301,4 +301,35 @@ describe('Vehicle snapshot reconciliation safety branches', () => {
       cloudSnapshot({}, 'cross-account'),
     ])).rejects.toThrow(/another account/);
   });
+
+  test('allows a newer cloud snapshot after the only local Vehicle intent is superseded', async () => {
+    const localId = await vehiclesTable.add({
+      userId, nickname: 'Discarded local intent', model: 'Toyota Camry', year: 2024,
+      createdAt, updatedAt: createdAt, syncRevision: 1,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'vehicle', localId: String(localId), remoteId: 'superseded-vehicle',
+      remoteRevision: 1, createdAt, updatedAt: createdAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'discarded-conflict', userId, entityType: 'vehicle',
+      localId: String(localId), remoteId: 'superseded-vehicle', operationType: 'update',
+      payload: { nickname: 'Discarded local intent' }, baseRevision: 1,
+      createdAt, status: 'superseded', attemptCount: 1,
+    });
+
+    const result = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({ revision: 2, nickname: 'Authoritative cloud value' }, 'superseded-vehicle'),
+    ]);
+
+    expect(result.updated).toBe(1);
+    expect(result.skippedPending).toBe(0);
+    expect((await vehiclesTable.get(localId))?.nickname).toBe('Authoritative cloud value');
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+localId]')
+      .equals([userId, 'vehicle', String(localId)])
+      .first();
+    expect(identity?.remoteRevision).toBe(2);
+  });
+
 });
