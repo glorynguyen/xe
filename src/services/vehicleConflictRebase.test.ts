@@ -94,6 +94,10 @@ describe('rebaseBlockedVehicleOperation', () => {
     expect(second.operation.operationId).toBe('vehicle-rebased-op');
     expect(second.operation.dependsOnOperationIds).toEqual(['acknowledged-prerequisite']);
     expect((await syncOutboxTable.toArray()).filter((row) => row.operationId === 'vehicle-rebased-op')).toHaveLength(1);
+    await expect(rebase({ newPayload: { nickname: 'Different intent with reused ID' } }))
+      .rejects.toThrow(/already used with a different intent/);
+    await expect(rebase({ newBaseRevision: 6 }))
+      .rejects.toThrow(/already used with a different intent/);
   });
 
   it('rejects a stale or non-advancing base revision without changing either operation', async () => {
