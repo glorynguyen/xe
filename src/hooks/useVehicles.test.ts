@@ -149,6 +149,25 @@ describe('useVehicles', () => {
     expect(firstGeneration).not.toBe(getAuthSessionGeneration());
   });
 
+  test('does not start receipt photo replay after the same UID session is replaced during outbox replay', async () => {
+    const user = { uid: 'same-uid-replaced-before-photo-replay' };
+    (useAuth as any).mockReturnValue({ user });
+    markVehicleSyncReady(user as any);
+    vi.mocked(processAccountSyncOutbox).mockImplementationOnce(async () => {
+      advanceAuthSessionGeneration();
+      return {
+        considered: 0, claimed: 0, completed: 0, retried: 0,
+        blocked: 0, skipped: 0, stale: 0, ambiguous: 0,
+      };
+    });
+
+    renderHook(() => useVehicles({ syncRuntime: true }));
+    await waitFor(() => expect(processAccountSyncOutbox).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(processReceiptPhotoJobs).not.toHaveBeenCalled();
+  });
+
   test('runs startup reconciliation for a ready account even with no local pending rows', async () => {
     const user = { uid: 'startup-reconcile-user' };
     (useAuth as any).mockReturnValue({ user });
