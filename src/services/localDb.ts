@@ -563,6 +563,8 @@ export interface SyncOutboxEntry {
   acknowledgedRevision?: number;
   lastError?: string;
   blockedReason?: string;
+  /** New operation created when this blocked intent is explicitly rebased. */
+  supersededByOperationId?: string;
 }
 
 // Version 17: Vehicle Document identity watermarks now store server revisions,
