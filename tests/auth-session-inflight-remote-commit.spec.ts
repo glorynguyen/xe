@@ -36,6 +36,20 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
   const expectedRemoteId = `auth-session-inflight-vehicle-${uniqueId}`;
   const committedStatuses: number[] = [];
   const commitBodies: string[] = [];
+  const observedEmulatorPosts: string[] = [];
+
+  function decodeCommitBody(body: string): string {
+    try {
+      return decodeURIComponent(body.replace(/\+/g, ' '));
+    } catch {
+      return body;
+    }
+  }
+
+  function isFirestoreCommit(body: string): boolean {
+    const decoded = decodeCommitBody(body);
+    return /"writes"\s*:|writes%22%3A/i.test(decoded);
+  }
 
   await page.context().route('**/*', async (route) => {
     const request = route.request();
@@ -116,7 +130,10 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
   expect(started.generation).toBe(initialGeneration);
   await remoteCommitObserved;
 
-  expect(committedStatuses).toEqual([200]);
+  expect(
+    committedStatuses,
+    `No matching Firestore commit was intercepted. Observed Emulator POSTs: ${observedEmulatorPosts.join(' | ')}`,
+  ).toEqual([200]);
   expect(commitBodies).toHaveLength(1);
   expect(commitBodies[0]).toMatch(/"update"\\s*:/);
 
