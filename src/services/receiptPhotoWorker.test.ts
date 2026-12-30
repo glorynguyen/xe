@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   currentUser: { uid: 'u1' } as { uid: string } | null,
+  sessionGeneration: 1,
   claim: vi.fn(),
   complete: vi.fn(),
   fail: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./firebase', () => ({ auth: { get currentUser() { return mocks.currentUser; } } }));
+vi.mock('./authSession', () => ({ getAuthSessionGeneration: () => mocks.sessionGeneration }));
 vi.mock('./photoService', () => ({
   getPhotoBlob: mocks.getBlob,
   uploadPhotoCloud: mocks.upload,
@@ -54,6 +56,7 @@ describe('cloud-gated dormant receipt photo worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.currentUser = { uid: 'u1' };
+    mocks.sessionGeneration = 1;
     mocks.reconcile.mockResolvedValue({ imported: 0 });
     mocks.claim.mockResolvedValue([uploadJob]);
     mocks.cloudClaim.mockResolvedValue(cloudClaimed);
@@ -244,6 +247,24 @@ describe('cloud-gated dormant receipt photo worker', () => {
     expect(mocks.cloudComplete).not.toHaveBeenCalled();
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(mocks.cloudFail).not.toHaveBeenCalled();
+  });
+
+  test('does not acknowledge a photo upload when the same UID starts a new auth session', async () => {
+    let finishUpload!: () => void;
+    mocks.upload.mockImplementationOnce(() => new Promise<void>((resolve) => { finishUpload = resolve; }));
+
+    const processing = processReceiptPhotoJobs('u1');
+    await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('u1', 'photo-1', expect.any(Blob)));
+
+    // UID remains unchanged; only the AuthContext session generation advances.
+    mocks.sessionGeneration += 1;
+    finishUpload();
+
+    await expect(processing).resolves.toMatchObject({ stale: 1, completed: 0 });
+    expect(mocks.cloudComplete).not.toHaveBeenCalled();
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.cloudFail).not.toHaveBeenCalled();
+    expect(mocks.fail).not.toHaveBeenCalled();
   });
 
   test('replays the same upload identity after Storage succeeds but cloud acknowledgement is ambiguous', async () => {
