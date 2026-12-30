@@ -64,13 +64,9 @@ test('same-UID reauth fences a worker whose Firestore commit completes after the
     }
 
     const body = request.postData() ?? '';
-    let decoded = body;
-    try {
-      decoded = decodeURIComponent(body.replace(/\\+/g, ' '));
-    } catch {
-      // Keep the original body if it is not URL-encoded.
-    }
-    if (!/"writes"\\s*:|writes%22%3A/i.test(decoded) || !decoded.includes(expectedRemoteId)) {
+    observedEmulatorPosts.push(`${request.url()} body=${body.slice(0, 500)}`);
+    const decoded = decodeCommitBody(body);
+    if (!isFirestoreCommit(body) || !decoded.includes(expectedRemoteId)) {
       await route.continue();
       return;
     }
