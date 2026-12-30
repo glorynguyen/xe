@@ -201,7 +201,7 @@ export async function materializeVehicleSnapshot(
               (operation) =>
                 operation.entityType === 'vehicle' &&
                 operation.remoteId === snapshot.id &&
-                operation.status !== 'acknowledged',
+                operation.status !== 'acknowledged' && operation.status !== 'superseded',
             )
             .first();
           if (orphanedIntent) {
@@ -228,7 +228,7 @@ export async function materializeVehicleSnapshot(
               .filter((operation) =>
                 operation.entityType === 'vehicle' &&
                 operation.localId === String(localId) &&
-                operation.status !== 'acknowledged',
+                operation.status !== 'acknowledged' && operation.status !== 'superseded',
               )
               .count();
             if (pendingOperations > 0) {
@@ -288,7 +288,7 @@ export async function materializeVehicleSnapshot(
           .filter((operation) =>
             operation.entityType === 'vehicle' &&
             operation.localId === identity.localId &&
-            operation.status !== 'acknowledged',
+            operation.status !== 'acknowledged' && operation.status !== 'superseded',
           )
           .count();
 
