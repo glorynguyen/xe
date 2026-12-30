@@ -146,8 +146,10 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
     };
 
     let listenerStarted = false;
+    let listenerStarting = false;
     const startFirestoreListener = async () => {
-      if (cancelled || listenerStarted) return;
+      if (cancelled || listenerStarted || listenerStarting) return;
+      listenerStarting = true;
       try {
         const identity = vehicleId
           ? await resolveVehicleIdentity(this.userId, vehicleId)
@@ -189,6 +191,8 @@ export class FirestoreMaintenanceRecordProvider implements IMaintenanceRecordPro
         }
         console.error('Unable to initialize Maintenance Record snapshots:', error);
         onUpdate([]);
+      } finally {
+        listenerStarting = false;
       }
     };
 
