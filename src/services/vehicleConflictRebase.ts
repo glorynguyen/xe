@@ -15,6 +15,8 @@ export interface VehicleConflictRebaseReview {
   operationId: string;
   remoteId: string;
   revision: number;
+  /** Immutable base revision of the blocked intent shown alongside the snapshot. */
+  blockedBaseRevision: number;
   snapshot: Record<string, unknown>;
   localVehicle: LocalVehicle;
 }
@@ -34,6 +36,8 @@ export interface CommitVehicleConflictRebaseOptions {
   newPayload: Record<string, unknown>;
   /** Revision displayed during Prepare; Commit re-reads the server and requires equality. */
   reviewedRevision: number;
+  /** Original blocked operation base captured by Prepare; guards against changed local intent. */
+  expectedBlockedBaseRevision: number;
   expectedSessionGeneration: number;
   now?: Date;
 }
@@ -237,6 +241,7 @@ export async function prepareVehicleConflictRebase({
     operationId,
     remoteId: snapshot.id,
     revision,
+    blockedBaseRevision: operation.baseRevision!,
     snapshot: data,
     localVehicle,
   };
@@ -255,6 +260,7 @@ function assertReplacementMatches(
     replacement.operationType !== 'update' ||
     replacement.localId !== previous.localId ||
     replacement.remoteId !== previous.remoteId ||
+    previous.baseRevision !== options.expectedBlockedBaseRevision ||
     replacement.baseRevision !== options.reviewedRevision ||
     !sameIntent(replacement.payload, options.newPayload) ||
     !sameIntent(replacement.dependsOnOperationIds ?? [], previous.dependsOnOperationIds ?? [])
@@ -384,6 +390,9 @@ export async function commitConfirmedVehicleConflictRebase(
   if (!Number.isSafeInteger(reviewedRevision) || reviewedRevision < 1) {
     throw new Error('Vehicle Rebase requires a valid reviewed server revision.');
   }
+  if (!Number.isSafeInteger(options.expectedBlockedBaseRevision) || options.expectedBlockedBaseRevision < 0) {
+    throw new Error('Vehicle Rebase requires the original blocked operation base revision from Prepare.');
+  }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     throw new Error('Vehicle Rebase requires a valid timestamp.');
   }
@@ -418,6 +427,9 @@ export async function commitConfirmedVehicleConflictRebase(
       }
       if (snapshot.id !== previous.remoteId) {
         throw new Error('Authoritative Vehicle snapshot does not match the blocked operation identity.');
+      }
+      if (previous.baseRevision !== options.expectedBlockedBaseRevision) {
+        throw new Error('Blocked Vehicle intent changed after review; prepare the conflict again.');
       }
 
       if (previous.status === 'superseded' && previous.resolution === 'rebase') {
@@ -576,6 +588,9 @@ export async function commitVehicleConflictRebase(
   assertCurrentSession(expectedSessionGeneration, userId);
   if (!previous || previous.userId !== userId) {
     throw new Error('Vehicle conflict operation does not belong to this account.');
+  }
+  if (previous.baseRevision !== options.expectedBlockedBaseRevision) {
+    throw new Error('Blocked Vehicle intent changed after review; prepare the conflict again.');
   }
   if (previous.status === 'superseded' && previous.resolution === 'rebase') {
     const already = await findAlreadyRebased(previous, options);
