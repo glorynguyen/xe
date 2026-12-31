@@ -1,5 +1,6 @@
 import localDb, {
   maintenanceRecordsTable,
+  vehiclesTable,
   syncIdentityMapTable,
   syncOutboxTable,
   type LocalMaintenanceRecord,
@@ -153,12 +154,12 @@ export async function materializeMaintenanceRecordSnapshot(
 
   await localDb.transaction(
     'rw',
-    [maintenanceRecordsTable, syncIdentityMapTable, syncOutboxTable],
+    [maintenanceRecordsTable, vehiclesTable, syncIdentityMapTable, syncOutboxTable],
     async () => {
       const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
-      const vehicleLocalByRemote = new Map(
+      const vehicleIdentityByRemote = new Map(
         identities.filter((item) => item.entityType === 'vehicle')
-          .map((item) => [item.remoteId, item.localId]),
+          .map((item) => [item.remoteId, item]),
       );
       const reminderLocalByRemote = new Map(
         identities.filter((item) => item.entityType === 'reminderType')
@@ -170,12 +171,25 @@ export async function materializeMaintenanceRecordSnapshot(
       );
 
       for (const snapshot of validSnapshots) {
-        const vehicleLocalId = vehicleLocalByRemote.get(String(snapshot.data.vehicleId));
-        if (!vehicleLocalId) {
+        const vehicleIdentity = vehicleIdentityByRemote.get(String(snapshot.data.vehicleId));
+        if (!vehicleIdentity || vehicleIdentity.remoteDeleted === true) {
           result.skippedUnmapped += 1;
           continue;
         }
-        const vehicleId = validLocalId(vehicleLocalId);
+        const vehicleId = validLocalId(vehicleIdentity.localId);
+        const parentVehicle = await vehiclesTable.get(vehicleId);
+        if (!parentVehicle) {
+          result.skippedUnmapped += 1;
+          continue;
+        }
+        if ((parentVehicle.userId ?? 'local') !== userId) {
+          result.skippedInvalid += 1;
+          continue;
+        }
+        if (parentVehicle.lifecycle === 'deleting') {
+          result.skippedUnmapped += 1;
+          continue;
+        }
         const remoteReminderTypeId = String(snapshot.data.reminderTypeId);
         const mappedReminderTypeId = reminderLocalByRemote.get(remoteReminderTypeId);
         const isBuiltInReminderType = DEFAULT_REMINDER_TYPES.some(
