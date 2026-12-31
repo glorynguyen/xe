@@ -200,6 +200,26 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await signInTestUser(page, accountB.email, password);
   await page.reload();
   await ensureOnDashboard(page);
+
+  // Prove the browser restored account B before interpreting the UI result.
+  const accountBState = await page.evaluate(async () => {
+    const [{ auth }, { syncOutboxTable }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+    const uid = auth.currentUser?.uid ?? null;
+    const blockedVehicleUpdates = uid
+      ? await syncOutboxTable
+          .where('[userId+status]')
+          .equals([uid, 'blocked'])
+          .filter((operation) => operation.entityType === 'vehicle' && operation.operationType === 'update')
+          .count()
+      : 0;
+    return { uid, blockedVehicleUpdates };
+  });
+  expect(accountBState.uid).toBe(userB.localId);
+  expect(accountBState.blockedVehicleUpdates).toBe(1);
+
   await openConflictCenter();
   await expect(conflictList.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
   await expect(conflictList.getByText('Conflict account-a')).toHaveCount(0);
