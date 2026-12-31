@@ -311,7 +311,7 @@ function assertNoUnresolvedDependencies(
   const otherVehicleWork = accountOperations.filter((candidate) =>
     candidate.operationId !== previous.operationId &&
     candidate.entityType === 'vehicle' &&
-    candidate.localId === previous.localId &&
+    (candidate.localId === previous.localId || candidate.remoteId === previous.remoteId) &&
     candidate.status !== 'acknowledged' &&
     candidate.status !== 'superseded',
   );
@@ -582,6 +582,17 @@ export async function commitVehicleConflictRebase(
     throw new Error('Vehicle Rebase requires a distinct valid replacement operation ID.');
   }
   assertReplacementPayload(newPayload, userId);
+  if (!Number.isSafeInteger(reviewedRevision) || reviewedRevision < 1) {
+    throw new Error('Vehicle Rebase requires a valid reviewed server revision.');
+  }
+  if (!Number.isSafeInteger(options.expectedBlockedBaseRevision) || options.expectedBlockedBaseRevision < 0) {
+    throw new Error('Vehicle Rebase requires the original blocked operation base revision from Prepare.');
+  }
+  if (options.now !== undefined && (
+    !(options.now instanceof Date) || !Number.isFinite(options.now.getTime())
+  )) {
+    throw new Error('Vehicle Rebase requires a valid timestamp.');
+  }
   assertCurrentSession(expectedSessionGeneration, userId);
 
   const previous = await syncOutboxTable.where('operationId').equals(operationId).first();
