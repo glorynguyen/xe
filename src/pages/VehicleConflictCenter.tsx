@@ -16,7 +16,10 @@ function formatDate(value: Date): string {
 }
 function safeReason(value?: string): string {
   if (typeof value !== 'string' || !value.trim()) return 'The update could not be synchronized.';
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 180);
+  return Array.from(value, (character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint <= 0x1f || codePoint === 0x7f ? ' ' : character;
+  }).join('').trim().slice(0, 180);
 }
 
 /** Read-only account-scoped view. Resolution writes remain in dedicated coordinators. */
