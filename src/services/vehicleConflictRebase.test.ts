@@ -673,3 +673,63 @@ describe('rebaseBlockedVehicleOperation low-level primitive', () => {
     await expect(primitiveRebase()).rejects.toThrow(/Only blocked Vehicle update operations/);
   });
 });
+
+
+describe('Vehicle conflict Rebase coordinator guard branches', () => {
+  it('rejects blank account and operation identifiers before touching storage', async () => {
+    await expect(prepareVehicleConflictRebase(options({ userId: ' ' })))
+      .rejects.toThrow(/account ID and operation ID/);
+    await expect(prepareVehicleConflictRebase(options({ operationId: ' ' })))
+      .rejects.toThrow(/account ID and operation ID/);
+    await expect(commitVehicleConflictRebase(options({
+      userId: ' ',
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/account ID and operation ID/);
+    await expect(commitVehicleConflictRebase(options({
+      operationId: ' ',
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/account ID and operation ID/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing authoritative Vehicle during Commit without local mutation', async () => {
+    const { localId, sequence } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot());
+    mockGetDocFromServer.mockResolvedValueOnce({
+      exists: () => false,
+      id: remoteId,
+      data: () => undefined,
+    });
+
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/no longer exists/);
+
+    expect(await syncOutboxTable.get(sequence)).toMatchObject({ status: 'blocked' });
+    expect(await syncOutboxTable.toArray()).toHaveLength(1);
+    expect(await vehiclesTable.get(localId)).toMatchObject({
+      nickname: 'Device B stale local value',
+      syncRevision: 4,
+    });
+  });
+
+  it('rejects an operation removed while the authoritative snapshot is being fetched', async () => {
+    const { localId } = await seedBlockedOperation();
+    mockGetDocFromServer.mockImplementationOnce(async () => {
+      await syncOutboxTable.clear();
+      return serverSnapshot();
+    });
+
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/does not belong to this account/);
+    expect(await syncOutboxTable.toArray()).toHaveLength(0);
+    expect(await vehiclesTable.get(localId)).toMatchObject({ syncRevision: 4 });
+  });
+});
