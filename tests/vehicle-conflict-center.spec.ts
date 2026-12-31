@@ -144,7 +144,6 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
       attemptCount: 1,
       blockedReason: 'Live blocked reason',
     });
-    await database.waitFor('idb');
   }, { uid: userA.localId, uniqueId: seeded.uniqueId });
   await expect(page.getByText('2 conflicts need attention')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
