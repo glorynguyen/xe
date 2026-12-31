@@ -74,9 +74,15 @@ export async function signInTestUser(page: Page, email: string, password: string
     },
   );
 
-  // Inject auth state into localStorage
-  await page.addInitScript(
-    ({ localId, email, idToken, refreshToken, API_KEY }) => {
+  // Write the auth persistence record immediately. addInitScript() is cumulative:
+  // every call registers another script, so an earlier account can overwrite a
+  // later account on reload. Directly replacing localStorage keeps one active user.
+  if (page.url() === 'about:blank' || !page.url().startsWith('http://127.0.0.1:5173')) {
+    await page.goto('/');
+  }
+
+  await page.evaluate(
+    ({ localId, email, idToken, refreshToken, apiKey }) => {
       const authUser = {
         uid: localId,
         email,
@@ -99,13 +105,13 @@ export async function signInTestUser(page: Page, email: string, password: string
         },
         createdAt: Date.now().toString(),
         lastLoginAt: Date.now().toString(),
-        apiKey: API_KEY,
+        apiKey,
         appName: '[DEFAULT]',
       };
-      const key = `firebase:authUser:${API_KEY}:[DEFAULT]`;
+      const key = `firebase:authUser:${apiKey}:[DEFAULT]`;
       window.localStorage.setItem(key, JSON.stringify(authUser));
     },
-    { localId, email, idToken, refreshToken, API_KEY },
+    { localId, email, idToken, refreshToken, apiKey: API_KEY },
   );
 
   await context.dispose();
