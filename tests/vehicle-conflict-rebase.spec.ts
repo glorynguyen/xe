@@ -153,7 +153,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
       updatedAt: new Date('2026-12-31T02:30:00.000Z'),
     };
 
-    const staleCommit = await pageB.evaluate(async ({ uid, operationId, newOperationId, payload, reviewedRevision }) => {
+    const staleCommit = await pageB.evaluate(async ({ uid, operationId, newOperationId, payload, reviewedRevision, blockedBaseRevision }) => {
       const [{ commitVehicleConflictRebase }, { getAuthSessionGeneration }] = await Promise.all([
         import(/* @vite-ignore */ '/src/services/vehicleConflictRebase.ts'),
         import(/* @vite-ignore */ '/src/services/authSession.ts'),
@@ -165,7 +165,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
           newOperationId,
           newPayload: payload,
           reviewedRevision,
-          expectedBlockedBaseRevision: 1,
+          expectedBlockedBaseRevision: blockedBaseRevision,
           expectedSessionGeneration: getAuthSessionGeneration(),
         });
         return { rejected: false, message: '' };
@@ -178,6 +178,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
       newOperationId,
       payload: confirmedPayload,
       reviewedRevision: review.revision,
+      blockedBaseRevision: review.blockedBaseRevision,
     });
     expect(staleCommit).toMatchObject({ rejected: true });
     expect(staleCommit.message).toContain('changed after review');
@@ -216,7 +217,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
     expect(freshReview.revision).toBe(3);
     expect(freshReview.snapshot.nickname).toBe(`Device A newer winner ${uniqueId}`);
 
-    const rebased = await pageB.evaluate(async ({ uid, operationId, newOperationId, payload, reviewedRevision }) => {
+    const rebased = await pageB.evaluate(async ({ uid, operationId, newOperationId, payload, reviewedRevision, blockedBaseRevision }) => {
       const [{ commitVehicleConflictRebase }, { getAuthSessionGeneration }] = await Promise.all([
         import(/* @vite-ignore */ '/src/services/vehicleConflictRebase.ts'),
         import(/* @vite-ignore */ '/src/services/authSession.ts'),
@@ -227,7 +228,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
         newOperationId,
         newPayload: payload,
         reviewedRevision,
-        expectedBlockedBaseRevision: 1,
+        expectedBlockedBaseRevision: blockedBaseRevision,
         expectedSessionGeneration: getAuthSessionGeneration(),
       });
     }, {
@@ -236,6 +237,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
       newOperationId,
       payload: confirmedPayload,
       reviewedRevision: freshReview.revision,
+      blockedBaseRevision: freshReview.blockedBaseRevision,
     });
     expect(rebased).toMatchObject({
       status: 'rebased',
