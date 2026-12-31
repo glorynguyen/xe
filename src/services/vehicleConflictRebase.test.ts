@@ -144,12 +144,12 @@ describe('prepareVehicleConflictRebase', () => {
       .rejects.toThrow(/does not belong to this account/);
     expect(mockGetDocFromServer).not.toHaveBeenCalled();
 
-    await syncOutboxTable.clear();
+    await Promise.all([syncOutboxTable.clear(), syncIdentityMapTable.clear(), vehiclesTable.clear()]);
     await seedBlockedOperation({ operationType: 'create' });
     await expect(prepareVehicleConflictRebase(options()))
       .rejects.toThrow(/Only blocked Vehicle update/);
 
-    await syncOutboxTable.clear();
+    await Promise.all([syncOutboxTable.clear(), syncIdentityMapTable.clear(), vehiclesTable.clear()]);
     await seedBlockedOperation({ claimToken: 'active-lease' });
     await expect(prepareVehicleConflictRebase(options()))
       .rejects.toThrow(/active claim metadata/);
@@ -192,8 +192,8 @@ describe('prepareVehicleConflictRebase', () => {
     mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ nickname: '' }));
     await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/malformed/);
 
-    await syncIdentityMapTable.where('[userId+entityType+localId]')
-      .equals([userId, 'vehicle', '1']).modify({ remoteRevision: 6 });
+    await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', remoteId]).modify({ remoteRevision: 6 });
     mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ revision: 5 }));
     await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/identity watermark/);
   });
