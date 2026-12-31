@@ -113,6 +113,9 @@ const confirmedPayload = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks preserves queued mockResolvedValueOnce/mockImplementationOnce
+  // entries; reset the server-read mock so one test cannot leak into the next.
+  mockGetDocFromServer.mockReset();
   mockGetDocFromServer.mockResolvedValue(serverSnapshot());
 });
 
@@ -699,7 +702,6 @@ describe('Vehicle conflict Rebase coordinator guard branches', () => {
   it('rejects a missing authoritative Vehicle during Commit without local mutation', async () => {
     const { localId, sequence } = await seedBlockedOperation();
     const review = await prepareVehicleConflictRebase(options());
-    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot());
     mockGetDocFromServer.mockResolvedValueOnce({
       exists: () => false,
       id: remoteId,
