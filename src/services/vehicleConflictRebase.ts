@@ -103,6 +103,10 @@ function canonicalize(value: unknown): unknown {
       }
       return { $date: date.toISOString() };
     }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error('Vehicle Rebase payload contains an unsupported object type.');
+    }
     const record = value as Record<string, unknown>;
     const normalized: Record<string, unknown> = {};
     for (const key of Object.keys(record).sort()) normalized[key] = canonicalize(record[key]);
@@ -330,6 +334,14 @@ async function findAlreadyRebased(
   if (!Number.isSafeInteger(localId) || localId <= 0 || String(localId) !== previous.localId) {
     throw new Error('Previously rebased Vehicle has an invalid local identity.');
   }
+  const identity = await syncIdentityMapTable
+    .where('[userId+entityType+localId]')
+    .equals([options.userId, 'vehicle', previous.localId])
+    .first();
+  assertCurrentSession(options.expectedSessionGeneration, options.userId);
+  if (!identity || identity.remoteId !== previous.remoteId || identity.remoteDeleted) {
+    throw new Error('Previously rebased Vehicle identity mapping is missing or inconsistent.');
+  }
   const localVehicle = await vehiclesTable.get(localId);
   assertCurrentSession(options.expectedSessionGeneration, options.userId);
   if (!localVehicle || (localVehicle.userId ?? 'local') !== options.userId) {
@@ -414,9 +426,6 @@ export async function commitConfirmedVehicleConflictRebase(
         return already;
       }
       assertOperationCanResolve(previous, userId);
-      if (snapshot.id !== previous.remoteId) {
-        throw new Error('Authoritative Vehicle snapshot does not match the blocked operation identity.');
-      }
       if (snapshotRevision <= previous.baseRevision!) {
         throw new Error('Authoritative Vehicle revision has not advanced beyond the blocked operation.');
       }
@@ -514,9 +523,6 @@ export async function commitConfirmedVehicleConflictRebase(
       assertCurrentSession(expectedSessionGeneration, userId);
       await vehiclesTable.update(localId, optimisticVehicle as Partial<LocalVehicle>);
       assertCurrentSession(expectedSessionGeneration, userId);
-      if (typeof previous.sequence !== 'number') {
-        throw new Error('Vehicle conflict operation is missing its durable sequence.');
-      }
       if (typeof identity.id !== 'number') {
         throw new Error('Vehicle identity is missing its durable local key.');
       }
