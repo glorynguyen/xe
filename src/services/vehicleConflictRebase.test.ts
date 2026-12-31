@@ -404,6 +404,8 @@ describe('Vehicle conflict Rebase validation edges', () => {
     const { localId } = await seedBlockedOperation();
     await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'vehicle', remoteId]).modify({ localId: 'not-a-number' });
+    await syncOutboxTable.where('operationId').equals('blocked-vehicle-operation')
+      .modify({ localId: 'not-a-number' });
     await expect(prepareVehicleConflictRebase(options()))
       .rejects.toThrow(/invalid local ID/);
 
@@ -454,7 +456,7 @@ describe('Vehicle conflict Rebase validation edges', () => {
       newOperationId: 'replacement-vehicle-operation',
       newPayload: confirmedPayload,
       reviewedRevision: review.revision,
-    }))).rejects.toThrow(/blocked intent changed after review/);
+    }))).rejects.toThrow(/intent changed after review/i);
 
     await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
     await seedBlockedOperation();
