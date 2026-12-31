@@ -6,13 +6,13 @@ import { useAuth } from '../contexts/AuthContext';
 const { mockOperations, mockVehicles, mockControls } = vi.hoisted(() => ({
   mockOperations: [] as Array<Record<string, unknown>>,
   mockVehicles: [] as Array<Record<string, unknown>>,
-  mockControls: { generation: 7, failOutboxRead: false, holdInitialEmission: false, lastCallbacks: null as null | { next: (items: unknown[]) => void; error: (error: unknown) => void } },
+  mockControls: { generation: 7, failOutboxRead: false, holdInitialEmission: false, lastCallbacks: null as null | { next: (items: unknown) => void; error: (error: unknown) => void } },
 }));
 
 vi.mock('../contexts/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('dexie', () => ({
   liveQuery: (query: () => Promise<unknown>) => ({
-    subscribe: (callbacks: { next: (items: unknown[]) => void; error: (error: unknown) => void }) => {
+    subscribe: (callbacks: { next: (items: unknown) => void; error: (error: unknown) => void }) => {
       mockControls.lastCallbacks = callbacks;
       if (!mockControls.holdInitialEmission) Promise.resolve().then(query).then(callbacks.next).catch(callbacks.error);
       return { unsubscribe: vi.fn() };
