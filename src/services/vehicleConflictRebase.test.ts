@@ -727,8 +727,11 @@ describe('Vehicle conflict Rebase coordinator guard branches', () => {
       return serverSnapshot();
     });
 
-    await expect(prepareVehicleConflictRebase(options()))
-      .rejects.toThrow(/does not belong to this account/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/does not belong to this account/);
     expect(await syncOutboxTable.toArray()).toHaveLength(0);
     expect(await vehiclesTable.get(localId)).toMatchObject({ syncRevision: 4 });
   });
