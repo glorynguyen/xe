@@ -39,9 +39,11 @@ perform Firestore reads or writes.
 - A session change after the server read but before or during the Dexie transaction aborts
   local resolution. It cannot cancel a Firestore read already sent.
 - The fetched snapshot is authoritative at read time, not a lock on the remote document.
-  A later remote write may race after the read; the existing owner-scoped snapshot listener
-  must converge that later revision. Discard does not claim a distributed linearizable
-  transaction across Firestore and IndexedDB.
+  After the atomic Discard commit, the coordinator performs a best-effort server re-read. This
+  catches a newer listener event that may have been skipped while the old operation was still
+  blocked. That follow-up materialization is session-fenced; a failed refresh does not undo an
+  already committed Discard. The owner-scoped listener handles later writes. Discard does not
+  claim a distributed linearizable transaction across Firestore and IndexedDB.
 
 ## Explicit non-goals
 

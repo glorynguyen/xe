@@ -120,10 +120,9 @@ export async function materializeVehicleSnapshot(
     assertCurrentSession(options.expectedSessionGeneration, options.expectedUserId);
   } else if (
     options.requireAppliedRemoteId ||
-    options.expectedSessionGeneration !== undefined ||
-    options.expectedUserId !== undefined
+    (options.expectedSessionGeneration === undefined) !== (options.expectedUserId === undefined)
   ) {
-    throw new Error('Vehicle snapshot resolution options require a discard operation ID.');
+    throw new Error('Vehicle snapshot session fencing requires both a generation and authenticated UID.');
   }
 
   const seenRemoteIds = new Set<string>();
@@ -247,6 +246,10 @@ export async function materializeVehicleSnapshot(
           });
           assertCurrentSession(expectedGeneration, options.expectedUserId);
         }
+      }
+
+      if (!options.discardOperationId && options.expectedSessionGeneration !== undefined) {
+        assertCurrentSession(options.expectedSessionGeneration, options.expectedUserId);
       }
 
       const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
@@ -486,6 +489,8 @@ export async function materializeVehicleSnapshot(
           throw new Error('Discard could not safely materialize the authoritative Vehicle snapshot.');
         }
         assertCurrentSession(options.expectedSessionGeneration!, options.expectedUserId);
+      } else if (options.expectedSessionGeneration !== undefined) {
+        assertCurrentSession(options.expectedSessionGeneration, options.expectedUserId);
       }
     },
   );

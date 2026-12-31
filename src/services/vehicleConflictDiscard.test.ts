@@ -162,6 +162,30 @@ describe('discardBlockedVehicleOperation', () => {
     expect(await syncOutboxTable.toArray()).toHaveLength(1);
   });
 
+  it('re-reads after commit to catch a newer snapshot skipped by the listener during conflict', async () => {
+    const { localId } = await seedBlockedOperation();
+    mockGetDocFromServer
+      .mockResolvedValueOnce(serverSnapshot())
+      .mockResolvedValueOnce(serverSnapshot({
+        nickname: 'Newer update that arrived during Discard',
+        revision: 6,
+        updatedAt: new Date('2026-12-31T01:30:00.000Z'),
+      }));
+
+    const result = await discardBlockedVehicleOperation({
+      userId,
+      operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(),
+      now,
+    });
+
+    expect(result.remoteRevision).toBe(6);
+    expect((await vehiclesTable.get(localId))).toMatchObject({
+      nickname: 'Newer update that arrived during Discard',
+      syncRevision: 6,
+    });
+  });
+
   it('requires the requested account to match the current Firebase principal', async () => {
     const { sequence } = await seedBlockedOperation();
     await expect(discardBlockedVehicleOperation({

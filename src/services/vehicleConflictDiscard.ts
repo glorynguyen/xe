@@ -106,11 +106,43 @@ export async function discardBlockedVehicleOperation({
     },
   );
 
+  // A Firestore listener may have delivered a newer snapshot while the blocked
+  // operation still existed; that listener would correctly skip it. Re-read
+  // after the atomic local resolution so that skipped event cannot leave this
+  // device behind. The listener handles writes that occur after this read.
+  let latestRevision = remoteRevision;
+  try {
+    assertCurrentSession(expectedSessionGeneration, userId);
+    const latestSnapshot = await getDocFromServer(doc(db, 'vehicles', operation.remoteId));
+    assertCurrentSession(expectedSessionGeneration, userId);
+    if (latestSnapshot.exists()) {
+      const latestData = latestSnapshot.data();
+      if (latestData.userId === userId) {
+        const candidateRevision = readVehicleRevision(latestData.revision);
+        if (candidateRevision > remoteRevision) {
+          await materializeVehicleSnapshot(
+            userId,
+            [{ id: latestSnapshot.id, data: latestData }],
+            now,
+            {
+              expectedSessionGeneration,
+              expectedUserId: userId,
+            },
+          );
+          latestRevision = candidateRevision;
+        }
+      }
+    }
+  } catch {
+    // The initial Discard already committed atomically. A failed best-effort
+    // refresh must not report that completed resolution as a failure.
+  }
+
   return {
     status: alreadyDiscarded ? 'already-discarded' : 'discarded',
     operationId,
     remoteId: snapshot.id,
-    remoteRevision,
+    remoteRevision: latestRevision,
     materialization,
   };
 }
