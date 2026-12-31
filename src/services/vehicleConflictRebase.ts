@@ -84,6 +84,9 @@ function assertReplacementPayload(payload: Record<string, unknown>, userId: stri
   if (reserved.some((key) => key in payload)) {
     throw new Error('Vehicle Rebase payload contains reserved sync metadata.');
   }
+  // Validate the complete nested value tree before it is fingerprinted or persisted.
+  // This rejects non-finite numbers, invalid Dates, unsupported prototypes and invalid timestamps.
+  canonicalize(payload);
 }
 
 function canonicalize(value: unknown): unknown {
