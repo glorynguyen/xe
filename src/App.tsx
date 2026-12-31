@@ -4,6 +4,7 @@ import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import GarageErrorBoundary from './components/GarageErrorBoundary';
 import Today from './pages/Today';
+import VehicleConflictCenter from './pages/VehicleConflictCenter';
 import VehicleDetail from './pages/VehicleDetail';
 import AddVehicle from './pages/AddVehicle';
 import AddMaintenanceRecord from './pages/AddMaintenanceRecord';
@@ -280,6 +281,7 @@ function AppContent() {
       {/* Page Content */}
       {activePage === 'landing' && <LandingPage onNavigate={handleNavigate} />}
       {activePage === 'today' && <Today onNavigate={handleNavigate} />}
+      {activePage === 'vehicle-conflicts' && <VehicleConflictCenter />}
       {activePage === 'dashboard' && (
         <GarageErrorBoundary>
           <Dashboard onNavigate={handleNavigate} />
