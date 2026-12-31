@@ -404,6 +404,9 @@ export async function commitConfirmedVehicleConflictRebase(
       if (!previous || previous.userId !== userId) {
         throw new Error('Vehicle conflict operation does not belong to this account.');
       }
+      if (snapshot.id !== previous.remoteId) {
+        throw new Error('Authoritative Vehicle snapshot does not match the blocked operation identity.');
+      }
 
       if (previous.status === 'superseded' && previous.resolution === 'rebase') {
         const already = await findAlreadyRebased(previous, options);
