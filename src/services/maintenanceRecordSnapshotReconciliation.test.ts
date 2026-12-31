@@ -185,6 +185,29 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect((await maintenanceRecordsTable.toArray())[0].reminderTypeId).toBe('custom-local-id');
   });
 
+  test('does not materialize a child snapshot after its Vehicle is tombstoned or removed', async () => {
+    await seedIdentities();
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'vehicle', 'vehicle-cloud'])
+      .modify({ remoteDeleted: true });
+    const tombstoned = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
+    expect(tombstoned.skippedUnmapped).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
+
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'vehicle', 'vehicle-cloud'])
+      .modify({ remoteDeleted: false });
+    await vehiclesTable.update(7, { lifecycle: 'deleting' });
+    const deleting = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
+    expect(deleting.skippedUnmapped).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
+
+    await vehiclesTable.delete(7);
+    await vehiclesTable.update(7, { lifecycle: 'active' });
+  });
+
   test('skips cross-account snapshots and unmapped parent snapshots', async () => {
     await seedIdentities();
     const foreign = await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ userId: 'other' })]);
