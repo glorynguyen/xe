@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
+import { ensureOnDashboard } from './fixtures';
 
 test('Vehicle Conflict Center stays account-scoped across auth sessions and live Dexie changes', async ({
   page,
@@ -22,7 +23,7 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
 
   await signInTestUser(page, accountA.email, password);
   await page.goto('/');
-  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+  await ensureOnDashboard(page);
 
   const seeded = await page.evaluate(async ({ uidA, uidB, uniqueId }) => {
     const { default: database, vehiclesTable, syncOutboxTable } = await import(
@@ -157,7 +158,7 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
     await signOut(auth);
     await signInWithEmailAndPassword(auth, email, password);
   }, accountB);
-  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+  await ensureOnDashboard(page);
   await openConflictCenter();
   await expect(page.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
   await expect(page.getByText('Conflict account-a')).toHaveCount(0);
@@ -173,7 +174,7 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
     await signOut(auth);
     await signInWithEmailAndPassword(auth, email, password);
   }, accountA);
-  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+  await ensureOnDashboard(page);
   await openConflictCenter();
   await expect(page.getByText('2 conflicts need attention')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
