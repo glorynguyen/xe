@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTestUser, signInTestUser } from './utils/auth';
 
 test('Vehicle conflict rebase rolls back both outbox writes on an auth-session change', async ({ page }) => {
   await page.goto('/robots.txt');
