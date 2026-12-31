@@ -112,12 +112,17 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   };
 
   await openConflictCenter();
-  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
-  await expect(page.getByText('Blocked reason account-a')).toBeVisible();
-  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
-  await expect(page.getByText('Pending Vehicle')).toHaveCount(0);
-  await expect(page.getByText('Wrong Entity Vehicle')).toHaveCount(0);
-  await expect(page.getByText('1 conflict need attention')).toBeVisible();
+  const conflictList = page.locator('.vehicle-conflicts-list');
+  await expect(conflictList).toBeVisible();
+  await expect(conflictList.getByRole('article')).toHaveCount(1);
+  await expect(conflictList.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(conflictList.getByText('Blocked reason account-a')).toBeVisible();
+  // Scope negative assertions to the conflict list: other hidden app-shell content
+  // must not be mistaken for an item rendered by this read-only surface.
+  await expect(conflictList.getByText('Conflict account-b')).toHaveCount(0);
+  await expect(conflictList.getByText('Pending Vehicle')).toHaveCount(0);
+  await expect(conflictList.getByText('Wrong Entity Vehicle')).toHaveCount(0);
+  await expect(conflictList.getByText('1 conflict need attention')).toBeVisible();
 
   // A live Dexie write must update the visible list without a page reload.
   await page.evaluate(async ({ uid, uniqueId }) => {
@@ -146,8 +151,8 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
       blockedReason: 'Live blocked reason',
     });
   }, { uid: userA.localId, uniqueId: seeded.uniqueId });
-  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
+  await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(conflictList.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
 
   // Switch accounts in the same browser context; the previous account's list must disappear.
   await page.evaluate(async ({ email, password }) => {
@@ -160,10 +165,10 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   }, accountB);
   await ensureOnDashboard(page);
   await openConflictCenter();
-  await expect(page.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
-  await expect(page.getByText('Conflict account-a')).toHaveCount(0);
-  await expect(page.getByText('Live Conflict')).toHaveCount(0);
-  await expect(page.getByText('1 conflict need attention')).toBeVisible();
+  await expect(conflictList.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
+  await expect(conflictList.getByText('Conflict account-a')).toHaveCount(0);
+  await expect(conflictList.getByText('Live Conflict')).toHaveCount(0);
+  await expect(conflictList.getByText('1 conflict need attention')).toBeVisible();
 
   // Re-authenticate the original UID to cover same-UID session generation changes.
   await page.evaluate(async ({ email, password }) => {
@@ -176,10 +181,10 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   }, accountA);
   await ensureOnDashboard(page);
   await openConflictCenter();
-  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
-  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
+  await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(conflictList.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(conflictList.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
+  await expect(conflictList.getByText('Conflict account-b')).toHaveCount(0);
 
   // Sign out and back into the same UID; the previous session must not leak state.
   await page.evaluate(async ({ email, password }) => {
@@ -192,9 +197,9 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   }, accountA);
   await ensureOnDashboard(page);
   await openConflictCenter();
-  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
-  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
+  await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(conflictList.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(conflictList.getByText('Conflict account-b')).toHaveCount(0);
 
   // The first UI slice is intentionally read-only and never exposes payload details.
   const conflictCenter = page.getByTestId('vehicle-conflict-center');
