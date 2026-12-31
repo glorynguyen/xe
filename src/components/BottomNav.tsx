@@ -64,6 +64,7 @@ export default function BottomNav({
     'fuel-tracker',
     'parts-inventory',
     'vehicle-documents',
+    'vehicle-conflicts',
   ].includes(currentPage);
 
   const handleNavClick = (page: Page, vehicleId?: string) => {
@@ -104,6 +105,10 @@ export default function BottomNav({
               </button>
             )}
 
+            <p className="more-menu-group-title">Sync</p>
+            <button className="more-menu-item" onClick={() => handleNavClick('vehicle-conflicts')} data-testid="nav-vehicle-conflicts-btn">
+              <span className="more-menu-icon">⚠️</span><span>Sync conflicts</span>
+            </button>
             <p className="more-menu-group-title">{t('groupVehicleTools')}</p>
             <button
               className="more-menu-item"
