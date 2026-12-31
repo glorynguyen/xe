@@ -445,6 +445,17 @@ describe('Vehicle conflict Rebase validation edges', () => {
       newPayload: { ...confirmedPayload, invalidDate: new Date(Number.NaN) },
       reviewedRevision: 5,
     }))).rejects.toThrow(/invalid Date/);
+    class UnsupportedPayloadValue { value = 'not a plain record'; }
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, unsupported: new UnsupportedPayloadValue() },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/unsupported object type/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, invalidTimestamp: { toDate: () => new Date(Number.NaN) } },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/invalid timestamp/);
     expect(mockGetDocFromServer).not.toHaveBeenCalled();
   });
 
