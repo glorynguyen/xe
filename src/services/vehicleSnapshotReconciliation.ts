@@ -7,10 +7,29 @@ import {
 import localDb from './localDb';
 import { mapFirestoreVehicleToLocal } from '../utils/vehicleSyncMapper';
 import { readVehicleRevision } from './vehicleRevision';
+import { getAuthSessionGeneration } from './authSession';
 
 export interface FirestoreVehicleSnapshot {
   id: string;
   data: Record<string, unknown>;
+}
+
+export interface VehicleSnapshotMaterializationOptions {
+  /** Atomically supersede this blocked Vehicle update before applying its snapshot. */
+  discardOperationId?: string;
+  /** Session generation captured before the authoritative Firestore read. */
+  expectedSessionGeneration?: number;
+  /** Require this remote Vehicle to be actually inserted/updated in the same transaction. */
+  requireAppliedRemoteId?: string;
+}
+
+function assertCurrentSession(expectedGeneration: number): void {
+  if (
+    !Number.isSafeInteger(expectedGeneration) ||
+    getAuthSessionGeneration() !== expectedGeneration
+  ) {
+    throw new Error('Vehicle conflict resolution was fenced by an auth session change.');
+  }
 }
 
 export interface VehicleMaterializationResult {
@@ -73,10 +92,26 @@ export async function materializeVehicleSnapshot(
   userId: string,
   snapshots: FirestoreVehicleSnapshot[],
   now = new Date(),
+  options: VehicleSnapshotMaterializationOptions = {},
 ): Promise<VehicleMaterializationResult> {
   if (!userId.trim()) throw new Error('Vehicle materialization requires an account ID.');
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     throw new Error('Vehicle materialization requires a valid timestamp.');
+  }
+
+  if (options.discardOperationId) {
+    if (options.expectedSessionGeneration === undefined || !options.requireAppliedRemoteId) {
+      throw new Error('Discard materialization requires a session generation and target remote ID.');
+    }
+    if (snapshots.length !== 1 || snapshots[0]?.id !== options.requireAppliedRemoteId) {
+      throw new Error('Discard materialization requires exactly its target Vehicle snapshot.');
+    }
+    if ((snapshots[0]?.data.lifecycle ?? 'active') !== 'active') {
+      throw new Error('Cannot discard a Vehicle conflict against a deleting remote Vehicle.');
+    }
+    assertCurrentSession(options.expectedSessionGeneration);
+  } else if (options.requireAppliedRemoteId || options.expectedSessionGeneration !== undefined) {
+    throw new Error('Vehicle snapshot resolution options require a discard operation ID.');
   }
 
   const seenRemoteIds = new Set<string>();
@@ -109,6 +144,99 @@ export async function materializeVehicleSnapshot(
     'rw',
     [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
     async () => {
+      if (options.discardOperationId) {
+        const expectedGeneration = options.expectedSessionGeneration!;
+        assertCurrentSession(expectedGeneration);
+        const operation = await syncOutboxTable
+          .where('operationId')
+          .equals(options.discardOperationId)
+          .first();
+        assertCurrentSession(expectedGeneration);
+        if (!operation || operation.userId !== userId) {
+          throw new Error('Vehicle conflict operation does not belong to this account.');
+        }
+        if (operation.entityType !== 'vehicle' || operation.operationType !== 'update') {
+          throw new Error('Only blocked Vehicle update operations can be discarded.');
+        }
+        if (
+          operation.remoteId !== options.requireAppliedRemoteId ||
+          operation.status !== 'blocked' &&
+            !(operation.status === 'superseded' && operation.resolution === 'discard')
+        ) {
+          throw new Error('Vehicle conflict operation is no longer eligible for Discard.');
+        }
+        if (operation.claimToken || operation.claimedAt || operation.leaseExpiresAt) {
+          throw new Error('Blocked Vehicle operation still has active claim metadata.');
+        }
+        if (operation.status === 'blocked') {
+          const identity = await syncIdentityMapTable
+            .where('[userId+entityType+remoteId]')
+            .equals([userId, 'vehicle', operation.remoteId])
+            .first();
+          if (!identity || identity.localId !== operation.localId) {
+            throw new Error('Vehicle conflict operation has no matching local identity.');
+          }
+          const localId = isValidLocalId(identity.localId);
+          const localVehicle = await vehiclesTable.get(localId);
+          if (!localVehicle || (localVehicle.userId ?? 'local') !== userId) {
+            throw new Error('Vehicle conflict operation has no matching account-owned local row.');
+          }
+          const snapshotRevision = readVehicleRevision(normalized[0].data.revision);
+          if (
+            operation.baseRevision === undefined ||
+            !Number.isSafeInteger(operation.baseRevision) ||
+            snapshotRevision < operation.baseRevision
+          ) {
+            throw new Error('Authoritative Vehicle snapshot is older than the blocked operation base revision.');
+          }
+
+          const accountOperations = await syncOutboxTable
+            .where('userId')
+            .equals(userId)
+            .toArray();
+          assertCurrentSession(expectedGeneration);
+          const descendants = new Set<string>();
+          let frontier = [operation.operationId];
+          while (frontier.length > 0) {
+            const next: string[] = [];
+            for (const candidate of accountOperations) {
+              if (
+                !descendants.has(candidate.operationId) &&
+                (candidate.dependsOnOperationIds ?? []).some((dependency) => frontier.includes(dependency))
+              ) {
+                descendants.add(candidate.operationId);
+                next.push(candidate.operationId);
+              }
+            }
+            frontier = next;
+          }
+          const unresolvedDescendants = accountOperations.filter((candidate) =>
+            descendants.has(candidate.operationId) &&
+            candidate.status !== 'acknowledged' &&
+            candidate.status !== 'superseded',
+          );
+          if (unresolvedDescendants.length > 0) {
+            throw new Error(
+              `Cannot discard Vehicle operation while dependent work remains unresolved: ${unresolvedDescendants.map((item) => item.operationId).join(', ')}.`,
+            );
+          }
+
+          if (typeof operation.sequence !== 'number') {
+            throw new Error('Vehicle conflict operation is missing its durable sequence.');
+          }
+          await syncOutboxTable.update(operation.sequence, {
+            status: 'superseded',
+            resolution: 'discard',
+            resolvedAt: new Date(now.getTime()),
+            nextAttemptAt: undefined,
+            claimToken: undefined,
+            claimedAt: undefined,
+            leaseExpiresAt: undefined,
+          });
+          assertCurrentSession(expectedGeneration);
+        }
+      }
+
       const identities = await syncIdentityMapTable.where('userId').equals(userId).toArray();
       const reminderTypeIdMap = new Map(
         identities
@@ -339,6 +467,13 @@ export async function materializeVehicleSnapshot(
             updatedAt: new Date(now.getTime()),
           });
         result.updated += 1;
+      }
+
+      if (options.requireAppliedRemoteId) {
+        if (result.inserted + result.updated !== 1) {
+          throw new Error('Discard could not safely materialize the authoritative Vehicle snapshot.');
+        }
+        assertCurrentSession(options.expectedSessionGeneration!);
       }
     },
   );
