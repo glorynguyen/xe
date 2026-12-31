@@ -106,7 +106,7 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   }, { uidA: userA.localId, uidB: userB.localId, uniqueId });
 
   const openConflictCenter = async () => {
-    await page.getByTestId('settings-button').click();
+    await page.locator('.bottom-nav').getByTestId('settings-button').click();
     await page.getByTestId('nav-vehicle-conflicts-btn').click();
     await expect(page.getByTestId('vehicle-conflict-center')).toBeVisible();
   };
