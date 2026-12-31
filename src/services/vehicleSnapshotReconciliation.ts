@@ -8,6 +8,7 @@ import localDb from './localDb';
 import { mapFirestoreVehicleToLocal } from '../utils/vehicleSyncMapper';
 import { readVehicleRevision } from './vehicleRevision';
 import { getAuthSessionGeneration } from './authSession';
+import { auth } from './firebase';
 
 export interface FirestoreVehicleSnapshot {
   id: string;
@@ -21,12 +22,15 @@ export interface VehicleSnapshotMaterializationOptions {
   expectedSessionGeneration?: number;
   /** Require this remote Vehicle to be actually inserted/updated in the same transaction. */
   requireAppliedRemoteId?: string;
+  /** Authenticated UID expected to own the local and remote Vehicle. */
+  expectedUserId?: string;
 }
 
-function assertCurrentSession(expectedGeneration: number): void {
+function assertCurrentSession(expectedGeneration: number, expectedUserId?: string): void {
   if (
     !Number.isSafeInteger(expectedGeneration) ||
-    getAuthSessionGeneration() !== expectedGeneration
+    getAuthSessionGeneration() !== expectedGeneration ||
+    (expectedUserId !== undefined && auth.currentUser?.uid !== expectedUserId)
   ) {
     throw new Error('Vehicle conflict resolution was fenced by an auth session change.');
   }
@@ -100,7 +104,11 @@ export async function materializeVehicleSnapshot(
   }
 
   if (options.discardOperationId) {
-    if (options.expectedSessionGeneration === undefined || !options.requireAppliedRemoteId) {
+    if (
+      options.expectedSessionGeneration === undefined ||
+      !options.requireAppliedRemoteId ||
+      !options.expectedUserId
+    ) {
       throw new Error('Discard materialization requires a session generation and target remote ID.');
     }
     if (snapshots.length !== 1 || snapshots[0]?.id !== options.requireAppliedRemoteId) {
@@ -109,8 +117,12 @@ export async function materializeVehicleSnapshot(
     if ((snapshots[0]?.data.lifecycle ?? 'active') !== 'active') {
       throw new Error('Cannot discard a Vehicle conflict against a deleting remote Vehicle.');
     }
-    assertCurrentSession(options.expectedSessionGeneration);
-  } else if (options.requireAppliedRemoteId || options.expectedSessionGeneration !== undefined) {
+    assertCurrentSession(options.expectedSessionGeneration, options.expectedUserId);
+  } else if (
+    options.requireAppliedRemoteId ||
+    options.expectedSessionGeneration !== undefined ||
+    options.expectedUserId !== undefined
+  ) {
     throw new Error('Vehicle snapshot resolution options require a discard operation ID.');
   }
 
@@ -146,12 +158,12 @@ export async function materializeVehicleSnapshot(
     async () => {
       if (options.discardOperationId) {
         const expectedGeneration = options.expectedSessionGeneration!;
-        assertCurrentSession(expectedGeneration);
+        assertCurrentSession(expectedGeneration, options.expectedUserId);
         const operation = await syncOutboxTable
           .where('operationId')
           .equals(options.discardOperationId)
           .first();
-        assertCurrentSession(expectedGeneration);
+        assertCurrentSession(expectedGeneration, options.expectedUserId);
         if (!operation || operation.userId !== userId) {
           throw new Error('Vehicle conflict operation does not belong to this account.');
         }
@@ -194,7 +206,7 @@ export async function materializeVehicleSnapshot(
             .where('userId')
             .equals(userId)
             .toArray();
-          assertCurrentSession(expectedGeneration);
+          assertCurrentSession(expectedGeneration, options.expectedUserId);
           const descendants = new Set<string>();
           let frontier = [operation.operationId];
           while (frontier.length > 0) {
@@ -233,7 +245,7 @@ export async function materializeVehicleSnapshot(
             claimedAt: undefined,
             leaseExpiresAt: undefined,
           });
-          assertCurrentSession(expectedGeneration);
+          assertCurrentSession(expectedGeneration, options.expectedUserId);
         }
       }
 
@@ -473,7 +485,7 @@ export async function materializeVehicleSnapshot(
         if (result.inserted + result.updated !== 1) {
           throw new Error('Discard could not safely materialize the authoritative Vehicle snapshot.');
         }
-        assertCurrentSession(options.expectedSessionGeneration!);
+        assertCurrentSession(options.expectedSessionGeneration!, options.expectedUserId);
       }
     },
   );

@@ -1,5 +1,5 @@
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { getAuthSessionGeneration } from './authSession';
 import { syncOutboxTable } from './localDb';
 import {
@@ -24,10 +24,11 @@ export interface DiscardBlockedVehicleOperationResult {
   materialization: VehicleMaterializationResult;
 }
 
-function assertCurrentSession(expectedGeneration: number): void {
+function assertCurrentSession(expectedGeneration: number, userId: string): void {
   if (
     !Number.isSafeInteger(expectedGeneration) ||
-    getAuthSessionGeneration() !== expectedGeneration
+    getAuthSessionGeneration() !== expectedGeneration ||
+    auth.currentUser?.uid !== userId
   ) {
     throw new Error('Vehicle conflict resolution was fenced by an auth session change.');
   }
@@ -57,13 +58,13 @@ export async function discardBlockedVehicleOperation({
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     throw new Error('Vehicle conflict resolution requires a valid timestamp.');
   }
-  assertCurrentSession(expectedSessionGeneration);
+  assertCurrentSession(expectedSessionGeneration, userId);
 
   const operation = await syncOutboxTable
     .where('operationId')
     .equals(operationId)
     .first();
-  assertCurrentSession(expectedSessionGeneration);
+  assertCurrentSession(expectedSessionGeneration, userId);
 
   if (!operation || operation.userId !== userId) {
     throw new Error('Vehicle conflict operation does not belong to this account.');
@@ -80,7 +81,7 @@ export async function discardBlockedVehicleOperation({
   }
 
   const snapshot = await getDocFromServer(doc(db, 'vehicles', operation.remoteId));
-  assertCurrentSession(expectedSessionGeneration);
+  assertCurrentSession(expectedSessionGeneration, userId);
   if (!snapshot.exists()) {
     throw new Error('The authoritative Vehicle no longer exists; Discard requires explicit deletion reconciliation.');
   }
@@ -101,6 +102,7 @@ export async function discardBlockedVehicleOperation({
       discardOperationId: operationId,
       expectedSessionGeneration,
       requireAppliedRemoteId: snapshot.id,
+      expectedUserId: userId,
     },
   );
 

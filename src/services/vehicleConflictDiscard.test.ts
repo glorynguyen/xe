@@ -9,7 +9,7 @@ vi.mock('firebase/firestore', () => ({
   doc: (...args: unknown[]) => mockDoc(...args),
   getDocFromServer: (...args: unknown[]) => mockGetDocFromServer(...args),
 }));
-vi.mock('./firebase', () => ({ db: {} }));
+vi.mock('./firebase', () => ({ db: {}, auth: { currentUser: { uid: 'discard-account' } } }));
 
 import {
   syncIdentityMapTable,
@@ -160,6 +160,17 @@ describe('discardBlockedVehicleOperation', () => {
     expect((await vehiclesTable.get(localId))?.nickname).toBe('Newer cloud nickname');
     expect((await syncOutboxTable.get(sequence))?.status).toBe('superseded');
     expect(await syncOutboxTable.toArray()).toHaveLength(1);
+  });
+
+  it('requires the requested account to match the current Firebase principal', async () => {
+    const { sequence } = await seedBlockedOperation();
+    await expect(discardBlockedVehicleOperation({
+      userId: 'another-account',
+      operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(),
+      now,
+    })).rejects.toThrow(/fenced by an auth session change/);
+    expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
   });
 
   it('does not change local state when the session changes during the server read', async () => {
