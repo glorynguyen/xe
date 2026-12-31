@@ -121,6 +121,35 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await openConflictCenter();
   const conflictList = page.locator('.vehicle-conflicts-list');
   await expect(conflictList).toBeVisible();
+
+  // Capture the exact auth identity, qualifying Dexie rows, and rendered cards
+  // before the account-isolation assertion so CI failures identify the leaking layer.
+  const conflictDiagnostics = await page.evaluate(async () => {
+    const [{ auth }, { syncOutboxTable }, { vehiclesTable }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+      import(/* @vite-ignore */ '/src/services/localDb.ts'),
+    ]);
+    const uid = auth.currentUser?.uid ?? null;
+    const blocked = uid
+      ? await syncOutboxTable.where('[userId+status]').equals([uid, 'blocked']).toArray()
+      : [];
+    const qualifying = blocked.filter(
+      (operation) => operation.entityType === 'vehicle' && operation.operationType === 'update',
+    );
+    const vehicles = uid ? await vehiclesTable.where('userId').equals(uid).toArray() : [];
+    return {
+      authUid: uid,
+      qualifyingOperations: qualifying.map(({ operationId, userId, entityType, operationType, status, localId }) => ({
+        operationId, userId, entityType, operationType, status, localId,
+      })),
+      accountVehicleIds: vehicles.map(({ id, nickname }) => ({ id, nickname })),
+      renderedCards: Array.from(document.querySelectorAll('.vehicle-conflicts-list article'))
+        .map((article) => article.textContent?.trim() ?? ''),
+    };
+  });
+  console.log('[Vehicle Conflict Center diagnostics]', JSON.stringify(conflictDiagnostics));
+
   await expect(conflictList.getByRole('article')).toHaveCount(1);
   await expect(conflictList.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
   await expect(conflictList.getByText('Blocked reason account-a')).toBeVisible();
