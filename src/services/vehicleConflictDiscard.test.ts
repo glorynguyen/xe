@@ -213,20 +213,16 @@ describe('discardBlockedVehicleOperation', () => {
     expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
   });
 
-  it('rolls back superseding when the server snapshot is older than the local watermark', async () => {
-    const { sequence, localId } = await seedBlockedOperation();
-    await vehiclesTable.update(localId, { syncRevision: 7 });
-    await syncIdentityMapTable.where('[userId+entityType+remoteId]')
-      .equals([userId, 'vehicle', remoteId]).modify({ remoteRevision: 7 });
+  it('rejects a server snapshot older than the blocked operation base before writing', async () => {
+    const { sequence } = await seedBlockedOperation({ baseRevision: 7 });
     mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ revision: 6 }));
 
     await expect(discardBlockedVehicleOperation({
       userId, operationId: 'discard-vehicle-operation',
       expectedSessionGeneration: getAuthSessionGeneration(), now,
-    })).rejects.toThrow(/could not safely materialize/);
+    })).rejects.toThrow(/older than the blocked operation base revision/);
 
     expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
-    expect((await vehiclesTable.get(localId))?.syncRevision).toBe(7);
   });
 
   it('fails closed for a foreign owner or a deleting remote Vehicle', async () => {
@@ -242,7 +238,7 @@ describe('discardBlockedVehicleOperation', () => {
     await expect(discardBlockedVehicleOperation({
       userId, operationId: 'discard-vehicle-operation',
       expectedSessionGeneration: getAuthSessionGeneration(), now,
-    })).rejects.toThrow(/deleting remote Vehicle/);
+    })).rejects.toThrow(/remote deletion is in progress/);
     expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
   });
 
