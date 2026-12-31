@@ -101,6 +101,66 @@ afterEach(async () => {
 });
 
 describe('discardBlockedVehicleOperation', () => {
+  it('fails closed when the operation is missing or belongs to another account', async () => {
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'missing-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/does not belong to this account/);
+
+    await seedBlockedOperation({ userId: 'another-account' });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/does not belong to this account/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-Vehicle and non-update operations before contacting Firestore', async () => {
+    const { sequence } = await seedBlockedOperation({ entityType: 'maintenanceRecord' });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/Only Vehicle update conflicts/);
+    expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
+
+    await syncOutboxTable.update(sequence, { entityType: 'vehicle', operationType: 'create' });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/Only Vehicle update conflicts/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects operations that are neither blocked nor already discarded', async () => {
+    const { sequence } = await seedBlockedOperation({ status: 'pending' });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/Only a blocked Vehicle operation/);
+    expect((await syncOutboxTable.get(sequence))?.status).toBe('pending');
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects active lease metadata on a blocked operation', async () => {
+    const { sequence } = await seedBlockedOperation({ claimToken: 'active-lease' });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/active claim metadata/);
+    expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('requires an authoritative server Vehicle to exist', async () => {
+    const { sequence } = await seedBlockedOperation();
+    mockGetDocFromServer.mockResolvedValueOnce({ exists: () => false });
+    await expect(discardBlockedVehicleOperation({
+      userId, operationId: 'discard-vehicle-operation',
+      expectedSessionGeneration: getAuthSessionGeneration(), now,
+    })).rejects.toThrow(/no longer exists/);
+    expect((await syncOutboxTable.get(sequence))?.status).toBe('blocked');
+  });
+
   it('fetches the server snapshot and atomically supersedes intent while materializing it', async () => {
     const { localId, sequence } = await seedBlockedOperation();
     const original = await syncOutboxTable.get(sequence);
