@@ -248,7 +248,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
     }, user.localId);
     expect(replay).toMatchObject({ claimed: 1, completed: 1, blocked: 0 });
 
-    const localState = await pageB.evaluate(async ({ localId, operationId, newOperationId }) => {
+    const localState = await pageB.evaluate(async ({ uid, localId, operationId, newOperationId }) => {
       const { vehiclesTable, syncOutboxTable, syncIdentityMapTable } =
         await import(/* @vite-ignore */ '/src/services/localDb.ts');
       const [vehicle, previous, replacement, identity] = await Promise.all([
@@ -256,10 +256,10 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
         syncOutboxTable.where('operationId').equals(operationId).first(),
         syncOutboxTable.where('operationId').equals(newOperationId).first(),
         syncIdentityMapTable.where('[userId+entityType+localId]')
-          .equals([user.localId, 'vehicle', String(localId)]).first(),
+          .equals([uid, 'vehicle', String(localId)]).first(),
       ]);
       return { vehicle, previous, replacement, identity };
-    }, { localId: stale.localId, operationId: stale.operation.operationId, newOperationId });
+    }, { uid: user.localId, localId: stale.localId, operationId: stale.operation.operationId, newOperationId });
 
     expect(localState.previous).toMatchObject({
       status: 'superseded',
