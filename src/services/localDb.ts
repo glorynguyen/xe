@@ -565,6 +565,9 @@ export interface SyncOutboxEntry {
   blockedReason?: string;
   /** New operation created when this blocked intent is explicitly rebased. */
   supersededByOperationId?: string;
+  /** Explicit terminal resolution chosen for a blocked operation. */
+  resolution?: 'discard' | 'rebase';
+  resolvedAt?: Date;
 }
 
 // Version 17: Vehicle Document identity watermarks now store server revisions,

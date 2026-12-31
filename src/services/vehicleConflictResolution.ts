@@ -311,6 +311,8 @@ export async function rebaseBlockedVehicleOperation({
     await syncOutboxTable.update(previous.sequence!, {
       status: 'superseded',
       supersededByOperationId: newOperationId,
+      resolution: 'rebase',
+      resolvedAt: new Date(now.getTime()),
       nextAttemptAt: undefined,
       claimToken: undefined,
       claimedAt: undefined,
@@ -324,6 +326,8 @@ export async function rebaseBlockedVehicleOperation({
         ...previous,
         status: 'superseded',
         supersededByOperationId: newOperationId,
+        resolution: 'rebase',
+        resolvedAt: new Date(now.getTime()),
         nextAttemptAt: undefined,
         claimToken: undefined,
         claimedAt: undefined,
