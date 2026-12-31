@@ -291,11 +291,11 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
       nickname: confirmedPayload.nickname,
       lastMutationOperationId: newOperationId,
     });
-    // The worker ACKs durable delivery; the normal Firestore snapshot listener
-    // advances the local revision watermark after the acknowledged row is eligible.
-    // This isolated test page does not mount that listener.
-    expect(localState.identity).toMatchObject({ remoteRevision: 3, remoteDeleted: false });
-    expect(localState.vehicle).toMatchObject({ nickname: confirmedPayload.nickname, syncRevision: 3 });
+    // The production worker ACK persists the adapter's authoritative revision
+    // to both the identity watermark and local Vehicle syncRevision. The Rebase
+    // starts at revision 3; replay commits revision 4 and ACK advances both locally.
+    expect(localState.identity).toMatchObject({ remoteRevision: 4, remoteDeleted: false });
+    expect(localState.vehicle).toMatchObject({ nickname: confirmedPayload.nickname, syncRevision: 4 });
   } finally {
     await Promise.all([deviceA.close(), deviceB.close()]);
   }
