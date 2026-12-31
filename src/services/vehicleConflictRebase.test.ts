@@ -99,6 +99,7 @@ function options<T extends Record<string, unknown> = Record<string, never>>(over
     userId,
     operationId: 'blocked-vehicle-operation',
     expectedSessionGeneration: getAuthSessionGeneration(),
+    expectedBlockedBaseRevision: 4,
     now,
     ...overrides,
   };
