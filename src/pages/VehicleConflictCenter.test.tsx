@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 const { mockOperations, mockVehicles, mockControls } = vi.hoisted(() => ({
   mockOperations: [] as Array<Record<string, unknown>>,
   mockVehicles: [] as Array<Record<string, unknown>>,
-  mockControls: { generation: 7, failOutboxRead: false, lastCallbacks: null as null | { next: (items: unknown[]) => void; error: (error: unknown) => void } },
+  mockControls: { generation: 7, failOutboxRead: false, holdInitialEmission: false, lastCallbacks: null as null | { next: (items: unknown[]) => void; error: (error: unknown) => void } },
 }));
 
 vi.mock('../contexts/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock('dexie', () => ({
   liveQuery: (query: () => Promise<unknown>) => ({
     subscribe: (callbacks: { next: (items: unknown[]) => void; error: (error: unknown) => void }) => {
       mockControls.lastCallbacks = callbacks;
-      Promise.resolve().then(query).then(callbacks.next).catch(callbacks.error);
+      if (!mockControls.holdInitialEmission) Promise.resolve().then(query).then(callbacks.next).catch(callbacks.error);
       return { unsubscribe: vi.fn() };
     },
   }),
@@ -64,6 +64,7 @@ describe('VehicleConflictCenter', () => {
     mockVehicles.splice(0);
     mockControls.generation = 7;
     mockControls.failOutboxRead = false;
+    mockControls.holdInitialEmission = false;
     mockControls.lastCallbacks = null;
     vi.mocked(useAuth).mockReturnValue({
       user: { uid: 'account-a' },
@@ -103,8 +104,8 @@ describe('VehicleConflictCenter', () => {
 
   test('sorts conflicts newest first and handles missing local Vehicle records', async () => {
     mockOperations.push(
-      operation({ operationId: 'older', localId: '404', createdAt: new Date('2026-12-30T08:00:00Z'), baseRevision: undefined }),
-      operation({ operationId: 'newer', createdAt: new Date('2026-12-31T10:00:00Z') }),
+      operation({ operationId: 'older', createdAt: new Date('2026-12-30T08:00:00Z') }),
+      operation({ operationId: 'newer-missing-vehicle', localId: '404', createdAt: new Date('2026-12-31T10:00:00Z'), baseRevision: undefined }),
     );
     render(<VehicleConflictCenter />);
     expect(await screen.findByText('2 conflicts need attention')).toBeInTheDocument();
@@ -112,6 +113,7 @@ describe('VehicleConflictCenter', () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveTextContent('Vehicle unavailable');
     expect(cards[0]).toHaveTextContent('Unknown');
+    expect(cards[0]).toHaveTextContent('newer-missing-vehicle');
     expect(cards[1]).toHaveTextContent('op-1');
   });
 
@@ -130,6 +132,7 @@ describe('VehicleConflictCenter', () => {
 
   test('ignores a late subscription result after the auth session changes', async () => {
     mockOperations.push(operation());
+    mockControls.holdInitialEmission = true;
     render(<VehicleConflictCenter />);
     await waitFor(() => expect(mockControls.lastCallbacks).not.toBeNull());
     mockControls.generation = 8;
