@@ -1,0 +1,13 @@
+.vehicle-conflicts-page{width:min(100% - 2rem,760px);margin:0 auto;padding:2rem 0 7rem;color:var(--text-primary)}
+.vehicle-conflicts-header{margin-bottom:1.5rem}.vehicle-conflicts-eyebrow{margin:0 0 .35rem;color:var(--text-secondary);font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.vehicle-conflicts-header h1{margin:0;font-size:clamp(1.7rem,5vw,2.2rem)}.vehicle-conflicts-header>p:last-child{color:var(--text-secondary);margin-top:.5rem}
+.vehicle-conflicts-state,.vehicle-conflicts-empty{padding:2rem 1.25rem;border:1px solid var(--border-color);border-radius:18px;background:var(--card-bg,var(--surface-color));text-align:center}
+.vehicle-conflicts-empty>span{font-size:2rem;color:var(--success-color)}.vehicle-conflicts-empty h2,.vehicle-conflicts-state h2{margin:.6rem 0}
+.vehicle-conflicts-empty p,.vehicle-conflicts-state p{color:var(--text-secondary)}.vehicle-conflicts-count{color:var(--text-secondary);font-weight:700}
+.vehicle-conflict-card{margin-top:.85rem;padding:1rem;border:1px solid var(--border-color);border-radius:16px;background:var(--card-bg,var(--surface-color))}
+.vehicle-conflict-card-heading{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}.vehicle-conflict-card-heading h2{margin:0;font-size:1.1rem}.vehicle-conflict-card-heading p{margin:.25rem 0 0;color:var(--text-secondary)}
+.vehicle-conflict-status{flex:none;border-radius:999px;padding:.25rem .65rem;background:var(--warning-bg);color:var(--warning-color);font-size:.78rem;font-weight:800}
+.vehicle-conflict-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:1rem 0}.vehicle-conflict-card dl div{min-width:0}
+.vehicle-conflict-card dt{color:var(--text-secondary);font-size:.75rem}.vehicle-conflict-card dd{margin:.2rem 0 0;font-weight:700;overflow-wrap:anywhere}
+.vehicle-conflict-reason{margin:0;padding:.75rem;border-radius:10px;background:var(--warning-bg);overflow-wrap:anywhere}
+@media(max-width:480px){.vehicle-conflict-card dl{grid-template-columns:1fr 1fr}}
