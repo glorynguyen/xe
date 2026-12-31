@@ -32,7 +32,8 @@ export type Page =
   | 'service-providers'
   | 'fuel-tracker'
   | 'parts-inventory'
-  | 'vehicle-documents';
+  | 'vehicle-documents'
+  | 'vehicle-conflicts';
 
 export const ADMIN_PAGES: readonly Page[] = [
   'admin-dashboard',
