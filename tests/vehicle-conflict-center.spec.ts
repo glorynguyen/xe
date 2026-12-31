@@ -82,10 +82,15 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
       localId: String(pendingLocalId),
       remoteId: 'pending-remote',
       operationType: 'update',
-      payload: {},
+      // Keep this as a valid, account-owned Vehicle update intent. Defer its
+      // eligibility so the background worker cannot replay it during this
+      // read-only Conflict Center assertion.
+      payload: { userId: uidA },
+      baseRevision: 0,
       createdAt: now,
       status: 'pending',
       attemptCount: 0,
+      nextAttemptAt: new Date(now.getTime() + 60 * 60 * 1000),
     });
 
     const maintenanceLocalId = await vehiclesTable.add({
