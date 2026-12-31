@@ -83,7 +83,7 @@ async function seedBlockedOperation(overrides: Partial<SyncOutboxEntry> = {}) {
     createdAt,
     updatedAt: createdAt,
   });
-  const sequence = await syncOutboxTable.add(blockedOperation(overrides));
+  const sequence = await syncOutboxTable.add(blockedOperation({ ...overrides, localId: String(localId) }));
   return { localId, sequence };
 }
 
