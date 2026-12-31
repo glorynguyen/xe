@@ -3,7 +3,6 @@ import { Page, request } from '@playwright/test';
 const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
 const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
 const PROJECT_ID = 'demo-test-project';
-const API_KEY = 'fake-api-key';
 
 export async function createTestUser(email: string, password: string) {
   const context = await request.newContext();
@@ -13,7 +12,7 @@ export async function createTestUser(email: string, password: string) {
     for (let i = 0; i < 5; i++) {
       try {
         const response = await context.post(
-          `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+          `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
           {
             data: {
               email,
@@ -39,76 +38,58 @@ export async function createTestUser(email: string, password: string) {
 }
 
 export async function signInTestUser(page: Page, email: string, password: string) {
+  if (page.url() === 'about:blank' || !page.url().startsWith('http://127.0.0.1:5173')) {
+    await page.goto('/');
+  }
+
+  // Change identity through the same Firebase Auth SDK instance used by the app.
+  // Editing its localStorage persistence directly bypasses Auth observers and session fencing.
+  const { localId, idToken } = await page.evaluate(async ({ email, password }) => {
+    const [{ auth }, { signInWithEmailAndPassword, signOut }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import(/* @vite-ignore */ '/tests/fixtures/firebase-auth-browser.ts'),
+    ]);
+
+    await auth.authStateReady();
+    if (auth.currentUser) {
+      await signOut(auth);
+    }
+
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    return {
+      localId: credential.user.uid,
+      idToken: await credential.user.getIdToken(),
+    };
+  }, { email, password });
+
+  // Store user data in Firestore Emulator using the token issued by the browser SDK.
   const context = await request.newContext();
-  const response = await context.post(
-    `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,
-    {
-      data: {
-        email,
-        password,
-        returnSecureToken: true,
-      },
-    },
-  );
-
-  if (!response.ok()) throw new Error('Failed to sign in via emulator');
-
-  const { idToken, refreshToken, localId } = await response.json();
-
-  // Store user data in Firestore Emulator
-  await context.patch(
-    `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${localId}`,
-    {
-      headers: { Authorization: `Bearer ${idToken}` },
-      data: {
-        fields: {
-          uid: { stringValue: localId },
-          email: { stringValue: email },
-          displayName: { stringValue: email.split('@')[0] },
-          photoURL: { nullValue: null },
-          fcmToken: { nullValue: null },
-          createdAt: { timestampValue: new Date().toISOString() },
-          lastLoginAt: { timestampValue: new Date().toISOString() },
-        },
-      },
-    },
-  );
-
-  // Inject auth state into localStorage
-  await page.addInitScript(
-    ({ localId, email, idToken, refreshToken, API_KEY }) => {
-      const authUser = {
-        uid: localId,
-        email,
-        emailVerified: false,
-        isAnonymous: false,
-        providerData: [
-          {
-            providerId: 'password',
-            uid: email,
-            displayName: null,
-            email,
-            phoneNumber: null,
-            photoURL: null,
+  try {
+    const response = await context.patch(
+      `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${localId}`,
+      {
+        headers: { Authorization: `Bearer ${idToken}` },
+        data: {
+          fields: {
+            uid: { stringValue: localId },
+            email: { stringValue: email },
+            displayName: { stringValue: email.split('@')[0] },
+            photoURL: { nullValue: null },
+            fcmToken: { nullValue: null },
+            createdAt: { timestampValue: new Date().toISOString() },
+            lastLoginAt: { timestampValue: new Date().toISOString() },
           },
-        ],
-        stsTokenManager: {
-          refreshToken,
-          accessToken: idToken,
-          expirationTime: Date.now() + 3600000,
         },
-        createdAt: Date.now().toString(),
-        lastLoginAt: Date.now().toString(),
-        apiKey: API_KEY,
-        appName: '[DEFAULT]',
-      };
-      const key = `firebase:authUser:${API_KEY}:[DEFAULT]`;
-      window.localStorage.setItem(key, JSON.stringify(authUser));
-    },
-    { localId, email, idToken, refreshToken, API_KEY },
-  );
+      },
+    );
 
-  await context.dispose();
+    if (!response.ok()) {
+      throw new Error(`Failed to seed Firestore user profile: ${response.status()} ${await response.text()}`);
+    }
+  } finally {
+    await context.dispose();
+  }
+
   return { localId, idToken };
 }
 
