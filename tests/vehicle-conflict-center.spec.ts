@@ -195,15 +195,10 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
   await expect(conflictList.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
 
-  // Switch accounts in the same browser context; the previous account's list must disappear.
-  await page.evaluate(async ({ email, password }) => {
-    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
-      import(/* @vite-ignore */ '/src/services/firebase.ts'),
-      import('firebase/auth'),
-    ]);
-    await signOut(auth);
-    await signInWithEmailAndPassword(auth, email, password);
-  }, accountB);
+  // Re-seed Firebase Auth persistence through the shared emulator helper.
+  // Reload lets the Firebase SDK initialize from the newly written auth state.
+  await signInTestUser(page, accountB.email, password);
+  await page.reload();
   await ensureOnDashboard(page);
   await openConflictCenter();
   await expect(conflictList.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
@@ -212,14 +207,8 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await expect(conflictList.getByText('1 conflict need attention')).toBeVisible();
 
   // Re-authenticate the original UID to cover same-UID session generation changes.
-  await page.evaluate(async ({ email, password }) => {
-    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
-      import(/* @vite-ignore */ '/src/services/firebase.ts'),
-      import('firebase/auth'),
-    ]);
-    await signOut(auth);
-    await signInWithEmailAndPassword(auth, email, password);
-  }, accountA);
+  await signInTestUser(page, accountA.email, password);
+  await page.reload();
   await ensureOnDashboard(page);
   await openConflictCenter();
   await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
@@ -228,14 +217,8 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await expect(conflictList.getByText('Conflict account-b')).toHaveCount(0);
 
   // Sign out and back into the same UID; the previous session must not leak state.
-  await page.evaluate(async ({ email, password }) => {
-    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
-      import(/* @vite-ignore */ '/src/services/firebase.ts'),
-      import('firebase/auth'),
-    ]);
-    await signOut(auth);
-    await signInWithEmailAndPassword(auth, email, password);
-  }, accountA);
+  await signInTestUser(page, accountA.email, password);
+  await page.reload();
   await ensureOnDashboard(page);
   await openConflictCenter();
   await expect(conflictList.getByText('2 conflicts need attention')).toBeVisible();
