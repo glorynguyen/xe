@@ -31,6 +31,13 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
     );
     await database.open();
 
+    // Keep the browser-persistent Dexie fixture isolated for this account pair.
+    // This also makes retries deterministic if a prior attempt left local rows behind.
+    await database.transaction('rw', vehiclesTable, syncOutboxTable, async () => {
+      await vehiclesTable.where('userId').anyOf([uidA, uidB]).delete();
+      await syncOutboxTable.where('userId').anyOf([uidA, uidB]).delete();
+    });
+
     const now = new Date();
     const addBlockedVehicleUpdate = async (uid: string, suffix: string) => {
       const localId = await vehiclesTable.add({
