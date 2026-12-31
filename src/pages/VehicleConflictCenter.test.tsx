@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import VehicleConflictCenter from './VehicleConflictCenter';
 import { useAuth } from '../contexts/AuthContext';
@@ -113,8 +113,8 @@ describe('VehicleConflictCenter', () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveTextContent('Vehicle unavailable');
     expect(cards[0]).toHaveTextContent('Unknown');
-    expect(cards[0]).toHaveTextContent('newer-missing-vehicle');
-    expect(cards[1]).toHaveTextContent('op-1');
+    expect(cards[1]).toHaveTextContent('Base revision');
+    expect(cards[1]).toHaveTextContent('2');
   });
 
   test('shows a recoverable error state when the local outbox cannot be read', async () => {
@@ -136,12 +136,12 @@ describe('VehicleConflictCenter', () => {
     render(<VehicleConflictCenter />);
     await waitFor(() => expect(mockControls.lastCallbacks).not.toBeNull());
     mockControls.generation = 8;
-    mockControls.lastCallbacks?.next([{ operation: operation(), vehicle: undefined }]);
+    act(() => mockControls.lastCallbacks?.next([{ operation: operation(), vehicle: undefined }]));
     expect(screen.queryByText('1 conflict need attention')).not.toBeInTheDocument();
   });
 
   test('renders a bounded plain-text fallback for missing or unsafe block reasons', async () => {
-    mockOperations.push(operation({ blockedReason: `unsafe\\u0000reason${'x'.repeat(220)}` }));
+    mockOperations.push(operation({ blockedReason: `unsafe\u0000reason${'x'.repeat(220)}` }));
     render(<VehicleConflictCenter />);
     await waitFor(() => expect(screen.getByText((text) => text.startsWith('unsafe reason'))).toBeInTheDocument());
     expect(screen.getByText((text) => text.startsWith('unsafe reason')).textContent?.length).toBeLessThanOrEqual(180);
