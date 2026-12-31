@@ -3,20 +3,33 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import VehicleConflictCenter from './VehicleConflictCenter';
 import { useAuth } from '../contexts/AuthContext';
 
-const { mockOperations, mockVehicles } = vi.hoisted(() => ({
+const { mockOperations, mockVehicles, mockControls } = vi.hoisted(() => ({
   mockOperations: [] as Array<Record<string, unknown>>,
   mockVehicles: [] as Array<Record<string, unknown>>,
+  mockControls: { generation: 7, failOutboxRead: false, lastCallbacks: null as null | { next: (items: unknown[]) => void; error: (error: unknown) => void } },
 }));
 
 vi.mock('../contexts/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../services/authSession', () => ({ getAuthSessionGeneration: () => 7 }));
+vi.mock('dexie', () => ({
+  liveQuery: (query: () => Promise<unknown>) => ({
+    subscribe: (callbacks: { next: (items: unknown[]) => void; error: (error: unknown) => void }) => {
+      mockControls.lastCallbacks = callbacks;
+      Promise.resolve().then(query).then(callbacks.next).catch(callbacks.error);
+      return { unsubscribe: vi.fn() };
+    },
+  }),
+}));
+vi.mock('../services/authSession', () => ({ getAuthSessionGeneration: () => mockControls.generation }));
 vi.mock('../services/localDb', () => ({
   syncOutboxTable: {
     where: vi.fn((index: string) => ({
       equals: vi.fn((key: unknown[]) => ({
-        toArray: async () => mockOperations.filter((row) =>
-          index === '[userId+status]' && row.userId === key[0] && row.status === key[1],
-        ),
+        toArray: async () => {
+          if (mockControls.failOutboxRead) throw new Error('IndexedDB unavailable');
+          return mockOperations.filter((row) =>
+            index === '[userId+status]' && row.userId === key[0] && row.status === key[1],
+          );
+        },
       })),
     })),
   },
@@ -49,6 +62,9 @@ describe('VehicleConflictCenter', () => {
     vi.clearAllMocks();
     mockOperations.splice(0);
     mockVehicles.splice(0);
+    mockControls.generation = 7;
+    mockControls.failOutboxRead = false;
+    mockControls.lastCallbacks = null;
     vi.mocked(useAuth).mockReturnValue({
       user: { uid: 'account-a' },
     } as unknown as ReturnType<typeof useAuth>);
@@ -85,9 +101,46 @@ describe('VehicleConflictCenter', () => {
     expect(await screen.findByTestId('vehicle-conflicts-empty')).toBeInTheDocument();
   });
 
-  test('renders a bounded plain-text fallback for missing or unsafe block reasons', async () => {
-    mockOperations.push(operation({ blockedReason: undefined }));
+  test('sorts conflicts newest first and handles missing local Vehicle records', async () => {
+    mockOperations.push(
+      operation({ operationId: 'older', localId: '404', createdAt: new Date('2026-12-30T08:00:00Z'), baseRevision: undefined }),
+      operation({ operationId: 'newer', createdAt: new Date('2026-12-31T10:00:00Z') }),
+    );
     render(<VehicleConflictCenter />);
-    await waitFor(() => expect(screen.getByText('The update could not be synchronized.')).toBeInTheDocument());
+    expect(await screen.findByText('2 conflicts need attention')).toBeInTheDocument();
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent('Vehicle unavailable');
+    expect(cards[0]).toHaveTextContent('Unknown');
+    expect(cards[1]).toHaveTextContent('op-1');
+  });
+
+  test('shows a recoverable error state when the local outbox cannot be read', async () => {
+    mockControls.failOutboxRead = true;
+    render(<VehicleConflictCenter />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load conflicts');
+  });
+
+  test('clears account data and shows empty state when no user is authenticated', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: null } as unknown as ReturnType<typeof useAuth>);
+    render(<VehicleConflictCenter />);
+    expect(await screen.findByTestId('vehicle-conflicts-empty')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  test('ignores a late subscription result after the auth session changes', async () => {
+    mockOperations.push(operation());
+    render(<VehicleConflictCenter />);
+    await waitFor(() => expect(mockControls.lastCallbacks).not.toBeNull());
+    mockControls.generation = 8;
+    mockControls.lastCallbacks?.next([{ operation: operation(), vehicle: undefined }]);
+    expect(screen.queryByText('1 conflict need attention')).not.toBeInTheDocument();
+  });
+
+  test('renders a bounded plain-text fallback for missing or unsafe block reasons', async () => {
+    mockOperations.push(operation({ blockedReason: `unsafe\\u0000reason${'x'.repeat(220)}` }));
+    render(<VehicleConflictCenter />);
+    await waitFor(() => expect(screen.getByText((text) => text.startsWith('unsafe reason'))).toBeInTheDocument());
+    expect(screen.getByText((text) => text.startsWith('unsafe reason')).textContent?.length).toBeLessThanOrEqual(180);
   });
 });
