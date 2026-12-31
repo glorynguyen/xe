@@ -150,9 +150,12 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
 
   // Switch accounts in the same browser context; the previous account's list must disappear.
   await page.evaluate(async ({ email, password }) => {
-    const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
-    await auth.signOut();
-    await auth.signInWithEmailAndPassword(email, password);
+    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import('firebase/auth'),
+    ]);
+    await signOut(auth);
+    await signInWithEmailAndPassword(auth, email, password);
   }, accountB);
   await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
   await openConflictCenter();
@@ -163,9 +166,12 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
 
   // Re-authenticate the original UID to cover same-UID session generation changes.
   await page.evaluate(async ({ email, password }) => {
-    const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
-    await auth.signOut();
-    await auth.signInWithEmailAndPassword(email, password);
+    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import('firebase/auth'),
+    ]);
+    await signOut(auth);
+    await signInWithEmailAndPassword(auth, email, password);
   }, accountA);
   await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
   await openConflictCenter();
