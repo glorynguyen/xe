@@ -121,7 +121,7 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
 
   // A live Dexie write must update the visible list without a page reload.
   await page.evaluate(async ({ uid, uniqueId }) => {
-    const { default: database, vehiclesTable, syncOutboxTable } = await import(
+    const { vehiclesTable, syncOutboxTable } = await import(
       /* @vite-ignore */ '/src/services/localDb.ts'
     );
     const now = new Date();
