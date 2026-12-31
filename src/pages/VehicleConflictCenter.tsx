@@ -26,12 +26,14 @@ export default function VehicleConflictCenter() {
 
   useEffect(() => {
     if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setQueryState({ status: 'ready', items: [] });
       return;
     }
     const userId = user.uid;
     const sessionGeneration = getAuthSessionGeneration();
     let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setQueryState({ status: 'loading', items: [] });
 
     const subscription = liveQuery(async () => {
