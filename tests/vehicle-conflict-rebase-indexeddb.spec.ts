@@ -231,6 +231,7 @@ test('Authoritative Vehicle Rebase rolls back outbox, Vehicle, and identity writ
         newOperationId: `vehicle-rebase-new-${uniqueId}`,
         newPayload: { userId: uid, nickname: 'Confirmed replacement intent' },
         reviewedRevision: 5,
+        expectedBlockedBaseRevision: 4,
         expectedSessionGeneration: generation,
         now,
       }, {
@@ -348,6 +349,7 @@ test('Authoritative Vehicle Rebase commits the replacement and optimistic Vehicl
       newOperationId: `vehicle-rebase-new-commit-${uniqueId}`,
       newPayload: { userId: uid, nickname: 'Confirmed replacement intent' },
       reviewedRevision: 5,
+      expectedBlockedBaseRevision: 4,
       expectedSessionGeneration: authSession.getAuthSessionGeneration(),
       now,
     }, {
