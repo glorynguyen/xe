@@ -254,6 +254,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/vehicle-conflict-discard.spec.ts --project=chromium"
 
+      - name: Verify authoritative Vehicle conflict Rebase against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-conflict-rebase.spec.ts --project=chromium"
+
       - name: Verify multi-device Vehicle receipt recovery against Firebase Emulator
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
