@@ -64,7 +64,11 @@ jobs:
         run: yarn test:pw tests/vehicle-conflict-resolution-indexeddb.spec.ts --project=chromium
 
       - name: Verify Vehicle conflict rebase rollback and commit in real IndexedDB
-        run: yarn test:pw tests/vehicle-conflict-rebase-indexeddb.spec.ts --project=chromium
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn test:pw tests/vehicle-conflict-rebase-indexeddb.spec.ts --project=chromium"
 
       - name: Run real IndexedDB reminder type outbox atomicity tests
         run: yarn test:pw tests/reminder-type-outbox-atomicity.spec.ts --project=chromium
@@ -253,6 +257,13 @@ jobs:
           --project demo-test-project
           --only auth,firestore
           "yarn playwright test tests/vehicle-conflict-discard.spec.ts --project=chromium"
+
+      - name: Verify authoritative Vehicle conflict Rebase against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn playwright test tests/vehicle-conflict-rebase.spec.ts --project=chromium"
 
       - name: Verify multi-device Vehicle receipt recovery against Firebase Emulator
         run: >-
