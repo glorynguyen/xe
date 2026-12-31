@@ -19,6 +19,7 @@ import {
 } from './localDb';
 import { advanceAuthSessionGeneration, getAuthSessionGeneration } from './authSession';
 import {
+  commitConfirmedVehicleConflictRebase,
   commitVehicleConflictRebase,
   prepareVehicleConflictRebase,
 } from './vehicleConflictRebase';
@@ -679,6 +680,85 @@ describe('rebaseBlockedVehicleOperation low-level primitive', () => {
 
 
 describe('Vehicle conflict Rebase coordinator guard branches', () => {
+  it('rejects a replacement operation ID already present in the outbox and preserves the blocked intent', async () => {
+    const { sequence, localId } = await seedBlockedOperation();
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'replacement-vehicle-operation',
+      status: 'pending',
+      baseRevision: 5,
+      payload: { userId, nickname: 'An unrelated existing operation' },
+    }));
+
+    await expect(commitConfirmedVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }), {
+      id: remoteId,
+      data: serverSnapshot().data(),
+    })).rejects.toThrow(/operation ID already exists/);
+
+    expect(await syncOutboxTable.get(sequence)).toMatchObject({
+      status: 'blocked',
+      payload: { nickname: 'Device B stale intent' },
+      baseRevision: 4,
+    });
+    expect(await vehiclesTable.get(localId)).toMatchObject({
+      nickname: 'Device B stale local value',
+      syncRevision: 4,
+    });
+    expect(await syncOutboxTable.where('operationId')
+      .equals('replacement-vehicle-operation').first()).toMatchObject({
+      status: 'pending',
+      payload: { nickname: 'An unrelated existing operation' },
+    });
+  });
+
+  it('rejects a foreign-owned operation during Commit before reading Firestore', async () => {
+    await seedBlockedOperation({ userId: 'another-account' });
+
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/does not belong to this account/);
+
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+    expect(await syncOutboxTable.toArray()).toHaveLength(1);
+  });
+
+  it('handles reminder-type identity records while materializing the confirmed Vehicle snapshot', async () => {
+    const { localId } = await seedBlockedOperation();
+    await syncIdentityMapTable.add({
+      userId,
+      entityType: 'reminderType',
+      localId: 'reminder-type-local-1',
+      remoteId: 'reminder-type-remote-1',
+      remoteDeleted: false,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    mockGetDocFromServer.mockResolvedValue(serverSnapshot({
+      reminderIntervals: {
+        'reminder-type-remote-1': { km: 6000, days: 210 },
+      },
+    }));
+
+    const review = await prepareVehicleConflictRebase(options());
+    const result = await commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }));
+
+    expect(result.localVehicle).toMatchObject({
+      id: localId,
+      reminderIntervals: {
+        'reminder-type-remote-1': { km: 6000, days: 210 },
+      },
+    });
+  });
+
   it('rejects blank account and operation identifiers before touching storage', async () => {
     await expect(prepareVehicleConflictRebase(options({ userId: ' ' })))
       .rejects.toThrow(/account ID and operation ID/);
