@@ -182,7 +182,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
     expect(staleCommit).toMatchObject({ rejected: true });
     expect(staleCommit.message).toContain('changed after review');
 
-    const afterRejectedCommit = await pageB.evaluate(async ({ uid, localId, operationId, newOperationId }) => {
+    const afterRejectedCommit = await pageB.evaluate(async ({ localId, operationId, newOperationId }) => {
       const { vehiclesTable, syncOutboxTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       const [vehicle, oldOperation, replacement] = await Promise.all([
         vehiclesTable.get(localId),
@@ -191,7 +191,6 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
       ]);
       return { vehicle, oldOperation, replacement };
     }, {
-      uid: user.localId,
       localId: stale.localId,
       operationId: stale.operation.operationId,
       newOperationId,
