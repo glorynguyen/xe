@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockDoc, mockGetDocFromServer } = vi.hoisted(() => ({
-  mockDoc: vi.fn(() => ({ path: 'vehicles/remote-vehicle-17' })),
+  mockDoc: vi.fn((..._args: unknown[]) => ({ path: 'vehicles/remote-vehicle-17' })),
   mockGetDocFromServer: vi.fn(),
 }));
 
