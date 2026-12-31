@@ -405,7 +405,7 @@ describe('commitVehicleConflictRebase', () => {
 
 describe('Vehicle conflict Rebase validation edges', () => {
   it('rejects malformed identity keys and locally deleting Vehicles during Prepare', async () => {
-    const { localId } = await seedBlockedOperation();
+    await seedBlockedOperation();
     await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'vehicle', remoteId]).modify({ localId: 'not-a-number' });
     await syncOutboxTable.where('operationId').equals('blocked-vehicle-operation')
