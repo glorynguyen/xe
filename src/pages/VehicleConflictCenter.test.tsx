@@ -141,7 +141,7 @@ describe('VehicleConflictCenter', () => {
   });
 
   test('renders a bounded plain-text fallback for missing or unsafe block reasons', async () => {
-    mockOperations.push(operation({ blockedReason: `unsafe\u0000reason${'x'.repeat(220)}` }));
+    mockOperations.push(operation({ blockedReason: `unsafe\u0000reason\u001f\u007f${'x'.repeat(220)}` }));
     render(<VehicleConflictCenter />);
     await waitFor(() => expect(screen.getByText((text) => text.startsWith('unsafe reason'))).toBeInTheDocument());
     expect(screen.getByText((text) => text.startsWith('unsafe reason')).textContent?.length).toBeLessThanOrEqual(180);
