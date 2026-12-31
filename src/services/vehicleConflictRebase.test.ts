@@ -1,22 +1,45 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { syncOutboxTable, type SyncOutboxEntry } from './localDb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockDoc, mockGetDocFromServer } = vi.hoisted(() => ({
+  mockDoc: vi.fn((..._args: unknown[]) => ({ path: 'vehicles/remote-vehicle-17' })),
+  mockGetDocFromServer: vi.fn(),
+}));
+
+vi.mock('firebase/firestore', () => ({
+  doc: (...args: unknown[]) => mockDoc(...args),
+  getDocFromServer: (...args: unknown[]) => mockGetDocFromServer(...args),
+}));
+vi.mock('./firebase', () => ({ db: {}, auth: { currentUser: { uid: 'rebase-account' } } }));
+
+import {
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
+  type SyncOutboxEntry,
+} from './localDb';
 import { advanceAuthSessionGeneration, getAuthSessionGeneration } from './authSession';
-import { rebaseBlockedVehicleOperation } from './vehicleConflictResolution';
+import {
+  commitVehicleConflictRebase,
+  prepareVehicleConflictRebase,
+} from './vehicleConflictRebase';
 
-const now = new Date('2026-12-31T01:00:00.000Z');
+const userId = 'rebase-account';
+const remoteId = 'remote-vehicle-17';
+const now = new Date('2026-12-31T03:00:00.000Z');
+const createdAt = new Date('2024-01-01T00:00:00.000Z');
 
-function entry(overrides: Partial<SyncOutboxEntry> = {}): SyncOutboxEntry {
+function blockedOperation(overrides: Partial<SyncOutboxEntry> = {}): SyncOutboxEntry {
   return {
-    operationId: 'vehicle-conflict-op',
-    userId: 'account-a',
+    operationId: 'blocked-vehicle-operation',
+    userId,
     entityType: 'vehicle',
     localId: '17',
-    remoteId: 'remote-vehicle-17',
+    remoteId,
     operationType: 'update',
-    payload: { nickname: 'Device B intent', marker: { immutable: true } },
+    payload: { userId, nickname: 'Device B stale intent' },
     baseRevision: 4,
     dependsOnOperationIds: [],
-    createdAt: new Date('2026-12-30T11:00:00.000Z'),
+    createdAt,
     status: 'blocked',
     attemptCount: 2,
     blockedReason: 'Vehicle revision conflict: expected 4, found 5.',
@@ -24,146 +47,349 @@ function entry(overrides: Partial<SyncOutboxEntry> = {}): SyncOutboxEntry {
   };
 }
 
-function rebase(overrides: Partial<Parameters<typeof rebaseBlockedVehicleOperation>[0]> = {}) {
-  return rebaseBlockedVehicleOperation({
-    userId: 'account-a',
-    operationId: 'vehicle-conflict-op',
-    newOperationId: 'vehicle-rebased-op',
-    newPayload: { nickname: 'User confirmed after refresh' },
-    newBaseRevision: 5,
-    expectedSessionGeneration: getAuthSessionGeneration(),
-    now,
+function serverSnapshot(overrides: Record<string, unknown> = {}) {
+  const data = {
+    userId,
+    nickname: 'Authoritative cloud nickname',
+    model: 'Toyota Camry',
+    year: 2024,
+    oilChangeIntervalKm: 5000,
+    oilChangeIntervalDays: 180,
+    revision: 5,
+    lifecycle: 'active',
+    createdAt,
+    updatedAt: new Date('2026-12-31T02:00:00.000Z'),
     ...overrides,
-  });
+  };
+  return {
+    exists: () => true,
+    id: remoteId,
+    data: () => data,
+  };
 }
 
-afterEach(async () => {
-  await syncOutboxTable.clear();
+async function seedBlockedOperation(overrides: Partial<SyncOutboxEntry> = {}) {
+  const localId = await vehiclesTable.add({
+    userId,
+    nickname: 'Device B stale local value',
+    model: 'Toyota Camry',
+    year: 2024,
+    syncRevision: 4,
+    lifecycle: 'active',
+    createdAt,
+    updatedAt: createdAt,
+  });
+  await syncIdentityMapTable.add({
+    userId,
+    entityType: 'vehicle',
+    localId: String(localId),
+    remoteId,
+    remoteRevision: 4,
+    remoteDeleted: false,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  const sequence = await syncOutboxTable.add(blockedOperation({ ...overrides, localId: String(localId) }));
+  return { localId, sequence };
+}
+
+const options = (overrides: Record<string, unknown> = {}) => ({
+  userId,
+  operationId: 'blocked-vehicle-operation',
+  expectedSessionGeneration: getAuthSessionGeneration(),
+  now,
+  ...overrides,
 });
 
-describe('rebaseBlockedVehicleOperation', () => {
-  it('atomically creates a fresh pending intent and supersedes the old immutable intent', async () => {
-    const original = entry();
-    const sequence = await syncOutboxTable.add(original);
+const confirmedPayload = {
+  userId,
+  nickname: 'Device B confirmed intent',
+  updatedAt: new Date('2026-12-31T02:30:00.000Z'),
+};
 
-    const result = await rebase();
-    const storedOld = await syncOutboxTable.get(sequence);
-    const storedNew = await syncOutboxTable.where('operationId').equals('vehicle-rebased-op').first();
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetDocFromServer.mockResolvedValue(serverSnapshot());
+});
 
-    expect(result.status).toBe('rebased');
-    expect(storedOld).toMatchObject({
-      operationId: original.operationId,
-      payload: original.payload,
-      baseRevision: original.baseRevision,
-      status: 'superseded',
-      supersededByOperationId: 'vehicle-rebased-op',
+afterEach(async () => {
+  await Promise.all([
+    syncIdentityMapTable.clear(),
+    syncOutboxTable.clear(),
+    vehiclesTable.clear(),
+  ]);
+});
+
+describe('prepareVehicleConflictRebase', () => {
+  it('returns the exact authoritative server revision and account-owned local row for review', async () => {
+    const { localId } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+
+    expect(mockGetDocFromServer).toHaveBeenCalledWith({ path: `vehicles/${remoteId}` });
+    expect(review).toMatchObject({
+      operationId: 'blocked-vehicle-operation',
+      remoteId,
+      revision: 5,
+      snapshot: { nickname: 'Authoritative cloud nickname', revision: 5, userId },
+      localVehicle: { id: localId, nickname: 'Device B stale local value' },
     });
-    expect(storedOld?.attemptCount).toBe(original.attemptCount);
-    expect(storedOld?.blockedReason).toBe(original.blockedReason);
-    expect(storedNew).toMatchObject({
-      operationId: 'vehicle-rebased-op',
-      userId: original.userId,
-      entityType: 'vehicle',
-      localId: original.localId,
-      remoteId: original.remoteId,
-      operationType: 'update',
-      payload: { nickname: 'User confirmed after refresh' },
-      baseRevision: 5,
-      dependsOnOperationIds: [],
-      status: 'pending',
-      attemptCount: 0,
-    });
-    expect(storedNew?.operationId).not.toBe(original.operationId);
   });
 
-  it('preserves acknowledged prerequisites and returns the same replacement on retry', async () => {
-    await syncOutboxTable.add(entry({
-      operationId: 'acknowledged-prerequisite',
-      status: 'acknowledged',
-      acknowledgedRevision: 4,
-    }));
-    await syncOutboxTable.add(entry({
-      dependsOnOperationIds: ['acknowledged-prerequisite'],
+  it('fails closed for a missing operation, foreign account, invalid operation type, or active lease', async () => {
+    await expect(prepareVehicleConflictRebase(options({ operationId: 'missing' })))
+      .rejects.toThrow(/does not belong to this account/);
+
+    await seedBlockedOperation({ userId: 'another-account' });
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/does not belong to this account/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+
+    await syncOutboxTable.clear();
+    await seedBlockedOperation({ operationType: 'create' });
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/Only blocked Vehicle update/);
+
+    await syncOutboxTable.clear();
+    await seedBlockedOperation({ claimToken: 'active-lease' });
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/active claim metadata/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing identity/local rows and non-advancing server revisions', async () => {
+    await seedBlockedOperation();
+    await syncIdentityMapTable.clear();
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/matching active local identity/);
+
+    await syncOutboxTable.clear();
+    await vehiclesTable.clear();
+    await seedBlockedOperation();
+    await vehiclesTable.clear();
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/account-owned local row/);
+
+    await syncOutboxTable.clear();
+    await syncIdentityMapTable.clear();
+    await vehiclesTable.clear();
+    await seedBlockedOperation({ baseRevision: 5 });
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ revision: 5 }));
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/has not advanced/);
+  });
+
+  it('rejects missing, foreign-owned, deleting, malformed, and stale server snapshots', async () => {
+    await seedBlockedOperation();
+    mockGetDocFromServer.mockResolvedValueOnce({ exists: () => false });
+    await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/no longer exists/);
+
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ userId: 'other-account' }));
+    await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/another account/);
+
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ lifecycle: 'deleting' }));
+    await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/deletion is in progress/);
+
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ nickname: '' }));
+    await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/malformed/);
+
+    await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals([userId, 'vehicle', '1']).modify({ remoteRevision: 6 });
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ revision: 5 }));
+    await expect(prepareVehicleConflictRebase(options())).rejects.toThrow(/identity watermark/);
+  });
+
+  it('does not continue when the auth session changes during the server read', async () => {
+    await seedBlockedOperation();
+    const generation = getAuthSessionGeneration();
+    mockGetDocFromServer.mockImplementationOnce(async () => {
+      advanceAuthSessionGeneration();
+      return serverSnapshot();
+    });
+
+    await expect(prepareVehicleConflictRebase(options({ expectedSessionGeneration: generation })))
+      .rejects.toThrow(/fenced by an auth session change/);
+  });
+});
+
+describe('commitVehicleConflictRebase', () => {
+  it('re-reads the server and atomically replaces the blocked intent while materializing optimistic local state', async () => {
+    const { localId, sequence } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    const result = await commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
     }));
 
-    const first = await rebase();
-    const second = await rebase();
+    expect(mockGetDocFromServer).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      status: 'rebased',
+      remoteRevision: 5,
+      previousOperation: {
+        operationId: 'blocked-vehicle-operation',
+        status: 'superseded',
+        resolution: 'rebase',
+        supersededByOperationId: 'replacement-vehicle-operation',
+      },
+      operation: {
+        operationId: 'replacement-vehicle-operation',
+        baseRevision: 5,
+        payload: confirmedPayload,
+        status: 'pending',
+        attemptCount: 0,
+      },
+    });
+    expect(await syncOutboxTable.get(sequence)).toMatchObject({
+      operationId: 'blocked-vehicle-operation',
+      payload: { nickname: 'Device B stale intent' },
+      baseRevision: 4,
+      status: 'superseded',
+      resolution: 'rebase',
+    });
+    expect(await syncOutboxTable.toArray()).toHaveLength(2);
+    expect(await vehiclesTable.get(localId)).toMatchObject({
+      nickname: 'Device B confirmed intent',
+      model: 'Toyota Camry',
+      syncRevision: 5,
+    });
+    expect(await syncIdentityMapTable.where('[userId+entityType+localId]')
+      .equals([userId, 'vehicle', String(localId)]).first())
+      .toMatchObject({ remoteId, remoteRevision: 5, remoteDeleted: false });
+  });
+
+  it('aborts without local writes when the server revision changes after review', async () => {
+    const { localId, sequence } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    mockGetDocFromServer.mockResolvedValueOnce(serverSnapshot({ revision: 6 }));
+
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/changed after review/);
+
+    expect(await syncOutboxTable.get(sequence)).toMatchObject({ status: 'blocked' });
+    expect(await syncOutboxTable.toArray()).toHaveLength(1);
+    expect(await vehiclesTable.get(localId)).toMatchObject({
+      nickname: 'Device B stale local value',
+      syncRevision: 4,
+    });
+  });
+
+  it('fails closed for invalid replacement IDs, reserved payload fields, wrong owner, and invalid revisions', async () => {
+    await seedBlockedOperation();
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'blocked-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/distinct valid/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, revision: 99 },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/reserved sync metadata/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, userId: 'another-account' },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/payload owner/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 0,
+    }))).rejects.toThrow(/valid reviewed server revision/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects unresolved prerequisites, transitive descendants, and other same-Vehicle pending work', async () => {
+    await seedBlockedOperation({ dependsOnOperationIds: ['prerequisite'] });
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'prerequisite',
+      status: 'superseded',
+      dependsOnOperationIds: [],
+    }));
+    const review = await prepareVehicleConflictRebase(options());
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/dependency is acknowledged/);
+
+    await syncOutboxTable.clear();
+    await syncIdentityMapTable.clear();
+    await vehiclesTable.clear();
+    await seedBlockedOperation();
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'dependent-operation',
+      status: 'superseded',
+      dependsOnOperationIds: ['blocked-vehicle-operation'],
+    }));
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'grandchild-operation',
+      status: 'pending',
+      dependsOnOperationIds: ['dependent-operation'],
+    }));
+    const secondReview = await prepareVehicleConflictRebase(options());
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: secondReview.revision,
+    }))).rejects.toThrow(/dependent work remains unresolved/);
+
+    await syncOutboxTable.clear();
+    await syncIdentityMapTable.clear();
+    await vehiclesTable.clear();
+    await seedBlockedOperation();
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'parallel-vehicle-operation',
+      status: 'pending',
+      dependsOnOperationIds: [],
+    }));
+    const thirdReview = await prepareVehicleConflictRebase(options());
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: thirdReview.revision,
+    }))).rejects.toThrow(/other Vehicle operations remain unresolved/);
+  });
+
+  it('is idempotent for the same immutable intent and rejects operation ID reuse with different intent', async () => {
+    await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    const args = options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    });
+    const first = await commitVehicleConflictRebase(args);
+    const second = await commitVehicleConflictRebase(args);
 
     expect(first.status).toBe('rebased');
     expect(second.status).toBe('already-rebased');
-    expect(second.operation.operationId).toBe('vehicle-rebased-op');
-    expect(second.operation.dependsOnOperationIds).toEqual(['acknowledged-prerequisite']);
-    expect((await syncOutboxTable.toArray()).filter((row) => row.operationId === 'vehicle-rebased-op')).toHaveLength(1);
-    await expect(rebase({ newPayload: { nickname: 'Different intent with reused ID' } }))
-      .rejects.toThrow(/already used with a different intent/);
-    await expect(rebase({ newBaseRevision: 6 }))
-      .rejects.toThrow(/already used with a different intent/);
+    expect(await syncOutboxTable.toArray()).toHaveLength(2);
+
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, nickname: 'Different intent' },
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/different immutable intent/);
   });
 
-  it('rejects a stale or non-advancing base revision without changing either operation', async () => {
-    const original = entry();
-    await syncOutboxTable.add(original);
+  it('rejects a session change during server re-read without changing the blocked operation', async () => {
+    const { sequence } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    const generation = getAuthSessionGeneration();
+    mockGetDocFromServer.mockImplementationOnce(async () => {
+      advanceAuthSessionGeneration();
+      return serverSnapshot();
+    });
 
-    await expect(rebase({ newBaseRevision: 4 })).rejects.toThrow(/must be newer/);
-    await expect(rebase({ newBaseRevision: 3 })).rejects.toThrow(/must be newer/);
-    expect(await syncOutboxTable.toArray()).toEqual([expect.objectContaining({
-      operationId: original.operationId,
-      status: 'blocked',
-      payload: original.payload,
-    })]);
-  });
-
-  it('requires every explicit prerequisite to be acknowledged', async () => {
-    await syncOutboxTable.add(entry({
-      dependsOnOperationIds: ['still-pending-prerequisite'],
-    }));
-    await syncOutboxTable.add(entry({
-      operationId: 'still-pending-prerequisite',
-      status: 'pending',
-    }));
-    const before = await syncOutboxTable.toArray();
-
-    await expect(rebase()).rejects.toThrow(/dependency is acknowledged/);
-    expect(await syncOutboxTable.toArray()).toEqual(before);
-  });
-
-  it('refuses to strand unresolved transitive descendants', async () => {
-    await syncOutboxTable.add(entry());
-    await syncOutboxTable.add(entry({
-      operationId: 'superseded-child',
-      status: 'superseded',
-      dependsOnOperationIds: ['vehicle-conflict-op'],
-    }));
-    await syncOutboxTable.add(entry({
-      operationId: 'pending-grandchild',
-      status: 'pending',
-      dependsOnOperationIds: ['superseded-child'],
-    }));
-    const before = await syncOutboxTable.toArray();
-
-    await expect(rebase()).rejects.toThrow(/dependent work remains unresolved/);
-    expect(await syncOutboxTable.toArray()).toEqual(before);
-  });
-
-  it('fails closed after an auth session change', async () => {
-    const original = entry();
-    await syncOutboxTable.add(original);
-    const staleGeneration = getAuthSessionGeneration();
-    advanceAuthSessionGeneration();
-
-    await expect(rebase({ expectedSessionGeneration: staleGeneration })).rejects.toThrow(/fenced by an auth session change/);
-    const rows = await syncOutboxTable.toArray();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ operationId: original.operationId, status: 'blocked' });
-  });
-
-  it('rejects a reused replacement ID and non-update Vehicle operations', async () => {
-    await syncOutboxTable.add(entry());
-    await syncOutboxTable.add(entry({ operationId: 'vehicle-rebased-op', status: 'pending' }));
-    await expect(rebase()).rejects.toThrow(/New Vehicle rebase operation ID already exists/);
-
-    await syncOutboxTable.clear();
-    await syncOutboxTable.add(entry({ operationType: 'delete' }));
-    await expect(rebase()).rejects.toThrow(/Only blocked Vehicle update operations/);
+    await expect(commitVehicleConflictRebase(options({
+      expectedSessionGeneration: generation,
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/fenced by an auth session change/);
+    expect(await syncOutboxTable.get(sequence)).toMatchObject({ status: 'blocked' });
   });
 });
