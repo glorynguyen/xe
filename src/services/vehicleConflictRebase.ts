@@ -324,9 +324,14 @@ async function findAlreadyRebased(
     .where('operationId')
     .equals(options.newOperationId)
     .first();
+  assertCurrentSession(options.expectedSessionGeneration, options.userId);
   assertReplacementMatches(previous, replacement, options);
   const localId = Number(previous.localId);
+  if (!Number.isSafeInteger(localId) || localId <= 0 || String(localId) !== previous.localId) {
+    throw new Error('Previously rebased Vehicle has an invalid local identity.');
+  }
   const localVehicle = await vehiclesTable.get(localId);
+  assertCurrentSession(options.expectedSessionGeneration, options.userId);
   if (!localVehicle || (localVehicle.userId ?? 'local') !== options.userId) {
     throw new Error('Previously rebased Vehicle local row is missing or belongs to another account.');
   }
@@ -406,6 +411,9 @@ export async function commitConfirmedVehicleConflictRebase(
         return already;
       }
       assertOperationCanResolve(previous, userId);
+      if (snapshot.id !== previous.remoteId) {
+        throw new Error('Authoritative Vehicle snapshot does not match the blocked operation identity.');
+      }
       if (snapshotRevision <= previous.baseRevision!) {
         throw new Error('Authoritative Vehicle revision has not advanced beyond the blocked operation.');
       }
@@ -503,6 +511,9 @@ export async function commitConfirmedVehicleConflictRebase(
       assertCurrentSession(expectedSessionGeneration, userId);
       await vehiclesTable.update(localId, optimisticVehicle as Partial<LocalVehicle>);
       assertCurrentSession(expectedSessionGeneration, userId);
+      if (typeof previous.sequence !== 'number') {
+        throw new Error('Vehicle conflict operation is missing its durable sequence.');
+      }
       if (typeof identity.id !== 'number') {
         throw new Error('Vehicle identity is missing its durable local key.');
       }
