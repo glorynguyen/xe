@@ -93,13 +93,15 @@ async function seedBlockedOperation(overrides: Partial<SyncOutboxEntry> = {}) {
   return { localId, sequence };
 }
 
-const options = (overrides: Record<string, unknown> = {}) => ({
-  userId,
-  operationId: 'blocked-vehicle-operation',
-  expectedSessionGeneration: getAuthSessionGeneration(),
-  now,
-  ...overrides,
-});
+function options<T extends Record<string, unknown> = Record<string, never>>(overrides: T = {} as T) {
+  return {
+    userId,
+    operationId: 'blocked-vehicle-operation',
+    expectedSessionGeneration: getAuthSessionGeneration(),
+    now,
+    ...overrides,
+  };
+}
 
 const confirmedPayload = {
   userId,
