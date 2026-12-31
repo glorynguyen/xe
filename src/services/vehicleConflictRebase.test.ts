@@ -399,6 +399,109 @@ describe('commitVehicleConflictRebase', () => {
 });
 
 
+describe('Vehicle conflict Rebase validation edges', () => {
+  it('rejects malformed identity keys and locally deleting Vehicles during Prepare', async () => {
+    const { localId } = await seedBlockedOperation();
+    await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', remoteId]).modify({ localId: 'not-a-number' });
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/invalid local ID/);
+
+    await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
+    const second = await seedBlockedOperation();
+    await vehiclesTable.update(second.localId, { lifecycle: 'deleting' });
+    await expect(prepareVehicleConflictRebase(options()))
+      .rejects.toThrow(/locally deleting Vehicle/);
+  });
+
+  it('validates replacement IDs, reviewed base, timestamps, and payload shapes before network reads', async () => {
+    await seedBlockedOperation();
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'invalid/id',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/distinct valid replacement operation ID/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+      expectedBlockedBaseRevision: -1,
+    }))).rejects.toThrow(/original blocked operation base revision/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: 5,
+      now: new Date(Number.NaN),
+    }))).rejects.toThrow(/valid timestamp/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, invalidNumber: Number.POSITIVE_INFINITY },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/non-finite number/);
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: { ...confirmedPayload, invalidDate: new Date(Number.NaN) },
+      reviewedRevision: 5,
+    }))).rejects.toThrow(/invalid Date/);
+    expect(mockGetDocFromServer).not.toHaveBeenCalled();
+  });
+
+  it('rejects a blocked intent changed after review and a retry with a different replacement ID', async () => {
+    const { sequence } = await seedBlockedOperation();
+    const review = await prepareVehicleConflictRebase(options());
+    await syncOutboxTable.update(sequence, { baseRevision: 3 });
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }))).rejects.toThrow(/blocked intent changed after review/);
+
+    await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
+    await seedBlockedOperation();
+    const secondReview = await prepareVehicleConflictRebase(options());
+    await commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: secondReview.revision,
+    }));
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'different-replacement-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: secondReview.revision,
+    }))).rejects.toThrow(/already rebased with a different replacement operation ID/);
+  });
+
+  it('allows acknowledged dependent history while still rejecting parallel work by remote identity', async () => {
+    await seedBlockedOperation();
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'acknowledged-dependent',
+      status: 'acknowledged',
+      dependsOnOperationIds: ['blocked-vehicle-operation'],
+    }));
+    const review = await prepareVehicleConflictRebase(options());
+    await commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: review.revision,
+    }));
+
+    await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
+    await seedBlockedOperation();
+    await syncOutboxTable.add(blockedOperation({
+      operationId: 'parallel-remote-vehicle-work',
+      localId: '999',
+      status: 'pending',
+    }));
+    const secondReview = await prepareVehicleConflictRebase(options());
+    await expect(commitVehicleConflictRebase(options({
+      newOperationId: 'replacement-vehicle-operation',
+      newPayload: confirmedPayload,
+      reviewedRevision: secondReview.revision,
+    }))).rejects.toThrow(/other Vehicle operations remain unresolved/);
+  });
+});
+
+
 const primitiveNow = new Date('2026-12-31T01:00:00.000Z');
 
 function primitiveEntry(overrides: Partial<SyncOutboxEntry> = {}): SyncOutboxEntry {
