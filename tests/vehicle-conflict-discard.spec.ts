@@ -184,7 +184,7 @@ test('Discard rolls back its outbox and Vehicle writes when the auth session cha
 
   const result = await page.evaluate(async ({ uid, uniqueId }) => {
     const [
-      { db: firestore },
+      { auth, db: firestore },
       { default: database, vehiclesTable, syncIdentityMapTable, syncOutboxTable },
       authSession,
       { deliverVehicleMutation },
@@ -197,6 +197,8 @@ test('Discard rolls back its outbox and Vehicle writes when the auth session cha
       import(/* @vite-ignore */ '/src/services/vehicleConflictDiscard.ts'),
     ]);
     await database.open();
+    await auth.authStateReady();
+    if (auth.currentUser?.uid !== uid) throw new Error('Expected the authenticated test user before Discard rollback.');
     const remoteId = `discard-rollback-${uniqueId}`;
     await deliverVehicleMutation(firestore, {
       operationId: `discard-rollback-create-${uniqueId}`,
