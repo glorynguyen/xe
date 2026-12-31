@@ -181,6 +181,21 @@ test('Vehicle Conflict Center stays account-scoped across auth sessions and live
   await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
   await expect(page.getByText('Conflict account-b')).toHaveCount(0);
 
+  // Sign out and back into the same UID; the previous session must not leak state.
+  await page.evaluate(async ({ email, password }) => {
+    const [{ auth }, { signOut, signInWithEmailAndPassword }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import('firebase/auth'),
+    ]);
+    await signOut(auth);
+    await signInWithEmailAndPassword(auth, email, password);
+  }, accountA);
+  await ensureOnDashboard(page);
+  await openConflictCenter();
+  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
+
   // The first UI slice is intentionally read-only and never exposes payload details.
   const conflictCenter = page.getByTestId('vehicle-conflict-center');
   await expect(conflictCenter.getByRole('button')).toHaveCount(0);
