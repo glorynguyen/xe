@@ -684,6 +684,9 @@ describe('Vehicle conflict Rebase coordinator guard branches', () => {
     const { sequence, localId } = await seedBlockedOperation();
     await syncOutboxTable.add(blockedOperation({
       operationId: 'replacement-vehicle-operation',
+      entityType: 'maintenanceRecord',
+      localId: 'maintenance-record-1',
+      remoteId: 'remote-maintenance-record-1',
       status: 'pending',
       baseRevision: 5,
       payload: { userId, nickname: 'An unrelated existing operation' },
@@ -727,7 +730,7 @@ describe('Vehicle conflict Rebase coordinator guard branches', () => {
     expect(await syncOutboxTable.toArray()).toHaveLength(1);
   });
 
-  it('handles reminder-type identity records while materializing the confirmed Vehicle snapshot', async () => {
+  it('maps canonical reminder-type IDs to local Dexie IDs when materializing the Vehicle snapshot', async () => {
     const { localId } = await seedBlockedOperation();
     await syncIdentityMapTable.add({
       userId,
@@ -754,7 +757,7 @@ describe('Vehicle conflict Rebase coordinator guard branches', () => {
     expect(result.localVehicle).toMatchObject({
       id: localId,
       reminderIntervals: {
-        'reminder-type-remote-1': { km: 6000, days: 210 },
+        'reminder-type-local-1': { km: 6000, days: 210 },
       },
     });
   });
