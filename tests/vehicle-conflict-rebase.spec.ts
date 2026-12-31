@@ -165,6 +165,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
           newOperationId,
           newPayload: payload,
           reviewedRevision,
+          expectedBlockedBaseRevision: 1,
           expectedSessionGeneration: getAuthSessionGeneration(),
         });
         return { rejected: false, message: '' };
@@ -227,6 +228,7 @@ test('Vehicle Rebase requires a fresh review after a concurrent remote revision 
         newOperationId,
         newPayload: payload,
         reviewedRevision,
+        expectedBlockedBaseRevision: 1,
         expectedSessionGeneration: getAuthSessionGeneration(),
       });
     }, {
