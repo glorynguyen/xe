@@ -1,0 +1,183 @@
+import { expect, test } from '@playwright/test';
+import { createTestUser, signInTestUser } from './utils/auth';
+
+test('Vehicle Conflict Center stays account-scoped across auth sessions and live Dexie changes', async ({
+  page,
+}) => {
+  const uniqueId = Date.now().toString();
+  const password = 'password123';
+  const accountA = {
+    email: `vehicle-conflict-center-a-${uniqueId}@example.com`,
+    password,
+  };
+  const accountB = {
+    email: `vehicle-conflict-center-b-${uniqueId}@example.com`,
+    password,
+  };
+  const [userA, userB] = await Promise.all([
+    createTestUser(accountA.email, password),
+    createTestUser(accountB.email, password),
+  ]);
+  if (!userA || !userB) throw new Error('Auth Emulator must create both test accounts');
+
+  await signInTestUser(page, accountA.email, password);
+  await page.goto('/');
+  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+
+  const seeded = await page.evaluate(async ({ uidA, uidB, uniqueId }) => {
+    const { default: database, vehiclesTable, syncOutboxTable } = await import(
+      /* @vite-ignore */ '/src/services/localDb.ts'
+    );
+    await database.open();
+
+    const now = new Date();
+    const addBlockedVehicleUpdate = async (uid: string, suffix: string) => {
+      const localId = await vehiclesTable.add({
+        userId: uid,
+        nickname: `Conflict ${suffix}`,
+        model: 'Test Vehicle',
+        createdAt: now,
+        updatedAt: now,
+      });
+      await syncOutboxTable.add({
+        operationId: `conflict-center-${uniqueId}-${suffix}`,
+        userId: uid,
+        entityType: 'vehicle',
+        localId: String(localId),
+        remoteId: `remote-${suffix}`,
+        operationType: 'update',
+        payload: { nickname: `Private payload ${suffix}` },
+        baseRevision: 4,
+        createdAt: now,
+        status: 'blocked',
+        attemptCount: 2,
+        blockedReason: `Blocked reason ${suffix}`,
+      });
+    };
+
+    await Promise.all([
+      addBlockedVehicleUpdate(uidA, 'account-a'),
+      addBlockedVehicleUpdate(uidB, 'account-b'),
+    ]);
+
+    const pendingLocalId = await vehiclesTable.add({
+      userId: uidA,
+      nickname: 'Pending Vehicle',
+      model: 'Must Not Appear',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await syncOutboxTable.add({
+      operationId: `conflict-center-${uniqueId}-pending`,
+      userId: uidA,
+      entityType: 'vehicle',
+      localId: String(pendingLocalId),
+      remoteId: 'pending-remote',
+      operationType: 'update',
+      payload: {},
+      createdAt: now,
+      status: 'pending',
+      attemptCount: 0,
+    });
+
+    const maintenanceLocalId = await vehiclesTable.add({
+      userId: uidA,
+      nickname: 'Wrong Entity Vehicle',
+      model: 'Must Not Appear',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await syncOutboxTable.add({
+      operationId: `conflict-center-${uniqueId}-maintenance`,
+      userId: uidA,
+      entityType: 'maintenanceRecord',
+      localId: String(maintenanceLocalId),
+      remoteId: 'maintenance-remote',
+      operationType: 'update',
+      payload: {},
+      createdAt: now,
+      status: 'blocked',
+      attemptCount: 1,
+      blockedReason: 'Wrong entity',
+    });
+
+    return { uniqueId };
+  }, { uidA: userA.localId, uidB: userB.localId, uniqueId });
+
+  const openConflictCenter = async () => {
+    await page.getByTestId('settings-button').click();
+    await page.getByTestId('nav-vehicle-conflicts-btn').click();
+    await expect(page.getByTestId('vehicle-conflict-center')).toBeVisible();
+  };
+
+  await openConflictCenter();
+  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(page.getByText('Blocked reason account-a')).toBeVisible();
+  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
+  await expect(page.getByText('Pending Vehicle')).toHaveCount(0);
+  await expect(page.getByText('Wrong Entity Vehicle')).toHaveCount(0);
+  await expect(page.getByText('1 conflict need attention')).toBeVisible();
+
+  // A live Dexie write must update the visible list without a page reload.
+  await page.evaluate(async ({ uid, uniqueId }) => {
+    const { default: database, vehiclesTable, syncOutboxTable } = await import(
+      /* @vite-ignore */ '/src/services/localDb.ts'
+    );
+    const now = new Date();
+    const localId = await vehiclesTable.add({
+      userId: uid,
+      nickname: 'Live Conflict',
+      model: 'Live Test Vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await syncOutboxTable.add({
+      operationId: `conflict-center-${uniqueId}-live`,
+      userId: uid,
+      entityType: 'vehicle',
+      localId: String(localId),
+      remoteId: 'live-remote',
+      operationType: 'update',
+      payload: {},
+      createdAt: now,
+      status: 'blocked',
+      attemptCount: 1,
+      blockedReason: 'Live blocked reason',
+    });
+    await database.waitFor('idb');
+  }, { uid: userA.localId, uniqueId: seeded.uniqueId });
+  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
+
+  // Switch accounts in the same browser context; the previous account's list must disappear.
+  await page.evaluate(async ({ email, password }) => {
+    const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+    await auth.signOut();
+    await auth.signInWithEmailAndPassword(email, password);
+  }, accountB);
+  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+  await openConflictCenter();
+  await expect(page.getByRole('heading', { name: 'Conflict account-b' })).toBeVisible();
+  await expect(page.getByText('Conflict account-a')).toHaveCount(0);
+  await expect(page.getByText('Live Conflict')).toHaveCount(0);
+  await expect(page.getByText('1 conflict need attention')).toBeVisible();
+
+  // Re-authenticate the original UID to cover same-UID session generation changes.
+  await page.evaluate(async ({ email, password }) => {
+    const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+    await auth.signOut();
+    await auth.signInWithEmailAndPassword(email, password);
+  }, accountA);
+  await expect(page.getByTestId('today-page')).toBeVisible({ timeout: 30000 });
+  await openConflictCenter();
+  await expect(page.getByText('2 conflicts need attention')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conflict account-a' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Live Conflict' })).toBeVisible();
+  await expect(page.getByText('Conflict account-b')).toHaveCount(0);
+
+  // The first UI slice is intentionally read-only and never exposes payload details.
+  const conflictCenter = page.getByTestId('vehicle-conflict-center');
+  await expect(conflictCenter.getByRole('button')).toHaveCount(0);
+  await expect(conflictCenter.locator('input, textarea, select')).toHaveCount(0);
+  await expect(page.getByText(new RegExp(`Private payload ${uniqueId}`))).toHaveCount(0);
+});
