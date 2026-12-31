@@ -205,7 +205,9 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
 
     await vehiclesTable.delete(7);
-    await vehiclesTable.update(7, { lifecycle: 'active' });
+    const missingParent = await materializeMaintenanceRecordSnapshot('user-1', [snapshot()]);
+    expect(missingParent.skippedUnmapped).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
 
   test('skips cross-account snapshots and unmapped parent snapshots', async () => {
