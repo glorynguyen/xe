@@ -219,7 +219,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     await vi.waitFor(async () => {
       expect(await reminderTypesTable.get('local-brakes')).toEqual(
         expect.objectContaining({
-          id: 'remote-brakes',
+          id: 'local-brakes',
           vehicleId: 'local-vehicle',
         }),
       );
