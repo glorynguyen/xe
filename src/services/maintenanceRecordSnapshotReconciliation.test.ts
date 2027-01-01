@@ -245,4 +245,29 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect((await maintenanceRecordsTable.get(localId))?.odometer).toBe(52000);
   });
 
+
+  test('does not let a superseded orphaned intent block a cloud snapshot', async () => {
+    await seedIdentities();
+    await syncOutboxTable.add({
+      operationId: 'superseded-orphaned-maintenance-update', userId: 'user-1',
+      entityType: 'maintenanceRecord', localId: 'legacy-local-record',
+      remoteId: 'record-cloud', operationType: 'update',
+      payload: { odometer: 51000 }, createdAt: new Date(),
+      status: 'superseded', attemptCount: 0, sequence: 1,
+    });
+
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ odometer: 52000, revision: 2 }),
+    ]);
+
+    expect(result.skippedPending).toBe(0);
+    expect(result.inserted).toBe(1);
+    expect(await maintenanceRecordsTable.toArray()).toHaveLength(1);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'maintenanceRecord', 'record-cloud'])
+      .first();
+    expect(identity?.localId).toBe(String((await maintenanceRecordsTable.toArray())[0].id));
+  });
+
 });
