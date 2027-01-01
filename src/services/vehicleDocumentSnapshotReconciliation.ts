@@ -181,7 +181,9 @@ export async function reconcileVehicleDocumentSnapshots(
             .where('[userId+entityType+remoteId]')
             .equals([userId, 'vehicle', parsed.row.vehicleId])
             .first();
-          if (!parentIdentity) {
+          if (!parentIdentity || parentIdentity.remoteDeleted === true) {
+            // A retained local Vehicle row does not make a remotely tombstoned
+            // parent eligible for new child materialization.
             result.skippedUnmapped++;
             continue;
           }
