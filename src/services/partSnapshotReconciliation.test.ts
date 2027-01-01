@@ -272,4 +272,29 @@ describe('Parts snapshot validation and dependency guards', () => {
       .equals([userId, 'part', 'pending-part-remote'])
       .first())?.remoteDeleted).not.toBe(true);
   });
+  test('allows snapshots past superseded Part intents', async () => {
+    const vehicleId = await seedVehicle();
+    await partsTable.add({
+      id: 'part-local-id', userId, vehicleId: String(vehicleId),
+      name: 'Air filter', quantity: 6, syncRevision: 1, createdAt, updatedAt,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'part', localId: 'part-local-id',
+      remoteId: 'part-remote-id', remoteRevision: 1, createdAt, updatedAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'part-superseded-update', userId, entityType: 'part',
+      localId: 'part-local-id', remoteId: 'part-remote-id', operationType: 'update',
+      payload: { quantity: 6 }, baseRevision: 1, createdAt,
+      status: 'superseded', attemptCount: 0,
+    });
+
+    const result = await reconcilePartSnapshots(userId, [
+      snapshot({ quantity: 4, revision: 2 }),
+    ]);
+    expect(result.skippedPending).toBe(0);
+    expect(result.updated).toBe(1);
+    expect((await partsTable.get('part-local-id'))?.quantity).toBe(4);
+  });
+
 });
