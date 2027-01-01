@@ -142,6 +142,58 @@ describe('Vehicle Document snapshot reconciliation', () => {
     expect((await vehicleDocumentsTable.get('document-local-id'))?.title).toBe('Local pending title');
   });
 
+  test('superseded outbox operations do not block cloud updates or complete-snapshot deletions', async () => {
+    const vehicleId = await seedVehicle();
+    await vehicleDocumentsTable.add({
+      id: 'document-local-id',
+      userId,
+      vehicleId: String(vehicleId),
+      type: 'insurance',
+      title: 'Old local title',
+      expiryDate: new Date('2027-01-01T00:00:00.000Z'),
+      createdAt,
+      updatedAt,
+    });
+    await syncIdentityMapTable.add({
+      userId,
+      entityType: 'vehicleDocument',
+      localId: 'document-local-id',
+      remoteId: 'document-remote-id',
+      remoteRevision: 1,
+      createdAt,
+      updatedAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'superseded-document-update',
+      userId,
+      entityType: 'vehicleDocument',
+      localId: 'document-local-id',
+      remoteId: 'document-remote-id',
+      operationType: 'update',
+      payload: { title: 'Superseded local title' },
+      createdAt: updatedAt,
+      status: 'superseded',
+      supersededByOperationId: 'replacement-document-update',
+      attemptCount: 0,
+    });
+
+    const updated = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ title: 'Authoritative cloud title', revision: 2 }),
+    ]);
+    expect(updated.updated).toBe(1);
+    expect((await vehicleDocumentsTable.get('document-local-id'))?.title)
+      .toBe('Authoritative cloud title');
+
+    const absent = await reconcileVehicleDocumentSnapshots(userId, []);
+    const identity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first();
+    expect(absent.deleted).toBe(1);
+    expect(await vehicleDocumentsTable.get('document-local-id')).toBeUndefined();
+    expect(identity?.remoteDeleted).toBe(true);
+  });
+
   test('applies remote tombstones and refuses stale active snapshots afterward', async () => {
     const vehicleId = await seedVehicle();
     await reconcileVehicleDocumentSnapshots(userId, [snapshot({ revision: 1 })]);
