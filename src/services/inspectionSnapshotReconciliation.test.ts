@@ -307,10 +307,18 @@ describe('Inspection snapshot reconciliation', () => {
     const deletedAt = new Date('2026-01-03T00:00:00.000Z');
     expect((await materializeInspectionLogSnapshot('user-1', log({ updatedAt: createdAt }))).inserted).toBe(1);
 
-    const deleted = await materializeInspectionLogSnapshot('user-1', log({
-      isDeleted: true,
-      updatedAt: deletedAt,
-    }));
+    // Remote tombstones intentionally retain only owner, parent, deletion
+    // marker, server revision and operation receipt fields.
+    const deleted = await materializeInspectionLogSnapshot('user-1', {
+      id: 'log-cloud',
+      data: {
+        userId: 'user-1',
+        vehicleId: 'vehicle-cloud',
+        isDeleted: true,
+        updatedAt: deletedAt,
+        lastMutationOperationId: 'delete-op',
+      },
+    });
     expect(deleted.deleted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
 
