@@ -171,6 +171,58 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     consoleError.mockRestore();
   });
 
+  test('maps remote Vehicle IDs and preserves an existing local reminder interval', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'vehicle',
+      localId: 'local-vehicle',
+      remoteId: 'remote-vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Mapped vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: {
+        'remote-brakes': { km: 12000 },
+        'local-brakes': { km: 15000 },
+      },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({
+            name: 'Brake Pads',
+            userId: 'user123',
+            vehicleId: 'remote-vehicle',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('remote-brakes')).toEqual(
+        expect.objectContaining({
+          id: 'remote-brakes',
+          vehicleId: 'local-vehicle',
+        }),
+      );
+    });
+
+    const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicle.reminderIntervals).toEqual({
+      'local-brakes': { km: 15000 },
+    });
+  });
+
   test('does not overwrite a local ReminderType with unresolved outbox intent', async () => {
     await reminderTypesTable.add({
       id: 'local-brakes',
