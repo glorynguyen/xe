@@ -113,6 +113,23 @@ service cloud.firestore {
         && request.resource.data.get('createOperationId', null)
           == resource.data.get('createOperationId', null);
     }
+    function inspectionLogTombstoneUpdate() {
+      return (isOwnerExisting() || isAdmin())
+        && isUserIdUnchanged()
+        && request.resource.data.get('vehicleId', null) == resource.data.get('vehicleId', null)
+        && inspectionCreateReceiptUnchanged()
+        && resource.data.get('isDeleted', false) == false
+        && request.resource.data.get('isDeleted', false) == true
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time
+        && (!('updatedAt' in resource.data) || request.resource.data.updatedAt > resource.data.updatedAt)
+        && request.resource.data.lastMutationOperationId is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isDeleted', 'updatedAt', 'lastMutationOperationId'
+        ]);
+    }
     function reservationFieldsUnchanged() {
       return request.resource.data.get('lifecycle', 'active') == resource.data.get('lifecycle', 'active')
         && request.resource.data.get('deleteOperationId', null) == resource.data.get('deleteOperationId', null)
@@ -457,9 +474,22 @@ service cloud.firestore {
       allow get: if resource == null
         ? isAuthenticated()
         : isOwnerExisting() || isAdmin();
-      allow create: if canCreateVehicleChild(false);
-      allow read, delete: if isOwnerExisting() || isAdmin();
-      allow update: if canUpdateVehicleChild(false) && inspectionCreateReceiptUnchanged();
+      allow create: if canCreateVehicleChild(false)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastMutationOperationId is string
+        && request.resource.data.lastMutationOperationId.size() > 0
+        && request.resource.data.lastMutationOperationId.size() <= 128
+        && (
+          (request.resource.data.get('isDeleted', false) == false
+            && request.resource.data.createOperationId is string
+            && request.resource.data.createOperationId == request.resource.data.lastMutationOperationId)
+          || request.resource.data.get('isDeleted', false) == true
+        );
+      allow read: if isOwnerExisting() || isAdmin();
+      // User deletes are versioned tombstone updates. Physical deletes are
+      // reserved for Vehicle cascade cleanup or administrators.
+      allow delete: if isAdmin() || (isOwnerExisting() && hasDeletingVehicleParent(resource.data));
+      allow update: if inspectionLogTombstoneUpdate();
       allow list: if isOwnerExisting() || isAdmin();
     }
     match /reminderTypes/{typeId} {

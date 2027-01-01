@@ -355,7 +355,8 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
   expect(checklistSeed.ok(), await checklistSeed.text()).toBe(true);
 
   const logSeed = await request.patch(documentUrl('inspectionLogs', prepared.logId), {
-    headers: authHeaders,
+    // Admin-seed a legacy document without the new revision/receipt fields.
+    headers: { Authorization: 'Bearer owner' },
     data: {
       fields: {
         userId: { stringValue: user.localId },
@@ -415,10 +416,14 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
   );
   expect(checklistTombstone.ok(), await checklistTombstone.text()).toBe(true);
 
-  const remoteLogDelete = await request.delete(documentUrl('inspectionLogs', prepared.logId), {
-    headers: authHeaders,
-  });
-  expect(remoteLogDelete.ok(), await remoteLogDelete.text()).toBe(true);
+  const remoteLogDelete = await page.evaluate(async ({ uid, logId }) => {
+    const { FirestoreInspectionProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/FirestoreInspectionProvider.ts'
+    );
+    await new FirestoreInspectionProvider(uid).deleteInspectionLog(logId);
+    return true;
+  }, { uid: user.localId, logId: prepared.logId });
+  expect(remoteLogDelete).toBe(true);
 
   await expect.poll(async () => page.evaluate(async ({ localVehicleId, logId }) => {
     const { inspectionChecklistStatesTable, inspectionLogsTable } =

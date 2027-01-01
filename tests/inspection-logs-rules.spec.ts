@@ -131,3 +131,21 @@ test('authenticated users can probe missing Inspection IDs but cannot read anoth
   expect(tamperChecklistReceipt.status()).toBe(403);
 
 });
+
+
+test('Inspection log deletion must retain a tombstone instead of physically deleting the document', async ({ request }) => {
+  const owner = await createTestUser(`inspection-delete-owner-${Date.now()}@example.com`, 'password123');
+  if (!owner) throw new Error('Auth Emulator must create the test account');
+  const logId = `inspection-delete-${Date.now()}`;
+  await seedLog(request, logId, owner.localId, 'vehicle-delete');
+
+  const deleted = await request.delete(documentUrl(logId), {
+    headers: { Authorization: `Bearer ${owner.idToken}` },
+  });
+  expect(deleted.status()).toBe(403);
+
+  const stillExists = await request.get(documentUrl(logId), {
+    headers: { Authorization: `Bearer ${owner.idToken}` },
+  });
+  expect(stillExists.ok()).toBe(true);
+});

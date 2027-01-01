@@ -171,12 +171,16 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
   const stats = result();
   const data = snapshot?.data;
   const date = readDate(data?.date);
+  const updatedAt = readDate(data?.updatedAt);
+  const isTombstone = data?.isDeleted === true;
+  const validActiveLog = typeof data?.vehicleName === 'string' &&
+    typeof data.itemCount === 'number' && Number.isSafeInteger(data.itemCount) &&
+    data.itemCount >= 0 && typeof data.totalItems === 'number' &&
+    Number.isSafeInteger(data.totalItems) && data.totalItems >= data.itemCount && Boolean(date);
   if (!snapshot?.id || !data || Array.isArray(data) || data.userId !== userId ||
       typeof data.vehicleId !== 'string' || !data.vehicleId.trim() ||
-      typeof data.vehicleName !== 'string' || typeof data.itemCount !== 'number' ||
-      !Number.isSafeInteger(data.itemCount) || data.itemCount < 0 ||
-      typeof data.totalItems !== 'number' || !Number.isSafeInteger(data.totalItems) ||
-      data.totalItems < data.itemCount || !date) {
+      (data.isDeleted !== undefined && typeof data.isDeleted !== 'boolean') ||
+      (isTombstone ? !updatedAt : !validActiveLog)) {
     stats.skippedInvalid++; return stats;
   }
   // The validation guard above establishes these runtime types. Capture them before
@@ -205,22 +209,61 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
         (localIdentity && localIdentity.remoteId !== snapshot.id)) {
       stats.skippedInvalid++; return;
     }
-    if (identity?.remoteDeleted) { stats.skippedStale++; return; }
     const existing = await inspectionLogsTable.get(snapshot.id);
     if (existing && ((existing.userId ?? 'local') !== userId || existing.vehicleId !== vehicleIdentity.localId)) {
       stats.skippedInvalid++; return;
     }
+
+    const revision = updatedAt?.getTime();
+    if (data.isDeleted === true) {
+      if (revision === undefined) { stats.skippedInvalid++; return; }
+      if (identity?.remoteRevision !== undefined && revision <= identity.remoteRevision) {
+        stats.skippedStale++; return;
+      }
+      if (existing) {
+        await inspectionLogsTable.delete(snapshot.id);
+        stats.deleted++;
+      }
+      const tombstone = {
+        userId, entityType: 'inspectionLog' as const, localId: snapshot.id, remoteId: snapshot.id,
+        remoteRevision: revision, remoteDeleted: true, remoteDeletedSource: 'remote-tombstone' as const,
+        createdAt: identity?.createdAt ?? new Date(), updatedAt: new Date(),
+      };
+      if (identity?.id === undefined) await syncIdentityMapTable.add(tombstone);
+      else await syncIdentityMapTable.put({ ...identity, ...tombstone, id: identity.id });
+      return;
+    }
+
+    if (!date) { stats.skippedInvalid++; return; }
+
+    // An absence-derived tombstone does not advance the server revision. It may
+    // retain the last active revision, but its provenance lets a later authoritative
+    // active snapshot repair it. A remote tombstone carries a delete revision and
+    // rejects older (or unversioned legacy) active snapshots.
+    if (identity?.remoteDeleted === true && identity.remoteDeletedSource === 'remote-tombstone' &&
+        (identity.remoteRevision === undefined || revision === undefined || revision <= identity.remoteRevision)) {
+      stats.skippedStale++; return;
+    }
+    if (identity?.remoteRevision !== undefined && revision !== undefined &&
+        revision < identity.remoteRevision) {
+      stats.skippedStale++; return;
+    }
+
     const row: LocalInspectionLog = {
       id: snapshot.id, userId, vehicleId: vehicleIdentity.localId,
       vehicleName, date, itemCount, totalItems,
     };
     await inspectionLogsTable.put(row);
-    if (identity?.id === undefined) {
-      await syncIdentityMapTable.add({
-        userId, entityType: 'inspectionLog', localId: snapshot.id, remoteId: snapshot.id,
-        remoteDeleted: false, createdAt: new Date(), updatedAt: new Date(),
-      });
-    } else await syncIdentityMapTable.update(identity.id, { remoteDeleted: false, updatedAt: new Date() });
+    const values = {
+      userId, entityType: 'inspectionLog' as const, localId: snapshot.id, remoteId: snapshot.id,
+      ...(revision !== undefined ? { remoteRevision: revision } : {}),
+      remoteDeleted: false,
+      remoteDeletedSource: undefined,
+      createdAt: identity?.createdAt ?? new Date(),
+      updatedAt: new Date(),
+    };
+    if (identity?.id === undefined) await syncIdentityMapTable.add(values);
+    else await syncIdentityMapTable.put({ ...identity, ...values, id: identity.id });
     if (existing) stats.updated++; else stats.inserted++;
   });
   return stats;
@@ -239,9 +282,12 @@ export async function removeInspectionLogSnapshot(userId: string, remoteId: stri
     if (existing) { await inspectionLogsTable.delete(localId); stats.deleted++; }
     const now = new Date();
     if (identity?.id === undefined) await syncIdentityMapTable.add({
-      userId, entityType: 'inspectionLog', localId, remoteId, remoteDeleted: true, createdAt: now, updatedAt: now,
+      userId, entityType: 'inspectionLog', localId, remoteId, remoteDeleted: true,
+      remoteDeletedSource: 'remote-tombstone', createdAt: now, updatedAt: now,
     });
-    else await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: now });
+    else await syncIdentityMapTable.update(identity.id, {
+      remoteDeleted: true, remoteDeletedSource: 'remote-tombstone', updatedAt: now,
+    });
   });
   return stats;
 }
@@ -308,7 +354,9 @@ export async function reconcileInspectionLogsSnapshot(
           stats.deleted++;
         }
         if (identity.id !== undefined) {
-          await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: new Date() });
+          await syncIdentityMapTable.update(identity.id, {
+            remoteDeleted: true, remoteDeletedSource: 'snapshot-absence', updatedAt: new Date(),
+          });
         }
       }
     },

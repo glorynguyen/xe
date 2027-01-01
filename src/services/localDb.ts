@@ -530,6 +530,8 @@ export interface SyncIdentityMapEntry {
   remoteRevision?: number;
   /** Durable tombstone marker prevents an older snapshot from resurrecting a deleted row. */
   remoteDeleted?: boolean;
+  /** Distinguishes an authoritative remote tombstone from a possibly stale complete-snapshot absence. */
+  remoteDeletedSource?: 'remote-tombstone' | 'snapshot-absence';
   /** Identifies whether the durable cloud mapping was first materialized from the canonical or legacy checklist document. */
   remoteSource?: 'canonical' | 'legacy';
   createdAt: Date;

@@ -1,4 +1,4 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { Firestore, Timestamp } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
@@ -213,10 +213,46 @@ export async function deliverInspectionMutation(
         }));
         return { status: 'acknowledged', alreadyApplied: false };
       }
-      if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
-      const existing = snapshot.data();
-      assertOwnerAndParent(existing, operation, payload);
-      transaction.delete(reference);
+      if (snapshot.exists()) {
+        const existing = snapshot.data();
+        assertOwnerAndParent(existing, operation, payload);
+        if (existing.isDeleted === true) {
+          return { status: 'acknowledged', alreadyApplied: true };
+        }
+        transaction.set(reference, cleanData({
+          isDeleted: true,
+          updatedAt: serverTimestamp(),
+          lastMutationOperationId: operation.operationId,
+        }), {
+          mergeFields: ['isDeleted', 'updatedAt', 'lastMutationOperationId'],
+        });
+        return { status: 'acknowledged', alreadyApplied: false };
+      }
+
+      // If the parent is already gone or deleting, its cascade owns child cleanup.
+      // Otherwise retain a versioned tombstone so a delayed create retry cannot
+      // recreate a log that was deleted before its first remote materialization.
+      const vehicleSnapshot = await transaction.get(doc(firestore, 'vehicles', payload.vehicleId as string));
+      if (!vehicleSnapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
+      const vehicle = vehicleSnapshot.data();
+      if (vehicle.userId !== operation.userId) {
+        throw new InspectionOutboxOperationError('Inspection log Vehicle belongs to another account.', 'conflict');
+      }
+      const lifecycle = vehicle.lifecycle ?? 'active';
+      if (lifecycle === 'deleting') return { status: 'acknowledged', alreadyApplied: true };
+      if (lifecycle !== 'active') {
+        throw new InspectionOutboxOperationError(
+          `Inspection log Vehicle has unsupported lifecycle state: ${String(lifecycle)}.`,
+          'conflict',
+        );
+      }
+      transaction.set(reference, cleanData({
+        userId: operation.userId,
+        vehicleId: payload.vehicleId,
+        isDeleted: true,
+        updatedAt: serverTimestamp(),
+        lastMutationOperationId: operation.operationId,
+      }));
       return { status: 'acknowledged', alreadyApplied: false };
     }
 
@@ -260,6 +296,7 @@ export async function deliverInspectionMutation(
       ...payload,
       createOperationId: operation.operationId,
       isDeleted: false,
+      updatedAt: serverTimestamp(),
       lastMutationOperationId: operation.operationId,
     }));
     return { status: 'acknowledged', alreadyApplied: false };

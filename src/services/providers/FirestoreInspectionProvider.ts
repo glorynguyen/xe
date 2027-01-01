@@ -1,12 +1,13 @@
 import {
   collection,
-  deleteDoc,
+  serverTimestamp,
   doc,
   onSnapshot,
   orderBy,
   query,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { InspectionChecklistState, InspectionLog } from '../../types';
@@ -181,7 +182,8 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     return onSnapshot(
       logsQuery,
       (snapshot) => {
-        void Promise.all(snapshot.docs.map(async (logDoc) => {
+        const activeDocuments = snapshot.docs.filter((logDoc) => logDoc.data().isDeleted !== true);
+        void Promise.all(activeDocuments.map(async (logDoc) => {
           const data = logDoc.data();
           const mapped = {
             ...data,
@@ -205,18 +207,27 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     const identity = await resolveVehicleIdentity(this.userId, log.vehicleId);
     const remoteLog = { ...log, vehicleId: identity.remoteId };
     const logRef = doc(db, 'inspectionLogs', log.id);
+    const operationId = crypto.randomUUID();
     await setDoc(
       logRef,
       cleanData({
         ...remoteLog,
         userId: this.userId,
         date: Timestamp.fromDate(log.date),
+        isDeleted: false,
+        updatedAt: serverTimestamp(),
+        createOperationId: operationId,
+        lastMutationOperationId: operationId,
       }),
     );
   }
 
   public async deleteInspectionLog(logId: string): Promise<void> {
-    await deleteDoc(doc(db, 'inspectionLogs', logId));
+    await updateDoc(doc(db, 'inspectionLogs', logId), cleanData({
+      isDeleted: true,
+      updatedAt: serverTimestamp(),
+      lastMutationOperationId: crypto.randomUUID(),
+    }));
   }
 
   private stateDocId(vehicleId: string): string {

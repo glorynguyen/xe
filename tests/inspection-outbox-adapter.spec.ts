@@ -34,7 +34,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const vehicleId = `inspection-parent-${uniqueId}`;
     const checklistId = `${uid}_${vehicleId}`;
     const logId = `inspection-log-${uniqueId}`;
-    const createdAt = new Date('2026-12-26T12:00:00.000Z');
+    // Keep operation timestamps ordered around serverTimestamp() so this test
+    // exercises create → update → delete rather than stale-intent handling.
+    const createdAt = new Date(Date.now() - 60_000);
 
     await deliverVehicleMutation(db, {
       operationId: `vehicle-create-${uniqueId}`,
@@ -72,7 +74,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
       ...checklistCreate,
       operationId: `checklist-update-${uniqueId}`,
       operationType: 'update' as const,
-      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true }, updatedAt: new Date('2026-12-26T12:00:01.000Z') },
+      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true }, updatedAt: new Date(Date.now() + 60_000) },
     };
     const checklistUpdated = await deliverInspectionMutation(db, checklistUpdate);
     const checklistUpdateRetried = await deliverInspectionMutation(db, checklistUpdate);
@@ -99,7 +101,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const checklistDelete = {
       ...checklistCreate,
       operationId: `checklist-delete-${uniqueId}`,
-      createdAt: new Date('2026-12-26T12:00:02.000Z'),
+      createdAt: new Date(Date.now() + 120_000),
       operationType: 'delete' as const,
       payload: { vehicleId },
     };
@@ -114,6 +116,13 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const logDeleted = await deliverInspectionMutation(db, logDelete);
     const logDeleteRetried = await deliverInspectionMutation(db, logDelete);
 
+    const missingLogId = `inspection-missing-log-${uniqueId}`;
+    const missingLogDelete = await deliverInspectionMutation(db, {
+      ...logDelete,
+      operationId: `log-delete-missing-${uniqueId}`,
+      remoteId: missingLogId,
+    });
+
     // Exercise the actual online provider path: a tombstone must clear the old
     // map, and a later save must replace it rather than merge stale keys back.
     const inspectionProvider = new FirestoreInspectionProvider(uid);
@@ -124,6 +133,8 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     return {
       checklistId,
       logId,
+      missingLogId,
+      missingLogDelete,
       checklistCreated,
       checklistRetried,
       checklistUpdated,
@@ -138,9 +149,10 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   }, { uid: user.localId, uniqueId });
 
   const authHeaders = { Authorization: `Bearer ${user.idToken}` };
-  const [checklistSnapshot, logSnapshot] = await Promise.all([
+  const [checklistSnapshot, logSnapshot, missingLogSnapshot] = await Promise.all([
     request.get(documentUrl('inspectionChecklistStates', result.checklistId), { headers: authHeaders }),
     request.get(documentUrl('inspectionLogs', result.logId), { headers: authHeaders }),
+    request.get(documentUrl('inspectionLogs', result.missingLogId), { headers: authHeaders }),
   ]);
 
   expect(result.checklistCreated).toEqual({ status: 'acknowledged', alreadyApplied: false });
@@ -153,11 +165,21 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(result.checklistDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
   expect(result.logDeleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.logDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
+  expect(result.missingLogDelete).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(checklistSnapshot.ok()).toBe(true);
   const checklistDocument = await checklistSnapshot.json();
   expect(checklistDocument.fields.isDeleted.booleanValue).toBe(false);
   expect(checklistDocument.fields.checkedItems.mapValue.fields).toEqual({
     b: { booleanValue: true },
   });
-  expect(logSnapshot.status()).toBe(404);
+  expect(logSnapshot.ok()).toBe(true);
+  const logDocument = await logSnapshot.json();
+  expect(logDocument.fields.isDeleted.booleanValue).toBe(true);
+  expect(logDocument.fields.lastMutationOperationId.stringValue).toBe(`log-delete-${uniqueId}`);
+  expect(logDocument.fields.updatedAt.timestampValue).toBeTruthy();
+  expect(missingLogSnapshot.ok()).toBe(true);
+  const missingLogDocument = await missingLogSnapshot.json();
+  expect(missingLogDocument.fields.isDeleted.booleanValue).toBe(true);
+  expect(missingLogDocument.fields.lastMutationOperationId.stringValue).toBe(`log-delete-missing-${uniqueId}`);
+  expect(missingLogDocument.fields.updatedAt.timestampValue).toBeTruthy();
 });

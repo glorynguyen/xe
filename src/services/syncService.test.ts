@@ -118,6 +118,7 @@ vi.mock('firebase/firestore', () => ({
   limit: vi.fn(),
   doc: vi.fn(() => ({ id: 'mock-id' })),
   setDoc: vi.fn(),
+  serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP'),
   Timestamp: {
     fromDate: vi.fn((date) => date),
     now: vi.fn(() => new Date()),
@@ -630,6 +631,10 @@ describe('SyncService', () => {
           date: inspectionDate,
           itemCount: 1,
           totalItems: 14,
+          isDeleted: false,
+          updatedAt: 'SERVER_TIMESTAMP',
+          createOperationId: `migration_${userId}_inspectionLog_log-1`,
+          lastMutationOperationId: `migration_${userId}_inspectionLog_log-1`,
         }),
       );
     });

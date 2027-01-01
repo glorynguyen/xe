@@ -32,8 +32,12 @@ changes are part of this architecture.
    stable operation receipts, and revision checks where mutable history requires them.
    Child deletes use durable tombstones; Vehicle cascade is the only physical child-delete
    path. Inspection checklist/log adapters use owner/parent checks, stable operation receipts,
-   and timestamp ordering for checklist upserts/deletes. Inspection and all supported
-   vehicle-data snapshots are materialized into Dexie only after
+   and timestamp ordering for checklist upserts/deletes. Inspection Log deletes retain a
+   Firestore tombstone with a server-assigned `updatedAt` watermark; an older active snapshot
+   cannot reverse it. An absence-derived local tombstone does not advance the server revision and may be
+   repaired by a later server-confirmed active document, preventing a delayed cross-tab
+   complete snapshot from permanently hiding a log that still exists remotely. Inspection
+   and all supported vehicle-data snapshots are materialized into Dexie only after
    account/parent validation and only when no pending local operation would be overwritten.
    Vehicle Document reconciliation uses a server-assigned monotonic revision as its
    watermark, preserves remote tombstones, and treats absence as deletion only from a
@@ -89,7 +93,7 @@ changes are part of this architecture.
   A stale token, expired lease, or changed owner cannot acknowledge or release a newer
   claim.
 - **S6 — Adapter isolation:** the account worker dispatches only the enabled Vehicle, custom ReminderType, Maintenance Record, Inspection checklist-state/log, Vehicle Document, Fuel Record, Parts, and legacy Oil Change adapters. A future entity remains dormant until its provider, adapter, snapshot reconciliation, account lifecycle, and Rules are complete; releasing an expired out-of-scope lease only returns it to pending.
-- **S12 — Inspection snapshot safety:** Inspection cloud snapshots are owner- and parent-validated, translated through the Vehicle identity map, and cannot overwrite non-acknowledged local intent. A checklist tombstone cannot be reversed by an older active snapshot; a malformed log document is never interpreted as remote absence.
+- **S12 — Inspection snapshot safety:** Inspection cloud snapshots are owner- and parent-validated, translated through the Vehicle identity map, and cannot overwrite non-acknowledged local intent. A checklist tombstone cannot be reversed by an older active snapshot. Inspection Log deletes are server-timestamped Firestore tombstones; the revision watermark rejects older active snapshots. Absence-derived local tombstones are distinguished from server tombstones and can be repaired by a later authoritative active document, so a stale complete snapshot from another tab cannot permanently hide a live log. A malformed log document is never interpreted as remote absence.
 - **S13 — Vehicle Document snapshot safety:** only complete server-confirmed owner-scoped snapshots are authoritative. Every active document must resolve to an owner-matched local Vehicle whose identity is not remotely tombstoned and whose local lifecycle is not deleting; a retained local Vehicle row cannot override a parent identity tombstone. Non-acknowledged local intent wins; timestamp watermarks and durable tombstones prevent stale resurrection; unrelated legacy local rows are never overwritten on a remote-ID collision.
 - **S7 — Ordering:** earlier unresolved operations for the same entity block later
   operations. Cross-entity ordering is represented by explicit operation dependencies,
@@ -139,6 +143,7 @@ and no unresolved fail-closed legacy lease remaining.
 | App restart with pending work | Startup resumes durable operations after readiness | `offline-sync-regression.spec.ts` |
 | Old snapshot after newer local update | Pending intent wins; stale revision cannot overwrite local state | snapshot reconciliation tests |
 | Old active snapshot after delete tombstone | Vehicle remains hidden; tombstone cannot regress | snapshot reconciliation tests |
+| Cross-tab Inspection Log ordering | A stale complete snapshot cannot permanently hide a live log; a versioned remote tombstone rejects an older active snapshot | `inspectionSnapshotReconciliation.test.ts`, Firestore Emulator outbox/rules tests |
 | Retry deadline | Worker wakes at `nextAttemptAt` without a new user mutation | hook scheduler test |
 | Reminder type created online | Vehicle interval and ReminderType UI IDs agree; Firestore payload keeps remote ID | reminder provider + Vehicle provider tests |
 | One unclaimed local Vehicle | Unrelated cloud Vehicles still materialize; exact unique legacy matches reuse the local key | snapshot reconciliation tests |

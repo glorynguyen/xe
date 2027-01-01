@@ -276,16 +276,69 @@ describe('Inspection snapshot reconciliation', () => {
       date: new Date('2026-01-01T00:00:00.000Z'), itemCount: 2, totalItems: 4,
     });
 
+    const activeRevision = new Date('2026-01-02T00:00:00.000Z');
     expect((await materializeInspectionLogSnapshot('user-1', log({
-      date: new Date('2026-01-02T00:00:00.000Z'),
+      date: activeRevision,
+      updatedAt: activeRevision,
       itemCount: 3,
     }))).updated).toBe(1);
     const refreshedIdentity = await syncIdentityMapTable.get(identityId);
     expect(refreshedIdentity?.remoteDeleted).toBe(false);
 
     expect((await reconcileInspectionLogsSnapshot('user-1', [])).deleted).toBe(1);
-    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({ remoteDeleted: true });
+    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: activeRevision.getTime(),
+    });
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
+
+    // An older tab may have applied an absence snapshot after another tab
+    // materialized this still-existing log. The absence-derived tombstone keeps
+    // its previous active revision but is distinguishable from a remote delete,
+    // so the next authoritative active snapshot repairs it.
+    const repaired = await reconcileInspectionLogsSnapshot('user-1', [log({
+      updatedAt: activeRevision,
+    })]);
+    expect(repaired.inserted).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toBeDefined();
+    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({
+      remoteDeleted: false,
+      remoteRevision: activeRevision.getTime(),
+    });
+  });
+
+  test('a versioned remote tombstone rejects an older active snapshot across tabs', async () => {
+    await seedVehicle();
+    const createdAt = new Date('2026-01-02T00:00:00.000Z');
+    const deletedAt = new Date('2026-01-03T00:00:00.000Z');
+    expect((await materializeInspectionLogSnapshot('user-1', log({ updatedAt: createdAt }))).inserted).toBe(1);
+
+    // Remote tombstones intentionally retain only owner, parent, deletion
+    // marker, server revision and operation receipt fields.
+    const deleted = await materializeInspectionLogSnapshot('user-1', {
+      id: 'log-cloud',
+      data: {
+        userId: 'user-1',
+        vehicleId: 'vehicle-cloud',
+        isDeleted: true,
+        updatedAt: deletedAt,
+        lastMutationOperationId: 'delete-op',
+      },
+    });
+    expect(deleted.deleted).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
+
+    const staleTabSnapshot = await materializeInspectionLogSnapshot('user-1', log({
+      updatedAt: createdAt,
+    }));
+    expect(staleTabSnapshot.skippedStale).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
+    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionLog', 'log-cloud']).first()).toMatchObject({
+        remoteDeleted: true,
+        remoteRevision: deletedAt.getTime(),
+      });
   });
 
   test('reconciles valid logs, normalizes legacy local Vehicle references and accepts Firestore dates', async () => {
@@ -376,12 +429,14 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await inspectionLogsTable.get('log-cloud'))?.vehicleName).toBe('Local');
   });
 
-  test('remote deletion leaves a tombstone and does not remove pending local intent', async () => {
+  test('an explicit remote-removal tombstone blocks stale active snapshots and preserves pending intent', async () => {
     await seedVehicle();
     await materializeInspectionLogSnapshot('user-1', log());
     expect((await removeInspectionLogSnapshot('user-1', 'log-cloud')).deleted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
-    expect((await materializeInspectionLogSnapshot('user-1', log())).skippedStale).toBe(1);
+    expect((await materializeInspectionLogSnapshot('user-1', log({
+      updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+    }))).skippedStale).toBe(1);
     await materializeInspectionLogSnapshot('user-1', log({}, 'pending-log'));
     await syncOutboxTable.add({
       sequence: 3, operationId: 'pending-delete', userId: 'user-1', entityType: 'inspectionLog',
