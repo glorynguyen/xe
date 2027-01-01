@@ -55,6 +55,9 @@ afterEach(async () => {
     syncOutboxTable.clear(),
     vehiclesTable.clear(),
   ]);
+});
+
+
 
 
   test('allows snapshots past superseded Fuel Record intents', async () => {
