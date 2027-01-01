@@ -149,6 +149,7 @@ describe('Parts snapshot reconciliation', () => {
     expect(resurrect.skippedStale).toBe(1);
     expect(await partsTable.get('part-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(4);
   });
 
