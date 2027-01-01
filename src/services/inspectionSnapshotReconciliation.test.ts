@@ -276,28 +276,34 @@ describe('Inspection snapshot reconciliation', () => {
       date: new Date('2026-01-01T00:00:00.000Z'), itemCount: 2, totalItems: 4,
     });
 
+    const activeRevision = new Date('2026-01-02T00:00:00.000Z');
     expect((await materializeInspectionLogSnapshot('user-1', log({
-      date: new Date('2026-01-02T00:00:00.000Z'),
+      date: activeRevision,
+      updatedAt: activeRevision,
       itemCount: 3,
     }))).updated).toBe(1);
     const refreshedIdentity = await syncIdentityMapTable.get(identityId);
     expect(refreshedIdentity?.remoteDeleted).toBe(false);
 
     expect((await reconcileInspectionLogsSnapshot('user-1', [])).deleted).toBe(1);
-    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({ remoteDeleted: true });
+    expect(await syncIdentityMapTable.get(identityId)).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: activeRevision.getTime(),
+    });
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
 
     // An older tab may have applied an absence snapshot after another tab
     // materialized this still-existing log. The absence-derived tombstone has
     // no server revision, so the next authoritative active snapshot repairs it.
     const repaired = await reconcileInspectionLogsSnapshot('user-1', [log({
-      updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+      updatedAt: activeRevision,
     })]);
     expect(repaired.inserted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeDefined();
     expect(await syncIdentityMapTable.get(identityId)).toMatchObject({
       remoteDeleted: false,
-      remoteRevision: new Date('2026-01-03T00:00:00.000Z').getTime(),
+      remoteRevision: activeRevision.getTime(),
     });
   });
 
