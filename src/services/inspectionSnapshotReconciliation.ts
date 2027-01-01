@@ -55,6 +55,9 @@ export async function materializeInspectionChecklistSnapshot(
     if (numericVehicleId === null) { stats.skippedInvalid++; return; }
     const vehicle = await vehiclesTable.get(numericVehicleId);
     if (!vehicle || (vehicle.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
+    if (vehicleIdentity.remoteDeleted === true || vehicle.lifecycle === 'deleting') {
+      stats.skippedUnmapped++; return;
+    }
     const identity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'inspectionChecklistState', snapshot.id]).first();
     const localIdentity = await syncIdentityMapTable.where('[userId+entityType+localId]')
@@ -190,6 +193,9 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
     if (numericVehicleId === null) { stats.skippedInvalid++; return; }
     const vehicle = await vehiclesTable.get(numericVehicleId);
     if (!vehicle || (vehicle.userId ?? 'local') !== userId) { stats.skippedInvalid++; return; }
+    if (vehicleIdentity.remoteDeleted === true || vehicle.lifecycle === 'deleting') {
+      stats.skippedUnmapped++; return;
+    }
     if (await pending(userId, 'inspectionLog', snapshot.id)) { stats.skippedPending++; return; }
     const identity = await syncIdentityMapTable.where('[userId+entityType+remoteId]')
       .equals([userId, 'inspectionLog', snapshot.id]).first();

@@ -190,6 +190,28 @@ describe('Inspection snapshot reconciliation', () => {
       .toMatchObject({ remoteDeleted: false });
   });
 
+  test('does not materialize checklist or log snapshots after Vehicle deletion', async () => {
+    await seedVehicle();
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'vehicle', 'vehicle-cloud'])
+      .modify({ remoteDeleted: true });
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).skippedUnmapped).toBe(1);
+    expect((await materializeInspectionLogSnapshot('user-1', log())).skippedUnmapped).toBe(1);
+    expect(await inspectionChecklistStatesTable.toArray()).toHaveLength(0);
+    expect(await inspectionLogsTable.toArray()).toHaveLength(0);
+
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'vehicle', 'vehicle-cloud'])
+      .modify({ remoteDeleted: false });
+    await vehiclesTable.update(7, { lifecycle: 'deleting' });
+    expect((await materializeInspectionChecklistSnapshot('user-1', checklist())).skippedUnmapped).toBe(1);
+    expect((await materializeInspectionLogSnapshot('user-1', log())).skippedUnmapped).toBe(1);
+    expect(await inspectionChecklistStatesTable.toArray()).toHaveLength(0);
+    expect(await inspectionLogsTable.toArray()).toHaveLength(0);
+  });
+
   test('rejects foreign, malformed and unmapped checklist snapshots', async () => {
     await seedVehicle();
     expect((await materializeInspectionChecklistSnapshot('user-1', checklist({ userId: 'other' }))).skippedInvalid).toBe(1);
