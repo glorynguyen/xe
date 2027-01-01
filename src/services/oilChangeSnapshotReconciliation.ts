@@ -150,7 +150,10 @@ export async function reconcileOilChangeSnapshots(
             .where('[userId+entityType+remoteId]')
             .equals([userId, 'vehicle', parsed.remoteVehicleId])
             .first();
-          if (!parentIdentity) { result.skippedUnmapped++; continue; }
+          if (!parentIdentity || parentIdentity.remoteDeleted === true) {
+            result.skippedUnmapped++;
+            continue;
+          }
           const localVehicleId = numericLocalId(parentIdentity.localId);
           if (localVehicleId === null) { result.skippedInvalid++; continue; }
           const parent = await vehiclesTable.get(localVehicleId);
