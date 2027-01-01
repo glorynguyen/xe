@@ -34,7 +34,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const vehicleId = `inspection-parent-${uniqueId}`;
     const checklistId = `${uid}_${vehicleId}`;
     const logId = `inspection-log-${uniqueId}`;
-    const createdAt = new Date('2026-12-26T12:00:00.000Z');
+    // Keep the create intent older than the server timestamp and the update
+    // intent safely newer, so the test exercises an update rather than a stale retry.
+    const createdAt = new Date(Date.now() - 60_000);
 
     await deliverVehicleMutation(db, {
       operationId: `vehicle-create-${uniqueId}`,
@@ -72,7 +74,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
       ...checklistCreate,
       operationId: `checklist-update-${uniqueId}`,
       operationType: 'update' as const,
-      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true }, updatedAt: new Date('2026-12-26T12:00:01.000Z') },
+      payload: { ...checklistCreate.payload, checkedItems: { brakes: false, lights: true }, updatedAt: new Date(Date.now() + 60_000) },
     };
     const checklistUpdated = await deliverInspectionMutation(db, checklistUpdate);
     const checklistUpdateRetried = await deliverInspectionMutation(db, checklistUpdate);
