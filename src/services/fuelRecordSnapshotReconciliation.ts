@@ -144,7 +144,10 @@ export async function reconcileFuelRecordSnapshots(
             .where('[userId+entityType+remoteId]')
             .equals([userId, 'vehicle', parsed.row.vehicleId])
             .first();
-          if (!parentIdentity) { result.skippedUnmapped++; continue; }
+          if (!parentIdentity || parentIdentity.remoteDeleted === true) {
+            result.skippedUnmapped++;
+            continue;
+          }
           const parentId = localVehicleId(parentIdentity.localId);
           if (parentId === null) { result.skippedInvalid++; continue; }
           const parent = await vehiclesTable.get(parentId);

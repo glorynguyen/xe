@@ -205,6 +205,20 @@ describe('Fuel Record snapshot reconciliation', () => {
     ]);
     expect(invalidParent.skippedInvalid).toBe(1);
 
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'fuel-vehicle-remote'])
+      .modify({ remoteDeleted: true });
+    const tombstonedParent = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({}, 'tombstoned-parent-fuel'),
+    ]);
+    expect(tombstonedParent.skippedUnmapped).toBe(1);
+    expect(await fuelRecordsTable.get('tombstoned-parent-fuel')).toBeUndefined();
+
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'fuel-vehicle-remote'])
+      .modify({ remoteDeleted: false });
     await vehiclesTable.update(vehicleId, { lifecycle: 'deleting' });
     const deletingParent = await reconcileFuelRecordSnapshots(userId, [snapshot()]);
     expect(deletingParent.skippedUnmapped).toBe(1);
