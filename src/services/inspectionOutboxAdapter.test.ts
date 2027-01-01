@@ -67,6 +67,8 @@ describe('Inspection outbox adapter', () => {
       expect.anything(),
       expect.objectContaining({
         ...base.payload,
+        updatedAt: 'server-timestamp',
+        isDeleted: false,
         createOperationId: base.operationId,
         lastMutationOperationId: base.operationId,
       }),
