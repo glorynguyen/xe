@@ -234,6 +234,8 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
       return;
     }
 
+    if (!date) { stats.skippedInvalid++; return; }
+
     // An absence-derived local tombstone has no server revision. A later
     // server-confirmed active document can repair it. A versioned server
     // tombstone, however, rejects any older (or unversioned legacy) snapshot.
