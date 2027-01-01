@@ -189,6 +189,7 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await oilChangesTable.where('userId').equals(userId).count()).toBe(0);
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(2);
   });
 
