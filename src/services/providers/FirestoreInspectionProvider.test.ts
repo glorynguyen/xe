@@ -23,7 +23,7 @@ const mockIdentityTable = vi.hoisted(() => ({
 
 const mockOnSnapshot = vi.hoisted(() => vi.fn());
 const mockSetDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockUpdateDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockDoc = vi.hoisted(() => vi.fn((...args: unknown[]) => ({ args })));
 const mockCollection = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'collection-ref'));
 const mockQuery = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'query-ref'));
@@ -32,7 +32,8 @@ const mockOrderBy = vi.hoisted(() => vi.fn((..._args: unknown[]) => 'order-const
 
 vi.mock('firebase/firestore', () => ({
   collection: (...args: unknown[]) => mockCollection(...args),
-  deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
+  serverTimestamp: () => 'server-timestamp',
+  updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   doc: (...args: unknown[]) => mockDoc(...args),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
   orderBy: (...args: unknown[]) => mockOrderBy(...args),
@@ -165,7 +166,7 @@ describe('FirestoreInspectionProvider', () => {
       { mergeFields: ['userId', 'vehicleId', 'checkedItems', 'isDeleted', 'updatedAt'] },
     );
     expect(mockChecklistTable.delete).toHaveBeenCalledWith('42');
-    expect(mockDeleteDoc).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
   });
 
   test('maps inspection logs and handles listener errors', async () => {
@@ -221,13 +222,26 @@ describe('FirestoreInspectionProvider', () => {
         id: 'log-1',
         userId: 'user-1',
         date: { toDate: expect.any(Function) },
+        isDeleted: false,
+        updatedAt: 'server-timestamp',
+        createOperationId: expect.any(String),
+        lastMutationOperationId: expect.any(String),
       }),
     );
-    expect(mockDeleteDoc).not.toHaveBeenCalled();
+    const written = mockSetDoc.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(written.lastMutationOperationId).toBe(written.createOperationId);
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
   });
 
-  test('deletes an inspection log by its document ID', async () => {
+  test('deletes an inspection log with a server-timestamped tombstone', async () => {
     await provider.deleteInspectionLog('log-1');
-    expect(mockDeleteDoc).toHaveBeenCalledWith({ args: [{}, 'inspectionLogs', 'log-1'] });
+    expect(mockUpdateDoc).toHaveBeenCalledWith(
+      { args: [{}, 'inspectionLogs', 'log-1'] },
+      expect.objectContaining({
+        isDeleted: true,
+        updatedAt: 'server-timestamp',
+        lastMutationOperationId: expect.any(String),
+      }),
+    );
   });
 });
