@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => {
     transaction,
     doc: vi.fn((...args: unknown[]) => ({ args })),
     runTransaction: vi.fn(async (_db: unknown, callback: (tx: typeof transaction) => unknown) => callback(transaction)),
+    serverTimestamp: vi.fn(() => 'server-timestamp'),
   };
 });
 
@@ -27,6 +28,7 @@ vi.mock('firebase/firestore', () => ({
   doc: (...args: unknown[]) => mocks.doc(...args),
   runTransaction: (db: unknown, callback: (tx: typeof mocks.transaction) => unknown) =>
     mocks.runTransaction(db, callback),
+  serverTimestamp: () => mocks.serverTimestamp(),
 }));
 
 import { deliverInspectionMutation } from './inspectionOutboxAdapter';
@@ -262,7 +264,7 @@ describe('Inspection outbox adapter', () => {
     });
   });
 
-  test('deletes an Inspection log and acknowledges an absent retry', async () => {
+  test('writes a versioned Inspection log tombstone and acknowledges retries without physical deletion', async () => {
     const operation = {
       ...base,
       entityType: 'inspectionLog' as const,
@@ -271,18 +273,51 @@ describe('Inspection outbox adapter', () => {
       payload: { vehicleId: 'remote-vehicle-1' },
     };
     mocks.state.exists = true;
-    mocks.state.data = { userId: 'account-1', vehicleId: 'remote-vehicle-1' };
+    mocks.state.data = {
+      userId: 'account-1', vehicleId: 'remote-vehicle-1',
+      createOperationId: 'log-create', isDeleted: false,
+    };
     await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
       alreadyApplied: false,
     });
-    expect(mocks.transaction.delete).toHaveBeenCalled();
+    expect(mocks.transaction.set).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        isDeleted: true,
+        updatedAt: 'server-timestamp',
+        lastMutationOperationId: operation.operationId,
+      }),
+      { mergeFields: ['isDeleted', 'updatedAt', 'lastMutationOperationId'] },
+    );
+    expect(mocks.transaction.delete).not.toHaveBeenCalled();
 
-    mocks.state.exists = false;
+    mocks.state.data = {
+      userId: 'account-1', vehicleId: 'remote-vehicle-1',
+      createOperationId: 'log-create', isDeleted: true,
+      lastMutationOperationId: operation.operationId,
+    };
     await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
       status: 'acknowledged',
       alreadyApplied: true,
     });
+
+    const missingDelete = { ...operation, operationId: 'delete-missing-log' };
+    mocks.state.exists = false;
+    await expect(deliverInspectionMutation({} as never, missingDelete)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: false,
+    });
+    expect(mocks.transaction.set).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: 'account-1',
+        vehicleId: 'remote-vehicle-1',
+        isDeleted: true,
+        updatedAt: 'server-timestamp',
+        lastMutationOperationId: missingDelete.operationId,
+      }),
+    );
   });
 
   test('rejects Invalid Date and classifies validation, ownership and transient errors', async () => {
