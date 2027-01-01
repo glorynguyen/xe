@@ -159,5 +159,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(checklistDocument.fields.checkedItems.mapValue.fields).toEqual({
     b: { booleanValue: true },
   });
-  expect(logSnapshot.status()).toBe(404);
+  expect(logSnapshot.ok()).toBe(true);
+  const logDocument = await logSnapshot.json();
+  expect(logDocument.fields.isDeleted.booleanValue).toBe(true);
+  expect(logDocument.fields.lastMutationOperationId.stringValue).toBe(`log-delete-${uniqueId}`);
+  expect(logDocument.fields.updatedAt.timestampValue).toBeTruthy();
 });
