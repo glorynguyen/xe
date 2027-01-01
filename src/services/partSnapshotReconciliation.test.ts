@@ -211,6 +211,24 @@ describe('Parts snapshot validation and dependency guards', () => {
     expect(await partsTable.get('valid-after-invalid')).toBeDefined();
   });
 
+  test('does not materialize a Part beneath a tombstoned Vehicle identity', async () => {
+    const vehicleId = await seedVehicle();
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'parts-vehicle-remote'])
+      .modify({ remoteDeleted: true });
+
+    const result = await reconcilePartSnapshots(userId, [snapshot()]);
+
+    expect(result.skippedUnmapped).toBe(1);
+    expect(await vehiclesTable.get(vehicleId)).toBeDefined();
+    expect(await partsTable.get('part-remote-id')).toBeUndefined();
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'part', 'part-remote-id'])
+      .first()).toBeUndefined();
+  });
+
   test('does not materialize a child beneath a deleting Vehicle parent', async () => {
     const vehicleId = await seedVehicle();
     await vehiclesTable.update(vehicleId, { lifecycle: 'deleting' });
