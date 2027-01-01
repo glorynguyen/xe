@@ -55,7 +55,7 @@ Firebase Emulator and browser regression coverage must prove:
 - owner can reserve an active Vehicle and revision increments once;
 - non-owner cannot reserve another account's Vehicle;
 - a deleting Vehicle cannot be updated or returned to normal UI reads;
-- child create/update is rejected after reservation in all eight Vehicle-scoped child collections;
+- child creates are rejected after reservation in all eight Vehicle-scoped child collections; the Rules suite also exercises update rejection for oilChanges, maintenanceRecords, reminderTypes, inspectionChecklistStates, inspectionLogs, and vehicleDocuments. Fuel Record and Parts updates use the same shared active-parent guard, but do not yet have a dedicated post-reservation update regression case;
 - owner child deletes remain allowed after reservation;
 - more than 450 children drain in bounded batches and are re-queried;
 - retry reuses the stored operation ID and does not increment revision again;
