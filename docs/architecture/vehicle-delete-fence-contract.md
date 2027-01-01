@@ -32,12 +32,12 @@ The Firestore Vehicle provider performs these steps:
 
 1. Read the parent in a transaction and verify the authenticated account owns it.
 2. If active, atomically create the tombstone. If already deleting, reuse its persisted operation ID; never replace it.
-3. Drain `oilChanges`, `maintenanceRecords`, Vehicle-scoped `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, and `vehicleDocuments`.
+3. Drain all eight Vehicle-scoped child collections: `oilChanges`, `maintenanceRecords`, Vehicle-scoped `reminderTypes`, `inspectionChecklistStates`, `inspectionLogs`, `vehicleDocuments`, `fuelRecords`, and Vehicle-scoped `parts`.
 4. Scope every query by both `userId` and `vehicleId`; query both string and canonical numeric legacy ID representations.
 5. Delete at most 450 documents per batch, await commits, and re-query until each collection is empty.
 6. Never delete the Vehicle parent. If the app closes or a batch fails, the next Vehicle subscription sees the tombstone and resumes cleanup with the same operation ID.
 
-The UI provider filters tombstones from ordinary Vehicle lists. Child writes are fenced by Rules immediately after the tombstone transaction commits. Child deletes remain owner-authorized.
+The UI provider filters tombstones from ordinary Vehicle lists. Child writes are fenced by Rules immediately after the tombstone transaction commits. Child deletes remain owner-authorized. Account-wide Parts and user-wide ReminderTypes are not included in a Vehicle cascade.
 
 ## Limitations and operational notes
 
@@ -45,21 +45,21 @@ The UI provider filters tombstones from ordinary Vehicle lists. Child writes are
 - The cleanup is client-driven. If the owner never opens the app again after an interrupted cleanup, remaining child documents can remain until the owner returns and cleanup resumes.
 - Firestore Rules do not guarantee that a malicious or obsolete client will execute cleanup; they guarantee that it cannot add/update Vehicle-bound child data after the tombstone.
 - This design does not claim a cross-collection transaction or exactly-once delivery.
-- Fuel, Parts, and receipt-photo blobs remain outside the established remote cascade.
-- The existing IndexedDB local cascade remains a separate offline-first operation. The outbox replay worker is not enabled by this change.
+- Fuel Records and Vehicle-scoped Parts are included in the remote Vehicle cascade. Receipt-photo binary blobs remain outside this Firestore child-document cascade and follow their separate durable cleanup lifecycle.
+- The local IndexedDB Vehicle cascade is a separate offline-first transaction. Authenticated Vehicle and child mutations are journaled through the account outbox; remote parent tombstoning and cloud child draining remain the Firestore provider's responsibility.
 
 ## Verification contract
 
-Firebase Emulator coverage must prove:
+Firebase Emulator and browser regression coverage must prove:
 
 - owner can reserve an active Vehicle and revision increments once;
 - non-owner cannot reserve another account's Vehicle;
 - a deleting Vehicle cannot be updated or returned to normal UI reads;
-- child create/update is rejected after reservation in all six cascade collections;
+- child creates are rejected after reservation in all eight Vehicle-scoped child collections; the Rules suite also exercises update rejection for oilChanges, maintenanceRecords, reminderTypes, inspectionChecklistStates, inspectionLogs, and vehicleDocuments. Fuel Record and Parts updates use the same shared active-parent guard, but do not yet have a dedicated post-reservation update regression case;
 - owner child deletes remain allowed after reservation;
 - more than 450 children drain in bounded batches and are re-queried;
 - retry reuses the stored operation ID and does not increment revision again;
-- user-wide reminder types and other accounts' records remain untouched;
+- user-wide reminder types, account-wide Parts, and other accounts' records remain untouched;
 - direct client parent deletion is denied for owners and admins.
 
 ## Decision record
