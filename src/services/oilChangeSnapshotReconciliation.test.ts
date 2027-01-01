@@ -285,6 +285,32 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(tombstoneIdentity?.remoteDeleted).toBe(true);
   });
 
+  test('does not materialize Oil Change snapshots when the parent Vehicle identity is tombstoned', async () => {
+    const vehicleId = await seedVehicle();
+    const localId = await addOilChange({
+      userId, vehicleId, date, odometer: 10000, notes: 'Oil change', createdAt,
+    });
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'oil-vehicle-remote'])
+      .modify({ remoteDeleted: true });
+
+    const result = await reconcileOilChangeSnapshots(userId, [snapshot()]);
+    const childIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'oilChange', 'oil-remote-doc'])
+      .first();
+
+    expect(result.skippedUnmapped).toBe(1);
+    expect(result.inserted).toBe(0);
+    expect(result.updated).toBe(0);
+    expect(await oilChangesTable.get(localId)).toMatchObject({
+      userId, vehicleId, odometer: 10000, notes: 'Oil change',
+    });
+    expect(await oilChangesTable.where('userId').equals(userId).count()).toBe(1);
+    expect(childIdentity).toBeUndefined();
+  });
+
   test('supports Firestore Timestamp, string and numeric dates and skips nonnumeric identity mappings', async () => {
     await seedVehicle();
     const timestampLike = { toDate: () => createdAt };
