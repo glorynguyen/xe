@@ -236,12 +236,10 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
 
     if (!date) { stats.skippedInvalid++; return; }
 
-    // An absence-derived tombstone does not advance the server revision. It may
-    // retain the last active revision, but its provenance lets a later authoritative
-    // active snapshot repair it. A remote tombstone carries a delete revision and
-    // rejects older (or unversioned legacy) active snapshots.
-    if (identity?.remoteDeleted === true && identity.remoteDeletedSource === 'remote-tombstone' &&
-        (identity.remoteRevision === undefined || revision === undefined || revision <= identity.remoteRevision)) {
+    // Complete-snapshot absence is provisional and may be repaired by an
+    // equal/newer active snapshot. Authoritative remote tombstones, and legacy
+    // tombstones with unknown provenance, remain terminal for this document ID.
+    if (identity?.remoteDeleted === true && identity.remoteDeletedSource !== 'snapshot-absence') {
       stats.skippedStale++; return;
     }
     if (identity?.remoteRevision !== undefined && revision !== undefined &&

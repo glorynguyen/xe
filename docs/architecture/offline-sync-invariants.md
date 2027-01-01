@@ -33,8 +33,8 @@ changes are part of this architecture.
    Child deletes use durable tombstones; Vehicle cascade is the only physical child-delete
    path. Inspection checklist/log adapters use owner/parent checks, stable operation receipts,
    and timestamp ordering for checklist upserts/deletes. Inspection Log deletes retain a
-   Firestore tombstone with a server-assigned `updatedAt` watermark; an older active snapshot
-   cannot reverse it. An absence-derived local tombstone does not advance the server revision and may be
+   Firestore tombstone with a server-assigned `updatedAt` watermark; no later active snapshot
+   can reverse the same remote document ID. An absence-derived local tombstone does not advance the server revision and may be
    repaired by a later server-confirmed active document, preventing a delayed cross-tab
    complete snapshot from permanently hiding a log that still exists remotely. Inspection
    and all supported vehicle-data snapshots are materialized into Dexie only after
