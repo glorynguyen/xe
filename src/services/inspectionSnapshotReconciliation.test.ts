@@ -422,14 +422,14 @@ describe('Inspection snapshot reconciliation', () => {
     expect((await inspectionLogsTable.get('log-cloud'))?.vehicleName).toBe('Local');
   });
 
-  test('an unversioned local absence tombstone is repaired by an active server document and preserves pending intent', async () => {
+  test('an explicit remote-removal tombstone blocks stale active snapshots and preserves pending intent', async () => {
     await seedVehicle();
     await materializeInspectionLogSnapshot('user-1', log());
     expect((await removeInspectionLogSnapshot('user-1', 'log-cloud')).deleted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
     expect((await materializeInspectionLogSnapshot('user-1', log({
       updatedAt: new Date('2026-01-03T00:00:00.000Z'),
-    }))).inserted).toBe(1);
+    }))).skippedStale.toBe(1);
     await materializeInspectionLogSnapshot('user-1', log({}, 'pending-log'));
     await syncOutboxTable.add({
       sequence: 3, operationId: 'pending-delete', userId: 'user-1', entityType: 'inspectionLog',
