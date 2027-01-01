@@ -286,4 +286,82 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       expect.objectContaining({ name: 'Local pending edit' }),
     );
   });
+
+  test('allows an acknowledged outbox operation to converge from an authoritative snapshot', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Previously synced name',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'acknowledged-update',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Server value' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'acknowledged',
+      attemptCount: 1,
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Authoritative server value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
+        expect.objectContaining({ name: 'Authoritative server value' }),
+      );
+    });
+  });
+
+  test('logs snapshot materialization failures without leaving a partial identity', async () => {
+    const error = new Error('invalid snapshot payload');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'invalid-type',
+          data: () => { throw error; },
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to persist ReminderType cloud snapshot:',
+        error,
+      );
+    });
+
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+    expect(await reminderTypesTable.toArray()).toHaveLength(0);
+    consoleError.mockRestore();
+  });
+
 });
