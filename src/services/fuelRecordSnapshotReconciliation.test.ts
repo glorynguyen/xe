@@ -273,4 +273,29 @@ describe('Fuel Record snapshot reconciliation', () => {
     const collision = await reconcileFuelRecordSnapshots(userId, [snapshot({}, 'collision-fuel')]);
     expect(collision.skippedInvalid).toBe(1);
     expect(await fuelRecordsTable.get('collision-fuel')).toBeUndefined();
-  });});
+  });
+
+  test('allows snapshots past superseded Fuel Record intents', async () => {
+    const vehicleId = await seedVehicle();
+    await fuelRecordsTable.add({
+      id: 'fuel-local-id', userId, vehicleId: String(vehicleId), date,
+      odometer: 11000, liters: 40, fullTank: true, createdAt,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'fuelRecord', localId: 'fuel-local-id',
+      remoteId: 'fuel-remote-id', remoteRevision: 1, createdAt, updatedAt: createdAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'fuel-superseded-update', userId, entityType: 'fuelRecord',
+      localId: 'fuel-local-id', remoteId: 'fuel-remote-id', operationType: 'update',
+      payload: { odometer: 11000 }, createdAt, status: 'superseded', attemptCount: 0,
+    });
+
+    const result = await reconcileFuelRecordSnapshots(userId, [
+      snapshot({ odometer: 12000, revision: 2 }),
+    ]);
+    expect(result.skippedPending).toBe(0);
+    expect(result.updated).toBe(1);
+    expect((await fuelRecordsTable.get('fuel-local-id'))?.odometer).toBe(12000);
+  });
+});

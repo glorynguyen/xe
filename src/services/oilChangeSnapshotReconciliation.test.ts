@@ -330,4 +330,29 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     ]);
     expect(invalidIdentity.skippedInvalid).toBe(1);
   });
+  test('allows snapshots past superseded Oil Change intents', async () => {
+    const vehicleId = await seedVehicle();
+    const localId = await addOilChange({
+      userId, vehicleId, date, odometer: 11000, notes: 'Local edit', createdAt,
+      syncRevision: 1,
+    });
+    await syncIdentityMapTable.add({
+      userId, entityType: 'oilChange', localId: String(localId),
+      remoteId: 'oil-remote-doc', remoteRevision: 1, createdAt, updatedAt: createdAt,
+    });
+    await syncOutboxTable.add({
+      operationId: 'oil-superseded-update', userId, entityType: 'oilChange',
+      localId: String(localId), remoteId: 'oil-remote-doc', operationType: 'update',
+      payload: { odometer: 11000 }, baseRevision: 1, createdAt,
+      status: 'superseded', attemptCount: 0,
+    });
+
+    const result = await reconcileOilChangeSnapshots(userId, [
+      snapshot({ odometer: 12000, revision: 2 }),
+    ]);
+    expect(result.skippedPending).toBe(0);
+    expect(result.updated).toBe(1);
+    expect((await oilChangesTable.get(localId))?.odometer).toBe(12000);
+  });
+
 });
