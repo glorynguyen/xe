@@ -170,7 +170,7 @@ export async function reconcileFuelRecordSnapshots(
             result.skippedPending++;
             continue;
           }
-          if (identity?.remoteDeleted && !parsed.remoteDeleted) {
+          if (identity?.remoteDeleted && identity.remoteDeletedSource !== 'snapshot-absence' && !parsed.remoteDeleted) {
             result.skippedStale++;
             continue;
           }
@@ -223,6 +223,7 @@ export async function reconcileFuelRecordSnapshots(
             remoteId: snapshot.id,
             remoteRevision: parsed.revision,
             remoteDeleted: parsed.remoteDeleted,
+            remoteDeletedSource: parsed.remoteDeleted ? 'remote-tombstone' as const : undefined,
             createdAt: identity?.createdAt ?? timestamp,
             updatedAt: timestamp,
           };
@@ -255,6 +256,7 @@ export async function reconcileFuelRecordSnapshots(
         await syncIdentityMapTable.put({
           ...identity,
           remoteDeleted: true,
+          remoteDeletedSource: 'snapshot-absence' as const,
           updatedAt: new Date(now.getTime()),
         });
       }
