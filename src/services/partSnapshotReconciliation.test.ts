@@ -149,19 +149,36 @@ describe('Parts snapshot reconciliation', () => {
     expect(resurrect.skippedStale).toBe(1);
     expect(await partsTable.get('part-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(4);
   });
 
-  test('treats absence from a complete server snapshot as remote deletion', async () => {
+  test('repairs an absence-derived tombstone when another tab confirms the active document', async () => {
     await seedVehicle();
     await reconcilePartSnapshots(userId, [snapshot()]);
-    const result = await reconcilePartSnapshots(userId, []);
-    const identity = await syncIdentityMapTable
+    const absent = await reconcilePartSnapshots(userId, []);
+    const tombstone = await syncIdentityMapTable
       .where('[userId+entityType+remoteId]')
       .equals([userId, 'part', 'part-remote-id'])
       .first();
-    expect(result.deleted).toBe(1);
-    expect(identity?.remoteDeleted).toBe(true);
+    expect(absent.deleted).toBe(1);
+    expect(tombstone).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: 1,
+    });
+    expect(await partsTable.get('part-remote-id')).toBeUndefined();
+
+    const repaired = await reconcilePartSnapshots(userId, [snapshot()]);
+    const active = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'part', 'part-remote-id'])
+      .first();
+    expect(repaired.skippedStale).toBe(0);
+    expect(repaired.inserted).toBe(1);
+    expect(await partsTable.get('part-remote-id')).toBeDefined();
+    expect(active?.remoteDeleted).toBe(false);
+    expect(active?.remoteDeletedSource).toBeUndefined();
   });
 
   test('does not overwrite an unrelated local Part on remote ID collision', async () => {

@@ -189,15 +189,36 @@ describe('Legacy Oil Change snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await oilChangesTable.where('userId').equals(userId).count()).toBe(0);
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(2);
   });
 
-  test('treats absence from a complete server snapshot as remote deletion', async () => {
+  test('repairs an absence-derived tombstone when another tab confirms the active document', async () => {
     await seedVehicle();
     await reconcileOilChangeSnapshots(userId, [snapshot()]);
-    const result = await reconcileOilChangeSnapshots(userId, []);
-    expect(result.deleted).toBe(1);
+    const absent = await reconcileOilChangeSnapshots(userId, []);
+    const tombstone = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'oilChange', 'oil-remote-doc'])
+      .first();
+    expect(absent.deleted).toBe(1);
+    expect(tombstone).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: 1,
+    });
     expect(await oilChangesTable.where('userId').equals(userId).count()).toBe(0);
+
+    const repaired = await reconcileOilChangeSnapshots(userId, [snapshot()]);
+    const active = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'oilChange', 'oil-remote-doc'])
+      .first();
+    expect(repaired.skippedStale).toBe(0);
+    expect(repaired.inserted).toBe(1);
+    expect(await oilChangesTable.where('userId').equals(userId).count()).toBe(1);
+    expect(active?.remoteDeleted).toBe(false);
+    expect(active?.remoteDeletedSource).toBeUndefined();
   });
 
   test('does not adopt ambiguous duplicate legacy rows', async () => {

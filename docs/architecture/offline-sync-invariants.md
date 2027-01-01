@@ -100,8 +100,13 @@ changes are part of this architecture.
   not by accidental global sequence order.
 - **S8 — Snapshot monotonicity:** snapshots from another owner are rejected; snapshots
   cannot overwrite unresolved local intent or lower the local acknowledged revision.
-- **S9 — Deletion monotonicity:** a deleting tombstone is hidden from normal reads and
-  an older active snapshot cannot resurrect it.
+  Complete-snapshot absence is recorded with explicit provenance and does not advance the
+  server revision watermark. A later active snapshot may repair that provisional absence
+  only when its server revision is equal to or newer than the retained watermark.
+- **S9 — Deletion monotonicity:** an authoritative remote tombstone is hidden from normal
+  reads and an active snapshot at the same or an older server revision cannot resurrect it.
+  A snapshot-absence tombstone is provisional and may be repaired by an equal/newer active
+  snapshot. Legacy tombstones with unknown provenance remain fail-closed.
 - **S10 — Ambiguous outcome:** if a request may have reached Firestore but the response
   was lost, retain the durable operation identity and do not falsely acknowledge it.
   Reclaim only after lease expiry and retry idempotently.
@@ -144,6 +149,7 @@ and no unresolved fail-closed legacy lease remaining.
 | Old snapshot after newer local update | Pending intent wins; stale revision cannot overwrite local state | snapshot reconciliation tests |
 | Old active snapshot after delete tombstone | Vehicle remains hidden; tombstone cannot regress | snapshot reconciliation tests |
 | Cross-tab Inspection Log ordering | A stale complete snapshot cannot permanently hide a live log; a versioned remote tombstone rejects an older active snapshot | `inspectionSnapshotReconciliation.test.ts`, Firestore Emulator outbox/rules tests |
+| Cross-tab Fuel, Parts, Oil Change and Vehicle Document snapshots | An absence observed by one tab is provisional; an equal/newer active snapshot from another tab repairs it, while explicit remote tombstones remain revision-fenced | Per-entity snapshot reconciliation tests |
 | Retry deadline | Worker wakes at `nextAttemptAt` without a new user mutation | hook scheduler test |
 | Reminder type created online | Vehicle interval and ReminderType UI IDs agree; Firestore payload keeps remote ID | reminder provider + Vehicle provider tests |
 | One unclaimed local Vehicle | Unrelated cloud Vehicles still materialize; exact unique legacy matches reuse the local key | snapshot reconciliation tests |
@@ -188,6 +194,11 @@ and no unresolved fail-closed legacy lease remaining.
   that cleanup if a tab closes between acknowledgements. Firestore cloud leases fence
   concurrent devices, while local leases fence tabs on one device. This is at-least-once,
   idempotent delivery, not an exactly-once guarantee.
+- Complete-snapshot absence provenance is stored separately from an authoritative remote
+  tombstone for Fuel Records, Parts, legacy Oil Changes, Vehicle Documents, and Inspection
+  Logs. Absence observations preserve the last server revision and can be repaired by an
+  equal/newer active snapshot; explicit remote tombstones remain revision-fenced. Older
+  tombstones without provenance are treated conservatively as authoritative.
 - A legacy `inFlight` operation with no valid lease expiry remains fail-closed because
   the remote outcome cannot be inferred safely. This is a manual-reconciliation state,
   not an automatically recoverable retry.

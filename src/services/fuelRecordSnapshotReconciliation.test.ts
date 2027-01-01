@@ -132,21 +132,37 @@ describe('Fuel Record snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await fuelRecordsTable.get('fuel-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(2);
   });
 
-  test('treats absence from a complete server snapshot as remote deletion', async () => {
+  test('repairs an absence-derived tombstone when another tab confirms the active document', async () => {
     await seedVehicle();
     await reconcileFuelRecordSnapshots(userId, [snapshot()]);
-    const result = await reconcileFuelRecordSnapshots(userId, []);
+    const absent = await reconcileFuelRecordSnapshots(userId, []);
 
-    const identity = await syncIdentityMapTable
+    const tombstone = await syncIdentityMapTable
       .where('[userId+entityType+remoteId]')
       .equals([userId, 'fuelRecord', 'fuel-remote-id'])
       .first();
-    expect(result.deleted).toBe(1);
-    expect(identity?.remoteDeleted).toBe(true);
+    expect(absent.deleted).toBe(1);
+    expect(tombstone).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: 1,
+    });
     expect(await fuelRecordsTable.get('fuel-remote-id')).toBeUndefined();
+
+    const repaired = await reconcileFuelRecordSnapshots(userId, [snapshot()]);
+    const active = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'fuelRecord', 'fuel-remote-id'])
+      .first();
+    expect(repaired.skippedStale).toBe(0);
+    expect(repaired.inserted).toBe(1);
+    expect(await fuelRecordsTable.get('fuel-remote-id')).toBeDefined();
+    expect(active?.remoteDeleted).toBe(false);
+    expect(active?.remoteDeletedSource).toBeUndefined();
   });
 
   test('does not overwrite unrelated local rows on remote ID collision', async () => {
