@@ -1,0 +1,155 @@
+# Entity Sync Inventory and Offline Sync Core Boundary
+
+**Status:** Source-level audit of `main`; implementation and runtime behavior unchanged.
+**Baseline:** `main` at `b63d1f1354801c7bcbdb76844acc3637aa4407d3` (merge of PR #197).
+**Purpose:** Classify each persisted entity by local mutation, durable intent, remote delivery, snapshot reconciliation, domain policy, and verification evidence before defining the portable Offline Sync Core.
+**Relationship:** Complements `offline-sync-invariants.md`, `outbox-replay-contract.md`, and `portable-offline-sync-core-adr.md`. It does not supersede their contracts.
+
+## 1. Audit rules and status vocabulary
+
+This inventory distinguishes code presence from end-to-end proof:
+
+- **Implemented:** a source path exists for the capability.
+- **Covered:** a named automated test exercises the capability. This does not imply every caller or lifecycle permutation is covered.
+- **Partial / gap:** a path exists, but another supported path bypasses it, or a required lifecycle boundary is not yet demonstrated.
+- **Not applicable:** the concern is deliberately handled by a separate subsystem or is not part of this entity's contract.
+- **Unproven:** this source audit did not establish the behavior. Do not infer correctness from a file or adapter existing.
+
+The audit is source-based. It is not a dynamic trace of every UI caller, a production telemetry review, a mobile Safari/PWA smoke test, or a second-application portability proof.
+
+## 2. Current entity inventory
+
+| Entity / aggregate | Local mutation and identity | Durable delivery | Cloud → Dexie reconciliation | Current assessment |
+|---|---|---|---|---|
+| Vehicle | `IndexedDBVehicleProvider`; authenticated create/update/delete persist local row, identity and outbox intent. Numeric local key maps to remote document ID. | `vehicleOutboxAdapter` and separate `vehicleDeleteOutboxAdapter`; revisioned writes, immutable operation receipts, retained deleting parent and child drain. | `FirestoreVehicleProvider` is a one-way server snapshot source; `vehicleSnapshotReconciliation` materializes owner-scoped state and protects pending intent/tombstones. | **Implemented and broadly covered.** Vehicle parent lifecycle/cascade and revision policy are application-specific, not core behavior. |
+| Maintenance Record | `IndexedDBMaintenanceRecordProvider`; local mutation + identity/outbox; vehicle and reminder-type dependencies; photo job intents are written with owning record transaction. Numeric local key maps to remote ID. | `maintenanceRecordOutboxAdapter`; revision/baseRevision, operation receipts, tombstone delete, parent and custom reminder validation. | `FirestoreMaintenanceRecordProvider` is used as a one-way cloud mirror; snapshot materialization is delegated to `maintenanceRecordSnapshotReconciliation`. | **Implemented and broadly covered.** Revision/conflict, reminder dependency, and attachment-reference policy stay in the app. |
+| Custom ReminderType | `IndexedDBReminderTypeProvider` has atomic local mutation + identity/outbox support; local string key maps to remote document ID. | `reminderTypeOutboxAdapter` handles create/update/delete and user-wide vs vehicle-scoped semantics. | `FirestoreReminderTypeProvider` observes cloud data and persists remote snapshots into Dexie. | **Partial — live provider-selection bypass.** `useReminderTypes` still selects `FirestoreReminderTypeProvider` while online. That provider performs direct Firestore create/update/delete instead of journaling the mutation through the Dexie outbox. Therefore not every authenticated UI mutation follows one local-first path. Resolve this before calling ReminderType fully converged or using it as a clean core reference integration. |
+| Inspection Checklist State | `IndexedDBInspectionProvider`; authenticated save/clear writes local state and corresponding outbox intent in a Dexie transaction. Vehicle reference is translated through identity map. | `inspectionOutboxAdapter`; checklist upsert/delete semantics and dependencies are distinct from log semantics. | `inspectionSnapshotSync` listens to complete server-confirmed owner snapshots; `inspectionSnapshotReconciliation` protects unresolved intent and handles absence provenance/timestamp ordering. | **Implemented and covered.** Checklist state is a per-Vehicle state document, not an append-only event ledger. Preserve its timestamp/tombstone contract. |
+| Inspection Log | Same provider, separate create/delete mutation path and stable string identity. | `inspectionOutboxAdapter`; server tombstone and watermark semantics prevent a later active snapshot from reversing an authoritative delete. | Shared Inspection snapshot listener/reconciler; malformed documents must not be treated as absence. | **Implemented and covered.** Log is historical record semantics; do not collapse it into checklist-state behavior. |
+| Vehicle Document | `IndexedDBVehicleDocumentProvider`; Dexie-first CRUD with identity/outbox; vehicle parent dependency. | `vehicleDocumentOutboxAdapter`; revision/receipt/tombstone and parent-delete fence. | `vehicleDocumentSnapshotSync` plus `vehicleDocumentSnapshotReconciliation`; complete server snapshots, monotonic revision watermarks, parent validation. | **Implemented and covered.** Receipt-photo metadata may be present, but the bytes are not transferred by this adapter. |
+| Fuel Record | `IndexedDBFuelRecordProvider`; atomic local create/delete, stable UUID identity and outbox; Vehicle-scoped. | `fuelRecordOutboxAdapter`; revisioned tombstone, owner/parent validation and idempotent receipt. | `fuelRecordSnapshotSync` plus `fuelRecordSnapshotReconciliation`; account runtime subscription. | **Implemented and covered by dedicated IndexedDB/Emulator tests.** Fuel history remains an app-owned entity with Vehicle parent semantics. |
+| Part | `IndexedDBPartProvider`; atomic local create/update/absolute quantity adjustment/delete, identity/outbox; may be Vehicle-scoped or account-wide. | `partOutboxAdapter`; baseRevision and absolute target quantity; stale concurrent writes become conflicts, not replayed increments. | `partSnapshotSync` plus `partSnapshotReconciliation`; account runtime subscription and parent identity validation for Vehicle-scoped rows. | **Implemented and covered by dedicated IndexedDB/Emulator tests.** Inventory quantity/conflict policy is domain-owned; it must not be generalized as a blind counter increment. |
+| Legacy Oil Change | `IndexedDBOilChangeProvider`; Dexie-first CRUD, numeric local IDs retained, explicit identity-map remote IDs and outbox. | `oilChangeOutboxAdapter`; revisioned operation contract and distinct `oilChanges` collection. | `oilChangeSnapshotSync` plus `oilChangeSnapshotReconciliation`; account runtime subscription. | **Implemented and covered.** Remains a distinct legacy entity; no silent conversion into Maintenance Records. Device-local history requires explicit ownership claim. |
+
+### Assessment boundary
+
+“Implemented and covered” means the current integration has provider/adapter/reconciliation paths and corresponding tests in the repository. It does not mean all production UI call sites have been dynamically traced, every mobile lifecycle has been exercised, or the code is already a reusable package.
+
+## 3. Separate persistence and synchronization subsystems
+
+### Receipt photos — separate attachment lifecycle
+
+Receipt-photo blobs are not ordinary outbox payloads and must remain outside the generic JSON operation envelope.
+
+- Blob bytes live in the local `receiptPhotos` table.
+- `receiptPhotoJobs` stores durable upload/delete work, with its own job identity, lease, retry and claim lifecycle.
+- `receiptPhotoWorker` coordinates local jobs with Firestore receipt-photo intents and Firebase Storage operations.
+- Maintenance Record and Vehicle Document operations may carry photo-reference metadata; that metadata alone does not prove cross-device blob availability.
+- The attachment worker has separate ownership/session fencing and reconciliation tests.
+
+**Core relationship:** attachment transfer may reuse generic identity, session, retry, lease, idempotency and diagnostics capabilities, but blob storage, upload/download, reference ownership and cleanup remain a separate application/infrastructure capability.
+
+### System writes — not user-intent CRUD
+
+These workflows mutate Dexie but must not be automatically journaled as ordinary user operations:
+
+- Ownership claim and recovery: `claimUnclaimedLocalData`, `claimLegacyDataForReturningAccount`.
+- Cloud materialization and cache replacement: `downloadCloudDataToLocal`, `clearLocalData`.
+- Historical data migration and default reminder seeding.
+- Dexie schema upgrades.
+
+They require explicit transaction, account-scope and pending-intent protections. A generic table-write interceptor would incorrectly turn materialization, ownership backfills and schema migration into user operations. Before enabling any new entity, audit the exact callers and verify cache replacement cannot erase unresolved outbox intent.
+
+## 4. Cross-cutting protocol already present in the Oil Reminder integration
+
+The following mechanisms are present in the current implementation and are candidates for a portable protocol, subject to contract extraction and tests:
+
+| Concern | Current implementation | Core candidate? | Notes |
+|---|---|---|---|
+| Operation envelope | `SyncOutboxEntry` in `localDb.ts` | Yes | Versioned immutable intent/payload fingerprint should be made explicit in the portable contract; current schema is Dexie-specific. |
+| Operation lifecycle | pending, inFlight, blocked, acknowledged, superseded | Yes | Keep transport-independent states and explicit transitions; entity-specific resolution remains policy. |
+| Eligibility | `outboxEligibility.ts` | Yes | Same-aggregate sequence and explicit operation dependencies are generic scheduling rules. |
+| Claim/lease fencing | `outboxLease.ts` | Yes | The atomic storage implementation is a port adapter; compare-and-set ownership/token/expiry semantics belong in the protocol. |
+| Bounded replay | `syncOutboxWorker.ts` | Yes | Bounded execution and follow-up scheduling are generic; current worker directly imports Firebase, Dexie and entity adapters. |
+| Retry and failure classification | `syncOutboxWorker.ts` | Partly | Backoff and typed outcomes can be generic; Firebase error-code mapping belongs in the Firestore integration. |
+| Session fencing | `authSession.ts` + worker | Yes | Core should consume a SessionProvider capability/generation, not import Firebase Auth or assume UID alone identifies a session. |
+| Remote idempotency | Entity adapters and immutable receipts | Contract only | Core requires stable operation identity and a receipt contract; receipt document layout and validation are transport/application-owned. |
+| Diagnostics | Worker result counters and persisted error fields | Partly | Define structured redacted events; do not move app logs or payloads into a generic core unchanged. |
+| Contract/fault tests | Entity-specific tests and reference model | Yes | A reusable adapter contract suite is not yet established as an independent portable test package. |
+
+## 5. Application policies that must stay outside the core
+
+The following are not generic sync-engine responsibilities:
+
+- Aggregate/entity schemas, payload validation and authorization expectations.
+- Local-to-remote identity mapping and legacy identity recovery.
+- Parent/child relationships, Vehicle deletion reservation, cascade and late-child fencing.
+- Base revisions, mutation receipts, tombstone meaning and snapshot-absence provenance.
+- Conflict classification and user-visible discard/rebase policy.
+- ReminderType user-wide vs Vehicle-scoped behavior.
+- Inspection checklist state vs Inspection Log semantics.
+- Parts absolute quantity adjustment and stale revision policy.
+- Legacy Oil Change preservation and explicit ownership claim.
+- Receipt-photo reference and blob lifecycle.
+
+The core must not contain names or branches for Vehicle, Fuel Record, Parts, Maintenance Record, Inspection, Firestore collections, Dexie tables, or restaurant-specific concepts.
+
+## 6. Infrastructure capabilities to define as ports
+
+The ADR's proposed ports remain the right direction. Define contracts from the current behavior rather than extracting the current files directly:
+
+1. **OutboxStore:** append inside the caller's local transaction; scan eligible work; claim, renew, release, acknowledge, retry, block and resolve with compare-and-set fencing.
+2. **SessionProvider:** principal/owner scope plus session generation; tenant and location scope must be distinct from actor identity and device identity.
+3. **RemoteOperationAdapter:** typed delivery outcome — acknowledged receipt, retryable, ambiguous, conflict, or permanent rejection.
+4. **ReceiptStore / idempotency:** immutable operation identity and payload fingerprint mapped to one owner-scoped logical remote effect.
+5. **Clock and ID generator:** injectable deterministic implementations for tests.
+6. **Scheduler/connectivity signal:** startup, reconnect, retry deadline and bounded continuation; scheduling is not the source of truth.
+7. **Diagnostics sink:** structured, redacted lifecycle events.
+8. **Local transaction boundary:** the application must atomically commit its domain mutation, identity mapping and outbox intent. Do not pretend the core can create a cross-database transaction.
+
+The current implementation has one authenticated UID scope and an in-memory auth session generation. The ADR's restaurant portability requirement is broader: tenant/organization, location, actor, device and session must be modeled as distinct concepts where the consuming application requires them. Do not infer that a Firebase UID is a universal tenant or actor model.
+
+## 7. Verified gaps and next gates
+
+### G1 — Unify ReminderType mutation routing
+
+- Make authenticated UI CRUD use one Dexie-first mutation path regardless of connectivity, with Firestore as snapshot/remote delivery only.
+- Retain built-in default reminder types as local definitions, not outbox operations.
+- Add a regression that exercises create/update/delete while online and offline and asserts exactly one local mutation/outbox intent and no direct UI Firestore write path.
+- Verify custom Vehicle-scoped types preserve the Vehicle dependency and user-wide types remain unscoped.
+
+### G2 — Complete caller and system-writer audit
+
+- Search all direct writes to each Dexie table, not just public hooks/providers.
+- Trace UI and background callers for create/update/delete/import/bulk actions.
+- Separately classify claim, recovery, cloud download, cache clear, migration, default seed and schema-upgrade writes.
+- Verify every destructive cache path preserves or explicitly resolves pending operations.
+
+### G3 — Normalize entity contracts without flattening domain semantics
+
+- For each entity, document operation kinds, immutable payload fields, identity rules, dependency rules, revision/watermark, delete semantics, conflict outcomes and snapshot completeness requirements.
+- Keep Checklist State and Inspection Log separate.
+- Keep Parts quantity adjustment as absolute target + base revision.
+- Keep legacy Oil Change separate from Maintenance Record.
+- Keep Vehicle parent cascade and all child ownership rules in the application adapter.
+
+### G4 — Prove reusable ports with the existing implementation
+
+- Define port interfaces against observed production behavior.
+- Build reusable adapter contract tests and run them against the current Dexie/Firestore integration.
+- Add deterministic faults before send, after remote commit/before response, and after response/before local acknowledgement.
+- Exercise separate browser contexts, same-UID re-login, account switch during request, queue beyond batch limit, expired lease and restart.
+- Preserve current integration behavior during a one-operation-family-at-a-time strangler migration.
+
+### G5 — Second-domain proof before public package maturity
+
+- Prove a small restaurant vertical slice with tenant/location, actor, device and session separated.
+- Model inventory as append-only business movements (receive, consume, waste, transfer, count adjustment), not generic quantity increments.
+- Keep payment authorization/capture/refund outside generic offline replay unless a separate provider-specific idempotency and compliance contract is reviewed.
+- Demonstrate a materially different local store or remote transport without adding application-specific branches to the core.
+
+## 8. Extraction decision
+
+**Do not extract a package yet.** The current integration is a strong proving ground and contains reusable protocol candidates, but the core boundary is not yet demonstrated by independent ports and contract tests. ReminderType's online mutation bypass is a concrete integration inconsistency that should be closed first. Then complete the dynamic write-path/system-writer audit, finalize per-entity contracts, and validate the ports against the existing implementation before moving any engine code.
+
+This inventory makes no runtime, schema, Firestore Rules, index, Storage, Hosting, production-data or deployment changes.
