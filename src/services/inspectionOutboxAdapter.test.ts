@@ -320,6 +320,27 @@ describe('Inspection outbox adapter', () => {
     );
   });
 
+  test('does not create an Inspection Log tombstone after Vehicle cascade reservation', async () => {
+    const operation = {
+      ...base,
+      entityType: 'inspectionLog' as const,
+      remoteId: 'inspection-log-uuid',
+      operationType: 'delete' as const,
+      payload: { vehicleId: 'remote-vehicle-1' },
+    };
+    mocks.state.exists = false;
+    mocks.vehicleState.data = {
+      userId: 'account-1',
+      lifecycle: 'deleting',
+      deleteOperationId: 'vehicle-delete-op',
+    };
+    await expect(deliverInspectionMutation({} as never, operation)).resolves.toEqual({
+      status: 'acknowledged',
+      alreadyApplied: true,
+    });
+    expect(mocks.transaction.set).not.toHaveBeenCalled();
+  });
+
   test('rejects Invalid Date and classifies validation, ownership and transient errors', async () => {
     await expect(deliverInspectionMutation({} as never, {
       ...base,
