@@ -1,44 +1,38 @@
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  onSnapshot,
-  getDocs,
-} from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ReminderType } from '../../types';
-import { IReminderTypeProvider, ReminderTypeData } from './types';
-import { cleanData } from '../../utils/cleanData';
-import localDb, { reminderTypesTable, syncIdentityMapTable, vehiclesTable } from '../localDb';
-import { resolveVehicleIdentity, toLocalVehicleId } from '../vehicleIdentity';
+import localDb, {
+  reminderTypesTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
+} from '../localDb';
 
-export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
-  private userId: string;
+/**
+ * Firestore is an inbound snapshot source only. User mutations must go through
+ * IndexedDBReminderTypeProvider so local state and durable outbox intent commit
+ * together before the account worker delivers them.
+ */
+export class FirestoreReminderTypeSnapshotProvider {
+  private readonly userId: string;
 
   constructor(userId: string) {
     if (!userId) {
-      throw new Error('FirestoreReminderTypeProvider requires a user ID.');
+      throw new Error('FirestoreReminderTypeSnapshotProvider requires a user ID.');
     }
     this.userId = userId;
   }
 
-  private async persistRemoteType(
-    remoteId: string,
-    data: Record<string, unknown>,
-  ): Promise<string> {
-    return localDb.transaction(
+  private async persistRemoteType(remoteId: string, data: Record<string, unknown>): Promise<void> {
+    await localDb.transaction(
       'rw',
-      [reminderTypesTable, syncIdentityMapTable, vehiclesTable],
+      [reminderTypesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
       async () => {
         const existing = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
           .equals([this.userId, 'reminderType', remoteId])
           .first();
         const localId = existing?.localId ?? remoteId;
+
         if (!existing) {
           const now = new Date();
           await syncIdentityMapTable.add({
@@ -50,6 +44,17 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
             updatedAt: now,
           });
         }
+
+        const unresolvedOperations = await syncOutboxTable
+          .where('userId')
+          .equals(this.userId)
+          .filter((operation) =>
+            operation.entityType === 'reminderType' &&
+            operation.localId === localId &&
+            operation.status !== 'acknowledged',
+          )
+          .toArray();
+
         let localVehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : undefined;
         if (localVehicleId) {
           const vehicleIdentity = await syncIdentityMapTable
@@ -58,19 +63,29 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
             .first();
           if (vehicleIdentity) localVehicleId = vehicleIdentity.localId;
         }
-        await reminderTypesTable.put({
-          id: localId,
-          userId: this.userId,
-          name: String(data.name ?? ''),
-          icon: typeof data.icon === 'string' ? data.icon : undefined,
-          isCustom: true,
-          vehicleId: localVehicleId,
-          defaultIntervalKm: typeof data.defaultIntervalKm === 'number' ? data.defaultIntervalKm : undefined,
-          defaultIntervalDays: typeof data.defaultIntervalDays === 'number' ? data.defaultIntervalDays : undefined,
-        });
-        // If the Vehicle snapshot arrived before this ReminderType identity,
-        // normalize its interval key now so the live UI never waits for another
-        // Firestore Vehicle snapshot to make the custom type visible.
+
+        // A cloud snapshot must never overwrite an unresolved local mutation.
+        // The local row already contains the user's intended state; the outbox
+        // worker will deliver it and the next authoritative snapshot can converge.
+        if (unresolvedOperations.length === 0) {
+          await reminderTypesTable.put({
+            id: localId,
+            userId: this.userId,
+            name: String(data.name ?? ''),
+            icon: typeof data.icon === 'string' ? data.icon : undefined,
+            isCustom: true,
+            vehicleId: localVehicleId,
+            defaultIntervalKm: typeof data.defaultIntervalKm === 'number'
+              ? data.defaultIntervalKm
+              : undefined,
+            defaultIntervalDays: typeof data.defaultIntervalDays === 'number'
+              ? data.defaultIntervalDays
+              : undefined,
+          });
+        }
+
+        // Vehicle snapshots can arrive before the ReminderType identity. Keep
+        // interval keys canonical even when the type row has pending local intent.
         if (localId !== remoteId) {
           const vehicles = await vehiclesTable.where('userId').equals(this.userId).toArray();
           for (const vehicle of vehicles) {
@@ -82,147 +97,41 @@ export class FirestoreReminderTypeProvider implements IReminderTypeProvider {
             await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
           }
         }
-        return localId;
       },
     );
   }
 
-  private async resolveRemoteTypeId(id: string): Promise<{ localId: string; remoteId: string }> {
-    const byLocalId = await syncIdentityMapTable
-      .where('[userId+entityType+localId]')
-      .equals([this.userId, 'reminderType', id])
-      .first();
-    if (byLocalId) return { localId: byLocalId.localId, remoteId: byLocalId.remoteId };
-
-    const byRemoteId = await syncIdentityMapTable
-      .where('[userId+entityType+remoteId]')
-      .equals([this.userId, 'reminderType', id])
-      .first();
-    if (byRemoteId) return { localId: byRemoteId.localId, remoteId: byRemoteId.remoteId };
-    // Firestore-created legacy types use their document ID as the canonical key.
-    return { localId: id, remoteId: id };
-  }
-
-  public getReminderTypes(
-    onUpdate: (data: ReminderType[]) => void,
-    vehicleId?: string,
-  ): () => void {
+  public subscribeRemoteSnapshots(): () => void {
     let unsubscribe = () => {};
     let cancelled = false;
+
     void (async () => {
       try {
-        const identity = vehicleId
-          ? await resolveVehicleIdentity(this.userId, vehicleId)
-          : null;
-        if (cancelled) return;
-        const q = query(collection(db, 'reminderTypes'), where('userId', '==', this.userId));
-        unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+        const q = query(
+          collection(db, 'reminderTypes'),
+          where('userId', '==', this.userId),
+        );
+        const stop = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
           if (snapshot.metadata.fromCache) return;
           void Promise.all(snapshot.docs.map(async (item) => {
-            const data = item.data();
-            const mapped = {
-              id: await this.persistRemoteType(item.id, data),
-              name: data.name,
-              icon: data.icon,
-              isCustom: true,
-              vehicleId: data.vehicleId,
-              defaultIntervalKm: data.defaultIntervalKm,
-              defaultIntervalDays: data.defaultIntervalDays,
-            } as ReminderType;
-            return data.vehicleId ? toLocalVehicleId(this.userId, mapped) : mapped;
-          })).then((types) => {
-            onUpdate(identity
-              ? types.filter((type) => !type.vehicleId || type.vehicleId === identity.localId)
-              : types);
-          }).catch((error) => console.error('Unable to normalize reminder Vehicle references:', error));
+            await this.persistRemoteType(item.id, item.data());
+          })).catch((error) => {
+            console.error('Unable to persist ReminderType cloud snapshot:', error);
+          });
         });
+        if (cancelled) {
+          stop();
+        } else {
+          unsubscribe = stop;
+        }
       } catch (error) {
-        console.error('Unable to resolve reminder Vehicle filter:', error);
-        onUpdate([]);
+        console.error('Unable to subscribe to ReminderType cloud snapshots:', error);
       }
     })();
+
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }
-
-  public async getAll(vehicleId?: string): Promise<ReminderType[]> {
-    const identity = vehicleId
-      ? await resolveVehicleIdentity(this.userId, vehicleId)
-      : null;
-    const q = query(collection(db, 'reminderTypes'), where('userId', '==', this.userId));
-    const snapshot = await getDocs(q);
-    const types = await Promise.all(snapshot.docs.map(async (item) => {
-      const data = item.data();
-      const mapped = {
-        id: await this.persistRemoteType(item.id, data),
-        name: data.name,
-        icon: data.icon,
-        isCustom: true,
-        vehicleId: data.vehicleId,
-        defaultIntervalKm: data.defaultIntervalKm,
-        defaultIntervalDays: data.defaultIntervalDays,
-      } as ReminderType;
-      return data.vehicleId ? toLocalVehicleId(this.userId, mapped) : mapped;
-    }));
-    return identity
-      ? types.filter((type) => !type.vehicleId || type.vehicleId === identity.localId)
-      : types;
-  }
-
-  public async getById(id: string): Promise<ReminderType | null> {
-    const identity = await this.resolveRemoteTypeId(id);
-    const docRef = doc(db, 'reminderTypes', identity.remoteId);
-    const snapshot = await import('firebase/firestore').then((m) => m.getDoc(docRef));
-
-    if (!snapshot.exists()) return null;
-
-    const data = snapshot.data();
-    // Verify ownership
-    if (data.userId !== this.userId) return null;
-
-    const mapped = {
-      id: await this.persistRemoteType(snapshot.id, data),
-      name: data.name,
-      icon: data.icon,
-      isCustom: true,
-      vehicleId: data.vehicleId,
-      defaultIntervalKm: data.defaultIntervalKm,
-      defaultIntervalDays: data.defaultIntervalDays,
-    } as ReminderType;
-    return data.vehicleId ? toLocalVehicleId(this.userId, mapped) : mapped;
-  }
-
-  public async create(typeData: ReminderTypeData): Promise<string> {
-    const identity = typeData.vehicleId !== undefined
-      ? await resolveVehicleIdentity(this.userId, typeData.vehicleId)
-      : null;
-    const remoteData = identity ? { ...typeData, vehicleId: identity.remoteId } : typeData;
-    const docRef = await addDoc(
-      collection(db, 'reminderTypes'),
-      cleanData({
-        ...remoteData,
-        userId: this.userId,
-        isCustom: true,
-      }),
-    );
-    return this.persistRemoteType(docRef.id, typeData as unknown as Record<string, unknown>);
-  }
-
-  public async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> {
-    const identity = await this.resolveRemoteTypeId(id);
-    const remoteUpdates = updates.vehicleId !== undefined
-      ? { ...updates, vehicleId: (await resolveVehicleIdentity(this.userId, updates.vehicleId)).remoteId }
-      : updates;
-    await updateDoc(doc(db, 'reminderTypes', identity.remoteId), cleanData(remoteUpdates));
-    const existing = await reminderTypesTable.get(identity.localId);
-    if (existing) await reminderTypesTable.update(identity.localId, updates);
-  }
-
-  public async delete(id: string): Promise<void> {
-    const identity = await this.resolveRemoteTypeId(id);
-    await deleteDoc(doc(db, 'reminderTypes', identity.remoteId));
-    await reminderTypesTable.delete(identity.localId);
   }
 }
