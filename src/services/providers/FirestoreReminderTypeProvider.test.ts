@@ -339,7 +339,10 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
   test('rolls back the identity when snapshot row materialization fails', async () => {
     const error = new Error('local ReminderType write failed');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockRejectedValue(error);
+    const rejectWrite = () => {
+      throw error;
+    };
+    reminderTypesTable.hook('creating').subscribe(rejectWrite);
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
         metadata: { fromCache: false },
@@ -364,11 +367,19 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     // surrounding Dexie transaction rolls both changes back atomically.
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
     expect(await reminderTypesTable.toArray()).toHaveLength(0);
-    putSpy.mockRestore();
+    reminderTypesTable.hook('creating').unsubscribe(rejectWrite);
     consoleError.mockRestore();
   });
 
   test('preserves an unmapped remote vehicle ID and ignores unrelated intervals', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-type',
+      remoteId: 'remote-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await vehiclesTable.add({
       userId: 'user123',
       nickname: 'Unmapped vehicle',
@@ -397,9 +408,9 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     provider.subscribeRemoteSnapshots();
 
     await vi.waitFor(async () => {
-      expect(await reminderTypesTable.get('remote-type')).toEqual(
+      expect(await reminderTypesTable.get('local-type')).toEqual(
         expect.objectContaining({
-          id: 'remote-type',
+          id: 'local-type',
           name: 'Remote type',
           icon: undefined,
           vehicleId: 'remote-vehicle-without-local-identity',
