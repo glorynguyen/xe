@@ -1,3 +1,4 @@
+import { getPendingOutboxOperationsForEntity } from './outboxQueries';
 import localDb, {
   vehicleDocumentsTable,
   vehiclesTable,
@@ -52,15 +53,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function hasPendingMutation(userId: string, localId: string): Promise<boolean> {
-  return (await syncOutboxTable
-    .where('userId')
-    .equals(userId)
-    .filter((entry) =>
-      entry.entityType === 'vehicleDocument' &&
-      entry.localId === localId &&
-      entry.status !== 'acknowledged',
-    )
-    .count()) > 0;
+  return (await getPendingOutboxOperationsForEntity(userId, 'vehicleDocument', localId)).length > 0;
 }
 
 function parseSnapshot(
