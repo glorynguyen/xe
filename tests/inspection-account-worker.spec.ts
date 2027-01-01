@@ -415,10 +415,19 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
   );
   expect(checklistTombstone.ok(), await checklistTombstone.text()).toBe(true);
 
-  const remoteLogDelete = await request.delete(documentUrl('inspectionLogs', prepared.logId), {
-    headers: authHeaders,
-  });
-  expect(remoteLogDelete.ok(), await remoteLogDelete.text()).toBe(true);
+  const remoteLogDelete = await page.evaluate(async (logId) => {
+    const [{ db }, { doc, serverTimestamp, updateDoc }] = await Promise.all([
+      import(/* @vite-ignore */ '/src/services/firebase.ts'),
+      import('firebase/firestore'),
+    ]);
+    await updateDoc(doc(db, 'inspectionLogs', logId), {
+      isDeleted: true,
+      updatedAt: serverTimestamp(),
+      lastMutationOperationId: `rules-test-delete-${logId}`,
+    });
+    return true;
+  }, prepared.logId);
+  expect(remoteLogDelete).toBe(true);
 
   await expect.poll(async () => page.evaluate(async ({ localVehicleId, logId }) => {
     const { inspectionChecklistStatesTable, inspectionLogsTable } =
