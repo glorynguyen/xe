@@ -355,7 +355,8 @@ test('App-owned Inspection mirror materializes cloud checklist and logs into Dex
   expect(checklistSeed.ok(), await checklistSeed.text()).toBe(true);
 
   const logSeed = await request.patch(documentUrl('inspectionLogs', prepared.logId), {
-    headers: authHeaders,
+    // Admin-seed a legacy document without the new revision/receipt fields.
+    headers: { Authorization: 'Bearer owner' },
     data: {
       fields: {
         userId: { stringValue: user.localId },
