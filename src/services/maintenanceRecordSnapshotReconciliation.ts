@@ -230,7 +230,7 @@ export async function materializeMaintenanceRecordSnapshot(
               .filter((operation) =>
                 operation.entityType === 'maintenanceRecord' &&
                 operation.localId === String(candidate.id) &&
-                operation.status !== 'acknowledged',
+                operation.status !== 'acknowledged' && operation.status !== 'superseded',
               )
               .count();
             if (pendingCandidate === 0) {
@@ -280,7 +280,7 @@ export async function materializeMaintenanceRecordSnapshot(
             .filter((operation) =>
               operation.entityType === 'maintenanceRecord' &&
               operation.localId === identity.localId &&
-              operation.status !== 'acknowledged',
+              operation.status !== 'acknowledged' && operation.status !== 'superseded',
             )
             .count();
           if (pending > 0) {
@@ -317,7 +317,7 @@ export async function materializeMaintenanceRecordSnapshot(
           .filter((operation) =>
             operation.entityType === 'maintenanceRecord' &&
             operation.localId === String(localId) &&
-            operation.status !== 'acknowledged',
+            operation.status !== 'acknowledged' && operation.status !== 'superseded',
           )
           .count();
         if (pending > 0) {
