@@ -339,10 +339,11 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
   test('rolls back the identity when snapshot row materialization fails', async () => {
     const error = new Error('local ReminderType write failed');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const rejectWrite = () => {
+    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
+    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation(async (...args) => {
+      await originalPut(...args);
       throw error;
-    };
-    reminderTypesTable.hook('creating').subscribe(rejectWrite);
+    });
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
         metadata: { fromCache: false },
@@ -367,7 +368,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     // surrounding Dexie transaction rolls both changes back atomically.
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
     expect(await reminderTypesTable.toArray()).toHaveLength(0);
-    reminderTypesTable.hook('creating').unsubscribe(rejectWrite);
+    putSpy.mockRestore();
     consoleError.mockRestore();
   });
 
