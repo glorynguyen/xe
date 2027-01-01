@@ -543,22 +543,25 @@ test('owners can query their own reminder types while cross-account and unscoped
 
 test('Vehicle delete fence rejects otherwise-valid Fuel Record and Vehicle-scoped Parts updates after reservation', async ({ request }) => {
   const owner = await createOwner();
-  const vehicleId = `fuel-parts-fence-${Date.now()}`;
   const auth = { Authorization: `Bearer ${owner.idToken}` };
 
-  await seed(request, 'vehicles', vehicleId, {
-    userId: owner.localId,
-    revision: 1,
-    lifecycle: 'active',
-  });
-
+  // Keep each collection's lifecycle fixture independent. Reserving deletion
+  // for Fuel Records must not leave the shared parent deleting before Parts'
+  // positive-path assertion runs.
   for (const collection of ['fuelRecords', 'parts']) {
+    const vehicleId = `fuel-parts-fence-${collection}-${Date.now()}`;
     const childId = `fence-${collection}-${Date.now()}`;
     const createOperationId = `create-${childId}`;
 
+    await seed(request, 'vehicles', vehicleId, {
+      userId: owner.localId,
+      revision: 1,
+      lifecycle: 'active',
+    });
+
     // Seed the complete immutable create receipt, then prove a normal revisioned
-    // update succeeds while the parent is active. This prevents the later 403
-    // from passing merely because the child payload is invalid.
+    // update succeeds while this collection's parent is active. This prevents
+    // the later 403 from passing merely because the child payload is invalid.
     await seed(request, collection, childId, {
       userId: owner.localId,
       vehicleId,
@@ -591,7 +594,7 @@ test('Vehicle delete fence rejects otherwise-valid Fuel Record and Vehicle-scope
       userId: owner.localId,
       revision: 2,
       lifecycle: 'deleting',
-      deleteOperationId: 'delete-op',
+      deleteOperationId: `delete-${collection}`,
     });
 
     const blockedUpdate = await patchChild(3, `blocked-update-${childId}`, 'must be blocked');
