@@ -429,7 +429,7 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
     expect((await materializeInspectionLogSnapshot('user-1', log({
       updatedAt: new Date('2026-01-03T00:00:00.000Z'),
-    }))).skippedStale.toBe(1);
+    }))).skippedStale).toBe(1);
     await materializeInspectionLogSnapshot('user-1', log({}, 'pending-log'));
     await syncOutboxTable.add({
       sequence: 3, operationId: 'pending-delete', userId: 'user-1', entityType: 'inspectionLog',
