@@ -182,7 +182,8 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     return onSnapshot(
       logsQuery,
       (snapshot) => {
-        void Promise.all(snapshot.docs.map(async (logDoc) => {
+        const activeDocuments = snapshot.docs.filter((logDoc) => logDoc.data().isDeleted !== true);
+        void Promise.all(activeDocuments.map(async (logDoc) => {
           const data = logDoc.data();
           const mapped = {
             ...data,
@@ -190,7 +191,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             date: data.date?.toDate() || new Date(),
           } as InspectionLog;
           return toLocalVehicleId(this.userId, mapped);
-        })).then((logs) => onUpdate(logs.filter((log) => !(log as InspectionLog & { isDeleted?: boolean }).isDeleted))).catch((error) => {
+        })).then(onUpdate).catch((error) => {
           console.error('Unable to normalize inspection log Vehicle references:', error);
           onUpdate([]);
         });
