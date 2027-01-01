@@ -294,8 +294,9 @@ describe('Inspection snapshot reconciliation', () => {
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
 
     // An older tab may have applied an absence snapshot after another tab
-    // materialized this still-existing log. The absence-derived tombstone has
-    // no server revision, so the next authoritative active snapshot repairs it.
+    // materialized this still-existing log. The absence-derived tombstone keeps
+    // its previous active revision but is distinguishable from a remote delete,
+    // so the next authoritative active snapshot repairs it.
     const repaired = await reconcileInspectionLogsSnapshot('user-1', [log({
       updatedAt: activeRevision,
     })]);
