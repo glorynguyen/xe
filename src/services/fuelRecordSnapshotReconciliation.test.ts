@@ -132,6 +132,7 @@ describe('Fuel Record snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await fuelRecordsTable.get('fuel-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(2);
   });
 
