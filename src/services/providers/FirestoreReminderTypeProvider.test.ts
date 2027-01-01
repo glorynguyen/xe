@@ -116,6 +116,61 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     expect(vehicle.reminderIntervals).toEqual({ 'local-brakes': { km: 12000 } });
   });
 
+  test('creates a local identity when a server ReminderType is first observed', async () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'new-remote-type',
+          data: () => ({
+            name: 'New type',
+            userId: 'user123',
+            defaultIntervalDays: 180,
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('new-remote-type')).toEqual(
+        expect.objectContaining({
+          id: 'new-remote-type',
+          name: 'New type',
+          defaultIntervalDays: 180,
+        }),
+      );
+    });
+
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'new-remote-type'])
+      .first()).toEqual(expect.objectContaining({
+        localId: 'new-remote-type',
+        remoteId: 'new-remote-type',
+      }));
+  });
+
+  test('logs subscription setup failures without throwing to the caller', async () => {
+    const error = new Error('snapshot subscription failed');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation(() => {
+      throw error;
+    });
+
+    expect(() => provider.subscribeRemoteSnapshots()).not.toThrow();
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to subscribe to ReminderType cloud snapshots:',
+        error,
+      );
+    });
+    consoleError.mockRestore();
+  });
+
   test('does not overwrite a local ReminderType with unresolved outbox intent', async () => {
     await reminderTypesTable.add({
       id: 'local-brakes',
