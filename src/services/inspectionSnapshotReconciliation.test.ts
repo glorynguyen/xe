@@ -308,7 +308,7 @@ describe('Inspection snapshot reconciliation', () => {
     });
   });
 
-  test('a versioned remote tombstone rejects an older active snapshot across tabs', async () => {
+  test('remote tombstones and legacy unknown-provenance tombstones are terminal across tabs', async () => {
     await seedVehicle();
     const createdAt = new Date('2026-01-02T00:00:00.000Z');
     const deletedAt = new Date('2026-01-03T00:00:00.000Z');
@@ -329,16 +329,33 @@ describe('Inspection snapshot reconciliation', () => {
     expect(deleted.deleted).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
 
+    const identityLookup = syncIdentityMapTable.where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'inspectionLog', 'log-cloud']);
+    expect(await identityLookup.first()).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'remote-tombstone',
+      remoteRevision: deletedAt.getTime(),
+    });
+
     const staleTabSnapshot = await materializeInspectionLogSnapshot('user-1', log({
       updatedAt: createdAt,
     }));
     expect(staleTabSnapshot.skippedStale).toBe(1);
+
+    const higherRevisionSnapshot = await materializeInspectionLogSnapshot('user-1', log({
+      updatedAt: new Date('2026-01-04T00:00:00.000Z'),
+    }));
+    expect(higherRevisionSnapshot.skippedStale).toBe(1);
     expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
-    expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
-      .equals(['user-1', 'inspectionLog', 'log-cloud']).first()).toMatchObject({
-        remoteDeleted: true,
-        remoteRevision: deletedAt.getTime(),
-      });
+
+    // Older identity rows may have remoteDeleted without provenance. They also
+    // fail closed rather than allowing a later active snapshot to revive the ID.
+    await identityLookup.modify({ remoteDeletedSource: undefined });
+    const unknownProvenanceSnapshot = await materializeInspectionLogSnapshot('user-1', log({
+      updatedAt: new Date('2026-01-05T00:00:00.000Z'),
+    }));
+    expect(unknownProvenanceSnapshot.skippedStale).toBe(1);
+    expect(await inspectionLogsTable.get('log-cloud')).toBeUndefined();
   });
 
   test('reconciles valid logs, normalizes legacy local Vehicle references and accepts Firestore dates', async () => {
