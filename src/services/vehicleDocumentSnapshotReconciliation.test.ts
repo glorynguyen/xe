@@ -232,6 +232,7 @@ describe('Vehicle Document snapshot reconciliation', () => {
     expect(stale.skippedStale).toBe(1);
     expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
     expect(identity?.remoteDeleted).toBe(true);
+    expect(identity?.remoteDeletedSource).toBe('remote-tombstone');
     expect(identity?.remoteRevision).toBe(2);
     expect(vehicleId).toBeGreaterThan(0);
   });
