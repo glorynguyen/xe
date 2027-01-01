@@ -63,8 +63,8 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
     await Promise.resolve();
 
-    expect(await syncIdentityMapTable.count()).toBe(0);
-    expect(await reminderTypesTable.count()).toBe(0);
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+    expect(await reminderTypesTable.toArray()).toHaveLength(0);
   });
 
   test('materializes server snapshots into Dexie using the local identity', async () => {
