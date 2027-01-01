@@ -114,6 +114,13 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     const logDeleted = await deliverInspectionMutation(db, logDelete);
     const logDeleteRetried = await deliverInspectionMutation(db, logDelete);
 
+    const missingLogId = `inspection-missing-log-${uniqueId}`;
+    const missingLogDelete = await deliverInspectionMutation(db, {
+      ...logDelete,
+      operationId: `log-delete-missing-${uniqueId}`,
+      remoteId: missingLogId,
+    });
+
     // Exercise the actual online provider path: a tombstone must clear the old
     // map, and a later save must replace it rather than merge stale keys back.
     const inspectionProvider = new FirestoreInspectionProvider(uid);
@@ -124,6 +131,8 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
     return {
       checklistId,
       logId,
+      missingLogId,
+      missingLogDelete,
       checklistCreated,
       checklistRetried,
       checklistUpdated,
@@ -138,9 +147,10 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   }, { uid: user.localId, uniqueId });
 
   const authHeaders = { Authorization: `Bearer ${user.idToken}` };
-  const [checklistSnapshot, logSnapshot] = await Promise.all([
+  const [checklistSnapshot, logSnapshot, missingLogSnapshot] = await Promise.all([
     request.get(documentUrl('inspectionChecklistStates', result.checklistId), { headers: authHeaders }),
     request.get(documentUrl('inspectionLogs', result.logId), { headers: authHeaders }),
+    request.get(documentUrl('inspectionLogs', result.missingLogId), { headers: authHeaders }),
   ]);
 
   expect(result.checklistCreated).toEqual({ status: 'acknowledged', alreadyApplied: false });
@@ -153,6 +163,7 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(result.checklistDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
   expect(result.logDeleted).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(result.logDeleteRetried).toEqual({ status: 'acknowledged', alreadyApplied: true });
+  expect(result.missingLogDelete).toEqual({ status: 'acknowledged', alreadyApplied: false });
   expect(checklistSnapshot.ok()).toBe(true);
   const checklistDocument = await checklistSnapshot.json();
   expect(checklistDocument.fields.isDeleted.booleanValue).toBe(false);
@@ -164,4 +175,9 @@ test('Inspection outbox create/update/delete retries are owner-scoped and idempo
   expect(logDocument.fields.isDeleted.booleanValue).toBe(true);
   expect(logDocument.fields.lastMutationOperationId.stringValue).toBe(`log-delete-${uniqueId}`);
   expect(logDocument.fields.updatedAt.timestampValue).toBeTruthy();
+  expect(missingLogSnapshot.ok()).toBe(true);
+  const missingLogDocument = await missingLogSnapshot.json();
+  expect(missingLogDocument.fields.isDeleted.booleanValue).toBe(true);
+  expect(missingLogDocument.fields.lastMutationOperationId.stringValue).toBe(`log-delete-missing-${uniqueId}`);
+  expect(missingLogDocument.fields.updatedAt.timestampValue).toBeTruthy();
 });
