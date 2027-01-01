@@ -172,14 +172,15 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
   const data = snapshot?.data;
   const date = readDate(data?.date);
   const updatedAt = readDate(data?.updatedAt);
+  const isTombstone = data?.isDeleted === true;
+  const validActiveLog = typeof data?.vehicleName === 'string' &&
+    typeof data.itemCount === 'number' && Number.isSafeInteger(data.itemCount) &&
+    data.itemCount >= 0 && typeof data.totalItems === 'number' &&
+    Number.isSafeInteger(data.totalItems) && data.totalItems >= data.itemCount && Boolean(date);
   if (!snapshot?.id || !data || Array.isArray(data) || data.userId !== userId ||
       typeof data.vehicleId !== 'string' || !data.vehicleId.trim() ||
-      typeof data.vehicleName !== 'string' || typeof data.itemCount !== 'number' ||
-      !Number.isSafeInteger(data.itemCount) || data.itemCount < 0 ||
-      typeof data.totalItems !== 'number' || !Number.isSafeInteger(data.totalItems) ||
-      data.totalItems < data.itemCount || !date ||
       (data.isDeleted !== undefined && typeof data.isDeleted !== 'boolean') ||
-      (data.isDeleted === true && !updatedAt)) {
+      (isTombstone ? !updatedAt : !validActiveLog)) {
     stats.skippedInvalid++; return stats;
   }
   // The validation guard above establishes these runtime types. Capture them before
