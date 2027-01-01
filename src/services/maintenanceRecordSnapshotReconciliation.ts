@@ -303,7 +303,8 @@ export async function materializeMaintenanceRecordSnapshot(
         if (!identity) {
           const orphanedIntent = await syncOutboxTable.where('userId').equals(userId)
             .filter((operation) => operation.entityType === 'maintenanceRecord' &&
-              operation.remoteId === snapshot.id && operation.status !== 'acknowledged')
+              operation.remoteId === snapshot.id &&
+              operation.status !== 'acknowledged' && operation.status !== 'superseded')
             .first();
           if (orphanedIntent) {
             result.skippedPending += 1;
