@@ -180,6 +180,14 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await vehiclesTable.add({
       userId: 'user123',
       nickname: 'Mapped vehicle',
@@ -209,7 +217,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     provider.subscribeRemoteSnapshots();
 
     await vi.waitFor(async () => {
-      expect(await reminderTypesTable.get('remote-brakes')).toEqual(
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
         expect.objectContaining({
           id: 'remote-brakes',
           vehicleId: 'local-vehicle',
