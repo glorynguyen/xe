@@ -1,12 +1,13 @@
 import {
   collection,
-  deleteDoc,
+  serverTimestamp,
   doc,
   onSnapshot,
   orderBy,
   query,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { InspectionChecklistState, InspectionLog } from '../../types';
@@ -189,7 +190,7 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
             date: data.date?.toDate() || new Date(),
           } as InspectionLog;
           return toLocalVehicleId(this.userId, mapped);
-        })).then(onUpdate).catch((error) => {
+        })).then((logs) => onUpdate(logs.filter((log) => !(log as InspectionLog & { isDeleted?: boolean }).isDeleted))).catch((error) => {
           console.error('Unable to normalize inspection log Vehicle references:', error);
           onUpdate([]);
         });
@@ -205,18 +206,27 @@ export class FirestoreInspectionProvider implements IInspectionProvider {
     const identity = await resolveVehicleIdentity(this.userId, log.vehicleId);
     const remoteLog = { ...log, vehicleId: identity.remoteId };
     const logRef = doc(db, 'inspectionLogs', log.id);
+    const operationId = crypto.randomUUID();
     await setDoc(
       logRef,
       cleanData({
         ...remoteLog,
         userId: this.userId,
         date: Timestamp.fromDate(log.date),
+        isDeleted: false,
+        updatedAt: serverTimestamp(),
+        createOperationId: operationId,
+        lastMutationOperationId: operationId,
       }),
     );
   }
 
   public async deleteInspectionLog(logId: string): Promise<void> {
-    await deleteDoc(doc(db, 'inspectionLogs', logId));
+    await updateDoc(doc(db, 'inspectionLogs', logId), cleanData({
+      isDeleted: true,
+      updatedAt: serverTimestamp(),
+      lastMutationOperationId: crypto.randomUUID(),
+    }));
   }
 
   private stateDocId(vehicleId: string): string {
