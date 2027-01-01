@@ -101,7 +101,7 @@ async function hasPendingMutation(userId: string, localId: string): Promise<bool
     .filter((entry) =>
       entry.entityType === 'fuelRecord' &&
       entry.localId === localId &&
-      entry.status !== 'acknowledged',
+      entry.status !== 'acknowledged' && entry.status !== 'superseded',
     )
     .count()) > 0;
 }
