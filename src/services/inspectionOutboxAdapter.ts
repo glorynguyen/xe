@@ -1,4 +1,4 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { Firestore, Timestamp } from 'firebase/firestore';
 import type { SyncOutboxEntry } from './localDb';
 import { cleanData } from '../utils/cleanData';
@@ -213,10 +213,31 @@ export async function deliverInspectionMutation(
         }));
         return { status: 'acknowledged', alreadyApplied: false };
       }
-      if (!snapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
-      const existing = snapshot.data();
-      assertOwnerAndParent(existing, operation, payload);
-      transaction.delete(reference);
+      if (snapshot.exists()) {
+        const existing = snapshot.data();
+        assertOwnerAndParent(existing, operation, payload);
+        if (existing.isDeleted === true) {
+          return { status: 'acknowledged', alreadyApplied: true };
+        }
+        transaction.set(reference, cleanData({
+          isDeleted: true,
+          updatedAt: serverTimestamp(),
+          lastMutationOperationId: operation.operationId,
+        }), {
+          mergeFields: ['isDeleted', 'updatedAt', 'lastMutationOperationId'],
+        });
+        return { status: 'acknowledged', alreadyApplied: false };
+      }
+
+      // Retain a versioned tombstone even when the original document is already
+      // absent. A delayed create retry must not recreate a deleted log.
+      transaction.set(reference, cleanData({
+        userId: operation.userId,
+        vehicleId: payload.vehicleId,
+        isDeleted: true,
+        updatedAt: serverTimestamp(),
+        lastMutationOperationId: operation.operationId,
+      }));
       return { status: 'acknowledged', alreadyApplied: false };
     }
 
@@ -260,6 +281,7 @@ export async function deliverInspectionMutation(
       ...payload,
       createOperationId: operation.operationId,
       isDeleted: false,
+      updatedAt: serverTimestamp(),
       lastMutationOperationId: operation.operationId,
     }));
     return { status: 'acknowledged', alreadyApplied: false };
