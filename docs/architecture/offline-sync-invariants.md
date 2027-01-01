@@ -103,9 +103,10 @@ changes are part of this architecture.
   Complete-snapshot absence is recorded with explicit provenance and does not advance the
   server revision watermark. A later active snapshot may repair that provisional absence
   only when its server revision is equal to or newer than the retained watermark.
-- **S9 — Deletion monotonicity:** an authoritative remote tombstone is hidden from normal
-  reads and an active snapshot at the same or an older server revision cannot resurrect it.
-  A snapshot-absence tombstone is provisional and may be repaired by an equal/newer active
+- **S9 — Deletion monotonicity:** an authoritative remote tombstone is terminal for
+  that remote document ID, hidden from normal reads, and cannot be reversed by an active
+  snapshot. Firestore Rules reject updates after a child record is tombstoned. A
+  snapshot-absence tombstone is provisional and may be repaired by an equal/newer active
   snapshot. Legacy tombstones with unknown provenance remain fail-closed.
 - **S10 — Ambiguous outcome:** if a request may have reached Firestore but the response
   was lost, retain the durable operation identity and do not falsely acknowledge it.
