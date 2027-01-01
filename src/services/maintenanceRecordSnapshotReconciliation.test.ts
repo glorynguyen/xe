@@ -218,4 +218,31 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(unmapped.skippedUnmapped).toBe(1);
     expect(await maintenanceRecordsTable.toArray()).toHaveLength(0);
   });
+  test('allows snapshots past superseded Maintenance Record intents', async () => {
+    await seedIdentities();
+    const localId = await maintenanceRecordsTable.add({
+      userId: 'user-1', vehicleId: 7, reminderTypeId: 'oil-change',
+      date: new Date('2026-01-01'), createdAt: new Date('2026-01-01'),
+      odometer: 51000, receiptPhotos: [],
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user-1', entityType: 'maintenanceRecord', localId: String(localId),
+      remoteId: 'record-cloud', remoteRevision: 1, remoteDeleted: false,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'superseded-maintenance-update', userId: 'user-1',
+      entityType: 'maintenanceRecord', localId: String(localId), remoteId: 'record-cloud',
+      operationType: 'update', payload: { odometer: 51000 }, createdAt: new Date(),
+      status: 'superseded', attemptCount: 0, sequence: 1,
+    });
+
+    const result = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ odometer: 52000, revision: 2 }),
+    ]);
+    expect(result.skippedPending).toBe(0);
+    expect(result.updated).toBe(1);
+    expect((await maintenanceRecordsTable.get(localId))?.odometer).toBe(52000);
+  });
+
 });
