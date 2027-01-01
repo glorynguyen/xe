@@ -229,8 +229,23 @@ export async function deliverInspectionMutation(
         return { status: 'acknowledged', alreadyApplied: false };
       }
 
-      // Retain a versioned tombstone even when the original document is already
-      // absent. A delayed create retry must not recreate a deleted log.
+      // If the parent is already gone or deleting, its cascade owns child cleanup.
+      // Otherwise retain a versioned tombstone so a delayed create retry cannot
+      // recreate a log that was deleted before its first remote materialization.
+      const vehicleSnapshot = await transaction.get(doc(firestore, 'vehicles', payload.vehicleId as string));
+      if (!vehicleSnapshot.exists()) return { status: 'acknowledged', alreadyApplied: true };
+      const vehicle = vehicleSnapshot.data();
+      if (vehicle.userId !== operation.userId) {
+        throw new InspectionOutboxOperationError('Inspection log Vehicle belongs to another account.', 'conflict');
+      }
+      const lifecycle = vehicle.lifecycle ?? 'active';
+      if (lifecycle === 'deleting') return { status: 'acknowledged', alreadyApplied: true };
+      if (lifecycle !== 'active') {
+        throw new InspectionOutboxOperationError(
+          `Inspection log Vehicle has unsupported lifecycle state: ${String(lifecycle)}.`,
+          'conflict',
+        );
+      }
       transaction.set(reference, cleanData({
         userId: operation.userId,
         vehicleId: payload.vehicleId,
