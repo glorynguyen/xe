@@ -55,6 +55,8 @@ afterEach(async () => {
     syncOutboxTable.clear(),
     vehiclesTable.clear(),
   ]);
+
+
   test('allows snapshots past superseded Fuel Record intents', async () => {
     const vehicleId = await seedVehicle();
     await fuelRecordsTable.add({
@@ -78,7 +80,6 @@ afterEach(async () => {
     expect(result.updated).toBe(1);
     expect((await fuelRecordsTable.get('fuel-local-id'))?.odometer).toBe(12000);
   });
-
 });
 
 describe('Fuel Record snapshot reconciliation', () => {
@@ -297,4 +298,4 @@ describe('Fuel Record snapshot reconciliation', () => {
     const collision = await reconcileFuelRecordSnapshots(userId, [snapshot({}, 'collision-fuel')]);
     expect(collision.skippedInvalid).toBe(1);
     expect(await fuelRecordsTable.get('collision-fuel')).toBeUndefined();
-  });});
+  });
