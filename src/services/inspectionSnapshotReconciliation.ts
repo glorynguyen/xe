@@ -226,8 +226,8 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
       }
       const tombstone = {
         userId, entityType: 'inspectionLog' as const, localId: snapshot.id, remoteId: snapshot.id,
-        remoteRevision: revision, remoteDeleted: true,
-        createdAt: identity?.createdAt ?? updatedAt!, updatedAt: updatedAt!,
+        remoteRevision: revision, remoteDeleted: true, remoteDeletedSource: 'remote-tombstone' as const,
+        createdAt: identity?.createdAt ?? new Date(), updatedAt: new Date(),
       };
       if (identity?.id === undefined) await syncIdentityMapTable.add(tombstone);
       else await syncIdentityMapTable.put({ ...identity, ...tombstone, id: identity.id });
@@ -239,8 +239,8 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
     // An absence-derived local tombstone has no server revision. A later
     // server-confirmed active document can repair it. A versioned server
     // tombstone, however, rejects any older (or unversioned legacy) snapshot.
-    if (identity?.remoteDeleted === true && identity.remoteRevision !== undefined &&
-        (revision === undefined || revision <= identity.remoteRevision)) {
+    if (identity?.remoteDeleted === true && identity.remoteDeletedSource === 'remote-tombstone' &&
+        (identity.remoteRevision === undefined || revision === undefined || revision <= identity.remoteRevision)) {
       stats.skippedStale++; return;
     }
     if (identity?.remoteRevision !== undefined && revision !== undefined &&
@@ -257,8 +257,9 @@ export async function materializeInspectionLogSnapshot(userId: string, snapshot:
       userId, entityType: 'inspectionLog' as const, localId: snapshot.id, remoteId: snapshot.id,
       ...(revision !== undefined ? { remoteRevision: revision } : {}),
       remoteDeleted: false,
+      remoteDeletedSource: undefined,
       createdAt: identity?.createdAt ?? new Date(),
-      updatedAt: updatedAt ?? new Date(),
+      updatedAt: new Date(),
     };
     if (identity?.id === undefined) await syncIdentityMapTable.add(values);
     else await syncIdentityMapTable.put({ ...identity, ...values, id: identity.id });
@@ -280,9 +281,12 @@ export async function removeInspectionLogSnapshot(userId: string, remoteId: stri
     if (existing) { await inspectionLogsTable.delete(localId); stats.deleted++; }
     const now = new Date();
     if (identity?.id === undefined) await syncIdentityMapTable.add({
-      userId, entityType: 'inspectionLog', localId, remoteId, remoteDeleted: true, createdAt: now, updatedAt: now,
+      userId, entityType: 'inspectionLog', localId, remoteId, remoteDeleted: true,
+      remoteDeletedSource: 'remote-tombstone', createdAt: now, updatedAt: now,
     });
-    else await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: now });
+    else await syncIdentityMapTable.update(identity.id, {
+      remoteDeleted: true, remoteDeletedSource: 'remote-tombstone', updatedAt: now,
+    });
   });
   return stats;
 }
@@ -349,7 +353,9 @@ export async function reconcileInspectionLogsSnapshot(
           stats.deleted++;
         }
         if (identity.id !== undefined) {
-          await syncIdentityMapTable.update(identity.id, { remoteDeleted: true, updatedAt: new Date() });
+          await syncIdentityMapTable.update(identity.id, {
+            remoteDeleted: true, remoteDeletedSource: 'snapshot-absence', updatedAt: new Date(),
+          });
         }
       }
     },
