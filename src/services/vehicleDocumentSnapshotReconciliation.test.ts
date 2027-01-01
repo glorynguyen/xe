@@ -181,6 +181,23 @@ describe('Vehicle Document snapshot reconciliation', () => {
     expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
   });
 
+  test('does not materialize a Vehicle Document when its Vehicle identity is tombstoned', async () => {
+    await seedVehicle();
+    await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'vehicle-remote-id'])
+      .modify({ remoteDeleted: true });
+
+    const result = await reconcileVehicleDocumentSnapshots(userId, [snapshot()]);
+
+    expect(result.skippedUnmapped).toBe(1);
+    expect(await vehicleDocumentsTable.get('document-remote-id')).toBeUndefined();
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first()).toBeUndefined();
+  });
+
   test('rejects foreign owners and documents whose Vehicle identity is unmapped', async () => {
     await seedVehicle();
 
