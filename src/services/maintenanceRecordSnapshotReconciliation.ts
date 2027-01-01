@@ -293,6 +293,7 @@ export async function materializeMaintenanceRecordSnapshot(
             .modify({
               remoteRevision: tombstoneRevision,
               remoteDeleted: true,
+              remoteDeletedSource: 'remote-tombstone',
               updatedAt: new Date(now.getTime()),
             });
           await maintenanceRecordsTable.delete(localId);
@@ -327,7 +328,10 @@ export async function materializeMaintenanceRecordSnapshot(
         }
 
         const revision = readRevision(snapshot.data.revision);
-        if (identity?.remoteDeleted === true && revision <= (identity.remoteRevision ?? 0)) {
+        // Remote tombstones are terminal for this document ID. Firestore Rules
+        // reject updates after deletion, and unknown-provenance legacy tombstones
+        // must remain fail-closed rather than being revived by a higher revision.
+        if (identity?.remoteDeleted === true) {
           result.skippedStale += 1;
           continue;
         }
