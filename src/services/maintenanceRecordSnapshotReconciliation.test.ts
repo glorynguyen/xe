@@ -113,10 +113,29 @@ describe('Maintenance Record snapshot reconciliation', () => {
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeDefined();
     await materializeMaintenanceRecordSnapshot('user-1', [snapshot({ isDeleted: true, revision: 4 })]);
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
+
+    const identityLookup = syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user-1', 'maintenanceRecord', 'record-cloud']);
+    expect((await identityLookup.first())?.remoteDeletedSource).toBe('remote-tombstone');
+
     const lateStaleSnapshot = await materializeMaintenanceRecordSnapshot('user-1', [
       snapshot({ revision: 3, odometer: 51000 }),
     ]);
     expect(lateStaleSnapshot.skippedStale).toBe(1);
+    const higherRevisionActiveSnapshot = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ revision: 5, odometer: 52000 }),
+    ]);
+    expect(higherRevisionActiveSnapshot.skippedStale).toBe(1);
+    expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
+
+    // Older identity-map rows may have remoteDeleted without provenance. They
+    // must fail closed too; a higher active revision cannot revive them.
+    await identityLookup.modify({ remoteDeletedSource: undefined });
+    const unknownProvenanceSnapshot = await materializeMaintenanceRecordSnapshot('user-1', [
+      snapshot({ revision: 6, odometer: 53000 }),
+    ]);
+    expect(unknownProvenanceSnapshot.skippedStale).toBe(1);
     expect(await maintenanceRecordsTable.get(row!.id!)).toBeUndefined();
   });
 
