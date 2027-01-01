@@ -57,8 +57,6 @@ afterEach(async () => {
   ]);
 });
 
-});
-
 describe('Fuel Record snapshot reconciliation', () => {
   test('materializes cloud Fuel rows through the local Vehicle identity', async () => {
     const vehicleId = await seedVehicle();
