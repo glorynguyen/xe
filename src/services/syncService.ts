@@ -27,6 +27,7 @@ import {
   where,
   limit,
   Timestamp,
+  serverTimestamp,
   runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -727,8 +728,13 @@ export class SyncService {
           continue;
         }
 
+        const remoteLogId = migrationDocumentId(this.userId, 'inspectionLog', log.id);
+        // Initial migration is a first-write create under the same Firestore
+        // contract as the online provider: server-owned timestamp and immutable
+        // create receipt. Keep the operation ID stable across migration retries.
+        const createOperationId = `migration_${this.userId}_inspectionLog_${String(log.id)}`.slice(0, 128);
         await setDoc(
-          doc(db, 'inspectionLogs', migrationDocumentId(this.userId, 'inspectionLog', log.id)),
+          doc(db, 'inspectionLogs', remoteLogId),
           cleanData({
             userId: this.userId,
             vehicleId: newVehicleId,
@@ -736,6 +742,10 @@ export class SyncService {
             date: Timestamp.fromDate(log.date),
             itemCount: log.itemCount,
             totalItems: log.totalItems,
+            isDeleted: false,
+            updatedAt: serverTimestamp(),
+            createOperationId,
+            lastMutationOperationId: createOperationId,
           }),
         );
         await persistSyncIdentity(

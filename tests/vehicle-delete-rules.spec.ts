@@ -108,7 +108,6 @@ test('active parent permits valid child writes; deleting parent still permits ow
     'maintenanceRecords',
     'reminderTypes',
     'inspectionChecklistStates',
-    'inspectionLogs',
     'vehicleDocuments',
   ];
   const childIds = new Map<string, string>();
@@ -143,6 +142,42 @@ test('active parent permits valid child writes; deleting parent still permits ow
     expect(create.ok(), collection).toBe(true);
     childIds.set(collection, childId);
   }
+
+  // Inspection Logs require a server-assigned updatedAt and a create receipt.
+  // Use the Firestore commit endpoint's REQUEST_TIME transform so the rule's
+  // request.resource.data.updatedAt == request.time invariant is exercised.
+  const inspectionLogId = `child-inspectionLogs-${Date.now()}`;
+  const inspectionLogCreate = await request.post(
+    `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents:commit`,
+    {
+      headers: auth,
+      data: {
+        writes: [{
+          update: {
+            name: `projects/${PROJECT_ID}/databases/(default)/documents/inspectionLogs/${inspectionLogId}`,
+            fields: {
+              userId: { stringValue: owner.localId },
+              vehicleId: { stringValue: vehicleId },
+              vehicleName: { stringValue: 'Rules test vehicle' },
+              date: { timestampValue: '2027-01-01T00:00:00.000Z' },
+              itemCount: { integerValue: '1' },
+              totalItems: { integerValue: '1' },
+              isDeleted: { booleanValue: false },
+              createOperationId: { stringValue: `create-${inspectionLogId}` },
+              lastMutationOperationId: { stringValue: `create-${inspectionLogId}` },
+            },
+          },
+          updateMask: { fieldPaths: [
+            'userId', 'vehicleId', 'vehicleName', 'date', 'itemCount', 'totalItems',
+            'isDeleted', 'createOperationId', 'lastMutationOperationId',
+          ] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        }],
+      },
+    },
+  );
+  expect(inspectionLogCreate.ok(), await inspectionLogCreate.text()).toBe(true);
+  childIds.set('inspectionLogs', inspectionLogId);
 
   const activeDocumentId = childIds.get('vehicleDocuments')!;
   const unreceiptedUpdate = await request.patch(url('vehicleDocuments', activeDocumentId), {
