@@ -336,15 +336,16 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     });
   });
 
-  test('logs snapshot materialization failures without leaving a partial identity', async () => {
-    const error = new Error('invalid snapshot payload');
+  test('rolls back the identity when snapshot row materialization fails', async () => {
+    const error = new Error('local ReminderType write failed');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockRejectedValue(error);
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
         metadata: { fromCache: false },
         docs: [{
           id: 'invalid-type',
-          data: () => { throw error; },
+          data: () => ({ name: 'Valid snapshot data', userId: 'user123' }),
         }],
       });
       return vi.fn();
@@ -359,9 +360,57 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       );
     });
 
+    // The identity is inserted before the row write, so this proves the
+    // surrounding Dexie transaction rolls both changes back atomically.
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
     expect(await reminderTypesTable.toArray()).toHaveLength(0);
+    putSpy.mockRestore();
     consoleError.mockRestore();
+  });
+
+  test('preserves an unmapped remote vehicle ID and ignores unrelated intervals', async () => {
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Unmapped vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'another-type': { km: 9000 } },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-type',
+          data: () => ({
+            name: 'Remote type',
+            icon: 42,
+            vehicleId: 'remote-vehicle-without-local-identity',
+            defaultIntervalKm: '12000',
+            defaultIntervalDays: null,
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('remote-type')).toEqual(
+        expect.objectContaining({
+          id: 'remote-type',
+          name: 'Remote type',
+          icon: undefined,
+          vehicleId: 'remote-vehicle-without-local-identity',
+          defaultIntervalKm: undefined,
+          defaultIntervalDays: undefined,
+        }),
+      );
+    });
+
+    const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicle.reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
   });
 
 });
