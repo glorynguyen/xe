@@ -56,15 +56,17 @@ describe('outboxQueries', () => {
     expect(mocks.filter).toHaveBeenCalledTimes(1);
   });
 
-  it('excludes acknowledged operations but retains pending and blocked work', async () => {
+  it('excludes acknowledged and superseded operations but retains unresolved work', async () => {
     mocks.rows = [
       { sequence: 1, operationId: 'pending', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'pending' },
-      { sequence: 2, operationId: 'blocked', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'blocked' },
-      { sequence: 3, operationId: 'acknowledged', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'acknowledged' },
+      { sequence: 2, operationId: 'in-flight', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'inFlight' },
+      { sequence: 3, operationId: 'blocked', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'blocked' },
+      { sequence: 4, operationId: 'acknowledged', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'acknowledged' },
+      { sequence: 5, operationId: 'superseded', userId: 'account-a', entityType: 'fuelRecord', localId: 'fuel-1', status: 'superseded' },
     ];
 
     const result = await getPendingOutboxOperationsForEntity('account-a', 'fuelRecord', 'fuel-1');
 
-    expect(result.map((operation) => operation.operationId)).toEqual(['pending', 'blocked']);
+    expect(result.map((operation) => operation.operationId)).toEqual(['pending', 'in-flight', 'blocked']);
   });
 });
