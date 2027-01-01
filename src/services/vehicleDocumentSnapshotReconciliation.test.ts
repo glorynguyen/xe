@@ -185,13 +185,31 @@ describe('Vehicle Document snapshot reconciliation', () => {
       .toBe('Authoritative cloud title');
 
     const absent = await reconcileVehicleDocumentSnapshots(userId, []);
-    const identity = await syncIdentityMapTable
+    const tombstone = await syncIdentityMapTable
       .where('[userId+entityType+remoteId]')
       .equals([userId, 'vehicleDocument', 'document-remote-id'])
       .first();
     expect(absent.deleted).toBe(1);
     expect(await vehicleDocumentsTable.get('document-local-id')).toBeUndefined();
-    expect(identity?.remoteDeleted).toBe(true);
+    expect(tombstone).toMatchObject({
+      remoteDeleted: true,
+      remoteDeletedSource: 'snapshot-absence',
+      remoteRevision: 2,
+    });
+
+    const repaired = await reconcileVehicleDocumentSnapshots(userId, [
+      snapshot({ title: 'Authoritative cloud title', revision: 2 }),
+    ]);
+    const active = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicleDocument', 'document-remote-id'])
+      .first();
+    expect(repaired.skippedStale).toBe(0);
+    expect(repaired.inserted).toBe(1);
+    expect((await vehicleDocumentsTable.get('document-local-id'))?.title)
+      .toBe('Authoritative cloud title');
+    expect(active?.remoteDeleted).toBe(false);
+    expect(active?.remoteDeletedSource).toBeUndefined();
   });
 
   test('applies remote tombstones and refuses stale active snapshots afterward', async () => {
