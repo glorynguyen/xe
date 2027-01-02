@@ -256,4 +256,6 @@ export class FirestoreReminderTypeSnapshotProvider {
       active = false;
       unsubscribe();
     };
-  }}
+  }
+}
+
