@@ -969,14 +969,15 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       updatedAt: new Date(),
     });
 
-    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
-    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation((...args) =>
-      originalPut(...args).then((key) => {
-        // Simulate sign-out / re-auth while the IndexedDB transaction is active.
-        advanceAuthSessionGeneration();
-        return key;
-      }),
-    );
+    // Advance the generation synchronously from Dexie's table hook, while
+    // the write is still part of the active transaction. A promise wrapper
+    // around Table.put can run after the transaction has already committed.
+    let writeHookCalled = false;
+    const onUpdating = () => {
+      writeHookCalled = true;
+      advanceAuthSessionGeneration();
+    };
+    reminderTypesTable.hook('updating').subscribe(onUpdating);
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
@@ -990,7 +991,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     });
 
     provider.subscribeRemoteSnapshots();
-    await vi.waitFor(() => expect(putSpy).toHaveBeenCalled());
+    await vi.waitFor(() => expect(writeHookCalled).toBe(true));
     await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
     expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
 
@@ -999,7 +1000,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       .equals(['user123', 'reminderType', 'remote-session-fenced-type'])
       .first()).toEqual(expect.objectContaining({ localId: 'local-session-fenced-type' }));
     expect(consoleError).not.toHaveBeenCalled();
-    putSpy.mockRestore();
+    reminderTypesTable.hook('updating').unsubscribe(onUpdating);
     consoleError.mockRestore();
   });
 
