@@ -1,4 +1,5 @@
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { getAuthSessionGeneration } from '../authSession';
 import { db } from '../firebase';
 import localDb, {
   reminderTypesTable,
@@ -6,6 +7,13 @@ import localDb, {
   syncOutboxTable,
   vehiclesTable,
 } from '../localDb';
+
+class StaleReminderTypeSessionError extends Error {
+  constructor() {
+    super('ReminderType snapshot belongs to a stale auth session.');
+    this.name = 'StaleReminderTypeSessionError';
+  }
+}
 
 /**
  * Firestore is an inbound snapshot source only. User mutations must go through
@@ -26,15 +34,29 @@ export class FirestoreReminderTypeSnapshotProvider {
     this.userId = userId;
   }
 
-  private async persistRemoteType(remoteId: string, data: Record<string, unknown>): Promise<void> {
+  private assertCurrentSession(isCurrentSession: () => boolean): void {
+    if (!isCurrentSession()) throw new StaleReminderTypeSessionError();
+  }
+
+  private async persistRemoteType(
+    remoteId: string,
+    data: Record<string, unknown>,
+    isCurrentSession: () => boolean,
+  ): Promise<void> {
+    this.assertCurrentSession(isCurrentSession);
+
     await localDb.transaction(
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
       async () => {
+        // Check after every asynchronous read/write boundary. Throwing aborts the
+        // Dexie transaction, including an identity-map write made earlier in it.
+        this.assertCurrentSession(isCurrentSession);
         const existing = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
           .equals([this.userId, 'reminderType', remoteId])
           .first();
+        this.assertCurrentSession(isCurrentSession);
         const localId = existing?.localId ?? remoteId;
 
         if (!existing) {
@@ -47,6 +69,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             createdAt: now,
             updatedAt: now,
           });
+          this.assertCurrentSession(isCurrentSession);
         }
 
         const unresolvedOperations = await syncOutboxTable
@@ -59,6 +82,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             operation.status !== 'superseded',
           )
           .toArray();
+        this.assertCurrentSession(isCurrentSession);
 
         let localVehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : undefined;
         if (localVehicleId) {
@@ -66,6 +90,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             .where('[userId+entityType+remoteId]')
             .equals([this.userId, 'vehicle', localVehicleId])
             .first();
+          this.assertCurrentSession(isCurrentSession);
           if (vehicleIdentity) localVehicleId = vehicleIdentity.localId;
         }
 
@@ -87,12 +112,14 @@ export class FirestoreReminderTypeSnapshotProvider {
               ? data.defaultIntervalDays
               : undefined,
           });
+          this.assertCurrentSession(isCurrentSession);
         }
 
         // Vehicle snapshots can arrive before the ReminderType identity. Keep
         // interval keys canonical even when the type row has pending local intent.
         if (localId !== remoteId) {
           const vehicles = await vehiclesTable.where('userId').equals(this.userId).toArray();
+          this.assertCurrentSession(isCurrentSession);
           for (const vehicle of vehicles) {
             const intervals = vehicle.reminderIntervals;
             if (!vehicle.id || !intervals || !(remoteId in intervals)) continue;
@@ -100,10 +127,13 @@ export class FirestoreReminderTypeSnapshotProvider {
             if (!(localId in normalized)) normalized[localId] = intervals[remoteId];
             delete normalized[remoteId];
             await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
+            this.assertCurrentSession(isCurrentSession);
           }
         }
       },
     );
+
+    this.assertCurrentSession(isCurrentSession);
   }
 
 
@@ -112,18 +142,25 @@ export class FirestoreReminderTypeSnapshotProvider {
    * Remove only mapped custom rows absent from it and without unresolved local
    * intent. Keep identity mappings so a later reappearance reuses the same key.
    */
-  private async reconcileRemoteRemovals(remoteIds: Set<string>): Promise<void> {
+  private async reconcileRemoteRemovals(
+    remoteIds: Set<string>,
+    isCurrentSession: () => boolean,
+  ): Promise<void> {
+    this.assertCurrentSession(isCurrentSession);
     await localDb.transaction(
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async () => {
+        this.assertCurrentSession(isCurrentSession);
         const identities = await syncIdentityMapTable
           .where('userId')
           .equals(this.userId)
           .filter((identity) => identity.entityType === 'reminderType')
           .toArray();
+        this.assertCurrentSession(isCurrentSession);
 
         for (const identity of identities) {
+          this.assertCurrentSession(isCurrentSession);
           if (remoteIds.has(identity.remoteId)) continue;
 
           const unresolvedOperations = await syncOutboxTable
@@ -136,23 +173,31 @@ export class FirestoreReminderTypeSnapshotProvider {
               operation.status !== 'superseded',
             )
             .toArray();
+          this.assertCurrentSession(isCurrentSession);
           if (unresolvedOperations.length > 0) continue;
 
           const localType = await reminderTypesTable.get(identity.localId);
+          this.assertCurrentSession(isCurrentSession);
           if (
             localType &&
             localType.userId === this.userId &&
             localType.isCustom
           ) {
             await reminderTypesTable.delete(identity.localId);
+            this.assertCurrentSession(isCurrentSession);
           }
         }
       },
     );
+    this.assertCurrentSession(isCurrentSession);
   }
 
   public subscribeRemoteSnapshots(): () => void {
     let unsubscribe = () => {};
+    let active = true;
+    const sessionGeneration = getAuthSessionGeneration();
+    const isCurrentSession = () =>
+      active && sessionGeneration === getAuthSessionGeneration();
 
     try {
       const q = query(
@@ -160,16 +205,18 @@ export class FirestoreReminderTypeSnapshotProvider {
         where('userId', '==', this.userId),
       );
       unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
-        if (snapshot.metadata.fromCache) return;
+        if (!isCurrentSession() || snapshot.metadata.fromCache) return;
 
         // Firestore QuerySnapshot.docs is the complete result for this query,
         // not only the changed documents. Decode every document before treating
         // absence as authoritative; malformed data must fail closed.
         const processSnapshot = async () => {
+          this.assertCurrentSession(isCurrentSession);
           const decodedDocs: Array<{ id: string; data: Record<string, unknown> }> = [];
           let decodingError: unknown;
 
           for (const item of snapshot.docs) {
+            this.assertCurrentSession(isCurrentSession);
             try {
               decodedDocs.push({ id: item.id, data: item.data() });
             } catch (error) {
@@ -177,26 +224,36 @@ export class FirestoreReminderTypeSnapshotProvider {
             }
           }
 
-          await Promise.all(decodedDocs.map(({ id, data }) => this.persistRemoteType(id, data)));
+          await Promise.all(decodedDocs.map(({ id, data }) =>
+            this.persistRemoteType(id, data, isCurrentSession),
+          ));
+          this.assertCurrentSession(isCurrentSession);
 
           if (decodingError) throw decodingError;
           // A snapshot containing local pending Firestore writes is not a safe
           // basis for deleting rows based on query absence.
           if (snapshot.metadata.hasPendingWrites) return;
 
-          await this.reconcileRemoteRemovals(new Set(decodedDocs.map(({ id }) => id)));
+          await this.reconcileRemoteRemovals(
+            new Set(decodedDocs.map(({ id }) => id)),
+            isCurrentSession,
+          );
         };
 
         this.snapshotQueue = this.snapshotQueue
           .then(processSnapshot)
           .catch((error) => {
-            console.error('Unable to persist ReminderType cloud snapshot:', error);
+            if (!(error instanceof StaleReminderTypeSessionError)) {
+              console.error('Unable to persist ReminderType cloud snapshot:', error);
+            }
           });
       });
     } catch (error) {
       console.error('Unable to subscribe to ReminderType cloud snapshots:', error);
     }
 
-    return () => unsubscribe();
-  }
-}
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }}
