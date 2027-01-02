@@ -906,8 +906,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
 
     // UID equality does not make a previous sign-in session authoritative.
     advanceAuthSessionGeneration();
-    await Promise.resolve();
-    await Promise.resolve();
+    await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
 
     expect(await reminderTypesTable.get('stale-same-uid-type')).toBeUndefined();
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
@@ -952,8 +951,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       metadata: { fromCache: false, hasPendingWrites: false },
       docs: [{ id: 'old-account-type', data: () => ({ name: 'Old account' }) }],
     });
-    await Promise.resolve();
-    await Promise.resolve();
+    await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
 
     expect(await reminderTypesTable.get('old-account-type')).toBeUndefined();
     expect(await reminderTypesTable.get('new-account-type')).toEqual(
@@ -993,9 +991,8 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
 
     provider.subscribeRemoteSnapshots();
     await vi.waitFor(() => expect(putSpy).toHaveBeenCalled());
-    await vi.waitFor(async () => {
-      expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
-    });
+    await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
+    expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
 
     expect(await syncIdentityMapTable
       .where('[userId+entityType+remoteId]')
@@ -1023,8 +1020,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       docs: [{ id: 'unsubscribed-type', data: () => ({ name: 'Must not materialize' }) }],
     });
     unsubscribe();
-    await Promise.resolve();
-    await Promise.resolve();
+    await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
 
     expect(await reminderTypesTable.get('unsubscribed-type')).toBeUndefined();
   });
