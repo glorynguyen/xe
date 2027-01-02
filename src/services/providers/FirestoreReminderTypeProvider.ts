@@ -59,10 +59,16 @@ export class FirestoreReminderTypeSnapshotProvider {
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
       async (transaction) => {
+        // Bind every table operation to this exact transaction. This avoids
+        // relying on ambient Promise-local transaction context during async work.
+        const reminderTypes = transaction.table('reminderTypes');
+        const identityMap = transaction.table('syncIdentityMap');
+        const outbox = transaction.table('syncOutbox');
+        const vehicles = transaction.table('vehicles');
         // Check after every asynchronous read/write boundary. Abort the exact
         // transaction passed by Dexie, including an identity-map write made earlier.
         this.assertCurrentSession(isCurrentSession, transaction);
-        const existing = await syncIdentityMapTable
+        const existing = await identityMap
           .where('[userId+entityType+remoteId]')
           .equals([this.userId, 'reminderType', remoteId])
           .first();
@@ -71,7 +77,7 @@ export class FirestoreReminderTypeSnapshotProvider {
 
         if (!existing) {
           const now = new Date();
-          const identityWrite = syncIdentityMapTable.add({
+          const identityWrite = identityMap.add({
             userId: this.userId,
             entityType: 'reminderType',
             localId,
@@ -86,7 +92,7 @@ export class FirestoreReminderTypeSnapshotProvider {
           this.assertCurrentSession(isCurrentSession, transaction);
         }
 
-        const unresolvedOperations = await syncOutboxTable
+        const unresolvedOperations = await outbox
           .where('userId')
           .equals(this.userId)
           .filter((operation) =>
@@ -100,7 +106,7 @@ export class FirestoreReminderTypeSnapshotProvider {
 
         let localVehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : undefined;
         if (localVehicleId) {
-          const vehicleIdentity = await syncIdentityMapTable
+          const vehicleIdentity = await identityMap
             .where('[userId+entityType+remoteId]')
             .equals([this.userId, 'vehicle', localVehicleId])
             .first();
@@ -112,7 +118,7 @@ export class FirestoreReminderTypeSnapshotProvider {
         // The local row already contains the user's intended state; the outbox
         // worker will deliver it and the next authoritative snapshot can converge.
         if (unresolvedOperations.length === 0) {
-          const typeWrite = reminderTypesTable.put({
+          const typeWrite = reminderTypes.put({
             id: localId,
             userId: this.userId,
             name: String(data.name ?? ''),
@@ -134,7 +140,7 @@ export class FirestoreReminderTypeSnapshotProvider {
         // Vehicle snapshots can arrive before the ReminderType identity. Keep
         // interval keys canonical even when the type row has pending local intent.
         if (localId !== remoteId) {
-          const vehicles = await vehiclesTable.where('userId').equals(this.userId).toArray();
+          const vehicles = await vehicles.where('userId').equals(this.userId).toArray();
           this.assertCurrentSession(isCurrentSession, transaction);
           for (const vehicle of vehicles) {
             const intervals = vehicle.reminderIntervals;
@@ -142,7 +148,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             const normalized = { ...intervals };
             if (!(localId in normalized)) normalized[localId] = intervals[remoteId];
             delete normalized[remoteId];
-            const vehicleWrite = vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
+            const vehicleWrite = vehicles.update(vehicle.id, { reminderIntervals: normalized });
             this.assertCurrentSession(isCurrentSession, transaction);
             await vehicleWrite;
             this.assertCurrentSession(isCurrentSession, transaction);
@@ -169,8 +175,13 @@ export class FirestoreReminderTypeSnapshotProvider {
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
       async (transaction) => {
+        // Use transaction-bound tables so every operation is guaranteed to
+        // participate in the transaction that the session fence can abort.
+        const reminderTypes = transaction.table('reminderTypes');
+        const identityMap = transaction.table('syncIdentityMap');
+        const outbox = transaction.table('syncOutbox');
         this.assertCurrentSession(isCurrentSession, transaction);
-        const identities = await syncIdentityMapTable
+        const identities = await identityMap
           .where('userId')
           .equals(this.userId)
           .filter((identity) => identity.entityType === 'reminderType')
@@ -181,7 +192,7 @@ export class FirestoreReminderTypeSnapshotProvider {
           this.assertCurrentSession(isCurrentSession, transaction);
           if (remoteIds.has(identity.remoteId)) continue;
 
-          const unresolvedOperations = await syncOutboxTable
+          const unresolvedOperations = await outbox
             .where('userId')
             .equals(this.userId)
             .filter((operation) =>
@@ -194,14 +205,14 @@ export class FirestoreReminderTypeSnapshotProvider {
           this.assertCurrentSession(isCurrentSession, transaction);
           if (unresolvedOperations.length > 0) continue;
 
-          const localType = await reminderTypesTable.get(identity.localId);
+          const localType = await reminderTypes.get(identity.localId);
           this.assertCurrentSession(isCurrentSession, transaction);
           if (
             localType &&
             localType.userId === this.userId &&
             localType.isCustom
           ) {
-            const deleteWrite = reminderTypesTable.delete(identity.localId);
+            const deleteWrite = reminderTypes.delete(identity.localId);
             this.assertCurrentSession(isCurrentSession, transaction);
             await deleteWrite;
             this.assertCurrentSession(isCurrentSession, transaction);
