@@ -693,5 +693,198 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     consoleError.mockRestore();
   });
 
+  test('removes a remotely deleted custom type from a complete server snapshot but keeps its identity', async () => {
+    await reminderTypesTable.add({
+      id: 'local-deleted-type',
+      userId: 'user123',
+      name: 'Deleted on another device',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-deleted-type',
+      remoteId: 'remote-deleted-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({ metadata: { fromCache: false, hasPendingWrites: false }, docs: [] });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-deleted-type')).toBeUndefined();
+    });
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'remote-deleted-type'])
+      .first()).toEqual(expect.objectContaining({ localId: 'local-deleted-type' }));
+  });
+
+  test.each(['pending', 'inFlight', 'blocked'] as const)(
+    'preserves a remotely missing type while a %s operation is unresolved',
+    async (status) => {
+      await reminderTypesTable.add({
+        id: 'local-protected-type',
+        userId: 'user123',
+        name: 'Local intent',
+        isCustom: true,
+      });
+      await syncIdentityMapTable.add({
+        userId: 'user123',
+        entityType: 'reminderType',
+        localId: 'local-protected-type',
+        remoteId: 'remote-protected-type',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await syncOutboxTable.add({
+        operationId: `unresolved-${status}`,
+        userId: 'user123',
+        entityType: 'reminderType',
+        localId: 'local-protected-type',
+        remoteId: 'remote-protected-type',
+        operationType: 'update',
+        payload: { name: 'Local intent' },
+        dependsOnOperationIds: [],
+        createdAt: new Date(),
+        status,
+        attemptCount: status === 'pending' ? 0 : 1,
+      } as never);
+
+      mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+        callback({ metadata: { fromCache: false, hasPendingWrites: false }, docs: [] });
+        return vi.fn();
+      });
+
+      provider.subscribeRemoteSnapshots();
+      await vi.waitFor(async () => {
+        expect(await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals(['user123', 'reminderType', 'remote-protected-type'])
+          .first()).toBeDefined();
+      });
+
+      expect(await reminderTypesTable.get('local-protected-type')).toEqual(
+        expect.objectContaining({ name: 'Local intent' }),
+      );
+    },
+  );
+
+  test('does not infer remote deletion from a snapshot with pending Firestore writes', async () => {
+    await reminderTypesTable.add({
+      id: 'local-pending-write-type',
+      userId: 'user123',
+      name: 'Keep until server-confirmed',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-pending-write-type',
+      remoteId: 'remote-pending-write-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({ metadata: { fromCache: false, hasPendingWrites: true }, docs: [] });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+    await Promise.resolve();
+
+    expect(await reminderTypesTable.get('local-pending-write-type')).toBeDefined();
+  });
+
+  test('fails closed on a malformed document instead of treating its absence as deletion', async () => {
+    await reminderTypesTable.add({
+      id: 'local-malformed-snapshot-type',
+      userId: 'user123',
+      name: 'Must remain until a valid complete snapshot',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-malformed-snapshot-type',
+      remoteId: 'remote-malformed-snapshot-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const error = new Error('malformed document');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false, hasPendingWrites: false },
+        docs: [{ id: 'invalid', data: () => { throw error; } }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledWith(
+      'Unable to persist ReminderType cloud snapshot:',
+      error,
+    ));
+
+    expect(await reminderTypesTable.get('local-malformed-snapshot-type')).toBeDefined();
+    consoleError.mockRestore();
+  });
+
+  test('reuses the retained local identity if a remotely deleted type reappears', async () => {
+    await reminderTypesTable.add({
+      id: 'stable-local-type',
+      userId: 'user123',
+      name: 'Old value',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'stable-local-type',
+      remoteId: 'stable-remote-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    let emitSnapshot: ((snapshot: {
+      metadata: { fromCache: boolean; hasPendingWrites?: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+    }) => void) | undefined;
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      emitSnapshot = callback as typeof emitSnapshot;
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(emitSnapshot).toBeDefined());
+    emitSnapshot!({ metadata: { fromCache: false, hasPendingWrites: false }, docs: [] });
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('stable-local-type')).toBeUndefined();
+    });
+    emitSnapshot!({
+      metadata: { fromCache: false, hasPendingWrites: false },
+      docs: [{
+        id: 'stable-remote-type',
+        data: () => ({ name: 'Reappeared', userId: 'user123' }),
+      }],
+    });
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('stable-local-type')).toEqual(
+        expect.objectContaining({ name: 'Reappeared' }),
+      );
+    });
+    expect(await reminderTypesTable.get('stable-remote-type')).toBeUndefined();
+  });
+
+
 
 });
