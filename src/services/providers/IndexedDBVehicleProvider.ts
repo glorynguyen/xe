@@ -11,6 +11,7 @@ import {
   fuelRecordsTable,
   partsTable,
   receiptPhotosTable,
+  receiptPhotoJobsTable,
   LocalVehicle,
   LocalReminderType,
   syncIdentityMapTable,
@@ -340,6 +341,7 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
         fuelRecordsTable,
         partsTable,
         receiptPhotosTable,
+        receiptPhotoJobsTable,
         syncIdentityMapTable,
         syncOutboxTable,
       ],
@@ -440,8 +442,23 @@ export class IndexedDBVehicleProvider implements IVehicleProvider {
             (record.receiptPhotos ?? []).map((photo) => photo.id),
           ),
         ]);
+        const accountPhotoJobs = await receiptPhotoJobsTable
+          .where('userId')
+          .equals(this.userId)
+          .toArray();
         for (const photoId of candidatePhotoIds) {
-          if (!stillReferencedPhotoIds.has(photoId)) await receiptPhotosTable.delete(photoId);
+          if (stillReferencedPhotoIds.has(photoId)) continue;
+
+          // An upload may still need the local Blob, including while another
+          // worker holds a lease or while a blocked job awaits explicit recovery.
+          // Keep it until every account-owned upload job for this photo is terminal.
+          const hasUnfinishedUpload = accountPhotoJobs.some(
+            (job) =>
+              job.photoId === photoId &&
+              job.action === 'upload' &&
+              job.status !== 'completed',
+          );
+          if (!hasUnfinishedUpload) await receiptPhotosTable.delete(photoId);
         }
 
         await oilChangesTable.where('vehicleId').equals(id).and(belongsToThisAccount).delete();

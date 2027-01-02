@@ -209,6 +209,168 @@ test('rolls back the complete local Vehicle cascade when receipt-photo cleanup f
   expect(result.receiptBlobText).toBe('receipt bytes');
 });
 
+test('preserves receipt blobs required by unfinished upload jobs during Vehicle cascade', async ({
+  page,
+}) => {
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head></head><body></body></html>',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const localDb = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+    const { IndexedDBVehicleProvider } = await import(
+      /* @vite-ignore */ '/src/services/providers/IndexedDBVehicleProvider.ts'
+    );
+    const database = localDb.default;
+    await database.open();
+
+    const userId = 'vehicle-delete-photo-jobs-account';
+    const now = new Date('2026-12-25T12:00:00.000Z');
+    const vehicleId = await localDb.vehiclesTable.add({
+      userId,
+      nickname: 'Photo lifecycle vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const otherVehicleId = await localDb.vehiclesTable.add({
+      userId,
+      nickname: 'Other vehicle',
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await localDb.maintenanceRecordsTable.add({
+      userId,
+      vehicleId,
+      reminderTypeId: 'oil-change',
+      date: now,
+      odometer: 1000,
+      receiptPhotos: [
+        { id: 'pending-upload-photo', size: 10 },
+        { id: 'inflight-upload-photo', size: 11 },
+        { id: 'shared-photo', size: 12 },
+        { id: 'completed-upload-photo', size: 13 },
+      ],
+      createdAt: now,
+    });
+    await localDb.maintenanceRecordsTable.add({
+      userId,
+      vehicleId: otherVehicleId,
+      reminderTypeId: 'oil-change',
+      date: now,
+      odometer: 2000,
+      receiptPhotos: [{ id: 'shared-photo', size: 12 }],
+      createdAt: now,
+    });
+
+    for (const [id, size] of [
+      ['pending-upload-photo', 10],
+      ['inflight-upload-photo', 11],
+      ['shared-photo', 12],
+      ['completed-upload-photo', 13],
+    ] as Array<[string, number]>) {
+      await localDb.receiptPhotosTable.add({
+        id,
+        blob: new Blob([id], { type: 'text/plain' }),
+        size,
+        createdAt: now,
+      });
+    }
+
+    await localDb.receiptPhotoJobsTable.bulkAdd([
+      {
+        jobId: 'pending-upload-job',
+        userId,
+        photoId: 'pending-upload-photo',
+        action: 'upload',
+        status: 'pending',
+        attemptCount: 0,
+        createdAt: now,
+        nextAttemptAt: now,
+      },
+      {
+        jobId: 'inflight-upload-job',
+        userId,
+        photoId: 'inflight-upload-photo',
+        action: 'upload',
+        status: 'inFlight',
+        attemptCount: 2,
+        createdAt: now,
+        claimToken: 'active-photo-lease',
+        leaseExpiresAt: new Date(now.getTime() + 60_000),
+      },
+      {
+        jobId: 'shared-upload-job',
+        userId,
+        photoId: 'shared-photo',
+        action: 'upload',
+        status: 'completed',
+        attemptCount: 1,
+        createdAt: now,
+        completedAt: now,
+      },
+      {
+        jobId: 'completed-upload-job',
+        userId,
+        photoId: 'completed-upload-photo',
+        action: 'upload',
+        status: 'completed',
+        attemptCount: 1,
+        createdAt: now,
+        completedAt: now,
+      },
+    ]);
+
+    await new IndexedDBVehicleProvider(userId).deleteVehicle(String(vehicleId));
+
+    const photos = {
+      'pending-upload-photo': Boolean(await localDb.receiptPhotosTable.get('pending-upload-photo')),
+      'inflight-upload-photo': Boolean(await localDb.receiptPhotosTable.get('inflight-upload-photo')),
+      'shared-photo': Boolean(await localDb.receiptPhotosTable.get('shared-photo')),
+      'completed-upload-photo': Boolean(await localDb.receiptPhotosTable.get('completed-upload-photo')),
+    };
+    const jobs = await localDb.receiptPhotoJobsTable.where('userId').equals(userId).toArray();
+    const inFlightJob = jobs.find((job) => job.jobId === 'inflight-upload-job');
+
+    const remainingMaintenanceRecords = await localDb.maintenanceRecordsTable.toArray();
+    database.close();
+    return {
+      photos,
+      jobs,
+      inFlightJob,
+      remainingMaintenanceRecords,
+    };
+  });
+
+  expect(result.photos).toEqual({
+    'pending-upload-photo': true,
+    'inflight-upload-photo': true,
+    'shared-photo': true,
+    'completed-upload-photo': false,
+  });
+  expect(result.jobs).toHaveLength(4);
+  expect(result.inFlightJob).toEqual(
+    expect.objectContaining({
+      status: 'inFlight',
+      attemptCount: 2,
+      claimToken: 'active-photo-lease',
+    }),
+  );
+  expect(result.remainingMaintenanceRecords).toHaveLength(1);
+  expect(result.remainingMaintenanceRecords[0].receiptPhotos).toEqual([
+    { id: 'shared-photo', size: 12 },
+  ]);
+});
+
 test('atomically records a Vehicle delete after earlier Vehicle operations', async ({ page }) => {
   await page.route('**/*', async (route) => {
     if (route.request().isNavigationRequest()) {
