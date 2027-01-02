@@ -421,4 +421,62 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     expect(vehicle.reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
   });
 
+
+  test('stops a snapshot listener when unsubscribed before setup completes', async () => {
+    const stop = vi.fn();
+    mockOnSnapshot.mockReturnValue(stop);
+
+    const unsubscribe = provider.subscribeRemoteSnapshots();
+    unsubscribe();
+
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  test('handles snapshots without a Vehicle mapping or matching interval keys', async () => {
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle without intervals',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle with unrelated intervals',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'another-type': { km: 9000 } },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-type-without-vehicle',
+          data: () => ({
+            name: 'General reminder',
+            userId: 'user123',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('remote-type-without-vehicle')).toEqual(
+        expect.objectContaining({
+          id: 'remote-type-without-vehicle',
+          name: 'General reminder',
+          vehicleId: undefined,
+        }),
+      );
+    });
+
+    const vehicles = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicles).toHaveLength(2);
+    expect(vehicles[1].reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
+  });
+
 });
