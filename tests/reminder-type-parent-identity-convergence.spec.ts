@@ -1,0 +1,129 @@
+import { expect, test } from '@playwright/test';
+import { createTestUser, signInTestUser } from './utils/auth';
+
+const PROJECT_ID = 'demo-test-project';
+const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
+
+test('reconciles a ReminderType child after its Vehicle parent arrives from another device', async ({
+  browser,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'chromium', 'Runs once against the Firebase Emulator.');
+
+  const uniqueId = crypto.randomUUID();
+  const email = `reminder-parent-${uniqueId}@example.test`;
+  const password = 'ReminderParentTest123!';
+  const remoteVehicleId = `remote-parent-${uniqueId}`;
+  const remoteTypeId = `remote-child-${uniqueId}`;
+  const vehicleUrl = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/vehicles/${remoteVehicleId}`;
+  const reminderTypeUrl = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/reminderTypes/${remoteTypeId}`;
+
+  const createdUser = await createTestUser(email, password);
+  if (!createdUser) throw new Error('Auth Emulator must create the test account');
+
+  const contextA = await browser.newContext();
+  const contextB = await browser.newContext();
+  const pageA = await contextA.newPage();
+  const pageB = await contextB.newPage();
+
+  try {
+    await Promise.all([pageA.goto('/'), pageB.goto('/')]);
+
+    const [userA, userB] = await Promise.all([
+      signInTestUser(pageA, email, password),
+      signInTestUser(pageB, email, password),
+    ]);
+    expect(userB.localId).toBe(userA.localId);
+    expect(userA.localId).toBe(createdUser.localId);
+
+    const childResponse = await request.patch(reminderTypeUrl, {
+      headers: { Authorization: `Bearer ${userB.idToken}` },
+      data: {
+        fields: {
+          userId: { stringValue: userB.localId },
+          name: { stringValue: 'Child arrives before parent' },
+          isCustom: { booleanValue: true },
+          vehicleId: { stringValue: remoteVehicleId },
+        },
+      },
+    });
+    expect(childResponse.ok()).toBe(true);
+
+    await pageA.evaluate(async () => {
+      const { FirestoreReminderTypeSnapshotProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreReminderTypeProvider.ts'
+      );
+      const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+      const provider = new FirestoreReminderTypeSnapshotProvider(auth.currentUser!.uid);
+      provider.subscribeRemoteSnapshots();
+    });
+
+    await expect.poll(async () => pageA.evaluate(async (id) => {
+      const { reminderTypesTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      return reminderTypesTable.get(id);
+    }, remoteTypeId)).toEqual(expect.objectContaining({
+      userId: userA.localId,
+      vehicleId: remoteVehicleId,
+    }));
+
+    await pageA.evaluate(async () => {
+      const { FirestoreVehicleProvider } = await import(
+        /* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'
+      );
+      const { auth } = await import(/* @vite-ignore */ '/src/services/firebase.ts');
+      const provider = new FirestoreVehicleProvider(auth.currentUser!.uid);
+      provider.getVehicles(() => {
+        (window as Window & { __vehicleSnapshotReady?: boolean }).__vehicleSnapshotReady = true;
+      });
+    });
+    await expect.poll(() => pageA.evaluate(() =>
+      Boolean((window as Window & { __vehicleSnapshotReady?: boolean }).__vehicleSnapshotReady),
+    )).toBe(true);
+
+    const parentResponse = await request.patch(vehicleUrl, {
+      headers: { Authorization: `Bearer ${userB.idToken}` },
+      data: {
+        fields: {
+          userId: { stringValue: userB.localId },
+          nickname: { stringValue: 'Parent arrives later' },
+          revision: { integerValue: '1' },
+          lifecycle: { stringValue: 'active' },
+          createdAt: { timestampValue: new Date().toISOString() },
+          updatedAt: { timestampValue: new Date().toISOString() },
+        },
+      },
+    });
+    expect(parentResponse.ok()).toBe(true);
+
+    await expect.poll(async () => pageA.evaluate(async (id) => {
+      const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      return syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([id, 'vehicle', '${remoteVehicleId}'])
+        .first();
+    }, userA.localId)).toEqual(expect.objectContaining({
+      userId: userA.localId,
+      entityType: 'vehicle',
+      remoteId: remoteVehicleId,
+    }));
+
+    const reconciledType = await pageA.evaluate(async (id) => {
+      const { reminderTypesTable, syncIdentityMapTable } = await import(
+        /* @vite-ignore */ '/src/services/localDb.ts'
+      );
+      const identity = await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([id, 'vehicle', '${remoteVehicleId}'])
+        .first();
+      const type = await reminderTypesTable.get('${remoteTypeId}');
+      return { localVehicleId: identity?.localId, type };
+    }, userA.localId);
+
+    expect(reconciledType.localVehicleId).toBeDefined();
+    expect(reconciledType.type).toEqual(expect.objectContaining({
+      vehicleId: reconciledType.localVehicleId,
+    }));
+  } finally {
+    await Promise.all([contextA.close(), contextB.close()]);
+  }
+});
