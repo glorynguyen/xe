@@ -95,29 +95,29 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     });
     expect(parentResponse.ok()).toBe(true);
 
-    await expect.poll(async () => pageA.evaluate(async (id) => {
+    await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
       const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       return syncIdentityMapTable
         .where('[userId+entityType+remoteId]')
-        .equals([id, 'vehicle', '${remoteVehicleId}'])
+        .equals([uid, 'vehicle', remoteId])
         .first();
-    }, userA.localId)).toEqual(expect.objectContaining({
+    }, { uid: userA.localId, remoteId: remoteVehicleId })).toEqual(expect.objectContaining({
       userId: userA.localId,
       entityType: 'vehicle',
       remoteId: remoteVehicleId,
     }));
 
-    const reconciledType = await pageA.evaluate(async (id) => {
+    const reconciledType = await pageA.evaluate(async ({ uid, remoteVehicleId, remoteTypeId }) => {
       const { reminderTypesTable, syncIdentityMapTable } = await import(
         /* @vite-ignore */ '/src/services/localDb.ts'
       );
       const identity = await syncIdentityMapTable
         .where('[userId+entityType+remoteId]')
-        .equals([id, 'vehicle', '${remoteVehicleId}'])
+        .equals([uid, 'vehicle', remoteVehicleId])
         .first();
-      const type = await reminderTypesTable.get('${remoteTypeId}');
+      const type = await reminderTypesTable.get(remoteTypeId);
       return { localVehicleId: identity?.localId, type };
-    }, userA.localId);
+    }, { uid: userA.localId, remoteVehicleId, remoteTypeId });
 
     expect(reconciledType.localVehicleId).toBeDefined();
     expect(reconciledType.type).toEqual(expect.objectContaining({
