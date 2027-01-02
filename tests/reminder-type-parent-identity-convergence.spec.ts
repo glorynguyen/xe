@@ -80,6 +80,56 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
       remoteTypeId,
     });
 
+    // The mounted App may already have completed its normal Vehicle mirror
+    // during sign-in. Wait until that listener has observed the parent, then
+    // remove only its local cache + identity so the following child snapshot
+    // deterministically exercises the child-before-parent path. The existing
+    // listener will not receive another parent snapshot until we subscribe
+    // explicitly below.
+    const initialParentIdentity = await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
+      const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      return syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([uid, 'vehicle', remoteId])
+        .first();
+    }, { uid: userA.localId, remoteId: remoteVehicleId })).toEqual(expect.objectContaining({
+      userId: userA.localId,
+      entityType: 'vehicle',
+      remoteId: remoteVehicleId,
+    }));
+
+    await pageA.evaluate(async ({ uid, remoteId }) => {
+      const [
+        localDb,
+        { vehiclesTable, syncIdentityMapTable },
+      ] = await Promise.all([
+        import(/* @vite-ignore */ '/src/services/localDb.ts').then((module) => module.default),
+        import(/* @vite-ignore */ '/src/services/localDb.ts'),
+      ]);
+      await localDb.transaction('rw', [vehiclesTable, syncIdentityMapTable], async () => {
+        const identity = await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([uid, 'vehicle', remoteId])
+          .first();
+        if (!identity) throw new Error('Expected the initial Vehicle mirror identity.');
+        const localId = Number(identity.localId);
+        if (!Number.isSafeInteger(localId) || localId <= 0) {
+          throw new Error('Vehicle identity has an invalid local ID.');
+        }
+        const vehicle = await vehiclesTable.get(localId);
+        if (!vehicle || vehicle.userId !== uid) {
+          throw new Error('Expected the initial account-owned Vehicle cache row.');
+        }
+        await vehiclesTable.delete(localId);
+        await syncIdentityMapTable
+          .where('[userId+entityType+remoteId]')
+          .equals([uid, 'vehicle', remoteId])
+          .delete();
+      });
+    }, { uid: userA.localId, remoteId: remoteVehicleId });
+
+    // With no local parent identity, the child snapshot must retain its remote
+    // Vehicle reference until a later parent snapshot supplies the mapping.
     await pageA.evaluate(async () => {
       const { FirestoreReminderTypeSnapshotProvider } = await import(
         /* @vite-ignore */ '/src/services/providers/FirestoreReminderTypeProvider.ts'
