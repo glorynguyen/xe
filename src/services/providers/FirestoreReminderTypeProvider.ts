@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { getAuthSessionGeneration } from '../authSession';
 import { db } from '../firebase';
@@ -35,7 +36,13 @@ export class FirestoreReminderTypeSnapshotProvider {
   }
 
   private assertCurrentSession(isCurrentSession: () => boolean): void {
-    if (!isCurrentSession()) throw new StaleReminderTypeSessionError();
+    if (isCurrentSession()) return;
+
+    // A stale-session check can run after an IndexedDB request has already been
+    // queued. Explicitly abort the active Dexie transaction before propagating
+    // the sentinel error so no stale write can commit.
+    Dexie.currentTransaction?.abort();
+    throw new StaleReminderTypeSessionError();
   }
 
   private async persistRemoteType(
