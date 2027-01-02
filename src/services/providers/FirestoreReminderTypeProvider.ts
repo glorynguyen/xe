@@ -103,35 +103,24 @@ export class FirestoreReminderTypeSnapshotProvider {
 
   public subscribeRemoteSnapshots(): () => void {
     let unsubscribe = () => {};
-    let cancelled = false;
 
-    void (async () => {
-      try {
-        const q = query(
-          collection(db, 'reminderTypes'),
-          where('userId', '==', this.userId),
-        );
-        const stop = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
-          if (snapshot.metadata.fromCache) return;
-          void Promise.all(snapshot.docs.map(async (item) => {
-            await this.persistRemoteType(item.id, item.data());
-          })).catch((error) => {
-            console.error('Unable to persist ReminderType cloud snapshot:', error);
-          });
+    try {
+      const q = query(
+        collection(db, 'reminderTypes'),
+        where('userId', '==', this.userId),
+      );
+      unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+        if (snapshot.metadata.fromCache) return;
+        void Promise.all(snapshot.docs.map(async (item) => {
+          await this.persistRemoteType(item.id, item.data());
+        })).catch((error) => {
+          console.error('Unable to persist ReminderType cloud snapshot:', error);
         });
-        if (cancelled) {
-          stop();
-        } else {
-          unsubscribe = stop;
-        }
-      } catch (error) {
-        console.error('Unable to subscribe to ReminderType cloud snapshots:', error);
-      }
-    })();
+      });
+    } catch (error) {
+      console.error('Unable to subscribe to ReminderType cloud snapshots:', error);
+    }
 
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
+    return () => unsubscribe();
   }
 }
