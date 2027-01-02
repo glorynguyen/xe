@@ -1,55 +1,68 @@
 import { ReminderType, AuthUser } from '../../types';
-import { IReminderTypeProvider, ReminderTypeData } from './types';
+import {
+  IReminderTypeProvider,
+  IReminderTypeSnapshotProvider,
+  ReminderTypeData,
+} from './types';
 import { DEFAULT_REMINDER_TYPES } from '../defaults';
 import { IndexedDBReminderTypeProvider } from './IndexedDBReminderTypeProvider';
-import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
+import { FirestoreReminderTypeSnapshotProvider } from './FirestoreReminderTypeProvider';
 
-export function getReminderTypeProvider(
-  user: AuthUser | null,
-  isOffline: boolean,
-): IReminderTypeProvider {
-  if (user && !isOffline) {
-    return new FirestoreReminderTypeProvider(user.uid);
-  }
+/**
+ * Every authenticated mutation is local-first. Connectivity only affects when
+ * the account worker can replay the durable outbox, never which CRUD provider
+ * the UI calls.
+ */
+export function getReminderTypeProvider(user: AuthUser | null): IReminderTypeProvider {
   return new IndexedDBReminderTypeProvider(user?.uid ?? 'local');
 }
 
+/** Firestore contributes inbound server snapshots, never UI CRUD mutations. */
+export function getReminderTypeSnapshotProvider(
+  user: AuthUser | null,
+): IReminderTypeSnapshotProvider | null {
+  return user ? new FirestoreReminderTypeSnapshotProvider(user.uid) : null;
+}
+
 export class ReminderTypeRepository {
-  constructor(private provider: IReminderTypeProvider) {}
+  constructor(
+    private provider: IReminderTypeProvider,
+    private snapshotProvider: IReminderTypeSnapshotProvider | null = null,
+  ) {}
 
   subscribe(onUpdate: (types: ReminderType[]) => void, vehicleId?: string): () => void {
-    return this.provider.getReminderTypes((customTypes) => {
-      // Merge defaults with custom types
+    // Start cloud ingestion separately from the local live query. Snapshot
+    // writes materialize into Dexie and are observed by the local subscription.
+    const unsubscribeSnapshots = this.snapshotProvider?.subscribeRemoteSnapshots() ?? (() => {});
+    const unsubscribeLocal = this.provider.getReminderTypes((customTypes) => {
       const hasDefaults = customTypes.some((t) =>
         DEFAULT_REMINDER_TYPES.some((d) => d.id === t.id),
       );
 
       if (hasDefaults) {
-        // Provider returns everything (IndexedDB case)
         onUpdate(customTypes);
       } else {
-        // Provider returns only custom (Firestore case)
         onUpdate([...DEFAULT_REMINDER_TYPES, ...customTypes]);
       }
     }, vehicleId);
+
+    return () => {
+      unsubscribeSnapshots();
+      unsubscribeLocal();
+    };
   }
 
   async getAll(vehicleId?: string): Promise<ReminderType[]> {
     const types = await this.provider.getAll(vehicleId);
     const hasDefaults = types.some((t) => DEFAULT_REMINDER_TYPES.some((d) => d.id === t.id));
 
-    if (hasDefaults) {
-      return types;
-    } else {
-      return [...DEFAULT_REMINDER_TYPES, ...types];
-    }
+    if (hasDefaults) return types;
+    return [...DEFAULT_REMINDER_TYPES, ...types];
   }
 
   async getById(id: string): Promise<ReminderType | null> {
-    // Check defaults first
     const defaultType = DEFAULT_REMINDER_TYPES.find((t) => t.id === id);
     if (defaultType) return defaultType;
-
     return this.provider.getById(id);
   }
 
@@ -69,7 +82,6 @@ export class ReminderTypeRepository {
   }
 
   async update(id: string, updates: Partial<ReminderTypeData>): Promise<void> {
-    // Prevent updating defaults
     if (DEFAULT_REMINDER_TYPES.some((t) => t.id === id)) {
       throw new Error('Cannot update default reminder types.');
     }
@@ -77,7 +89,6 @@ export class ReminderTypeRepository {
   }
 
   async delete(id: string): Promise<void> {
-    // Prevent deleting defaults
     if (DEFAULT_REMINDER_TYPES.some((t) => t.id === id)) {
       throw new Error('Cannot delete default reminder types.');
     }

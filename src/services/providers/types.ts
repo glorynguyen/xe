@@ -98,6 +98,10 @@ export interface IMaintenanceRecordProvider {
 /**
  * Defines the contract for any service that provides reminder type data.
  */
+export interface IReminderTypeSnapshotProvider {
+  subscribeRemoteSnapshots(): () => void;
+}
+
 export interface IReminderTypeProvider {
   getReminderTypes(onUpdate: (data: ReminderType[]) => void, vehicleId?: string): () => void;
   getAll(vehicleId?: string): Promise<ReminderType[]>;

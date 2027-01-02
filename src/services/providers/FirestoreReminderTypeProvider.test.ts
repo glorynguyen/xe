@@ -1,293 +1,590 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 const mockOnSnapshot = vi.hoisted(() => vi.fn());
-const mockAddDoc = vi.hoisted(() => vi.fn().mockResolvedValue({ id: 'new-doc-id' }));
-const mockUpdateDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockDeleteDoc = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockGetDocs = vi.hoisted(() => vi.fn().mockResolvedValue({ empty: true, docs: [] }));
-const mockGetDoc = vi.hoisted(() => vi.fn().mockResolvedValue({ exists: () => false }));
-const mockDoc = vi.hoisted(() => vi.fn().mockReturnValue({ id: 'doc-ref' }));
-const mockCollection = vi.hoisted(() => vi.fn().mockReturnValue('collection-ref'));
-const mockQuery = vi.hoisted(() => vi.fn().mockReturnValue('query-ref'));
-const mockWhere = vi.hoisted(() => vi.fn().mockReturnValue('where-constraint'));
 
 vi.mock('firebase/firestore', () => ({
-  collection: (...args: unknown[]) => mockCollection(...args),
-  addDoc: (...args: unknown[]) => mockAddDoc(...args),
-  updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
-  deleteDoc: (...args: unknown[]) => mockDeleteDoc(...args),
-  getDocs: (...args: unknown[]) => mockGetDocs(...args),
-  getDoc: (...args: unknown[]) => mockGetDoc(...args),
-  doc: (...args: unknown[]) => mockDoc(...args),
-  query: (...args: unknown[]) => mockQuery(...args),
-  where: (...args: unknown[]) => mockWhere(...args),
+  collection: vi.fn(() => 'collection-ref'),
+  query: vi.fn(() => 'query-ref'),
+  where: vi.fn(() => 'where-constraint'),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 
-vi.mock('../firebase', () => ({
-  db: {},
-}));
+vi.mock('../firebase', () => ({ db: {} }));
 
-vi.mock('../../utils/cleanData', () => ({
-  cleanData: (data: unknown) => data,
-}));
+import { FirestoreReminderTypeSnapshotProvider } from './FirestoreReminderTypeProvider';
+import {
+  reminderTypesTable,
+  syncIdentityMapTable,
+  syncOutboxTable,
+  vehiclesTable,
+} from '../localDb';
 
-import { FirestoreReminderTypeProvider } from './FirestoreReminderTypeProvider';
-import { syncIdentityMapTable, vehiclesTable } from '../localDb';
-
-describe('FirestoreReminderTypeProvider', () => {
-  let provider: FirestoreReminderTypeProvider;
+describe('FirestoreReminderTypeSnapshotProvider', () => {
+  let provider: FirestoreReminderTypeSnapshotProvider;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    await syncIdentityMapTable.clear();
-    await syncIdentityMapTable.add({
-      userId: 'user123', entityType: 'vehicle', localId: 'v1', remoteId: 'v1',
-      createdAt: new Date(), updatedAt: new Date(),
-    });
-    provider = new FirestoreReminderTypeProvider('user123');
+    await Promise.all([
+      reminderTypesTable.clear(),
+      syncIdentityMapTable.clear(),
+      syncOutboxTable.clear(),
+      vehiclesTable.clear(),
+    ]);
+    provider = new FirestoreReminderTypeSnapshotProvider('user123');
   });
 
-  test('throws error if no userId provided', () => {
-    expect(() => new FirestoreReminderTypeProvider('')).toThrow(
-      'FirestoreReminderTypeProvider requires a user ID.',
+  test('requires an authenticated owner', () => {
+    expect(() => new FirestoreReminderTypeSnapshotProvider('')).toThrow(
+      'FirestoreReminderTypeSnapshotProvider requires a user ID.',
     );
   });
 
-  describe('getReminderTypes', () => {
-    test('sets up onSnapshot listener and returns unsubscribe', async () => {
-      const mockUnsub = vi.fn();
-      mockOnSnapshot.mockReturnValue(mockUnsub);
+  test('subscribes to server snapshots and returns an unsubscribe function', async () => {
+    const stop = vi.fn();
+    mockOnSnapshot.mockReturnValue(stop);
 
-      const onUpdate = vi.fn();
-      const unsub = provider.getReminderTypes(onUpdate);
+    const unsubscribe = provider.subscribeRemoteSnapshots();
 
-      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
-      expect(typeof unsub).toBe('function');
-      unsub();
-    });
-
-    test('ignores cache-only snapshots before persisting remote identities', async () => {
-      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
-        callback({
-          metadata: { fromCache: true },
-          docs: [{
-            id: 'stale-custom-type',
-            data: () => ({ name: 'Stale Type', icon: '⚙️', userId: 'user123' }),
-          }],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getReminderTypes(onUpdate);
-      await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
-      await Promise.resolve();
-
-      expect(onUpdate).not.toHaveBeenCalled();
-      expect(await syncIdentityMapTable.where('[userId+entityType+remoteId]')
-        .equals(['user123', 'reminderType', 'stale-custom-type']).first()).toBeUndefined();
-    });
-
-    test('maps snapshot docs to ReminderType objects', async () => {
-      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
-        callback({
-          metadata: { fromCache: false },
-          docs: [
-            {
-              id: 'custom-1',
-              data: () => ({
-                name: 'Custom Type',
-                icon: '⚙️',
-                userId: 'user123',
-                defaultIntervalKm: 10000,
-                defaultIntervalDays: 365,
-              }),
-            },
-          ],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getReminderTypes(onUpdate);
-
-      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledWith([
-        expect.objectContaining({
-          id: 'custom-1',
-          name: 'Custom Type',
-          icon: '⚙️',
-          isCustom: true,
-        }),
-      ]));
-    });
-
-    test('exposes the mapped local reminder ID used by mirrored Vehicle intervals', async () => {
-      await syncIdentityMapTable.add({
-        userId: 'user123',
-        entityType: 'reminderType',
-        localId: 'local-custom-brakes',
-        remoteId: 'cloud-custom-brakes',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-      await vehiclesTable.add({
-        userId: 'user123',
-        nickname: 'Test vehicle',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        reminderIntervals: { 'cloud-custom-brakes': { km: 12000 } },
-      });
-      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
-        callback({
-          metadata: { fromCache: false },
-          docs: [{
-            id: 'cloud-custom-brakes',
-            data: () => ({ name: 'Brake Pads', userId: 'user123' }),
-          }],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getReminderTypes(onUpdate);
-      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
-      expect(onUpdate.mock.calls[0][0]).toEqual([
-        expect.objectContaining({ id: 'local-custom-brakes', name: 'Brake Pads' }),
-      ]);
-      const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
-      expect(vehicle.reminderIntervals).toEqual({ 'local-custom-brakes': { km: 12000 } });
-    });
-
-    test('filters by vehicleId when provided', async () => {
-      mockOnSnapshot.mockImplementation((_q, _options, callback) => {
-        callback({
-          metadata: { fromCache: false },
-          docs: [
-            { id: 't1', data: () => ({ name: 'Type 1', icon: '🔧', vehicleId: 'v1' }) },
-            { id: 't2', data: () => ({ name: 'Type 2', icon: '🔋', vehicleId: 'v2' }) },
-            { id: 't3', data: () => ({ name: 'Global', icon: '🌐' }) },
-          ],
-        });
-        return vi.fn();
-      });
-
-      const onUpdate = vi.fn();
-      provider.getReminderTypes(onUpdate, 'v1');
-
-      await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
-      const received = onUpdate.mock.calls[0][0];
-      expect(received).toHaveLength(2); // t1 (matches) + t3 (global, no vehicleId)
-    });
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+    unsubscribe();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
-  describe('getAll', () => {
-    test('returns all types for user', async () => {
-      mockGetDocs.mockResolvedValue({
-        docs: [
-          { id: 'c1', data: () => ({ name: 'Custom 1', icon: '⚙️', userId: 'user123' }) },
-          { id: 'c2', data: () => ({ name: 'Custom 2', icon: '🔧', userId: 'user123' }) },
-        ],
+  test('ignores cache-only snapshots', async () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: true },
+        docs: [{ id: 'cached-type', data: () => ({ name: 'Cached', userId: 'user123' }) }],
       });
-
-      const result = await provider.getAll();
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual(expect.objectContaining({ id: 'c1', isCustom: true }));
+      return vi.fn();
     });
 
-    test('filters by vehicleId when provided', async () => {
-      mockGetDocs.mockResolvedValue({
-        docs: [
-          { id: 'c1', data: () => ({ name: 'Type 1', icon: '⚙️', vehicleId: 'v1' }) },
-          { id: 'c2', data: () => ({ name: 'Type 2', icon: '🔧', vehicleId: 'v2' }) },
-          { id: 'c3', data: () => ({ name: 'Global', icon: '🌐' }) },
-        ],
-      });
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+    await Promise.resolve();
 
-      const result = await provider.getAll('v1');
-      expect(result).toHaveLength(2); // c1 + c3 (global)
-    });
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+    expect(await reminderTypesTable.toArray()).toHaveLength(0);
   });
 
-  describe('getById', () => {
-    test('returns null when document does not exist', async () => {
-      mockGetDoc.mockResolvedValue({ exists: () => false });
-
-      const result = await provider.getById('nonexistent');
-      expect(result).toBeNull();
+  test('materializes server snapshots into Dexie using the local identity', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Test vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'remote-brakes': { km: 12000 } },
     });
 
-    test('returns null when document belongs to different user', async () => {
-      mockGetDoc.mockResolvedValue({
-        exists: () => true,
-        id: 'c1',
-        data: () => ({ name: 'Type', icon: '⚙️', userId: 'other-user' }),
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({
+            name: 'Brake Pads',
+            icon: '⚙️',
+            userId: 'user123',
+            defaultIntervalKm: 12000,
+          }),
+        }],
       });
-
-      const result = await provider.getById('c1');
-      expect(result).toBeNull();
+      return vi.fn();
     });
 
-    test('returns type when found and belongs to user', async () => {
-      mockGetDoc.mockResolvedValue({
-        exists: () => true,
-        id: 'c1',
-        data: () => ({ name: 'Custom', icon: '⚙️', userId: 'user123', defaultIntervalKm: 5000 }),
-      });
-
-      const result = await provider.getById('c1');
-      expect(result).toEqual(
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
         expect.objectContaining({
-          id: 'c1',
-          name: 'Custom',
-          isCustom: true,
-          defaultIntervalKm: 5000,
-        }),
-      );
-    });
-  });
-
-  describe('create', () => {
-    test('creates document and returns its ID', async () => {
-      mockAddDoc.mockResolvedValue({ id: 'generated-id' });
-
-      const result = await provider.create({
-        name: 'Air Filter',
-        icon: '🌬️',
-        isCustom: true,
-      });
-
-      expect(result).toBe('generated-id');
-      expect(mockAddDoc).toHaveBeenCalledWith(
-        'collection-ref',
-        expect.objectContaining({
-          name: 'Air Filter',
-          icon: '🌬️',
+          id: 'local-brakes',
           userId: 'user123',
+          name: 'Brake Pads',
           isCustom: true,
         }),
       );
     });
+
+    const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicle.reminderIntervals).toEqual({ 'local-brakes': { km: 12000 } });
   });
 
-  describe('update', () => {
-    test('updates document with provided data', async () => {
-      await provider.update('c1', { name: 'Updated Name' });
+  test('creates a local identity when a server ReminderType is first observed', async () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'new-remote-type',
+          data: () => ({
+            name: 'New type',
+            userId: 'user123',
+            defaultIntervalDays: 180,
+          }),
+        }],
+      });
+      return vi.fn();
+    });
 
-      expect(mockDoc).toHaveBeenCalled();
-      expect(mockUpdateDoc).toHaveBeenCalledWith(
-        expect.anything(),
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('new-remote-type')).toEqual(
         expect.objectContaining({
-          name: 'Updated Name',
+          id: 'new-remote-type',
+          name: 'New type',
+          defaultIntervalDays: 180,
         }),
+      );
+    });
+
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'new-remote-type'])
+      .first()).toEqual(expect.objectContaining({
+        localId: 'new-remote-type',
+        remoteId: 'new-remote-type',
+      }));
+  });
+
+  test('logs subscription setup failures without throwing to the caller', async () => {
+    const error = new Error('snapshot subscription failed');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation(() => {
+      throw error;
+    });
+
+    expect(() => provider.subscribeRemoteSnapshots()).not.toThrow();
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to subscribe to ReminderType cloud snapshots:',
+        error,
+      );
+    });
+    consoleError.mockRestore();
+  });
+
+  test('maps remote Vehicle IDs and preserves an existing local reminder interval', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'vehicle',
+      localId: 'local-vehicle',
+      remoteId: 'remote-vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Mapped vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: {
+        'remote-brakes': { km: 12000 },
+        'local-brakes': { km: 15000 },
+      },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({
+            name: 'Brake Pads',
+            userId: 'user123',
+            vehicleId: 'remote-vehicle',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
+        expect.objectContaining({
+          id: 'local-brakes',
+          vehicleId: 'local-vehicle',
+        }),
+      );
+    });
+
+    const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicle.reminderIntervals).toEqual({
+      'local-brakes': { km: 15000 },
+    });
+  });
+
+  test('does not overwrite a local ReminderType with unresolved outbox intent', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Local pending edit',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-update',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Local pending edit' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'pending',
+      attemptCount: 0,
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({
+            name: 'Stale cloud value',
+            userId: 'user123',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(async () => {
+      expect(await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals(['user123', 'reminderType', 'remote-brakes'])
+        .first()).toBeDefined();
+    });
+
+    expect(await reminderTypesTable.get('local-brakes')).toEqual(
+      expect.objectContaining({ name: 'Local pending edit' }),
+    );
+  });
+
+  test('allows an acknowledged outbox operation to converge from an authoritative snapshot', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Previously synced name',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'acknowledged-update',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Server value' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'acknowledged',
+      attemptCount: 1,
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Authoritative server value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
+        expect.objectContaining({ name: 'Authoritative server value' }),
       );
     });
   });
 
-  describe('delete', () => {
-    test('deletes document', async () => {
-      await provider.delete('c1');
-      expect(mockDeleteDoc).toHaveBeenCalled();
+  test('logs snapshot decoding failures without materializing partial records', async () => {
+    const error = new Error('snapshot data could not be decoded');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'invalid-type',
+          data: () => {
+            throw error;
+          },
+        }],
+      });
+      return vi.fn();
     });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to persist ReminderType cloud snapshot:',
+        error,
+      );
+    });
+
+    // Decoding fails before the persistence transaction starts, so no local
+    // identity or ReminderType row should be created.
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+    expect(await reminderTypesTable.toArray()).toHaveLength(0);
+    consoleError.mockRestore();
   });
+
+  test('preserves an unmapped remote vehicle ID and ignores unrelated intervals', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-type',
+      remoteId: 'remote-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Unmapped vehicle',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'another-type': { km: 9000 } },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-type',
+          data: () => ({
+            name: 'Remote type',
+            icon: 42,
+            vehicleId: 'remote-vehicle-without-local-identity',
+            defaultIntervalKm: '12000',
+            defaultIntervalDays: null,
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-type')).toEqual(
+        expect.objectContaining({
+          id: 'local-type',
+          name: 'Remote type',
+          icon: undefined,
+          vehicleId: 'remote-vehicle-without-local-identity',
+          defaultIntervalKm: undefined,
+          defaultIntervalDays: undefined,
+        }),
+      );
+    });
+
+    const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicle.reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
+  });
+
+
+  test('stops a snapshot listener when unsubscribed before setup completes', async () => {
+    const stop = vi.fn();
+    mockOnSnapshot.mockReturnValue(stop);
+
+    const unsubscribe = provider.subscribeRemoteSnapshots();
+    unsubscribe();
+
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  test('handles snapshots without a Vehicle mapping or matching interval keys', async () => {
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle without intervals',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle with unrelated intervals',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'another-type': { km: 9000 } },
+    });
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-type-without-vehicle',
+          data: () => ({
+            name: 'General reminder',
+            userId: 'user123',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('remote-type-without-vehicle')).toEqual(
+        expect.objectContaining({
+          id: 'remote-type-without-vehicle',
+          name: 'General reminder',
+          vehicleId: undefined,
+        }),
+      );
+    });
+
+    const vehicles = await vehiclesTable.where('userId').equals('user123').toArray();
+    expect(vehicles).toHaveLength(2);
+    expect(vehicles[1].reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
+  });
+
+
+  test('normalizes vehicle interval keys without overwriting a type with pending intent', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Local pending edit',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle with remote interval key',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'remote-brakes': { km: 12000 } },
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-update-with-interval',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Local pending edit' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'inFlight',
+      attemptCount: 1,
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Stale cloud value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+      expect(vehicle.reminderIntervals).toEqual({ 'local-brakes': { km: 12000 } });
+    });
+
+    expect(await reminderTypesTable.get('local-brakes')).toEqual(
+      expect.objectContaining({ name: 'Local pending edit' }),
+    );
+  });
+
+  test('persists valid documents when another document in the same snapshot cannot be decoded', async () => {
+    const error = new Error('one snapshot document is malformed');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [
+          {
+            id: 'invalid-type',
+            data: () => {
+              throw error;
+            },
+          },
+          {
+            id: 'valid-type',
+            data: () => ({
+              name: 'Valid reminder type',
+              userId: 'user123',
+            }),
+          },
+        ],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('valid-type')).toEqual(
+        expect.objectContaining({
+          id: 'valid-type',
+          name: 'Valid reminder type',
+        }),
+      );
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to persist ReminderType cloud snapshot:',
+        error,
+      );
+    });
+
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'invalid-type'])
+      .first()).toBeUndefined();
+    consoleError.mockRestore();
+  });
+
+
 });
