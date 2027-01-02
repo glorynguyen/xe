@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { createTestUser, signInTestUser } from './utils/auth';
 
-const PROJECT_ID = 'demo-test-project';
-const FIRESTORE_EMULATOR_URL = 'http://127.0.0.1:8081';
-
 test('reconciles a ReminderType child after its Vehicle parent arrives from another device', async ({
   browser,
-  request,
 }) => {
   test.skip(test.info().project.name !== 'chromium', 'Runs once against the Firebase Emulator.');
 
@@ -15,7 +11,6 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
   const password = 'ReminderParentTest123!';
   const remoteVehicleId = `remote-parent-${uniqueId}`;
   const remoteTypeId = `remote-child-${uniqueId}`;
-  const reminderTypeUrl = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/reminderTypes/${remoteTypeId}`;
 
   const createdUser = await createTestUser(email, password);
   if (!createdUser) throw new Error('Auth Emulator must create the test account');
@@ -35,18 +30,55 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     expect(userB.localId).toBe(userA.localId);
     expect(userA.localId).toBe(createdUser.localId);
 
-    const childResponse = await request.patch(reminderTypeUrl, {
-      headers: { Authorization: `Bearer ${userB.idToken}` },
-      data: {
-        fields: {
-          userId: { stringValue: userB.localId },
-          name: { stringValue: 'Child arrives before parent' },
-          isCustom: { booleanValue: true },
-          vehicleId: { stringValue: remoteVehicleId },
+    // Device B creates a valid parent and child on the server. Device A
+    // deliberately has no Vehicle listener yet, so its local identity is absent.
+    await pageB.evaluate(async ({ uid, remoteVehicleId, remoteTypeId }) => {
+      const [
+        { db },
+        { deliverVehicleMutation },
+        { deliverReminderTypeMutation },
+      ] = await Promise.all([
+        import(/* @vite-ignore */ '/src/services/firebase.ts'),
+        import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
+        import(/* @vite-ignore */ '/src/services/reminderTypeOutboxAdapter.ts'),
+      ]);
+      const now = new Date();
+      await deliverVehicleMutation(db, {
+        operationId: `parent-create-${remoteVehicleId}`,
+        userId: uid,
+        entityType: 'vehicle',
+        remoteId: remoteVehicleId,
+        operationType: 'create',
+        payload: {
+          userId: uid,
+          nickname: 'Parent exists remotely',
+          model: 'Test model',
+          year: 2026,
+          revision: 1,
+          lifecycle: 'active',
+          createdAt: now,
+          updatedAt: now,
         },
-      },
+      });
+      await deliverReminderTypeMutation(db, {
+        operationId: `child-create-${remoteTypeId}`,
+        userId: uid,
+        entityType: 'reminderType',
+        remoteId: remoteTypeId,
+        operationType: 'create',
+        createdAt: now,
+        payload: {
+          userId: uid,
+          name: 'Child arrives before local parent identity',
+          isCustom: true,
+          vehicleId: remoteVehicleId,
+        },
+      });
+    }, {
+      uid: userB.localId,
+      remoteVehicleId,
+      remoteTypeId,
     });
-    expect(childResponse.ok()).toBe(true);
 
     await pageA.evaluate(async () => {
       const { FirestoreReminderTypeSnapshotProvider } = await import(
@@ -78,31 +110,6 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     await expect.poll(() => pageA.evaluate(() =>
       Boolean((window as Window & { __vehicleSnapshotReady?: boolean }).__vehicleSnapshotReady),
     )).toBe(true);
-
-    await pageB.evaluate(async ({ uid, remoteVehicleId }) => {
-      const [{ db }, { deliverVehicleMutation }] = await Promise.all([
-        import(/* @vite-ignore */ '/src/services/firebase.ts'),
-        import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
-      ]);
-      const now = new Date();
-      await deliverVehicleMutation(db, {
-        operationId: `parent-create-${remoteVehicleId}`,
-        userId: uid,
-        entityType: 'vehicle',
-        remoteId: remoteVehicleId,
-        operationType: 'create',
-        payload: {
-          userId: uid,
-          nickname: 'Parent arrives later',
-          model: 'Test model',
-          year: 2026,
-          revision: 1,
-          lifecycle: 'active',
-          createdAt: now,
-          updatedAt: now,
-        },
-      });
-    }, { uid: userB.localId, remoteVehicleId });
 
     await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
       const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
