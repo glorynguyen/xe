@@ -352,7 +352,7 @@ describe('Vehicle snapshot reconciliation safety branches', () => {
       vehicleId: vehicleIdentity?.localId,
     }));
     expect(foreignType?.vehicleId).toBe('late-cloud-vehicle');
-    expect(await syncOutboxTable.get('pending-reminder-type-edit')).toEqual(
+    expect(await syncOutboxTable.where('operationId').equals('pending-reminder-type-edit').first()).toEqual(
       expect.objectContaining({
         status: 'blocked',
         payload: { name: 'Pending local edit' },
