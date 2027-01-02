@@ -1,4 +1,4 @@
-import Dexie, { type Transaction } from 'dexie';
+import { type Transaction } from 'dexie';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { getAuthSessionGeneration } from '../authSession';
 import { db } from '../firebase';
@@ -53,7 +53,7 @@ export class FirestoreReminderTypeSnapshotProvider {
     data: Record<string, unknown>,
     isCurrentSession: () => boolean,
   ): Promise<void> {
-    this.assertCurrentSession(isCurrentSession, transaction);
+    this.assertCurrentSession(isCurrentSession);
 
     await localDb.transaction(
       'rw',
@@ -143,7 +143,7 @@ export class FirestoreReminderTypeSnapshotProvider {
       },
     );
 
-    this.assertCurrentSession(isCurrentSession, transaction);
+    this.assertCurrentSession(isCurrentSession);
   }
 
 
