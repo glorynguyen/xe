@@ -165,6 +165,13 @@ vi.mock('dexie', () => {
       this.primaryKey = name === 'syncOutbox' ? 'sequence' : 'id';
     }
     __reset() { this.rows = []; this.nextKey = 1; }
+    __snapshot() {
+      return { rows: this.rows.map((row) => ({ ...row })), nextKey: this.nextKey };
+    }
+    __restore(snapshot: { rows: Row[]; nextKey: number }) {
+      this.rows = snapshot.rows.map((row) => ({ ...row }));
+      this.nextKey = snapshot.nextKey;
+    }
     async add(value: Row, key?: string | number) {
       const row = { ...value };
       if (key !== undefined) row[this.primaryKey] = key;
@@ -215,9 +222,33 @@ vi.mock('dexie', () => {
       if (!this.tables.has(name)) this.tables.set(name, new MemoryTable(name));
       return this.tables.get(name)!;
     }
-    transaction(...args: any[]) {
-      const callback = args[args.length - 1];
-      return callback();
+    async transaction(...args: any[]) {
+      const callback = args[args.length - 1] as (transaction: {
+        table: (name: string) => MemoryTable;
+        abort: () => void;
+      }) => unknown;
+      const scopedTables = Array.isArray(args[1]) ? args[1] as MemoryTable[] : [];
+      const snapshots = scopedTables.map((table) => [table, table.__snapshot()] as const);
+      let aborted = false;
+      const transaction = {
+        table: (name: string) => this.table(name),
+        abort: () => { aborted = true; },
+      };
+      const rollback = () => {
+        snapshots.forEach(([table, snapshot]) => table.__restore(snapshot));
+      };
+
+      try {
+        const result = await callback(transaction);
+        if (aborted) {
+          rollback();
+          throw new DOMException('Transaction aborted', 'AbortError');
+        }
+        return result;
+      } catch (error) {
+        rollback();
+        throw error;
+      }
     }
     __reset() { this.tables.forEach((table) => table.__reset()); }
   }
