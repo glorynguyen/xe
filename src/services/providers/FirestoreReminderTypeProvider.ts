@@ -71,7 +71,7 @@ export class FirestoreReminderTypeSnapshotProvider {
 
         if (!existing) {
           const now = new Date();
-          await syncIdentityMapTable.add({
+          const identityWrite = syncIdentityMapTable.add({
             userId: this.userId,
             entityType: 'reminderType',
             localId,
@@ -79,6 +79,10 @@ export class FirestoreReminderTypeSnapshotProvider {
             createdAt: now,
             updatedAt: now,
           });
+          // Check before awaiting: request completion may run after the IDB
+          // transaction has already become inactive and cannot be rolled back.
+          this.assertCurrentSession(isCurrentSession, transaction);
+          await identityWrite;
           this.assertCurrentSession(isCurrentSession, transaction);
         }
 
@@ -108,7 +112,7 @@ export class FirestoreReminderTypeSnapshotProvider {
         // The local row already contains the user's intended state; the outbox
         // worker will deliver it and the next authoritative snapshot can converge.
         if (unresolvedOperations.length === 0) {
-          await reminderTypesTable.put({
+          const typeWrite = reminderTypesTable.put({
             id: localId,
             userId: this.userId,
             name: String(data.name ?? ''),
@@ -123,6 +127,8 @@ export class FirestoreReminderTypeSnapshotProvider {
               : undefined,
           });
           this.assertCurrentSession(isCurrentSession, transaction);
+          await typeWrite;
+          this.assertCurrentSession(isCurrentSession, transaction);
         }
 
         // Vehicle snapshots can arrive before the ReminderType identity. Keep
@@ -136,7 +142,9 @@ export class FirestoreReminderTypeSnapshotProvider {
             const normalized = { ...intervals };
             if (!(localId in normalized)) normalized[localId] = intervals[remoteId];
             delete normalized[remoteId];
-            await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
+            const vehicleWrite = vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
+            this.assertCurrentSession(isCurrentSession, transaction);
+            await vehicleWrite;
             this.assertCurrentSession(isCurrentSession, transaction);
           }
         }
@@ -160,17 +168,17 @@ export class FirestoreReminderTypeSnapshotProvider {
     await localDb.transaction(
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
-      async () => {
-        this.assertCurrentSession(isCurrentSession);
+      async (transaction) => {
+        this.assertCurrentSession(isCurrentSession, transaction);
         const identities = await syncIdentityMapTable
           .where('userId')
           .equals(this.userId)
           .filter((identity) => identity.entityType === 'reminderType')
           .toArray();
-        this.assertCurrentSession(isCurrentSession);
+        this.assertCurrentSession(isCurrentSession, transaction);
 
         for (const identity of identities) {
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
           if (remoteIds.has(identity.remoteId)) continue;
 
           const unresolvedOperations = await syncOutboxTable
@@ -183,18 +191,20 @@ export class FirestoreReminderTypeSnapshotProvider {
               operation.status !== 'superseded',
             )
             .toArray();
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
           if (unresolvedOperations.length > 0) continue;
 
           const localType = await reminderTypesTable.get(identity.localId);
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
           if (
             localType &&
             localType.userId === this.userId &&
             localType.isCustom
           ) {
-            await reminderTypesTable.delete(identity.localId);
-            this.assertCurrentSession(isCurrentSession);
+            const deleteWrite = reminderTypesTable.delete(identity.localId);
+            this.assertCurrentSession(isCurrentSession, transaction);
+            await deleteWrite;
+            this.assertCurrentSession(isCurrentSession, transaction);
           }
         }
       },
