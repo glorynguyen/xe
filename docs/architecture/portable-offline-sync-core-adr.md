@@ -3,9 +3,9 @@
 - **Status:** Proposed
 - **Date:** 2026-12-29
 - **Decision scope:** Architecture direction for evolving Oil Reminder's offline-first implementation into a reusable core suitable for other products, including restaurant-management applications.
-- **Current baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3` (merged PR #199, 2027-01-02).
+- **Current baseline:** `main` at `54bc0bd72f0f1842948fc43bc582fd810531b9aa` (merged PR #203, 2027-01-02).
 - **Implementation status:** No production code extraction is authorized by this ADR. First prove the current production behavior, then extract behind compatibility-preserving ports.
-- **Implementation checkpoint (2027-01-02):** PR #199 routes authenticated ReminderType UI CRUD through Dexie/outbox and makes Firestore inbound-snapshot-only. PR #201 aligns terminal `superseded` handling with invariant S17. PR #202 adds safe remote hard-delete convergence from complete server-confirmed snapshots while retaining stable identity mappings. PR #203 implements auth-session-generation fencing for ReminderType snapshot callbacks and Dexie transaction boundaries; its CI/review is still pending. Parent Vehicle identity arrival ordering and the repository-wide caller/system-writer audit remain open. Extraction remains NO-GO. See `entity-sync-inventory.md` for evidence and remaining gates.
+- **Implementation checkpoint (2027-01-02):** PR #199 routes authenticated ReminderType UI CRUD through Dexie/outbox and makes Firestore inbound-snapshot-only. PR #201 aligns terminal `superseded` handling with invariant S17. PR #202 adds safe remote hard-delete convergence from complete server-confirmed snapshots while retaining stable identity mappings. PR #203 completes auth-session-generation fencing for ReminderType snapshot callbacks and Dexie transaction boundaries; its PR CI passed 57/57 steps and it was merged as `54bc0bd72f0f1842948fc43bc582fd810531b9aa`. The post-merge Firebase Hosting workflow completed successfully, although its explicit deployment-verification step was skipped. Parent Vehicle identity arrival ordering, repository-wide caller/system-writer coverage, and destructive cache-replacement safety remain open. Extraction remains NO-GO. See `entity-sync-inventory.md` for evidence and remaining gates.
 
 ## Context
 
