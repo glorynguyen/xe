@@ -1,7 +1,7 @@
 # Entity Sync Inventory and Offline Sync Core Boundary
 
-**Status:** Source-level inventory refreshed after PR #199; no runtime behavior changed by this documentation update.
-**Baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3` (merge of PR #199, 2027-01-02).
+**Status:** Source-level inventory reconciled through PR #202; PR #203 adds the ReminderType auth-session fence and is under CI review.
+**Baseline:** `main` at `48083038dd21b6cd0873371653fb361886dad80b` (merge of PR #202, 2027-01-02).
 **Purpose:** Classify each persisted entity by local mutation, durable intent, remote delivery, snapshot reconciliation, domain policy, and verification evidence before defining the portable Offline Sync Core.
 **Relationship:** Complements `offline-sync-invariants.md`, `outbox-replay-contract.md`, and `portable-offline-sync-core-adr.md`. It does not supersede their contracts.
 
@@ -155,7 +155,7 @@ The current implementation has one authenticated UID scope and an in-memory auth
 
 This inventory makes no runtime, schema, Firestore Rules, index, Storage, Hosting, production-data or deployment changes.
 
-## 9. Post-PR #199 source audit (2027-01-02)
+## 9. Post-PR #199 source audit (2027-01-02; historical, superseded by section 10)
 
 **Baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3`.
 **Scope:** Rechecked the ReminderType path changed by PR #199 and reconciled its status with the existing entity inventory and invariant S17. This is source/test inspection, not a production trace or a full dynamic caller audit.
@@ -191,3 +191,26 @@ The separate receipt-photo job/blob lifecycle remains outside the generic JSON o
 4. Only then define and run a reusable port contract suite against the existing Dexie/Firestore implementation.
 
 This update changes documentation only; no runtime, schema, Rules, indexes, Storage, Hosting, or production data are changed.
+
+## 10. Post-PR #202 / PR #203 ReminderType session-fencing audit (2027-01-02)
+
+**Baseline:** `main` at `48083038dd21b6cd0873371653fb361886dad80b` (PR #202).
+**Scope:** Reconciles the historical post-#199 findings against PRs #201 and #202, and records the PR #203 implementation under CI review. This remains source/test evidence, not a production telemetry review.
+
+### Convergence findings
+
+| Finding | Current status | Evidence / remaining gate |
+|---|---|---|
+| Remote hard-delete not reflected in Dexie | **Resolved by PR #202** | Complete server-confirmed snapshots remove mapped custom rows only when no unresolved local intent exists. Identity mappings are retained. Real-Dexie tests and two authenticated browser contexts against Firebase Emulator cover delete propagation and reappearance. |
+| Terminal `superseded` intent blocks convergence | **Resolved by PR #201** | `acknowledged` and `superseded` are excluded from unresolved-intent protection; `pending`, `inFlight`, and `blocked` remain protective under S17. |
+| Snapshot materialization lacks auth-session-generation fencing | **Implemented in PR #203; CI pending** | Listener captures the generation at subscription; stale callbacks and queued work are rejected; session checks inside Dexie transactions abort stale materialization/reconciliation; unsubscribe also fences queued work. Unit regressions cover same-UID reauthentication, account switch/late callback, generation change during a Dexie write, and unsubscribe. Do not mark complete until PR #203 CI passes and is merged. |
+| ReminderType arrives before its Vehicle identity | **Unproven** | Current materialization can temporarily retain the remote Vehicle ID. A deterministic child-before-parent test and a defined retry/reconciliation trigger are still required. |
+
+### Next gates
+
+1. Complete PR #203 CI and merge only after review of transaction rollback and stale callback behavior.
+2. Prove child-before-parent identity arrival and define a bounded reconciliation trigger without introducing a generic cross-entity cascade into the core.
+3. Complete the repository-wide direct-writer/system-writer audit and destructive cache-replacement audit.
+4. Define reusable adapter contract tests against current Dexie/Firestore behavior before any package extraction.
+
+**Extraction remains NO-GO.** This update records the current implementation boundary; it does not authorize package extraction or change schema, Firestore Rules, Storage, Hosting, or production data.
