@@ -3,8 +3,9 @@
 - **Status:** Proposed
 - **Date:** 2026-12-29
 - **Decision scope:** Architecture direction for evolving Oil Reminder's offline-first implementation into a reusable core suitable for other products, including restaurant-management applications.
-- **Current baseline:** `main` at `56fe1d8955f1b668217df29bd9121afba8116017` (merged PR #160).
+- **Current baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3` (merged PR #199, 2027-01-02).
 - **Implementation status:** No production code extraction is authorized by this ADR. First prove the current production behavior, then extract behind compatibility-preserving ports.
+- **Implementation checkpoint (2027-01-02):** PR #199 routes authenticated ReminderType UI CRUD through Dexie/outbox and makes Firestore inbound-snapshot-only. The entity inventory still records remote-delete reconciliation, terminal-operation filtering, session-generation fencing and parent-arrival ordering as open proof/fix items. The full caller/system-writer audit and reusable adapter contract suite are also incomplete; extraction remains NO-GO. See `entity-sync-inventory.md` for source evidence.
 
 ## Context
 
