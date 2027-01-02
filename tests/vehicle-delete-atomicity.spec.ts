@@ -332,12 +332,6 @@ test('preserves receipt blobs required by unfinished upload jobs during Vehicle 
 
     await new IndexedDBVehicleProvider(userId).deleteVehicle(String(vehicleId));
 
-    const photoIds = [
-      'pending-upload-photo',
-      'inflight-upload-photo',
-      'shared-photo',
-      'completed-upload-photo',
-    ];
     const photos = {
       'pending-upload-photo': Boolean(await localDb.receiptPhotosTable.get('pending-upload-photo')),
       'inflight-upload-photo': Boolean(await localDb.receiptPhotosTable.get('inflight-upload-photo')),
