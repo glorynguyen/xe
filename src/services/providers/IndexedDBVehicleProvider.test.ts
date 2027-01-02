@@ -489,7 +489,11 @@ describe('IndexedDBVehicleProvider', () => {
     test('cascades dependent records inside one transaction', async () => {
       mockTable.get.mockResolvedValue({ id: 5, userId: 'local' });
       await provider.deleteVehicle('5');
-      expect(mockTransaction).toHaveBeenCalledWith('rw', expect.any(Array), expect.any(Function));
+      expect(mockTransaction).toHaveBeenCalledWith(
+        'rw',
+        expect.arrayContaining([mockReceiptPhotoJobsTable]),
+        expect.any(Function),
+      );
       expect(mockTable.where).toHaveBeenCalledWith('vehicleId');
       expect(mockTable.delete).toHaveBeenCalled();
     });
