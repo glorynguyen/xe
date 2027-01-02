@@ -969,15 +969,17 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       updatedAt: new Date(),
     });
 
-    // Advance the generation synchronously from Dexie's table hook, while
-    // the write is still part of the active transaction. A promise wrapper
-    // around Table.put can run after the transaction has already committed.
-    let writeHookCalled = false;
-    const onUpdating = () => {
-      writeHookCalled = true;
+    // Start the real Dexie write, then advance the generation synchronously
+    // before its request resolves. The provider's post-write fence must abort
+    // the still-active transaction rather than commit stale materialization.
+    let writeStarted = false;
+    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
+    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation((...args) => {
+      const write = originalPut(...args);
+      writeStarted = true;
       advanceAuthSessionGeneration();
-    };
-    reminderTypesTable.hook('updating').subscribe(onUpdating);
+      return write;
+    });
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
@@ -991,7 +993,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     });
 
     provider.subscribeRemoteSnapshots();
-    await vi.waitFor(() => expect(writeHookCalled).toBe(true));
+    await vi.waitFor(() => expect(writeStarted).toBe(true));
     await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
     expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
 
@@ -1000,7 +1002,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       .equals(['user123', 'reminderType', 'remote-session-fenced-type'])
       .first()).toEqual(expect.objectContaining({ localId: 'local-session-fenced-type' }));
     expect(consoleError).not.toHaveBeenCalled();
-    reminderTypesTable.hook('updating').unsubscribe(onUpdating);
+    putSpy.mockRestore();
     consoleError.mockRestore();
   });
 
