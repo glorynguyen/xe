@@ -12,6 +12,7 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../firebase', () => ({ db: {} }));
 
 import { FirestoreReminderTypeSnapshotProvider } from './FirestoreReminderTypeProvider';
+import { advanceAuthSessionGeneration } from '../authSession';
 import {
   reminderTypesTable,
   syncIdentityMapTable,
@@ -24,6 +25,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    advanceAuthSessionGeneration();
     await Promise.all([
       reminderTypesTable.clear(),
       syncIdentityMapTable.clear(),
@@ -883,6 +885,148 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       );
     });
     expect(await reminderTypesTable.get('stable-remote-type')).toBeUndefined();
+  });
+
+  test('ignores a queued snapshot after the same UID starts a new auth session', async () => {
+    let emitSnapshot: ((snapshot: {
+      metadata: { fromCache: boolean; hasPendingWrites?: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+    }) => void) | undefined;
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      emitSnapshot = callback as typeof emitSnapshot;
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(emitSnapshot).toBeDefined());
+    emitSnapshot!({
+      metadata: { fromCache: false, hasPendingWrites: false },
+      docs: [{ id: 'stale-same-uid-type', data: () => ({ name: 'Stale session' }) }],
+    });
+
+    // UID equality does not make a previous sign-in session authoritative.
+    advanceAuthSessionGeneration();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(await reminderTypesTable.get('stale-same-uid-type')).toBeUndefined();
+    expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
+  });
+
+  test('rejects an old account snapshot that arrives after the new account snapshot', async () => {
+    let emitOldSnapshot: ((snapshot: {
+      metadata: { fromCache: boolean; hasPendingWrites?: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+    }) => void) | undefined;
+    let emitNewSnapshot: typeof emitOldSnapshot;
+    mockOnSnapshot
+      .mockImplementationOnce((_query, _options, callback) => {
+        emitOldSnapshot = callback as typeof emitOldSnapshot;
+        return vi.fn();
+      })
+      .mockImplementationOnce((_query, _options, callback) => {
+        emitNewSnapshot = callback as typeof emitNewSnapshot;
+        return vi.fn();
+      });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(emitOldSnapshot).toBeDefined());
+
+    advanceAuthSessionGeneration();
+    const newProvider = new FirestoreReminderTypeSnapshotProvider('user456');
+    newProvider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(emitNewSnapshot).toBeDefined());
+
+    emitNewSnapshot!({
+      metadata: { fromCache: false, hasPendingWrites: false },
+      docs: [{ id: 'new-account-type', data: () => ({ name: 'Current account' }) }],
+    });
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('new-account-type')).toEqual(
+        expect.objectContaining({ userId: 'user456', name: 'Current account' }),
+      );
+    });
+
+    // The old listener delivers late, after the new session is already active.
+    emitOldSnapshot!({
+      metadata: { fromCache: false, hasPendingWrites: false },
+      docs: [{ id: 'old-account-type', data: () => ({ name: 'Old account' }) }],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(await reminderTypesTable.get('old-account-type')).toBeUndefined();
+    expect(await reminderTypesTable.get('new-account-type')).toEqual(
+      expect.objectContaining({ userId: 'user456', name: 'Current account' }),
+    );
+  });
+
+  test('aborts snapshot materialization when the auth session changes during its Dexie transaction', async () => {
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-session-fenced-type',
+      remoteId: 'remote-session-fenced-type',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
+    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation((...args) =>
+      originalPut(...args).then((key) => {
+        // Simulate sign-out / re-auth while the IndexedDB transaction is active.
+        advanceAuthSessionGeneration();
+        return key;
+      }),
+    );
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false, hasPendingWrites: false },
+        docs: [{
+          id: 'remote-session-fenced-type',
+          data: () => ({ name: 'Must not commit after session change' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(putSpy).toHaveBeenCalled());
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
+    });
+
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'remote-session-fenced-type'])
+      .first()).toEqual(expect.objectContaining({ localId: 'local-session-fenced-type' }));
+    expect(consoleError).not.toHaveBeenCalled();
+    putSpy.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  test('prevents queued snapshot work after the listener is unsubscribed', async () => {
+    let emitSnapshot: ((snapshot: {
+      metadata: { fromCache: boolean; hasPendingWrites?: boolean };
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>;
+    }) => void) | undefined;
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      emitSnapshot = callback as typeof emitSnapshot;
+      return vi.fn();
+    });
+
+    const unsubscribe = provider.subscribeRemoteSnapshots();
+    await vi.waitFor(() => expect(emitSnapshot).toBeDefined());
+    emitSnapshot!({
+      metadata: { fromCache: false, hasPendingWrites: false },
+      docs: [{ id: 'unsubscribed-type', data: () => ({ name: 'Must not materialize' }) }],
+    });
+    unsubscribe();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(await reminderTypesTable.get('unsubscribed-type')).toBeUndefined();
   });
 
 
