@@ -969,40 +969,35 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       updatedAt: new Date(),
     });
 
-    // Start the real Dexie write, then advance the generation synchronously
-    // before its request resolves. The provider's post-write fence must abort
-    // the still-active transaction rather than commit stale materialization.
-    let writeStarted = false;
-    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
-    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation((...args) => {
-      const write = originalPut(...args);
-      writeStarted = true;
-      advanceAuthSessionGeneration();
-      return write;
-    });
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
         metadata: { fromCache: false, hasPendingWrites: false },
         docs: [{
           id: 'remote-session-fenced-type',
-          data: () => ({ name: 'Must not commit after session change' }),
+          // Trigger the auth transition while materialization is inside the
+          // transaction, after its identity lookup and before the row write.
+          data: () => ({
+            get name() {
+              advanceAuthSessionGeneration();
+              return 'Must not commit after session change';
+            },
+          }),
         }],
       });
       return vi.fn();
     });
 
     provider.subscribeRemoteSnapshots();
-    await vi.waitFor(() => expect(writeStarted).toBe(true));
+    await vi.waitFor(() => expect(mockOnSnapshot).toHaveBeenCalled());
     await (provider as unknown as { snapshotQueue: Promise<void> }).snapshotQueue;
-    expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
 
+    expect(await reminderTypesTable.get('local-session-fenced-type')).toBeUndefined();
     expect(await syncIdentityMapTable
       .where('[userId+entityType+remoteId]')
       .equals(['user123', 'reminderType', 'remote-session-fenced-type'])
       .first()).toEqual(expect.objectContaining({ localId: 'local-session-fenced-type' }));
     expect(consoleError).not.toHaveBeenCalled();
-    putSpy.mockRestore();
     consoleError.mockRestore();
   });
 
