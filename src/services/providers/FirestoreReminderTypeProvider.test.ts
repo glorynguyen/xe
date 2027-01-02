@@ -479,4 +479,64 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     expect(vehicles[1].reminderIntervals).toEqual({ 'another-type': { km: 9000 } });
   });
 
+
+  test('normalizes vehicle interval keys without overwriting a type with pending intent', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Local pending edit',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await vehiclesTable.add({
+      userId: 'user123',
+      nickname: 'Vehicle with remote interval key',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      reminderIntervals: { 'remote-brakes': { km: 12000 } },
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-update-with-interval',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Local pending edit' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'in-flight',
+      attemptCount: 1,
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Stale cloud value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      const [vehicle] = await vehiclesTable.where('userId').equals('user123').toArray();
+      expect(vehicle.reminderIntervals).toEqual({ 'local-brakes': { km: 12000 } });
+    });
+
+    expect(await reminderTypesTable.get('local-brakes')).toEqual(
+      expect.objectContaining({ name: 'Local pending edit' }),
+    );
+  });
+
 });
