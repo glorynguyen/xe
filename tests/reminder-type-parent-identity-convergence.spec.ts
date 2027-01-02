@@ -15,7 +15,6 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
   const password = 'ReminderParentTest123!';
   const remoteVehicleId = `remote-parent-${uniqueId}`;
   const remoteTypeId = `remote-child-${uniqueId}`;
-  const vehicleUrl = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/vehicles/${remoteVehicleId}`;
   const reminderTypeUrl = `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/reminderTypes/${remoteTypeId}`;
 
   const createdUser = await createTestUser(email, password);
@@ -80,20 +79,30 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
       Boolean((window as Window & { __vehicleSnapshotReady?: boolean }).__vehicleSnapshotReady),
     )).toBe(true);
 
-    const parentResponse = await request.patch(vehicleUrl, {
-      headers: { Authorization: `Bearer ${userB.idToken}` },
-      data: {
-        fields: {
-          userId: { stringValue: userB.localId },
-          nickname: { stringValue: 'Parent arrives later' },
-          revision: { integerValue: '1' },
-          lifecycle: { stringValue: 'active' },
-          createdAt: { timestampValue: new Date().toISOString() },
-          updatedAt: { timestampValue: new Date().toISOString() },
+    await pageB.evaluate(async ({ uid, remoteVehicleId }) => {
+      const [{ db }, { deliverVehicleMutation }] = await Promise.all([
+        import(/* @vite-ignore */ '/src/services/firebase.ts'),
+        import(/* @vite-ignore */ '/src/services/vehicleOutboxAdapter.ts'),
+      ]);
+      const now = new Date();
+      await deliverVehicleMutation(db, {
+        operationId: `parent-create-${remoteVehicleId}`,
+        userId: uid,
+        entityType: 'vehicle',
+        remoteId: remoteVehicleId,
+        operationType: 'create',
+        payload: {
+          userId: uid,
+          nickname: 'Parent arrives later',
+          model: 'Test model',
+          year: 2026,
+          revision: 1,
+          lifecycle: 'active',
+          createdAt: now,
+          updatedAt: now,
         },
-      },
-    });
-    expect(parentResponse.ok()).toBe(true);
+      });
+    }, { uid: userB.localId, remoteVehicleId });
 
     await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
       const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
