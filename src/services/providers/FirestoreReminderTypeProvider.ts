@@ -51,7 +51,8 @@ export class FirestoreReminderTypeSnapshotProvider {
           .filter((operation) =>
             operation.entityType === 'reminderType' &&
             operation.localId === localId &&
-            operation.status !== 'acknowledged',
+            operation.status !== 'acknowledged' &&
+            operation.status !== 'superseded',
           )
           .toArray();
 
