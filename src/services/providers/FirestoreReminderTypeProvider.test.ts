@@ -13,6 +13,7 @@ vi.mock('../firebase', () => ({ db: {} }));
 
 import { FirestoreReminderTypeSnapshotProvider } from './FirestoreReminderTypeProvider';
 import { advanceAuthSessionGeneration } from '../authSession';
+import { materializeVehicleSnapshot } from '../vehicleSnapshotReconciliation';
 import {
   reminderTypesTable,
   syncIdentityMapTable,
@@ -475,6 +476,58 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
     expect(await reminderTypesTable.toArray()).toHaveLength(0);
     consoleError.mockRestore();
+  });
+
+  test('reconciles a child Vehicle reference when its parent identity arrives later', async () => {
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false, hasPendingWrites: false },
+        docs: [{
+          id: 'remote-type-before-parent',
+          data: () => ({
+            name: 'Child arrives first',
+            userId: 'user123',
+            vehicleId: 'remote-vehicle-arrives-later',
+          }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('remote-type-before-parent')).toEqual(
+        expect.objectContaining({
+          userId: 'user123',
+          vehicleId: 'remote-vehicle-arrives-later',
+        }),
+      );
+    });
+
+    const result = await materializeVehicleSnapshot('user123', [{
+      id: 'remote-vehicle-arrives-later',
+      data: {
+        userId: 'user123',
+        nickname: 'Parent arrives later',
+        revision: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    }]);
+
+    expect(result.inserted).toBe(1);
+    const vehicleIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'vehicle', 'remote-vehicle-arrives-later'])
+      .first();
+    expect(vehicleIdentity).toBeDefined();
+
+    expect(await reminderTypesTable.get('remote-type-before-parent')).toEqual(
+      expect.objectContaining({
+        vehicleId: vehicleIdentity?.localId,
+      }),
+    );
   });
 
   test('preserves an unmapped remote vehicle ID and ignores unrelated intervals', async () => {
