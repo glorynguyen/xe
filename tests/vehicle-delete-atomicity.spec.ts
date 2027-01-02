@@ -312,7 +312,7 @@ test('preserves receipt blobs required by unfinished upload jobs during Vehicle 
         jobId: 'shared-upload-job',
         userId,
         photoId: 'shared-photo',
-        action: 'completed',
+        action: 'upload',
         status: 'completed',
         attemptCount: 1,
         createdAt: now,
@@ -338,18 +338,22 @@ test('preserves receipt blobs required by unfinished upload jobs during Vehicle 
       'shared-photo',
       'completed-upload-photo',
     ];
-    const photos = await Promise.all(
-      photoIds.map(async (id) => [id, Boolean(await localDb.receiptPhotosTable.get(id))]),
-    );
+    const photos = {
+      'pending-upload-photo': Boolean(await localDb.receiptPhotosTable.get('pending-upload-photo')),
+      'inflight-upload-photo': Boolean(await localDb.receiptPhotosTable.get('inflight-upload-photo')),
+      'shared-photo': Boolean(await localDb.receiptPhotosTable.get('shared-photo')),
+      'completed-upload-photo': Boolean(await localDb.receiptPhotosTable.get('completed-upload-photo')),
+    };
     const jobs = await localDb.receiptPhotoJobsTable.where('userId').equals(userId).toArray();
     const inFlightJob = jobs.find((job) => job.jobId === 'inflight-upload-job');
 
+    const remainingMaintenanceRecords = await localDb.maintenanceRecordsTable.toArray();
     database.close();
     return {
-      photos: Object.fromEntries(photos),
+      photos,
       jobs,
       inFlightJob,
-      remainingMaintenanceRecords: await localDb.maintenanceRecordsTable.toArray(),
+      remainingMaintenanceRecords,
     };
   });
 
