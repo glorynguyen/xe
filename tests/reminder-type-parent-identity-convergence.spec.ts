@@ -97,6 +97,15 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
       vehicleId: remoteVehicleId,
     }));
 
+    const identityBeforeParentSnapshot = await pageA.evaluate(async ({ uid, remoteId }) => {
+      const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
+      return syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals([uid, 'vehicle', remoteId])
+        .first();
+    }, { uid: userA.localId, remoteId: remoteVehicleId });
+    expect(identityBeforeParentSnapshot).toBeUndefined();
+
     await pageA.evaluate(async () => {
       const { FirestoreVehicleProvider } = await import(
         /* @vite-ignore */ '/src/services/providers/FirestoreVehicleProvider.ts'
