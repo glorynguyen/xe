@@ -39,6 +39,11 @@ const mockOutboxTable = vi.hoisted(() => ({
   add: vi.fn().mockResolvedValue(1),
   where: vi.fn(() => mockOutboxQuery),
 }));
+const mockReceiptPhotoJobsTable = vi.hoisted(() => ({
+  where: vi.fn(() => ({
+    equals: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })),
+  })),
+}));
 const mockTransaction = vi.hoisted(() =>
   vi.fn(async (_mode: string, _tables: unknown[], callback: () => Promise<void>) => callback()),
 );
@@ -61,6 +66,7 @@ vi.mock('../localDb', () => ({
   fuelRecordsTable: mockTable,
   partsTable: mockTable,
   receiptPhotosTable: mockTable,
+  receiptPhotoJobsTable: mockReceiptPhotoJobsTable,
   syncIdentityMapTable: mockIdentityTable,
   syncOutboxTable: mockOutboxTable,
   default: { transaction: mockTransaction },
