@@ -1,7 +1,7 @@
 # Entity Sync Inventory and Offline Sync Core Boundary
 
-**Status:** Source-level ReminderType convergence findings from PRs #201–#203 are reconciled. Parent Vehicle identity arrival ordering and the repository-wide caller/system-writer audit remain open.
-**Baseline:** `main` at `54bc0bd72f0f1842948fc43bc582fd810531b9aa` (merge of PR #203, 2027-01-02).
+**Status:** ReminderType convergence findings from PRs #201–#205 are reconciled. First-pass audit of the eight IndexedDB entity providers is recorded in section 11; repository-wide caller/system-writer and destructive cache-replacement audit remain open.
+**Baseline:** `main` at `61d300b8adb023c9a92aba8a065fdd423d654604` (merge of PR #205, 2027-01-02).
 **Purpose:** Classify each persisted entity by local mutation, durable intent, remote delivery, snapshot reconciliation, domain policy, and verification evidence before defining the portable Offline Sync Core.
 **Relationship:** Complements `offline-sync-invariants.md`, `outbox-replay-contract.md`, and `portable-offline-sync-core-adr.md`. It does not supersede their contracts.
 
@@ -235,3 +235,44 @@ This update changes documentation only; no runtime, schema, Rules, indexes, Stor
 4. **Portable contract proof:** define reusable adapter contract tests from observed Dexie/Firestore behavior; do not extract production code until these gates are met.
 
 **Extraction remains NO-GO.** This reconciliation changes documentation only and does not claim production telemetry coverage or an independent Hosting verification.
+
+
+## 11. Post-PR #205 first-pass Dexie writer audit (2027-01-02)
+
+**Baseline:** `main` at `61d300b8adb023c9a92aba8a065fdd423d654604`.
+**Scope actually inspected:** the eight `src/services/providers/IndexedDB*Provider.ts` entity providers, relevant mutation methods, `localDb.ts` schema/migrations, `vehicleSnapshotReconciliation.ts`, and the outbox worker entry point. This is a source-level first pass, not yet a repository-wide write-site or UI/background caller audit.
+
+### 11.1 Entity provider mutation paths
+
+| Provider | Authenticated mutation path observed | Local-only path observed | First-pass assessment |
+|---|---|---|---|
+| Vehicle | create/update/delete use Dexie transactions. Create/update atomically write Vehicle + identity/outbox; delete atomically removes account-owned child rows and enqueues parent delete with pending parent/child operation dependencies. | `userId === 'local'` create writes Vehicle only; update writes Vehicle only; delete uses the same local cascade without remote outbox. | **Covered path present; caller and child-job lifecycle audit still open.** |
+| Maintenance Record | create/update/delete transactions include record, Vehicle/reminder references, identity, outbox and receipt-photo job table. | create/update/delete write local record without sync intent; create/update/delete behavior must be understood as device-local mode. | **Atomic authenticated path present.** |
+| Custom ReminderType | create/update/delete transactions include ReminderType, Vehicle dependency, identity and outbox. | Local-mode custom types write/delete directly; built-in types are not user CRUD. | **Atomic authenticated path present; snapshot/system writer paths audited separately.** |
+| Inspection | Checklist save/clear and log create/delete each transact over the affected row, Vehicle, identity and outbox. | Local-mode checklist/log paths write local state without sync intent. | **Atomic authenticated path present; checklist state and log semantics remain distinct.** |
+| Vehicle Document | create/update/delete transact over document, Vehicle, identity and outbox. | Local-mode document CRUD writes local rows without sync intent. | **Atomic authenticated path present.** |
+| Fuel Record | create/delete transact over record, Vehicle, identity and outbox. | Local-mode create/delete writes local rows without sync intent. | **Atomic authenticated path present.** |
+| Part | create/update/quantity-adjust/delete transact over Part, Vehicle, identity and outbox. Quantity adjustment delegates to the same update queue inside the transaction. | Local-mode create/update/quantity-adjust/delete writes local rows without sync intent. | **Atomic authenticated path present; absolute-target quantity + revision contract must remain domain-owned.** |
+| Legacy Oil Change | create/update/delete transact over record, Vehicle, identity and outbox. | Local-mode CRUD writes local rows without sync intent. | **Atomic authenticated path present; legacy ownership/claim remains a separate system workflow.** |
+
+The authenticated paths inspected generally follow the desired atomic pattern: domain row + identity mapping + durable outbox intent are committed in one Dexie transaction. The local-only `userId === 'local'` branches intentionally do not enqueue remote operations; this is not classified as a bug, but every caller must preserve the distinction between local-only and authenticated providers.
+
+### 11.2 Confirmed transaction and ownership observations
+
+- The Vehicle delete path performs its child-row cleanup and parent delete-intent append in one Dexie transaction. Child queries are account-filtered before removal; pending child operations are included as dependencies of the parent delete.
+- Vehicle snapshot materialization is a system/cache write, not a user mutation. It uses a transaction over Vehicles, ReminderTypes, identity map and outbox, and its reconciliation logic protects unresolved intent before replacing rows.
+- Schema upgrades include account-scoping migrations and a later child Vehicle-ID normalization migration. These are system writes and must not be treated as ordinary outbox mutations.
+- The outbox worker reads and transitions durable intent; it is not a domain-table mutation entry point.
+- The Part update helper writes the outbox entry and Part row in the caller's surrounding Dexie transaction; the helper must not be assessed in isolation.
+
+### 11.3 Open audit questions — do not infer safety yet
+
+1. **Caller coverage:** trace every UI hook, import, bulk action, background callback and test utility that invokes these providers or writes entity tables directly. Confirm authenticated screens never accidentally instantiate the `local` provider.
+2. **System writers:** locate and trace ownership claim/recovery, cloud download/materialization, cache clear/replacement, default reminder seeding, historical migration and schema-upgrade call sites. Verify transaction boundaries and owner scope at each call site.
+3. **Destructive cache replacement:** prove that clear/download/restore cannot erase pending, inFlight or blocked outbox intent, identity mappings needed for replay, or receipt-photo jobs/blobs still referenced by records.
+4. **Vehicle cascade vs receipt-photo jobs:** the inspected Vehicle delete transaction includes `receiptPhotos` but does not list `receiptPhotoJobs` among its transaction tables. This is a concrete follow-up to trace against the photo worker's claim/cleanup behavior before deciding whether it is a defect; no runtime change is made from this observation alone.
+5. **Direct table writes outside providers:** repository-wide search/index results were not available during this pass, so completeness of the write-site list is explicitly unproven.
+
+### 11.4 Next verification gate
+
+Continue G2 by obtaining a complete repository file/write-site inventory and tracing every direct write to each persisted Dexie table. For each system writer, record: caller, transaction tables, account predicate, pending-intent policy, identity-map behavior, receipt-photo job behavior, and rollback test. Add regression tests only for a demonstrated gap. Do not extract the core or change runtime behavior until this audit is complete.
