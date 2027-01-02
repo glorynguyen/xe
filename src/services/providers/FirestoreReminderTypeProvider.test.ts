@@ -336,6 +336,113 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     });
   });
 
+  test('allows a superseded outbox operation to converge from an authoritative snapshot', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Stale local value',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'superseded-update',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Obsolete local value' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'superseded',
+      attemptCount: 1,
+      supersededByOperationId: 'replacement-update',
+      resolution: 'rebase',
+      resolvedAt: new Date(),
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Authoritative server value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('local-brakes')).toEqual(
+        expect.objectContaining({ name: 'Authoritative server value' }),
+      );
+    });
+  });
+
+  test('keeps a blocked outbox operation protected from cloud snapshot replacement', async () => {
+    await reminderTypesTable.add({
+      id: 'local-brakes',
+      userId: 'user123',
+      name: 'Blocked local value',
+      isCustom: true,
+    });
+    await syncIdentityMapTable.add({
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await syncOutboxTable.add({
+      operationId: 'blocked-update',
+      userId: 'user123',
+      entityType: 'reminderType',
+      localId: 'local-brakes',
+      remoteId: 'remote-brakes',
+      operationType: 'update',
+      payload: { name: 'Blocked local value' },
+      dependsOnOperationIds: [],
+      createdAt: new Date(),
+      status: 'blocked',
+      attemptCount: 1,
+      blockedReason: 'conflict',
+    } as never);
+
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [{
+          id: 'remote-brakes',
+          data: () => ({ name: 'Stale cloud value', userId: 'user123' }),
+        }],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await syncIdentityMapTable
+        .where('[userId+entityType+remoteId]')
+        .equals(['user123', 'reminderType', 'remote-brakes'])
+        .first()).toBeDefined();
+    });
+
+    expect(await reminderTypesTable.get('local-brakes')).toEqual(
+      expect.objectContaining({ name: 'Blocked local value' }),
+    );
+  });
+
   test('logs snapshot decoding failures without materializing partial records', async () => {
     const error = new Error('snapshot data could not be decoded');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
