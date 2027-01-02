@@ -1,4 +1,4 @@
-import Dexie from 'dexie';
+import Dexie, { type Transaction } from 'dexie';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { getAuthSessionGeneration } from '../authSession';
 import { db } from '../firebase';
@@ -35,13 +35,16 @@ export class FirestoreReminderTypeSnapshotProvider {
     this.userId = userId;
   }
 
-  private assertCurrentSession(isCurrentSession: () => boolean): void {
+  private assertCurrentSession(
+    isCurrentSession: () => boolean,
+    transaction?: Transaction,
+  ): void {
     if (isCurrentSession()) return;
 
-    // A stale-session check can run after an IndexedDB request has already been
-    // queued. Explicitly abort the active Dexie transaction before propagating
-    // the sentinel error so no stale write can commit.
-    Dexie.currentTransaction?.abort();
+    // Use the transaction passed by Dexie rather than Promise-local
+    // Dexie.currentTransaction. This remains reliable across async callbacks
+    // and wrappers that may not preserve Dexie's promise-local context.
+    transaction?.abort();
     throw new StaleReminderTypeSessionError();
   }
 
@@ -50,20 +53,20 @@ export class FirestoreReminderTypeSnapshotProvider {
     data: Record<string, unknown>,
     isCurrentSession: () => boolean,
   ): Promise<void> {
-    this.assertCurrentSession(isCurrentSession);
+    this.assertCurrentSession(isCurrentSession, transaction);
 
     await localDb.transaction(
       'rw',
       [reminderTypesTable, syncIdentityMapTable, syncOutboxTable, vehiclesTable],
-      async () => {
-        // Check after every asynchronous read/write boundary. Throwing aborts the
-        // Dexie transaction, including an identity-map write made earlier in it.
-        this.assertCurrentSession(isCurrentSession);
+      async (transaction) => {
+        // Check after every asynchronous read/write boundary. Abort the exact
+        // transaction passed by Dexie, including an identity-map write made earlier.
+        this.assertCurrentSession(isCurrentSession, transaction);
         const existing = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
           .equals([this.userId, 'reminderType', remoteId])
           .first();
-        this.assertCurrentSession(isCurrentSession);
+        this.assertCurrentSession(isCurrentSession, transaction);
         const localId = existing?.localId ?? remoteId;
 
         if (!existing) {
@@ -76,7 +79,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             createdAt: now,
             updatedAt: now,
           });
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
         }
 
         const unresolvedOperations = await syncOutboxTable
@@ -89,7 +92,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             operation.status !== 'superseded',
           )
           .toArray();
-        this.assertCurrentSession(isCurrentSession);
+        this.assertCurrentSession(isCurrentSession, transaction);
 
         let localVehicleId = typeof data.vehicleId === 'string' ? data.vehicleId : undefined;
         if (localVehicleId) {
@@ -97,7 +100,7 @@ export class FirestoreReminderTypeSnapshotProvider {
             .where('[userId+entityType+remoteId]')
             .equals([this.userId, 'vehicle', localVehicleId])
             .first();
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
           if (vehicleIdentity) localVehicleId = vehicleIdentity.localId;
         }
 
@@ -119,14 +122,14 @@ export class FirestoreReminderTypeSnapshotProvider {
               ? data.defaultIntervalDays
               : undefined,
           });
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
         }
 
         // Vehicle snapshots can arrive before the ReminderType identity. Keep
         // interval keys canonical even when the type row has pending local intent.
         if (localId !== remoteId) {
           const vehicles = await vehiclesTable.where('userId').equals(this.userId).toArray();
-          this.assertCurrentSession(isCurrentSession);
+          this.assertCurrentSession(isCurrentSession, transaction);
           for (const vehicle of vehicles) {
             const intervals = vehicle.reminderIntervals;
             if (!vehicle.id || !intervals || !(remoteId in intervals)) continue;
@@ -134,13 +137,13 @@ export class FirestoreReminderTypeSnapshotProvider {
             if (!(localId in normalized)) normalized[localId] = intervals[remoteId];
             delete normalized[remoteId];
             await vehiclesTable.update(vehicle.id, { reminderIntervals: normalized });
-            this.assertCurrentSession(isCurrentSession);
+            this.assertCurrentSession(isCurrentSession, transaction);
           }
         }
       },
     );
 
-    this.assertCurrentSession(isCurrentSession);
+    this.assertCurrentSession(isCurrentSession, transaction);
   }
 
 
@@ -250,6 +253,9 @@ export class FirestoreReminderTypeSnapshotProvider {
         this.snapshotQueue = this.snapshotQueue
           .then(processSnapshot)
           .catch((error) => {
+            // A session change can make Dexie surface its native AbortError
+            // instead of our sentinel. Stale callbacks are expected and silent.
+            if (!isCurrentSession()) return;
             if (!(error instanceof StaleReminderTypeSessionError)) {
               console.error('Unable to persist ReminderType cloud snapshot:', error);
             }
