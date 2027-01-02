@@ -32,7 +32,7 @@ import {
   ReminderTypeRepository,
 } from './ReminderTypeRepository';
 import { IReminderTypeProvider } from './types';
-import { ReminderType, User } from '../../types';
+import { User } from '../../types';
 import { DEFAULT_REMINDER_TYPES } from '../defaults';
 
 describe('ReminderType provider routing', () => {
