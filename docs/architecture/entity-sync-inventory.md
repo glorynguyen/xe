@@ -1,7 +1,7 @@
 # Entity Sync Inventory and Offline Sync Core Boundary
 
-**Status:** Source-level audit of `main`; implementation and runtime behavior unchanged.
-**Baseline:** `main` at `b63d1f1354801c7bcbdb76844acc3637aa4407d3` (merge of PR #197).
+**Status:** Source-level inventory refreshed after PR #199; no runtime behavior changed by this documentation update.
+**Baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3` (merge of PR #199, 2027-01-02).
 **Purpose:** Classify each persisted entity by local mutation, durable intent, remote delivery, snapshot reconciliation, domain policy, and verification evidence before defining the portable Offline Sync Core.
 **Relationship:** Complements `offline-sync-invariants.md`, `outbox-replay-contract.md`, and `portable-offline-sync-core-adr.md`. It does not supersede their contracts.
 
@@ -23,7 +23,7 @@ The audit is source-based. It is not a dynamic trace of every UI caller, a produ
 |---|---|---|---|---|
 | Vehicle | `IndexedDBVehicleProvider`; authenticated create/update/delete persist local row, identity and outbox intent. Numeric local key maps to remote document ID. | `vehicleOutboxAdapter` and separate `vehicleDeleteOutboxAdapter`; revisioned writes, immutable operation receipts, retained deleting parent and child drain. | `FirestoreVehicleProvider` is a one-way server snapshot source; `vehicleSnapshotReconciliation` materializes owner-scoped state and protects pending intent/tombstones. | **Implemented and broadly covered.** Vehicle parent lifecycle/cascade and revision policy are application-specific, not core behavior. |
 | Maintenance Record | `IndexedDBMaintenanceRecordProvider`; local mutation + identity/outbox; vehicle and reminder-type dependencies; photo job intents are written with owning record transaction. Numeric local key maps to remote ID. | `maintenanceRecordOutboxAdapter`; revision/baseRevision, operation receipts, tombstone delete, parent and custom reminder validation. | `FirestoreMaintenanceRecordProvider` is used as a one-way cloud mirror; snapshot materialization is delegated to `maintenanceRecordSnapshotReconciliation`. | **Implemented and broadly covered.** Revision/conflict, reminder dependency, and attachment-reference policy stay in the app. |
-| Custom ReminderType | `IndexedDBReminderTypeProvider` has atomic local mutation + identity/outbox support; local string key maps to remote document ID. | `reminderTypeOutboxAdapter` handles create/update/delete and user-wide vs vehicle-scoped semantics. | `FirestoreReminderTypeProvider` observes cloud data and persists remote snapshots into Dexie. | **Partial — live provider-selection bypass.** `useReminderTypes` still selects `FirestoreReminderTypeProvider` while online. That provider performs direct Firestore create/update/delete instead of journaling the mutation through the Dexie outbox. Therefore not every authenticated UI mutation follows one local-first path. Resolve this before calling ReminderType fully converged or using it as a clean core reference integration. |
+| Custom ReminderType | `IndexedDBReminderTypeProvider` is now the sole UI CRUD provider; authenticated create/update/delete atomically persist the local row, identity and outbox intent. Local string key maps to remote document ID. | `reminderTypeOutboxAdapter` handles create/update/delete and user-wide vs Vehicle-scoped dependencies with remote mutation receipts. | `FirestoreReminderTypeSnapshotProvider` is inbound-only and materializes observed server documents into Dexie. It currently processes present documents but has no remote-removal reconciliation. | **Partial — PR #199 closed the online CRUD bypass, but snapshot convergence is incomplete.** Source review found that remote hard deletes are not removed from local Dexie; `superseded` operations are incorrectly treated as unresolved; and snapshot materialization has no auth-session-generation fence. See the post-#199 audit below. |
 | Inspection Checklist State | `IndexedDBInspectionProvider`; authenticated save/clear writes local state and corresponding outbox intent in a Dexie transaction. Vehicle reference is translated through identity map. | `inspectionOutboxAdapter`; checklist upsert/delete semantics and dependencies are distinct from log semantics. | `inspectionSnapshotSync` listens to complete server-confirmed owner snapshots; `inspectionSnapshotReconciliation` protects unresolved intent and handles absence provenance/timestamp ordering. | **Implemented and covered.** Checklist state is a per-Vehicle state document, not an append-only event ledger. Preserve its timestamp/tombstone contract. |
 | Inspection Log | Same provider, separate create/delete mutation path and stable string identity. | `inspectionOutboxAdapter`; server tombstone and watermark semantics prevent a later active snapshot from reversing an authoritative delete. | Shared Inspection snapshot listener/reconciler; malformed documents must not be treated as absence. | **Implemented and covered.** Log is historical record semantics; do not collapse it into checklist-state behavior. |
 | Vehicle Document | `IndexedDBVehicleDocumentProvider`; Dexie-first CRUD with identity/outbox; vehicle parent dependency. | `vehicleDocumentOutboxAdapter`; revision/receipt/tombstone and parent-delete fence. | `vehicleDocumentSnapshotSync` plus `vehicleDocumentSnapshotReconciliation`; complete server snapshots, monotonic revision watermarks, parent validation. | **Implemented and covered.** Receipt-photo metadata may be present, but the bytes are not transferred by this adapter. |
@@ -111,12 +111,13 @@ The current implementation has one authenticated UID scope and an in-memory auth
 
 ## 7. Verified gaps and next gates
 
-### G1 — Unify ReminderType mutation routing
+### G1 — Unify ReminderType mutation routing — resolved by PR #199
 
-- Make authenticated UI CRUD use one Dexie-first mutation path regardless of connectivity, with Firestore as snapshot/remote delivery only.
-- Retain built-in default reminder types as local definitions, not outbox operations.
-- Add a regression that exercises create/update/delete while online and offline and asserts exactly one local mutation/outbox intent and no direct UI Firestore write path.
-- Verify custom Vehicle-scoped types preserve the Vehicle dependency and user-wide types remain unscoped.
+- `getReminderTypeProvider` now always returns `IndexedDBReminderTypeProvider`; connectivity no longer selects a Firestore CRUD provider.
+- Firestore is split into `FirestoreReminderTypeSnapshotProvider`, an inbound-only source.
+- Built-in default reminder types remain local definitions and are not enqueued.
+- Evidence: `useReminderTypes.test.ts`, `ReminderTypeRepository.test.ts`, `FirestoreReminderTypeProvider.test.ts`, `IndexedDBReminderTypeProvider.outbox.test.ts`, and `tests/reminder-type-outbox-atomicity.spec.ts` cover routing, snapshot materialization, dependency handling, atomic local writes and rollback.
+- This closes the provider-selection bypass, but does not by itself prove complete UI caller coverage or remote-delete/session convergence.
 
 ### G2 — Complete caller and system-writer audit
 
@@ -150,6 +151,43 @@ The current implementation has one authenticated UID scope and an in-memory auth
 
 ## 8. Extraction decision
 
-**Do not extract a package yet.** The current integration is a strong proving ground and contains reusable protocol candidates, but the core boundary is not yet demonstrated by independent ports and contract tests. ReminderType's online mutation bypass is a concrete integration inconsistency that should be closed first. Then complete the dynamic write-path/system-writer audit, finalize per-entity contracts, and validate the ports against the existing implementation before moving any engine code.
+**Do not extract a package yet.** PR #199 closes the ReminderType online mutation bypass, but the current integration still lacks a demonstrated independent core boundary and reusable adapter contract suite. Complete the dynamic write-path/system-writer audit, close the ReminderType snapshot-convergence findings, finalize per-entity contracts, and validate ports against the existing implementation before moving any engine code.
 
 This inventory makes no runtime, schema, Firestore Rules, index, Storage, Hosting, production-data or deployment changes.
+
+## 9. Post-PR #199 source audit (2027-01-02)
+
+**Baseline:** `main` at `6bfaa22e641b5b72192073183ba3410bcb8a2fe3`.
+**Scope:** Rechecked the ReminderType path changed by PR #199 and reconciled its status with the existing entity inventory and invariant S17. This is source/test inspection, not a production trace or a full dynamic caller audit.
+
+### ReminderType routing now aligned
+
+- `useReminderTypes` constructs the local CRUD provider and a separate authenticated snapshot provider.
+- `getReminderTypeProvider` always returns `IndexedDBReminderTypeProvider`; no online/offline branch remains.
+- `ReminderTypeRepository` routes reads and CRUD to the local provider and starts Firestore snapshot ingestion separately.
+- `FirestoreReminderTypeSnapshotProvider` writes observed server documents and identity mappings into Dexie in a transaction, while preserving rows with protected local intent.
+- The account worker includes `reminderType` in its supported entity allowlist and dispatches to `deliverReminderTypeMutation`.
+
+### Remaining ReminderType convergence findings
+
+| Finding | Source evidence | Why it matters | Required proof/fix |
+|---|---|---|---|
+| Remote hard-delete is not materialized locally | `FirestoreReminderTypeSnapshotProvider.subscribeRemoteSnapshots` iterates `snapshot.docs` and calls `persistRemoteType`; it does not reconcile removed documents or complete-snapshot absence. The outbox adapter physically deletes the remote document. | A delete performed by another device can leave a stale custom ReminderType row in this device's Dexie cache. | Define safe removal semantics with pending-intent and identity checks; add two-client Emulator + real IndexedDB regression for remote delete, pending local update/delete, and reappearance/ordering. |
+| Superseded intent still blocks snapshot replacement | The unresolved-operation filter in `persistRemoteType` excludes only `acknowledged`, while invariant S17 defines both `acknowledged` and `superseded` as terminal. | A superseded operation can keep a stale local row protected indefinitely, preventing authoritative cloud state from converging. | Exclude both terminal states and add a regression where only superseded operations exist before a newer server snapshot. |
+| Snapshot materialization has no explicit session-generation fence | `authSession.ts` exposes a generation, but `FirestoreReminderTypeSnapshotProvider` does not capture/recheck it before or inside its Dexie transaction. | An asynchronous callback started in an earlier sign-in session is not explicitly prevented from materializing after sign-out or same-UID re-login. Owner scoping prevents writing under a different UID, but does not establish same-UID session isolation. | Capture the generation when subscribing and reject stale callbacks/transactions; test same-UID sign-out/sign-in and account A → B during delayed materialization. |
+| Parent identity arrival ordering remains unproven | When the Vehicle identity is absent, the snapshot path retains the remote Vehicle ID. Existing tests cover an unmapped parent, but not guaranteed remapping after the parent identity arrives later without another ReminderType snapshot. | The local ReminderType may temporarily retain a remote parent ID instead of the Dexie Vehicle key. | Add a deterministic child-before-parent test and define a retry/reconciliation trigger when the parent identity becomes available. |
+
+### Other entity families and scope caveat
+
+The prior inventory's source-level classifications remain the starting point for Vehicle, Maintenance Record, Inspection Checklist State, Inspection Log, Vehicle Document, Fuel Record, Part and legacy Oil Change. Their existing adapters and tests are present on this baseline, but this refresh did not re-run a complete repository-wide dynamic trace of every UI, import, bulk, admin and system writer. Do not interpret the presence of an adapter or test as proof that every mutation caller uses it.
+
+The separate receipt-photo job/blob lifecycle remains outside the generic JSON outbox. Fuel and Parts domain policies, Inspection state-vs-log semantics, legacy Oil Change identity, Vehicle cascade, and all parent/tombstone rules remain application-owned.
+
+### Next audit gate
+
+1. Close the three confirmed ReminderType snapshot gaps (remote deletion, terminal `superseded` handling, session-generation fencing) and test the parent-arrival ordering.
+2. Complete a repository-wide caller/system-writer trace for every entity, including import/bulk/admin paths and destructive cache replacement with pending intent.
+3. Reconcile per-entity operation, identity, dependency, revision/watermark, tombstone, conflict and snapshot-completeness contracts against ADR and invariant documents.
+4. Only then define and run a reusable port contract suite against the existing Dexie/Firestore implementation.
+
+This update changes documentation only; no runtime, schema, Rules, indexes, Storage, Hosting, or production data are changed.
