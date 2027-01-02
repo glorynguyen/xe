@@ -512,7 +512,7 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       payload: { name: 'Local pending edit' },
       dependsOnOperationIds: [],
       createdAt: new Date(),
-      status: 'in-flight',
+      status: 'inFlight',
       attemptCount: 1,
     } as never);
 
