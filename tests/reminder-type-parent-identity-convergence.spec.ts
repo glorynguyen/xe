@@ -86,7 +86,7 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     // deterministically exercises the child-before-parent path. The existing
     // listener will not receive another parent snapshot until we subscribe
     // explicitly below.
-    const initialParentIdentity = await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
+    await expect.poll(async () => pageA.evaluate(async ({ uid, remoteId }) => {
       const { syncIdentityMapTable } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       return syncIdentityMapTable
         .where('[userId+entityType+remoteId]')
