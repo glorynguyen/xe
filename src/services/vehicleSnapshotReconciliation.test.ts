@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import {
+  reminderTypesTable,
   syncIdentityMapTable,
   syncOutboxTable,
   vehiclesTable,
@@ -9,6 +10,7 @@ import { materializeVehicleSnapshot } from './vehicleSnapshotReconciliation';
 describe('Vehicle snapshot reconciliation with legacy local rows', () => {
   afterEach(async () => {
     await Promise.all([
+      reminderTypesTable.clear(),
       syncIdentityMapTable.clear(),
       syncOutboxTable.clear(),
       vehiclesTable.clear(),
@@ -138,7 +140,7 @@ describe('Vehicle snapshot reconciliation safety branches', () => {
   });
 
   afterEach(async () => {
-    await Promise.all([syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
+    await Promise.all([reminderTypesTable.clear(), syncIdentityMapTable.clear(), syncOutboxTable.clear(), vehiclesTable.clear()]);
   });
 
   test('rejects invalid account, timestamp, duplicate IDs, foreign owners and unsupported lifecycle', async () => {
@@ -300,6 +302,62 @@ describe('Vehicle snapshot reconciliation safety branches', () => {
     await expect(materializeVehicleSnapshot(userId, [
       cloudSnapshot({}, 'cross-account'),
     ])).rejects.toThrow(/another account/);
+  });
+
+  test('maps late parent identity into owned ReminderTypes without overwriting pending local intent', async () => {
+    await reminderTypesTable.add({
+      id: 'child-first-type',
+      userId,
+      name: 'Pending local edit',
+      isCustom: true,
+      vehicleId: 'late-cloud-vehicle',
+    });
+    await reminderTypesTable.add({
+      id: 'foreign-child-type',
+      userId: 'another-user',
+      name: 'Foreign account type',
+      isCustom: true,
+      vehicleId: 'late-cloud-vehicle',
+    });
+    await syncOutboxTable.add({
+      operationId: 'pending-reminder-type-edit',
+      userId,
+      entityType: 'reminderType',
+      localId: 'child-first-type',
+      remoteId: 'child-first-type-remote',
+      operationType: 'update',
+      payload: { name: 'Pending local edit' },
+      dependsOnOperationIds: [],
+      createdAt,
+      status: 'blocked',
+      attemptCount: 1,
+      blockedReason: 'conflict',
+    } as never);
+
+    const result = await materializeVehicleSnapshot(userId, [
+      cloudSnapshot({}, 'late-cloud-vehicle'),
+    ]);
+    const vehicleIdentity = await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals([userId, 'vehicle', 'late-cloud-vehicle'])
+      .first();
+    const [ownedType, foreignType] = await Promise.all([
+      reminderTypesTable.get('child-first-type'),
+      reminderTypesTable.get('foreign-child-type'),
+    ]);
+
+    expect(result.inserted).toBe(1);
+    expect(ownedType).toEqual(expect.objectContaining({
+      name: 'Pending local edit',
+      vehicleId: vehicleIdentity?.localId,
+    }));
+    expect(foreignType?.vehicleId).toBe('late-cloud-vehicle');
+    expect(await syncOutboxTable.where('operationId').equals('pending-reminder-type-edit').first()).toEqual(
+      expect.objectContaining({
+        status: 'blocked',
+        payload: { name: 'Pending local edit' },
+      }),
+    );
   });
 
   test('allows a newer cloud snapshot after the only local Vehicle intent is superseded', async () => {

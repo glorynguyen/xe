@@ -1,4 +1,5 @@
 import {
+  reminderTypesTable,
   syncIdentityMapTable,
   syncOutboxTable,
   vehiclesTable,
@@ -153,7 +154,7 @@ export async function materializeVehicleSnapshot(
 
   await localDb.transaction(
     'rw',
-    [vehiclesTable, syncIdentityMapTable, syncOutboxTable],
+    [vehiclesTable, reminderTypesTable, syncIdentityMapTable, syncOutboxTable],
     async () => {
       if (options.discardOperationId) {
         const expectedGeneration = options.expectedSessionGeneration!;
@@ -482,6 +483,56 @@ export async function materializeVehicleSnapshot(
             updatedAt: new Date(now.getTime()),
           });
         result.updated += 1;
+      }
+
+      // A ReminderType snapshot may have arrived before this Vehicle identity.
+      // Once the parent is materialized, normalize only the child's local FK in
+      // this same transaction; never replace the rest of a row protected by
+      // unresolved ReminderType outbox intent.
+      const activeRemoteVehicleIds = new Set(
+        normalized
+          .filter((snapshot) => snapshot.lifecycle === 'active')
+          .map((snapshot) => snapshot.id),
+      );
+      if (activeRemoteVehicleIds.size > 0) {
+        const [vehicleIdentities, localVehicles, accountReminderTypes] = await Promise.all([
+          syncIdentityMapTable
+            .where('userId')
+            .equals(userId)
+            .filter((identity) =>
+              identity.entityType === 'vehicle' &&
+              identity.remoteDeleted !== true &&
+              activeRemoteVehicleIds.has(identity.remoteId),
+            )
+            .toArray(),
+          vehiclesTable.where('userId').equals(userId).toArray(),
+          reminderTypesTable.where('userId').equals(userId).toArray(),
+        ]);
+        const localVehicleIds = new Set(
+          localVehicles
+            .filter((vehicle) => vehicle.id !== undefined && vehicle.lifecycle !== 'deleting')
+            .map((vehicle) => String(vehicle.id)),
+        );
+        const localIdByRemoteVehicleId = new Map<string, string>();
+        for (const identity of vehicleIdentities) {
+          const localId = isValidLocalId(identity.localId);
+          if (localVehicleIds.has(String(localId))) {
+            localIdByRemoteVehicleId.set(identity.remoteId, String(localId));
+          }
+        }
+
+        for (const reminderType of accountReminderTypes) {
+          if (
+            !reminderType.isCustom ||
+            !reminderType.id ||
+            typeof reminderType.vehicleId !== 'string'
+          ) {
+            continue;
+          }
+          const localVehicleId = localIdByRemoteVehicleId.get(reminderType.vehicleId);
+          if (!localVehicleId || localVehicleId === reminderType.vehicleId) continue;
+          await reminderTypesTable.update(reminderType.id, { vehicleId: localVehicleId });
+        }
       }
 
       if (options.requireAppliedRemoteId) {
