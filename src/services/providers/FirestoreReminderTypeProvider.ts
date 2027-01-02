@@ -140,9 +140,9 @@ export class FirestoreReminderTypeSnapshotProvider {
         // Vehicle snapshots can arrive before the ReminderType identity. Keep
         // interval keys canonical even when the type row has pending local intent.
         if (localId !== remoteId) {
-          const vehicles = await vehicles.where('userId').equals(this.userId).toArray();
+          const vehicleRows = await vehicles.where('userId').equals(this.userId).toArray();
           this.assertCurrentSession(isCurrentSession, transaction);
-          for (const vehicle of vehicles) {
+          for (const vehicle of vehicleRows) {
             const intervals = vehicle.reminderIntervals;
             if (!vehicle.id || !intervals || !(remoteId in intervals)) continue;
             const normalized = { ...intervals };
