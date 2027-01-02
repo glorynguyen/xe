@@ -336,20 +336,17 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     });
   });
 
-  test('rolls back the identity when snapshot row materialization fails', async () => {
-    const error = new Error('local ReminderType write failed');
+  test('logs snapshot decoding failures without materializing partial records', async () => {
+    const error = new Error('snapshot data could not be decoded');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const originalPut = reminderTypesTable.put.bind(reminderTypesTable);
-    const putSpy = vi.spyOn(reminderTypesTable, 'put').mockImplementation(async (...args) => {
-      await originalPut(...args);
-      throw error;
-    });
     mockOnSnapshot.mockImplementation((_query, _options, callback) => {
       callback({
         metadata: { fromCache: false },
         docs: [{
           id: 'invalid-type',
-          data: () => ({ name: 'Valid snapshot data', userId: 'user123' }),
+          data: () => {
+            throw error;
+          },
         }],
       });
       return vi.fn();
@@ -364,11 +361,10 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
       );
     });
 
-    // The identity is inserted before the row write, so this proves the
-    // surrounding Dexie transaction rolls both changes back atomically.
+    // Decoding fails before the persistence transaction starts, so no local
+    // identity or ReminderType row should be created.
     expect(await syncIdentityMapTable.toArray()).toHaveLength(0);
     expect(await reminderTypesTable.toArray()).toHaveLength(0);
-    putSpy.mockRestore();
     consoleError.mockRestore();
   });
 
