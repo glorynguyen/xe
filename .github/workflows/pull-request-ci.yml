@@ -125,6 +125,13 @@ jobs:
           --only auth,firestore
           "yarn playwright test tests/reminder-type-outbox-adapter.spec.ts --project=chromium"
 
+      - name: Verify ReminderType child-before-parent identity convergence against Firebase Emulator
+        run: >-
+          npx --yes firebase-tools@14.22.0 emulators:exec
+          --project demo-test-project
+          --only auth,firestore
+          "yarn test:pw tests/reminder-type-parent-identity-convergence.spec.ts --project=chromium"
+
       - name: Verify ReminderType remote deletion convergence across browser contexts
         run: >-
           npx --yes firebase-tools@14.22.0 emulators:exec
