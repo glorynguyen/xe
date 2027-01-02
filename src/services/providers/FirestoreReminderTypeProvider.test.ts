@@ -539,4 +539,52 @@ describe('FirestoreReminderTypeSnapshotProvider', () => {
     );
   });
 
+  test('persists valid documents when another document in the same snapshot cannot be decoded', async () => {
+    const error = new Error('one snapshot document is malformed');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockOnSnapshot.mockImplementation((_query, _options, callback) => {
+      callback({
+        metadata: { fromCache: false },
+        docs: [
+          {
+            id: 'invalid-type',
+            data: () => {
+              throw error;
+            },
+          },
+          {
+            id: 'valid-type',
+            data: () => ({
+              name: 'Valid reminder type',
+              userId: 'user123',
+            }),
+          },
+        ],
+      });
+      return vi.fn();
+    });
+
+    provider.subscribeRemoteSnapshots();
+
+    await vi.waitFor(async () => {
+      expect(await reminderTypesTable.get('valid-type')).toEqual(
+        expect.objectContaining({
+          id: 'valid-type',
+          name: 'Valid reminder type',
+        }),
+      );
+      expect(consoleError).toHaveBeenCalledWith(
+        'Unable to persist ReminderType cloud snapshot:',
+        error,
+      );
+    });
+
+    expect(await syncIdentityMapTable
+      .where('[userId+entityType+remoteId]')
+      .equals(['user123', 'reminderType', 'invalid-type'])
+      .first()).toBeUndefined();
+    consoleError.mockRestore();
+  });
+
+
 });
