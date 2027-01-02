@@ -10,7 +10,7 @@ The active Maintenance Record path has a coherent local-first receipt-photo job 
 
 The audit found two important gaps:
 
-1. **Vehicle Document receipt-photo references are accepted and persisted, but are not wired into the receipt-photo job/intent lifecycle.** The local provider includes `receiptPhotos` in the remote payload, and the outbox adapter validates that the field is an array, but the adapter does not create upload/delete intents. The active UI path inspected does not render the shared `ReceiptPhotoUploader` for Vehicle Documents. This is currently a schema-capability gap, not proof that the UI uploads Vehicle Document photos.
+1. **Vehicle Document receipt-photo references are accepted and persisted, but are not wired into the receipt-photo job/intent lifecycle.** The local provider includes `receiptPhotos` in the remote payload, and the outbox adapter validates that the field is an array, but the adapter does not create upload/delete intents. The active UI uses a bespoke photo picker rather than the shared `ReceiptPhotoUploader`; the follow-up audit establishes that it creates local blobs and persists references but does not upload them or enqueue jobs/intents.
 2. **Vehicle cascade bypasses per-Maintenance-Record photo delete intent creation when the child is physically removed as part of the parent deletion.** The Maintenance Record outbox adapter explicitly acknowledges a missing child when its parent Vehicle is already `deleting`; that branch does not create a receipt-photo delete intent. The parent cascade is therefore a known source of remote Storage orphans.
 
 No evidence in this audit supports enabling Storage deletion based on a Firestore query alone. The asset/reference reservation contract in the companion design remains necessary.
@@ -45,7 +45,7 @@ No evidence in this audit supports enabling Storage deletion based on a Firestor
 - `src/services/providers/IndexedDBVehicleDocumentProvider.ts` persists `receiptPhotos` in the local row and copies them into the outbox payload. Its inspected create/update/delete Dexie transactions include the document, identity map, and outbox tables, but not `receiptPhotoJobsTable`.
 - `src/services/vehicleDocumentOutboxAdapter.ts` validates that `payload.receiptPhotos`, when present, is an array. Its create/update/delete delivery logic does not write `receiptPhotoJobs` intents.
 - `src/services/providers/FirestoreVehicleDocumentProvider.ts` contains direct `setDoc`, `updateDoc`, and `deleteDoc` methods without receipt-photo intent creation or the versioned outbox contract. The active repository factory inspected above does not select this provider. Do not treat these methods as a supported writer without a separate reachability audit.
-- The inspected `VehicleDocuments` page does not use `ReceiptPhotoUploader`. Thus the current source proves that the data model and outbox payload can carry references, but does not prove a supported user flow currently creates Vehicle Document photo references.
+- The `VehicleDocuments` page does not use the shared `ReceiptPhotoUploader`, but it has a separate active attachment flow: it calls `savePhotoLocal`, stores the returned ref in page state, and includes `receiptPhotos` in the create/update payload. This is corrected by the follow-up reachability audit in `receipt-photo-reference-reachability-audit.md`. The page does not enqueue photo jobs or upload the blob to Cloud Storage.
 
 **Required decision before registry implementation:** either formally exclude Vehicle Documents from receipt-photo ownership and reject/strip their `receiptPhotos` field, or implement the same atomic reference lifecycle for them. Silently counting them in the registry while their writers do not dual-write references would be unsafe.
 
@@ -60,7 +60,7 @@ No evidence in this audit supports enabling Storage deletion based on a Firestor
 
 | Operation | Inspected implementation | Trigger / authority |
 |---|---|---|
-| Local blob create | `photoService.savePhotoLocal` | ReceiptPhotoUploader; stores in Dexie |
+| Local blob create | `photoService.savePhotoLocal` | ReceiptPhotoUploader and VehicleDocuments page; stores in Dexie |
 | Local blob read | `photoService.getPhotoBlob` | Receipt-photo worker and preview resolver |
 | Local blob delete | `photoService.deletePhotoLocal` | Worker after successful cloud delete; Vehicle cascade has separate Dexie cleanup logic |
 | Cloud upload | `photoService.uploadPhotoCloud` | Receipt-photo worker after cloud intent claim |
@@ -78,7 +78,7 @@ Storage Rules scope reads/writes to `users/{userId}/receiptPhotos/{photoId}`, en
 | Maintenance Record update: remove photo | delete | delete | worker | Covered in active path |
 | Maintenance Record tombstone delete | delete | delete | worker | Covered in active path |
 | Vehicle cascade physical child delete | no new child photo delete intent | none for cascade child | none for orphaned cloud object | Known orphan gap |
-| Vehicle Document create/update/delete | none | none | none | References can be carried but lifecycle is not wired |
+| Vehicle Document UI create/update/delete | none | none | none | Active UI creates local blobs/references, but job/intent lifecycle is not wired; see follow-up audit |
 | Legacy direct Firestore Vehicle Document CRUD | none | none | none | Not selected by inspected factory; reachability unknown |
 | Vehicle Document cloud snapshot materialization | snapshot data only | none | none | Read/materialization, not a user mutation |
 
