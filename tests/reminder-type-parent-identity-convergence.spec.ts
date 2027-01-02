@@ -30,8 +30,8 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     expect(userB.localId).toBe(userA.localId);
     expect(userA.localId).toBe(createdUser.localId);
 
-    // Device B creates a valid parent and child on the server. Device A
-    // deliberately has no Vehicle listener yet, so its local identity is absent.
+    // Device B creates a valid parent and child on the server. Device A's normal
+    // app lifecycle is allowed to run; the test controls snapshot ordering below.
     await pageB.evaluate(async ({ uid, remoteVehicleId, remoteTypeId }) => {
       const [
         { db },
@@ -99,13 +99,11 @@ test('reconciles a ReminderType child after its Vehicle parent arrives from anot
     }));
 
     await pageA.evaluate(async ({ uid, remoteId }) => {
-      const [
-        localDb,
-        { vehiclesTable, syncIdentityMapTable },
-      ] = await Promise.all([
-        import(/* @vite-ignore */ '/src/services/localDb.ts').then((module) => module.default),
-        import(/* @vite-ignore */ '/src/services/localDb.ts'),
-      ]);
+      const {
+        default: localDb,
+        vehiclesTable,
+        syncIdentityMapTable,
+      } = await import(/* @vite-ignore */ '/src/services/localDb.ts');
       await localDb.transaction('rw', [vehiclesTable, syncIdentityMapTable], async () => {
         const identity = await syncIdentityMapTable
           .where('[userId+entityType+remoteId]')
